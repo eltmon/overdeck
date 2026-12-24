@@ -142,6 +142,8 @@ vi.mock('../../../lib/agents/resume.js', () => ({
   resumeAgent: unpauseMocks.resumeAgent,
 }));
 
+vi.mock('../../../lib/lifecycle/close-out-warnings.js', () => ({ closeOutWarnings: async () => [] }));
+
 vi.mock('../../../lib/lifecycle/index.js', () => ({
   closeOut: lifecycleMocks.closeOut,
 }));
@@ -159,6 +161,12 @@ vi.mock('../../../lib/tracker-utils.js', () => ({
   resolveTrackerType: trackerMocks.resolveTrackerType,
   isGitHubIssue: trackerMocks.isGitHubIssue,
   resolveGitHubIssue: trackerMocks.resolveGitHubIssue,
+}));
+
+// The file system is stubbed here, and an unreadable membership record counts as the tracker's own ticket (PAN-6979).
+vi.mock('../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: () => false,
 }));
 
 vi.mock('../../../lib/shadow-utils.js', () => ({

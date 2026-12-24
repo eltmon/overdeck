@@ -405,6 +405,19 @@ describe('DELETE /api/merge-train/auto-merge/:id', () => {
     expect(removeQueued).not.toHaveBeenCalled();
   });
 
+  // PAN-7238: a manual merge that waits in the queue has no auto-merge row.
+  it('ends a manual merge that waits in the queue', () => {
+    const result = deleteAutoMergePayload('pan-3917', { getPending: () => null, removeQueued: () => 1, announce: vi.fn() });
+    expect(result).toEqual({ status: 200, body: { issueId: 'PAN-3917', status: 'cancelled', queued: true, remainingActionable: 0 } });
+  });
+
+  it('says that a merge in the slot cannot be cancelled', () => {
+    mergeRuns.setMergeRun('PAN-3917', { phase: 'verifying' });
+    const result = deleteAutoMergePayload('PAN-3917', { getPending: () => null, removeQueued: () => 0, announce: vi.fn() });
+    mergeRuns.clearMergeRun('PAN-3917');
+    expect(result).toEqual({ status: 409, body: { error: 'The merge of PAN-3917 is in progress and cannot be cancelled' } });
+  });
+
   it('returns 404 when nothing is pending', () => {
     const result = deleteAutoMergePayload('PAN-3917', { getPending: () => null, announce: vi.fn() });
     expect(result.status).toBe(404);

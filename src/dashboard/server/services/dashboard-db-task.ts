@@ -31,6 +31,7 @@ import { parseCodexConversationMessages } from './codex-conversation-parser.js';
 import { parseKimiConversationMessages } from './kimi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from './ohmypi-conversation-parser.js';
 import { parsePiConversationMessages } from './pi-conversation-parser.js';
+import { readCachedClaudeTranscript } from './conversation/claude-transcript-reader.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
 
@@ -68,13 +69,15 @@ export type DashboardDbOperation =
   | 'indexConversationFile'
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
-  | 'listDeliveryCostRows';
+  | 'listDeliveryCostRows'
+  | 'readTokenRateRows'
+  | 'transcriptOutline';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
   | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index';
 
-type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
+type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
 
 const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
@@ -85,7 +88,9 @@ const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
   kimi: parseKimiConversationMessages,
   muse: parseMuseConversationMessages,
   'prime-agent': parsePrimeAgentConversationMessages,
+  // The whole transcript, for a shared session's history; every other view reads 'claude-window'.
   'claude-initial': sessionFile => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
+  'claude-window': readCachedClaudeTranscript,
 };
 
 interface PendingJob {
@@ -342,7 +347,8 @@ function coalescingKey(operation: DashboardDbOperation, payload: unknown): strin
 export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (isPollingSnapshot(operation)) return 'poll';
   if (operation === 'searchSessionsSemantic') return 'semantic';
-  if (operation === 'parseTranscriptSnapshot') return 'parse';
+  // PAN-7161: one outline step reads at most as much as one bounded parse.
+  if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
   if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
@@ -573,6 +579,14 @@ async function executeInline(
     case 'listDeliveryCostRows': {
       const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    }
+    case 'readTokenRateRows': {
+      const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
+      return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    }
+    case 'transcriptOutline': {
+      const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');
+      return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
     }
   }
 }

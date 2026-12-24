@@ -6,9 +6,40 @@ Overdeck uses [xBRIEF](https://github.com/deftai/xBRIEF) for machine-readable wo
 
 The xBRIEF checklist is the task source of truth. Completion state lives in `.pan/continues/<ISSUE>.xbrief.json` (uppercase issue id, for example `PAN-123.xbrief.json`), plus the `Item: <item-id>` trailer on the commit that finished it — nothing is duplicated into a separate pipeline record.
 
-Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, implement and push the change, then `pan task done <item-id>`. `pan task done` verifies the pushed commit carries the `Item:` trailer before recording completion in the continue file. `pan task claim` refuses (exit 1, nothing written) when a running agent holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap, since Overdeck can't prove the two touch different files. Liveness is read live at claim time, never leased or cached. Two concurrent `pan task claim` processes on the same item are serialized by the task-state lock, so exactly one wins; the loser rereads the plan and selects the next dispatchable item. `--steal` is the foreman/operator override for both refusal kinds — a worker should never pass it.
+Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, implement and push the change, then `pan task done <item-id>`. `pan task done` verifies that a commit of the issue branch's own history — not one already on the target branch (`origin/<target branch>`), even when it carries the same id — carries the `Item:` trailer, and that the branch is pushed, before recording completion in the continue file. When a searched root's `origin/<target branch>` ref is missing, `pan task done` refuses outright and names the missing ref; run `pan sync-main <issue>` to fetch it. `pan task claim` refuses (exit 1, nothing written) when a running agent holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap, since Overdeck can't prove the two touch different files. Liveness is read live at claim time, never leased or cached. Two concurrent `pan task claim` processes on the same item are serialized by the task-state lock, so exactly one wins; the loser rereads the plan and selects the next dispatchable item. `--steal` is the foreman/operator override for both refusal kinds — a worker should never pass it.
 
 `pan task done` takes several ids at once, for example `pan task done <issue> <item-id> <item-id>.ac1 <item-id>.ac2`; it records all of them with one continue commit, or none of them if any id lacks its own `Item: <id>` line.
+
+### Closing without a pushed commit (PAN-7128)
+
+Two cases close an item without a pushed commit, and both record `evidence` on the item's continue entry (`ContinueItemState.evidence`); an ordinary close writes no `evidence` key.
+
+- **Commitless items.** An item whose `metadata.kind` is `research` or `decision` (its ACs inherit the kind) closes with `pan task done ... --evidence <path>` (`{ kind: 'file', path }`, an existing non-empty file stored by absolute path) or `--result "<text>"` (`{ kind: 'result', text }`). The kind is read from the approved plan, never the workspace copy: the local plan store's spec, else the spec at the plan-integrity reference commit (`readApprovedPlan`). If neither can be read, the close is refused.
+- **Operator-push issues.** When the project sets `push_policy: operator`, the trailer commit may be local: HEAD must be on the issue branch, and the item records `{ kind: 'commit', sha, repoRoot, pushed: false }`. An id already completed with evidence succeeds again unchanged, because the operator's squash removes its commit.
+
+**The local plan store.** For an operator-push issue, item status and the approved plan live in `<OVERDECK_HOME>/local-plans/<ISSUE>/` (`continue.xbrief.json`, `spec.xbrief.json`), outside every repository, so a squash, `reset --hard`, rebase or `git clean` cannot reopen an item. `continueStatePath()` returns the store's file whenever the store directory exists for the issue, and plan lookup falls back to the store's spec after the workspace and main checkout. The store is created at finalize, or at the first `pan task` or `pan done` after the setting is turned on (copying the tracked continue file), and is removed by a wipe, reset or cancel that deletes the issue's branches.
+
+### Issues that span registered projects (PAN-6944)
+
+An issue can deliver changes in more than one registered project: its home and one or more members. The host membership record (`~/.overdeck/issue-members/`) is the only source of membership. It is written only when a member project is attached to the issue. Plan text never attaches a project.
+
+The plan carries three optional fields for this:
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `memberProjects` | `plan` | Every registered project key of the issue, home first. For a spanning issue it must equal the ready members of the host record, in the record's order. A single-project issue may list only its home. |
+| `repo` | `plan.items[]` | The member project the task works in. Absent means the home. Acceptance-criterion children (`<item>.acN`) inherit their parent's `repo`. |
+| `releasePrereqs` | `plan.items[]` | Release tags the task waits for, each `{ "project": "library", "issue": "LIB-7", "tag": "v2.4.0" }`. The task waits until every listed release exists. |
+
+`pan plan finalize` refuses a plan when:
+
+- a spanning issue's `memberProjects` differs from the ready members of the host record, an active item names no `repo` or names a project that is not a ready member, or a ready member has no actionable item;
+- `memberProjects` or a `repo` names another project, but the host record does not back it; or
+- an item waits for a release of its own issue (use a `blocks` edge instead: the issue cannot release anything until all its tasks finish).
+
+**Evidence rule.** Task state stays in the home's continue file, but the evidence for each task lives in its own repo. `pan task claim` prints the worktree of the item's `repo`. `pan task done` accepts an id only when a pushed commit of the issue branch's own history, in that item's assigned worktree, carries its `Item: <id>` line; a commit already on the target branch does not count, even when it carries the same id. A matching commit in another member's worktree does not count either. If one id in a batch fails this check, `pan task done` records none of them. `files_scope` paths are relative to the item's repo, so items in different repos never overlap for claim purposes.
+
+**A waiting item cannot be claimed.** While any of an item's `releasePrereqs` lacks verified evidence, `pan task claim` refuses it and `pan task done` refuses to complete it. The item stays `pending`: it is never marked failed or completed. Other items that do not depend on it can still run. `pan done` refuses while any item still waits for a release, directly or through its dependencies, and names the item and the tag. A release counts only when the producer's pull request has merged and the exact tag on the producer's origin contains that merge; see [Order books](../configuration/order-books.mdx#when-a-release-counts).
 
 ## xBRIEF v0.8
 
@@ -48,7 +79,7 @@ Every project's plan artifacts (drafts, specs, continues, orders, notes, backlog
 
 #### Canonical plan state (`.pan/`)
 
-`.pan/` lives in the project repo (or the configured plan-home repo for polyrepo projects), committed by whoever writes it. Per-issue artifacts (specs, continues, drafts) are committed on the feature branch. Project-level artifacts (orders, notes, the backlog sequence) are committed on `main` in the plan home, and `pan backlog write-sequence` and the `pan orders` write verbs also push their commit so local `main` does not drift ahead of origin (PAN-3923, #4108).
+`.pan/` lives in the project repo (or the configured plan-home repo for polyrepo projects), committed by whoever writes it. Per-issue artifacts (specs, continues, drafts) are committed on the feature branch. Four writers of project-level artifacts ask `decideProjectArtifactCommit` (`src/lib/overdeck/project-artifact-policy.ts`, PAN-6945) before they commit on the plan home's branch: the `pan orders` write verbs, `pan backlog write-sequence`, issue skill-override writes, and a `pan scope` transition on the primary checkout. When it allows the commit (`commit_project_artifacts` of the project the command resolved, else the upstream rule), they commit, and push if the branch has an upstream (PAN-3923, #4108); otherwise they leave the change uncommitted. The `pan-flywheel` skill does not ask: its agent commits and pushes `.pan/flywheel/state.md` and `.pan/flywheel/report.md` directly, also when `commit_project_artifacts` is `false`.
 
 `pan backlog write-sequence` rewrites `sequence.md` only when the ranking differs from the existing file in something other than `generatedAt`. An unchanged result prints `unchanged … not committed` and adds no commit, though it still commits and pushes an earlier sequence write that failed to commit or push (PAN-5357). Each submitted pass records the manifest it ranked in the gitignored `.pan/backlog/examined-manifest.json`. The dashboard starts an automatic incremental pass 30 seconds after issue changes settle, at most once every 30 minutes, and only when the backlog manifest differs from that record. The Backlog page's regenerate button is never delayed or skipped.
 
@@ -90,7 +121,7 @@ Workspace runtime files are local and gitignored.
 PRDs and xBRIEFs are distinct artifacts that flow through the same pipeline:
 
 1. **PRD drafted** — a human writes a markdown PRD to `.pan/drafts/<issue>.md`, or a planning agent authors a workspace-local draft that gets promoted there. `pan plan finalize` enforces the PRD's existence (PRD-first gate, PAN-2234), never overwriting an existing canonical draft.
-2. **Plan critique (flagged plans)** — a plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when `pan plan finalize --critic` runs (PAN-4341). `roles.plan.sub.critic.model` must name a model from a different family than the planner; it has no default. `pan plan finalize` dispatches one read-only worker (`plan-critic-r<N>`) with `roles/plan-critic.md` and the inlined draft, then writes `.pan/drafts/<stem>-critique.md` (round 2: `<stem>-critique-2.md`). Line 1 of that file is `plan-digest: <sha256>` over the draft without its lifecycle and finalize-stamp fields, so the stamp does not invalidate it. Findings are headings `## blocks-the-design|sharpens-framing|footnote: <title>`; each `blocks-the-design` title needs a `### <title>` heading under `## Critique response` in the PRD. A changed draft makes the critique stale and triggers the next round. After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD. Nothing is stored: each run derives the gate from the critique files, the draft and git history. A refusal exits 5; the Done button and `pan plan done` return 422 when a required critique is missing or unanswered, and never start a critic.
+2. **Plan critique (flagged plans)** — a plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when `pan plan finalize --critic` runs (PAN-4341). `roles.plan.sub.critic.model` must name a model from a different family than the planner; it has no default. `pan plan finalize` dispatches one read-only worker (`plan-critic-r<N>`) with `roles/plan-critic.md` and the inlined draft, then writes `.pan/drafts/<stem>-critique.md` (round 2: `<stem>-critique-2.md`). A re-run waits on a critic that is still working; a critic that failed to start, or was still `starting` when the 540 s wait ended, is stopped, so the re-run starts a new one (PAN-7018). Line 1 of that file is `plan-digest: <sha256>` over the draft without its lifecycle and finalize-stamp fields, so the stamp does not invalidate it. Findings are headings `## blocks-the-design|sharpens-framing|footnote: <title>`; each `blocks-the-design` title needs a `### <title>` heading under `## Critique response` in the PRD. A changed draft makes the critique stale and triggers the next round. After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD. Nothing is stored: each run derives the gate from the critique files, the draft and git history. A refusal exits 5; the Done button and `pan plan done` return 422 when a required critique is missing or unanswered, and never start a critic.
 3. **Planning completes** — the planning agent converts the PRD into a machine-readable workspace xBRIEF, stamps it `status: "proposed"`, and `complete-planning` promotes it into `.pan/specs/` on the feature branch. The finalize commit carries a `Plan-Finalized: <sha256>` trailer (the SHA-256 of the spec's bytes) in the repo that holds the spec; for a polyrepo `pan_records.repo` project that is a second commit in the nested plan-home repo. Complete-planning then pushes `feature/<id>` to origin with an explicit refspec, so the exact destination is independent of local Git defaults and the same-named feature upstream remains unchanged; a failed push is reported as `gitPushed: false`, not an error. For GitHub issues, `complete-planning` then adds the `planned` label, only after the spec is written and only when it is on disk; starting a planning session adds only the `planning` label (PAN-3953). Explicit `--no-promote` leaves the spec at `status: "proposed"` for a human to promote later with `pan plan done <issue-id>`. If the complete-planning POST is not confirmed (an HTTP error, an unreachable dashboard, or the 90 s timeout), `pan plan finalize` tries to write `<workspace>/.overdeck/pending-promotion.json`, emits an error activity entry, and exits 1. No process reads that marker (its reconciler was removed in PAN-3917); the operator finishes promotion with `pan plan done <issue-id>`. Neither CLI command sends `autoSpawn`: the route decides auto-start by reading the consent record (`resolveAutoSpawnOnFinalize` with no request value), which never starts a new consent generation. Finalize reads the same record with `readAutoSpawnOnFinalizeFlagAsync` (`src/lib/planning/auto-spawn-consent.ts`) only to word its output.
 4. **Work starts** — `pan start` sets the spec's top-level `status` to `"active"` and `plan.status` to `"running"` in the issue's base workspace (`<project>/workspaces/feature-<issue>`), uncommitted; it touches only lifecycle status fields, which the `plan-integrity` check allows. `pan task` and `pan done` are what commit it — `pan done` commits any pending `.pan/continues/` and `.pan/specs/` changes before it rebases (PAN-4225). Work agents read the canonical spec via `findPlan()` and track item progress in `.pan/continues/<ISSUE>.xbrief.json`. `pan start --plan skip` (and the dashboard's auto-start spawn) skips planning and synthesizes a minimal one-item spec straight into the issue workspace's plan home, `<project>/workspaces/feature-<issue>/.pan/specs/`, never the primary checkout; it is uncommitted until `pan done` commits it, and `plan-integrity` takes that first branch commit as the plan's reference (`first-add`) (PAN-5316).
 5. **Active plan repair** — if an item's declared scope and verification are mechanically incompatible, stop its running work session and return the issue to planning. Preserve stable item IDs, repair the ownership or verification in the planning draft, and re-finalize it. Planning quality-lints the replacement and rewrites the same canonical filename; matching continue-file state continues to apply.
@@ -350,7 +381,7 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | Field | Location | Description |
 |-------|----------|-------------|
 | `metadata.difficulty` | items | `trivial`, `simple`, `medium`, `complex`, `expert` — used for model routing |
-| `metadata.kind` | items | Routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, or `spike` |
+| `metadata.kind` | items | Routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, `spike`, `research`, or `decision` (the last two make no commit and may have `files_scope: []`) |
 | `metadata.issueLabel` | items | Issue ID for task filtering (e.g., `"pan-436"`) |
 | `metadata.files_scope` | items | Concrete files or narrow globs the item may modify |
 | `metadata.files_scope_confidence` | items | `high`, `medium`, or `low` confidence in `files_scope` |
@@ -372,7 +403,12 @@ These extensions are NOT part of the xBRIEF core spec. We've opened a feature re
 
 ## `pan scope` Commands
 
-Manual lifecycle transition overrides for xBRIEFs. All commands resolve the project from the issue ID and update the status field in `.pan/specs/`.
+Manual lifecycle transition overrides for xBRIEFs. Every command updates the status field in
+`.pan/specs/`. `--project <key|path>` picks the project: a registered key wins, otherwise the
+value must be an existing directory; without it, the project is resolved from the issue's
+prefix. `pan scope` always reads and changes the first spec file by filename for the issue, and
+prints a warning on stderr naming every other spec file when `.pan/specs/` holds more than one
+for it — it never changes which one is selected.
 
 | Command | Effect |
 |---------|--------|
@@ -412,17 +448,29 @@ Manual lifecycle transition overrides for xBRIEFs. All commands resolve the proj
 5. **Work agent** works through tasks in DAG dependency order (`pan task next <issue>`). Item/subItem status updates are written to `.pan/continues/<ISSUE>.xbrief.json`. `readWorkspacePlan()` returns a merged view with current statuses.
 6. **Verification gate** checks all child items with `metadata.kind: "acceptance_criterion"` are `completed` before allowing review.
 7. **Merge** lands the spec and continue file on main; it does not change `plan.status`. `pan scope complete` sets `completed` by hand.
-8. **Dashboard** renders the plan via the Directive Flow (DAG visualization) and xBRIEF viewer (List/DAG/Raw JSON tabs).
+8. **Dashboard** shows the plan in the document viewer, with the live statuses from the continue file beside it ([Dashboard viewer](#dashboard-viewer)).
 
 ### Dashboard viewer
 
-The dashboard exposes the same xBRIEF through three entry points:
+The dashboard shows an issue's plan in the document viewer, the same one that `npx @overdeck/xbrief` uses (PAN-7198). Every entry point reads `GET /api/workspaces/<id>/plan`:
 
-- The kanban issue-card and InspectorPanel xBRIEF buttons open `XBriefDialog`.
-- The project-tree issue row's xBRIEF resource chip opens `XBriefFullscreen`.
-- The Plan tab's Map view (`DrawerPlanPanel`), in the drawer and the Stage tab, opens the `XBriefFullscreen` instance.
+| Entry point | Component | What it does |
+| --- | --- | --- |
+| Plan tab, Map view, in the drawer and the Stage tab | `DrawerPlanPanel` → `IssuePlanPanel` | Reads the plan and opens on the dependency map |
+| Stage plan pane | `XBriefTab` → `IssuePlanPanel` | Reads the plan and opens on the overview |
+| Full-screen button, the Kanban feature card's xBRIEF action, the project tree's xBRIEF chip, **Open plan** on the workspace page | `XBriefFullscreen` | Edits a copy of the plan |
+| **Open in its own window** in the Plan tab or in full screen | `PlanWindowPage` | Reads the plan, or edits a copy, in a separate browser window (PAN-7200) |
+| Workspace page | `IssuePlanSummary` | Shows the title and the progress line |
 
-`XBriefFullscreen` is mounted once in `App.tsx` and selected through `xbriefViewerIssueId` in the dashboard store. It reads the merged plan through `useWorkspacePlanQuery` and keeps the List, DAG, and Raw view switcher in the full-screen header. Entry points set the issue ID; they do not create new query keys, routes, or issue-view inventory sections.
+`IssuePlanDocument` is the one host that puts the viewer on an issue's plan. `XBriefFullscreen` is mounted once in `App.tsx`; an entry point calls `openXbriefViewer(issueId)` and adds no query key or route of its own.
+
+**Live statuses travel beside the document.** The spec always says `pending`, and the viewer's validator refuses `in_progress`. So `GET …/plan?source=file` returns the file's own text as `source`, a `statuses` map by item and criterion ID, and `criticalPath`. An export never contains a live status. `useWorkspacePlanFileQuery` refreshes every 5 seconds while the issue's agent is live, else every 30, and the viewer shows the change on the page the user is on.
+
+**An edit is a draft, not a change to the spec.** A finalized spec must not change: the `plan-integrity` check fails a branch whose spec did. Full screen keeps its edits in `planDrafts.ts` under one key per issue, so the Plan tab shows them too, with **Discard edits**. **Export copy** saves them as a file. To change the plan itself, plan the issue again. The inspection policy is the exception. The viewer saves it at once through `PATCH …/plan/inspection-policy`, which writes only that field and the two `updated` stamps.
+
+**One reader finds the plan, the PRD, the tasks and the criteria** (PAN-7324): `readIssuePlan` and `readIssuePrd` in `src/lib/overdeck/issue-documents.ts`. They look in the issue's workspace, then in the project's local folder, then on the remote default branch, because a finished issue has no workspace and the main checkout can lag behind. The last step uses `git show` on what was last fetched (`src/lib/xbrief/origin-plans.ts`) and never fetches. Each answer has `readFrom`: `workspace`, `local` or `origin`, and the PRD, Plan and Tasks views show it. A plan from `origin` cannot be written. Every route that shows one of these documents uses this reader: the plan, PRD, tasks, planning-state, UAT context, acceptance results and planning summary. Gates and writers do not, because a document on origin must not satisfy a check of the local files.
+
+**Without a plan**, the tab says why (the `plan` field of the derived issue state, see [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)) and shows the brief the agent worked from, or else the issue's description.
 
 ### Plan Resolution (PAN-1124: single-spec-on-main)
 
@@ -474,12 +522,25 @@ Review dispatch writes nothing tracked (PAN-4690). It clears only the gitignored
 
 Planning applies quality-lint checks during plan finalization to catch oversized or overly fragmented changes before they reach the work agent. These checks are mechanical and fail loudly at finalize time.
 
+### files_scope entries
+
+A `files_scope` entry naming an existing file is accepted whether or not it has an extension: write `Makefile`, `services/mcp-relay/Dockerfile` or `sync-sources/hooks/stop-hook` directly, never `./Makefile*`. The lint judges each entry in this order:
+
+1. Empty, containing `**`, ending in `/`, or a bare wildcard with no `/` (e.g. `*.ts`) — rejected as too broad.
+2. Any other entry containing `*` — accepted (a narrow glob).
+3. An entry whose last path segment contains a `.` — accepted (it looks like a file).
+4. An extensionless entry that is a directory on disk — rejected.
+5. An extensionless entry that is a file on disk, or whose basename is a well-known extensionless filename (`Makefile`, `Dockerfile`, `LICENSE`, `README`, ...) — accepted.
+6. Anything else — rejected, with a message naming the glob to write (e.g. `hooks/new-hook*`) if the item is creating the file.
+
+Write the plain path of an extensionless file instead of a glob like `./Makefile*`. A glob hides a real overlap between items (`scopesOverlap` does not match `Makefile` against `./Makefile*`) and is skipped by the plan-freshness check, so a deleted file goes unnoticed.
+
 ### Projected-surface lint
 
 When a plan's items declare `metadata.files_scope` entries, the lint counts distinct files and subsystems and enforces these thresholds:
 
 - **Maximum files:** 25 distinct files across all items' `files_scope`
-- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`)
+- **Maximum subsystems:** 6 distinct subsystems (extracted as the first two segments of each file path, e.g., `src/dashboard` from `src/dashboard/frontend/src/...`). All files directly at the repository root (no `/` in the entry) count together as one subsystem.
 
 A change exceeding either threshold is rejected with an error message. To override the thresholds, the plan's `metadata` object must include a non-empty `sizeJustification` string explaining why the scale is necessary.
 
@@ -496,6 +557,12 @@ A change exceeding either threshold is rejected with an error message. To overri
   }
 }
 ```
+
+### Requirement trace coverage
+
+Finalize prints `[warn] trace-uncovered` for each requirement ID (`FR-1`, `NFR-2`) that starts a line of the PRD and that no active item lists in `metadata.traces`. It never fails finalize. Cancelled items do not count as coverage.
+
+A retired requirement is skipped (PAN-7001). It is retired when `Retired` is the first word after its ID, in any case and with any punctuation or Markdown between them: `- **FR-3** Retired 2026-12-21: no enable flag`. One such line retires the ID for the whole PRD. Other wording, such as "Moved to PAN-1; retired here", still warns. A live requirement must not start with the word `Retired`, because the lint would skip it.
 
 ### Advisory semantic AC review (PAN-4372)
 

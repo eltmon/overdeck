@@ -41,6 +41,7 @@ import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../li
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { ProviderHealthError, validateProviderHealth } from '../../../../lib/provider-health.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { bookStartRefusal } from '../../../../lib/orders/release-prereqs.js';
 import { isGeneratedGitHookPath, isOverdeckWorkspaceRuntimePath, parsePorcelainStatusEntries } from '../../../../lib/state-plane.js';
 import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-paths.js';
 import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../../../../lib/agents/spawn-prep.js';
@@ -57,6 +58,7 @@ import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { IssueLifecycle } from '../../services/issue-lifecycle.js';
 import { getSystemHealthSnapshot, type SystemHealthSnapshot } from '../../services/system-health-service.js';
+import { readUnknownMemoryEvidence } from '../../services/unknown-memory-start.js';
 import { sessionExists, killSession } from '../../../../lib/tmux.js';
 import {
   appendAgentLifecycleLog,
@@ -142,10 +144,10 @@ export function resolveSpawnGuardrailRefusal(
   issueId: string,
   health: SystemHealthSnapshot,
   acknowledgement: SpawnGuardrailAcknowledgement,
-  cpu: CpuPressureVerdict | null = null,
+  cpu: CpuPressureVerdict | null = null, unknownMemory: Parameters<typeof evaluateSpawnGuardrails>[2] = null,
 ): { decision: SpawnGuardrailDecision; refusal: { status: number; body: Record<string, unknown> } | null } {
   emitStartAgentPhase(issueId, 'guardrails', 'start', 'evaluating spawn guardrails');
-  const spawnGuardrails = evaluateSpawnGuardrails(health, cpu);
+  const spawnGuardrails = evaluateSpawnGuardrails(health, cpu, unknownMemory);
   if (spawnGuardrails.blocked) {
     emitStartAgentPhase(issueId, 'guardrails', 'failure', spawnGuardrails.error ?? 'guardrails blocked', {
       status: spawnGuardrails.status,
@@ -354,9 +356,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const resolvedProject = resolveProjectFromIssueSync(String(issueId));
     const projectConfig = resolvedProject ? getProjectSync(resolvedProject.projectKey) : null;
     const projectPath = projectConfig?.path ?? getProjectPath(projectId, issuePrefix);
-    // PAN-3917 D12: the order-book dispatch gate is gone. There is no flywheel
-    // RUN to bind a book to — the flywheel skill decides what to start from the
-    // order books under .pan, so a spawn request is simply honoured.
+    // PAN-6944: the book that holds the issue must release it (prerequisites, release waits, pause); no override.
+    { const bookRefusal = yield* Effect.promise(() => bookStartRefusal(String(issueId))); if (bookRefusal) return jsonResponse({ error: bookRefusal, issueId }, { status: 409 }); }
 
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     // PAN-4171: `pan workspace create` also resumes an unfinished setup.
@@ -438,8 +439,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     if (budgetRefusal) return jsonResponse(budgetRefusal.body, { status: budgetRefusal.status });
 
     const health = yield* Effect.promise(() => getSystemHealthSnapshot());
-    const cpu = yield* Effect.promise(() => assessCpuPressure());
-    const { decision: spawnGuardrails, refusal: guardrailRefusal } = resolveSpawnGuardrailRefusal(issueId, health, guardrailAcknowledgement, cpu);
+    const [cpu, unknownMemory] = yield* Effect.promise(() => Promise.all([assessCpuPressure(), readUnknownMemoryEvidence(health)]));
+    const { decision: spawnGuardrails, refusal: guardrailRefusal } = resolveSpawnGuardrailRefusal(issueId, health, guardrailAcknowledgement, cpu, unknownMemory);
     if (guardrailRefusal) return jsonResponse(guardrailRefusal.body, { status: guardrailRefusal.status });
 
     // PAN-3022: a consent-bearing spawn with no explicit body model honors the
@@ -554,7 +555,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             () => undefined,
             (err: unknown) => stackSpawnRefusalDetail(err),
           ));
-        stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        // PAN-7059: the rebuild just changed the containers, so an older listing cannot decide this start.
+        stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, listedSince: Date.now() });
       }
       if (!stackHealth.healthy) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_blocked_stack_unhealthy', {
@@ -734,8 +736,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_git_refused', { issueId, workspacePath, reason: workspaceGit.reason }));
     }
 
-    // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried
-    // Overdeck's sync output, so the gate below reads the healed tree.
+    // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried Overdeck's sync output, so the gate below reads the
+    // healed tree. PAN-6944: only a wrapper is a polyrepo project; a members home never is (member-attach refuses it), so it is single.
     const polyrepoWorkspace = projectConfig?.workspace?.type === 'polyrepo' ? projectConfig.workspace.repos : undefined;
     if (polyrepoWorkspace && workspaceGit?.trusted) {
       const heal = yield* Effect.promise(() => healPolyrepoWorkspaceGitignoreAsync(workspacePath, polyrepoWorkspace));
@@ -938,7 +940,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
 
       const output = String(error?.output ?? error?.message ?? '');
       if (output.includes(`Workspace docker stack for ${issueId}`) && output.includes('is not healthy')) {
-        const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, listedSince: Date.now() });
         const spawnRefusal = stackSpawnRefusalDetail(error);
         emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', failedStackHealth.reasons.length > 0 ? failedStackHealth.reasons.join('; ') : output.trim(), {
           workspacePath,

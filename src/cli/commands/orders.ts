@@ -9,8 +9,10 @@ import {
   listBooks,
   liveOrderIssueLookup,
   normalizeOrderIssueId,
+  readBookSpanningLandings,
 } from '../../lib/orders/resolver.js';
-import type { OrderIssueLookup } from '../../lib/orders/types.js';
+import type { OrderIssueLookup, SpanningLandings } from '../../lib/orders/types.js';
+import { assertNoReleaseCycle, assertOrderItemLists, proposedBook } from '../../lib/orders/validate.js';
 import {
   addItems,
   assertRestorable,
@@ -25,9 +27,12 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { listProjectsSync, resolveProjectPath, type ProjectConfig } from '../../lib/projects.js';
 import {
+  collectValues,
   commandAction,
   commitOrders,
   formatBook,
+  type ItemListFlags,
+  itemListsFromFlags,
   type OrdersCommandDeps,
   panDirFor,
   requireBook,
@@ -36,6 +41,7 @@ import {
 } from './orders-shared.js';
 import type { FlywheelRunResult } from './flywheel.js';
 import { registerOrdersEditCommands, runOrdersAddWarnings } from './orders-edit.js';
+import { registerOrdersAddEpicCommand } from './orders-add-epic.js';
 import { exitCli } from '../exit.js';
 
 export type { OrdersCommandDeps, ServerOrdersListing } from './orders-shared.js';
@@ -46,7 +52,7 @@ export interface OrdersListing {
   phases: Map<string, OrderBookPhaseView>;
 }
 
-interface OrdersAddOptions {
+interface OrdersAddOptions extends ItemListFlags {
   lane?: OrderBookLane;
   after?: string;
   reverify?: boolean;
@@ -129,16 +135,17 @@ async function defaultStartOrderBook(bookId: string, project?: ProjectConfig): P
 export async function runOrdersCreate(name: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
   const trimmed = name.trim();
   if (!trimmed) throw new Error('Order book name cannot be empty');
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await createBook(panDir, {
     id: await nextBookId(panDir, trimmed, (deps.now ?? (() => new Date()))()),
     name: trimmed,
   });
-  await commitOrders(panDir, `chore(orders): create order book ${book.id}`);
+  await commitOrders(resolved, `chore(orders): create order book ${book.id}`);
   return book;
 }
 
-export function runOrdersList(deps: OrdersCommandDeps = {}): OrdersListing {
+export function runOrdersList(deps: OrdersCommandDeps = {}, landings?: SpanningLandings): OrdersListing {
   const books = listBooks(panDirFor(deps));
   // One issue-state read for every book, not one per book.
   const issueIds = [...new Set(books.flatMap((book) => book.items.map((item) => item.issue.toUpperCase())))];
@@ -147,7 +154,7 @@ export function runOrdersList(deps: OrdersCommandDeps = {}): OrdersListing {
     const found = state.get(issueId.toUpperCase());
     return found ? [[issueId.toUpperCase(), found] as const] : [];
   }));
-  return { books, phases: deriveBookPhases(books, (book) => computeBookProgress(book, issueLookup)) };
+  return { books, phases: deriveBookPhases(books, (book) => computeBookProgress(book, issueLookup, landings)) };
 }
 
 /**
@@ -223,7 +230,9 @@ export async function runOrdersListPreferServer(deps: OrdersCommandDeps = {}): P
     return { books, phases: server.phases };
   }
   if (!deps.issueLookup) await ensureOrderIssueStore().catch(() => undefined);
-  return runOrdersList(deps);
+  // PAN-6944: a tracker-closed spanning issue lands only with its merge proof; an unreadable proof leaves it incomplete.
+  const landings = await readBookSpanningLandings(books, deps.issueLookup ?? liveOrderIssueLookup).catch(() => undefined);
+  return runOrdersList(deps, landings);
 }
 
 export async function runOrdersShow(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
@@ -237,7 +246,8 @@ export async function runOrdersAdd(
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
   if (issueIds.length === 0) throw new Error('At least one issue is required');
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   const targetLane = options.lane ?? 'A';
   const actor = deps.actor ?? process.env['OVERDECK_AGENT_ID'] ?? 'operator';
@@ -260,6 +270,7 @@ export async function runOrdersAdd(
     .map((prereq) => prereq.trim())
     .filter((prereq) => prereq.length > 0)
     .map((prereq) => prereq.toUpperCase());
+  const { memberProjects, releasePrereqs } = itemListsFromFlags(options);
   const additions: NewOrderBookItem[] = issueIds.map((issue, index) => ({
     issue: issue.toUpperCase(),
     lane: targetLane,
@@ -267,14 +278,19 @@ export async function runOrdersAdd(
     prereqs,
     reVerify: options.reverify ?? false,
     ...(options.planAtPickup ? { planAtPickup: true } : {}),
+    ...(memberProjects?.length ? { memberProjects } : {}),
+    ...(releasePrereqs?.length ? { releasePrereqs } : {}),
   }));
+  // PAN-6944: refuse bad member and release lists, and release cycles, before anything is written.
+  for (const item of additions) assertOrderItemLists(normalizeOrderIssueId(panDir, item.issue).toUpperCase(), item);
+  assertNoReleaseCycle(proposedBook(panDir, book, additions), listBooks(panDir));
   let updated = await addItems(panDir, bookId, additions, actor);
   if (options.after) {
     for (const [index, issue] of issueIds.entries()) {
       updated = await moveItem(panDir, bookId, issue, targetLane, targetOrder + index);
     }
   }
-  await commitOrders(panDir, `chore(orders): add ${issueIds.join(', ')} to ${bookId}`);
+  await commitOrders(resolved, `chore(orders): add ${issueIds.join(', ')} to ${bookId}`);
   return updated;
 }
 
@@ -283,9 +299,10 @@ export async function runOrdersRemove(
   issueId: string,
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await removeItem(panDir, bookId, issueId);
-  await commitOrders(panDir, `chore(orders): remove ${issueId.toUpperCase()} from ${bookId}`);
+  await commitOrders(resolved, `chore(orders): remove ${issueId.toUpperCase()} from ${bookId}`);
   return book;
 }
 
@@ -295,7 +312,8 @@ export async function runOrdersMove(
   options: OrdersMoveOptions,
   deps: OrdersCommandDeps = {},
 ): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   const item = book.items.find((candidate) => candidate.issue.toUpperCase() === issueId.toUpperCase());
   if (!item) throw new Error(`Issue ${issueId.toUpperCase()} is not in order book ${bookId}`);
@@ -309,7 +327,7 @@ export async function runOrdersMove(
     options.lane ?? item.lane,
     options.order ?? item.order,
   );
-  await commitOrders(panDir, `chore(orders): move ${issueId.toUpperCase()} in ${bookId}`);
+  await commitOrders(resolved, `chore(orders): move ${issueId.toUpperCase()} in ${bookId}`);
   return moved;
 }
 
@@ -324,41 +342,45 @@ export async function runOrdersStart(bookId: string, deps: OrdersCommandDeps = {
 }
 
 export async function runOrdersQueue(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'draft') throw new Error(`Order book ${bookId} must be draft before it can be queued`);
   const queued = await setStatus(panDir, bookId, 'ready');
-  await commitOrders(panDir, `chore(orders): queue order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): queue order book ${bookId}`);
   return queued;
 }
 
 export async function runOrdersUnqueue(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'ready') throw new Error(`Order book ${bookId} must be queued before it can be moved back to draft`);
   const draft = await setStatus(panDir, bookId, 'draft');
-  await commitOrders(panDir, `chore(orders): unqueue order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): unqueue order book ${bookId}`);
   return draft;
 }
 
 export async function runOrdersArchive(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'draft' && book.status !== 'ready') {
     throw new Error(`Order book ${bookId} must be draft or queued before it can be archived`);
   }
   const archived = await setStatus(panDir, bookId, 'complete');
-  await commitOrders(panDir, `chore(orders): archive order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): archive order book ${bookId}`);
   return archived;
 }
 
 export async function runOrdersUnarchive(bookId: string, deps: OrdersCommandDeps = {}): Promise<OrderBook> {
-  const panDir = panDirFor(deps);
+  const resolved = resolveOrdersProject(deps);
+  const { panDir } = resolved;
   const book = await requireBook(panDir, bookId);
   if (book.status !== 'complete') throw new Error(`Order book ${bookId} must be archived before it can be restored`);
   assertRestorable(panDir, book);
   const restored = await setStatus(panDir, bookId, 'draft');
-  await commitOrders(panDir, `chore(orders): unarchive order book ${bookId}`);
+  await commitOrders(resolved, `chore(orders): unarchive order book ${bookId}`);
   return restored;
 }
 
@@ -406,6 +428,8 @@ export function createOrdersCommand(): Command {
     .option('--reverify', 'Require PRD re-verification before pickup')
     .option('--prereqs <issues>', 'Comma-separated issues that must land first')
     .option('--plan-at-pickup', 'Write the plan when the issue starts')
+    .option('--wait-for-release <project:issue:tag>', 'Wait until an exact tag in another project contains that issue\'s merge (repeatable)', collectValues)
+    .option('--member-project <key>', 'Attach a registered member project at pickup (repeatable)', collectValues)
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issues: string[], options: OrdersAddOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersAdd(id, issues, options, { projectKey: options.project })));
@@ -478,6 +502,7 @@ export function createOrdersCommand(): Command {
     }));
 
   registerOrdersEditCommands(orders);
+  registerOrdersAddEpicCommand(orders);
 
   return orders;
 }

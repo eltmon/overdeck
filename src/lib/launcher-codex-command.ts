@@ -11,6 +11,7 @@ import { toCodexSandboxValue } from './runtimes/codex.js';
 import { shellQuoteModelId } from './model-validation.js';
 import { packageRoot } from './paths.js';
 import { shellQuote } from './shell-quote.js';
+import { codexAddDirTokens, type MemberLaunchOption } from './agents/member-harness.js';
 import {
   codexAvailableSkillsFileFor,
   codexSkillOverrideLines,
@@ -28,7 +29,7 @@ export interface CodexNativeEndpointOption {
 }
 
 /** The LauncherConfig subset the Codex command shapes read. */
-export interface CodexCommandConfig extends CodexNativeEndpointOption, SkillOverrideLaunchConfig {
+export interface CodexCommandConfig extends CodexNativeEndpointOption, SkillOverrideLaunchConfig, MemberLaunchOption {
   codexMode?: 'exec' | 'tui' | 'work-tui' | 'app-server';
   codexEffort?: string;
   codexSandboxMode?: string;
@@ -70,6 +71,8 @@ function computeCodexCommandTokens(
   wrap: SupervisorWrap,
 ): string[] {
   const codexMode = config.codexMode ?? 'exec';
+  // PAN-6944: a spanning issue's member worktrees; throws for the forms that cannot take them.
+  const addDirs = codexAddDirTokens(config.memberAddDirs, codexMode, Boolean(config.resumeSessionId));
   const developerInstructionFiles = [
     ...(config.appendSystemPromptFile ? [config.appendSystemPromptFile] : []),
     ...(config.appendSystemPromptFiles ?? []),
@@ -95,6 +98,7 @@ function computeCodexCommandTokens(
       tokens.push('resume');
     }
     addDeveloperInstructions(tokens);
+    tokens.push(...addDirs);
     if (config.resumeSessionId) {
       tokens.push(shellQuote(config.resumeSessionId));
     }
@@ -122,6 +126,7 @@ function computeCodexCommandTokens(
       tokens.push('-m', shellQuoteModelId(config.model));
     }
     addDeveloperInstructions(tokens);
+    tokens.push(...addDirs);
     if (config.resumeSessionId) {
       tokens.push(shellQuote(config.resumeSessionId));
     }
@@ -181,7 +186,7 @@ function computeCodexCommandTokens(
     tokens.push('-s', sandbox);
   }
 
-  tokens.push('--skip-git-repo-check');
+  tokens.push(...addDirs, '--skip-git-repo-check');
 
   if (isResume) {
     tokens.push(shellQuote(config.resumeSessionId!));

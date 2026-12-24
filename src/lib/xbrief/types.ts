@@ -18,7 +18,14 @@
  *   - metadata.kind: docs | api | backend | frontend | infra | test | refactor | design | spike
  *   - metadata.issueLabel: issue ID retained for compatibility with older plans
  *   - child metadata.kind: "acceptance_criterion" on child items
+ *
+ * Spanning-issue fields (PAN-6944), all optional and absent on single-project plans:
+ *   - XBriefPlan.memberProjects: every registered project key of the issue, home included
+ *   - XBriefItem.repo: the member key the task works in (absent = home); children inherit it
+ *   - XBriefItem.releasePrereqs: release tags the task waits for
  */
+
+import type { ReleasePrereq } from '@overdeck/contracts';
 
 export type XBriefEdgeType = 'blocks' | 'informs' | 'invalidates' | 'suggests';
 
@@ -29,7 +36,10 @@ export type XBriefPriority = 'critical' | 'high' | 'medium' | 'low';
 
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
 
-export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
+export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike' | 'research' | 'decision';
+
+/** PAN-7128: kinds whose items close with evidence instead of a commit. `spike` still needs a commit. */
+export const COMMITLESS_ITEM_KINDS = ['research', 'decision'] as const;
 
 export const DEFAULT_XBRIEF_ITEM_KIND: XBriefItemKind = 'backend';
 
@@ -89,6 +99,10 @@ export interface XBriefItem {
   /** RFC 3339 date-time (e.g., "2025-10-01T00:00:00Z"). NOT plain date. */
   dueDate?: string;
   metadata?: XBriefItemMetadata;
+  /** PAN-6944: member project key this task works in. Absent means the home project. */
+  repo?: string;
+  /** PAN-6944: release tags (exact names) that must exist before this task can run. */
+  releasePrereqs?: ReleasePrereq[];
   narrative?: {
     Action?: string;
     [key: string]: string | undefined;
@@ -148,6 +162,8 @@ export interface XBriefPlan {
     docsJustification?: string;
     [key: string]: unknown;
   };
+  /** PAN-6944: the spanning issue's registered project keys, home first, in host-record order. */
+  memberProjects?: string[];
   items: XBriefItem[];
   edges: XBriefEdge[];
 }
@@ -177,6 +193,41 @@ export interface XBriefDocument {
 
 export function subItemsOf(item: XBriefItem): XBriefSubItem[] {
   return item.items ?? item.subItems ?? [];
+}
+
+/**
+ * PAN-6944: the repo key for a task id (`enable`) or a child id (`enable.ac1`, or a bare `ac1` under
+ * its parent). Children inherit the parent's `repo`; the stored document is never stamped.
+ * `undefined` means the home project; `null` means no item has this id.
+ */
+export function repoForTaskId(plan: Pick<XBriefPlan, 'items'>, taskId: string): string | undefined | null {
+  const direct = plan.items.find((item) => item.id === taskId);
+  if (direct) return direct.repo;
+  const dot = taskId.indexOf('.');
+  if (dot === -1) return null;
+  const parent = plan.items.find((item) => item.id === taskId.slice(0, dot));
+  if (!parent) return null;
+  const childId = taskId.slice(dot + 1);
+  const known = subItemsOf(parent).some((sub) => sub.id === taskId || sub.id === childId);
+  return known ? parent.repo : null;
+}
+
+/**
+ * PAN-7128: true when the task id (`item`) or a child id (`item.ac1`, or a bare `ac1` under its parent)
+ * belongs to an item whose kind is commitless. Children inherit the parent's kind, as for `repoForTaskId`.
+ */
+export function isCommitlessTask(plan: Pick<XBriefPlan, 'items'>, taskId: string): boolean {
+  let item = plan.items.find((candidate) => candidate.id === taskId);
+  if (!item) {
+    const dot = taskId.indexOf('.');
+    if (dot === -1) return false;
+    const parent = plan.items.find((candidate) => candidate.id === taskId.slice(0, dot));
+    const childId = taskId.slice(dot + 1);
+    if (!parent || !subItemsOf(parent).some((sub) => sub.id === taskId || sub.id === childId)) return false;
+    item = parent;
+  }
+  const kind = item.metadata?.kind;
+  return (COMMITLESS_ITEM_KINDS as readonly string[]).includes(kind ?? '');
 }
 
 export function resolveXBriefItemKind(metadata?: Pick<XBriefItemMetadata, 'kind'>): XBriefItemKind {

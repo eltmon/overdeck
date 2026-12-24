@@ -117,6 +117,15 @@ export function idleFooter(names: readonly string[]): string {
   return `${names.length} project${names.length === 1 ? '' : 's'} with nothing to merge: ${names.join(', ')}`;
 }
 
+// PAN-6397 FR-14: the one-line merge train on Project Home.
+export const TRAIN_LINE_ON = 'Merge train on';
+export const TRAIN_LINE_OFF = 'Merge train off';
+export function trainLineWaiting(n: number): string {
+  return '· ' + n + ' waiting to merge';
+}
+export const TRAIN_LINE_DETAILS = 'Details';
+export const TRAIN_LINE_HIDE = 'Hide details';
+
 export const LOADING_LINE = 'Loading the merge train…';
 export const MERGE_BACKEND_UNAVAILABLE = 'Merge backend unavailable: nothing merges automatically until GitHub App credentials or gh CLI authentication are configured.';
 export const NO_PROJECTS_LINE = 'No projects are registered, so there is no merge train to show.';
@@ -171,6 +180,11 @@ export function cooldownPill(mergeAt: string | null, now: number): string {
 export function mergingPill(step: MergeStepKey | null): string {
   const index = step ? MERGE_STEPS.findIndex((s) => s.key === step) : -1;
   return index >= 0 ? `Merging · step ${index + 1} of ${MERGE_STEPS.length}` : 'Merging';
+}
+
+/** "Waits for 20 checks of #7227": the server's note as a sentence start. */
+export function waitingPill(note: string): string {
+  return note.charAt(0).toUpperCase() + note.slice(1);
 }
 
 export const FAILED_PILL = 'Last merge failed';

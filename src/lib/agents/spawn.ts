@@ -30,7 +30,8 @@ import { writeBridgeToken } from '../bridge-token.js';
 import { exactPaneTarget, setOption } from '../tmux.js';
 import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { AgentNameTakenError } from '../terminal-backends/types.js';
-import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
+import { AgentAlreadyRunningError, claimAgentStart, withAgentStartClaim, type StartClaim } from './start-claim.js';
+import { logAgentLifecycle } from '../persistent-logger.js';
 import { toPaneRole } from '../terminal-backends/tmux.js';
 import { assertWorkStartAllowed } from './workflow-start-gate.js';
 import {
@@ -108,13 +109,13 @@ import { buildRegisteredSlotPrompt, ensureRegisteredSlotWorktree } from './regis
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
-import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
+import { assertSpawnAdmitted } from './spawn-admission.js';
 import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
-  await assertRoleRunsOnPipeline(issueId, role);
-  if (role !== 'work') return spawnRunWithoutConsentClaim(issueId, role, options);
+  await assertSpawnAdmitted(issueId, role);
+  if (role !== 'work') return withAgentStartClaim(options.agentId ?? runAgentId(issueId, role, options.subRole), () => spawnRunWithoutConsentClaim(issueId, role, options)); // PAN-6982: a reload-killed launcher is told from a slow one by its claim
 
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const resolvedOptions = { ...options, startedBy };
@@ -474,7 +475,7 @@ async function spawnRunWithoutConsentClaim(
       model: selectedModel,
       ...(options.parentId ? { parent: options.parentId } : {}),
     },
-  }).then((pane) => { launchedPane = pane; Object.assign(state, { backend: pane.backend, paneId: pane.paneId, terminalId: pane.terminalId }); });
+  }).then((pane) => { launchedPane = pane; Object.assign(state, { backend: pane.backend, paneId: pane.paneId, terminalId: pane.terminalId }); logAgentLifecycle(agentId, `launch: pane up (${role}); the kickoff and markAgentRunning follow`); });
   if (resolvedHarness === 'kimi-code') {
     try {
       rawSessionId = await launchAndCaptureManagedKimiSession({
@@ -532,7 +533,7 @@ async function spawnRunWithoutConsentClaim(
       }
     } else if (shouldDeliverPromptViaPi) {
       try {
-        await writeOhmypiAgentPrompt(agentId, prompt);
+        await writeOhmypiAgentPrompt(agentId, prompt, undefined, 'spawnRun:initial-prompt');
         if (tracksKickoffDelivery) {
           state.kickoffDelivered = true;
           await Effect.runPromise(saveAgentState(state));
@@ -570,7 +571,7 @@ async function spawnRunWithoutConsentClaim(
         // Kimi Code's own readiness (readinessKind 'kimi-session-signal') is a
         // pane-scan, not a hook file — waitForPromptReady dispatches correctly.
         const timeout = getHarnessBehavior(resolvedHarness).readyTimeoutSeconds;
-        const ready = await waitForPromptReady(agentId, resolvedHarness, timeout);
+        const ready = await waitForPromptReady(agentId, resolvedHarness, timeout).catch(async (error: unknown) => { await closeBackendPane(launchedPane); await Effect.runPromise(stopAgent(agentId)).catch(() => {}); throw error; }); // PAN-7018: a host left up without its brief reads as a live agent
         if (ready) {
           await new Promise<void>((resolve) => setTimeout(resolve, 500));
           try {
@@ -940,7 +941,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     }
   } else if (prompt && getHarnessBehavior(resolvedHarness).usesRpcFifo) {
     try {
-      await writeOhmypiAgentPrompt(agentId, prompt);
+      await writeOhmypiAgentPrompt(agentId, prompt, undefined, 'spawnAgent:initial-prompt');
       if (tracksKickoffDelivery) {
         state.kickoffDelivered = true;
         saveAgentStateSync(state);

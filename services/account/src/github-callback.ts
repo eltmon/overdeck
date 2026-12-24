@@ -7,6 +7,7 @@
  */
 import * as accountSession from './account-page/session.ts';
 import * as adminSession from './admin/session.ts';
+import * as connectInstall from './connect-install.ts';
 import { sha256Hex } from './crypto.ts';
 import * as deviceFlow from './device-flow.ts';
 import type { Handler, RequestContext } from './env.ts';
@@ -35,6 +36,7 @@ export const defaultHandlers: PurposeHandlers = {
   admin: { onIdentity: adminSession.onGitHubIdentity, onDenied: adminSession.onGitHubDenied },
   account: { onIdentity: accountSession.onGitHubIdentity, onDenied: accountSession.onGitHubDenied },
   'mcp-gateway': { onIdentity: mcpGateway.onGitHubIdentity, onDenied: mcpGateway.onGitHubDenied },
+  'connect-install': { onIdentity: connectInstall.onGitHubIdentity, onDenied: connectInstall.onGitHubDenied },
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';

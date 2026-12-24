@@ -19,6 +19,7 @@ import { pack, type TimelapseData } from '@overdeck/timelapse';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { closeContextQuietly } from './fixtures/route-teardown.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
 test.setTimeout(120_000);
 test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } });
@@ -58,11 +59,12 @@ async function openTimelapse(context: BrowserContext): Promise<Page> {
   await page.route('**/api/registered-projects', (route) =>
     route.fulfill({ json: [{ key: 'alpha', name: 'Alpha', path: '/nonexistent/alpha' }] }),
   );
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/projects/alpha/timelapse', (route) =>
     route.fulfill({ json: { status: 'ready', headSha: 'f'.repeat(40), forkT: null, data: pack(fixtureData()) } }),
   );
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/command-deck/Alpha`, { waitUntil: 'domcontentloaded' });
   await page.locator('#pan-recovery-overlay').evaluate((el) => el.remove()).catch(() => {});

@@ -100,7 +100,7 @@ vi.mock('node:http', () => ({
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
-import { codexConversationPendingInput, handleConversationCodexApproval, handleConversationThinkingLevel } from '../conversation-delivery.js';
+import { codexApprovalCaller, codexConversationPendingInput, handleConversationCodexApproval, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../push/operator-answers.js';
 
 function noted(key: string): boolean {
@@ -248,7 +248,8 @@ describe('conversation codex approvals', () => {
     transport = 'tui';
     paneIoBackend = 'tmux';
 
-    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+    // The rollout lookup is real file I/O, which fake timers do not wait for.
+    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: false }, { rolloutPath: async () => null });
     await vi.advanceTimersByTimeAsync(70);
     await handled;
 
@@ -266,12 +267,154 @@ describe('conversation codex approvals', () => {
     paneIoBackend = 'herdr';
     paneIoMocks.sendKey.mockClear();
 
-    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+    // The rollout lookup is real file I/O, which fake timers do not wait for.
+    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: false }, { rolloutPath: async () => null });
     await vi.advanceTimersByTimeAsync(70);
     await handled;
 
     expect(paneIoMocks.sendKey).toHaveBeenNthCalledWith(1, 'Down');
     expect(paneIoMocks.sendKey).toHaveBeenNthCalledWith(2, 'Enter');
     expect(sendRawKeystroke).not.toHaveBeenCalled();
+  });
+
+  // PAN-6975: hooks the operator has not trusted are one pending input, answered only by the operator.
+  describe('Codex hooks review', () => {
+    const conv = { id: 1, name: 'conv-test', tmuxSession: 'conv-test', harness: 'codex' } as never;
+    const review = {
+      id: 'abc123',
+      hooks: [{
+        key: '/repo/.codex/hooks.json:stop:0:0',
+        eventName: 'stop',
+        source: 'project',
+        sourcePath: '/repo/.codex/hooks.json',
+        command: 'impeccable hook',
+        currentHash: 'sha256:new',
+        trustStatus: 'untrusted',
+      }],
+    };
+    const toolUseId = 'codex-approval:conv-test:hooks-review:abc123';
+
+    it('raises one pending input naming the hook, with Trust and Run without these hooks', async () => {
+      seedAppServerFiles();
+      nextResponses.push({ pendingRequests: [], hooksReview: review });
+
+      const result = await codexConversationPendingInput(conv, true, '2026-12-21T00:00:00.000Z');
+
+      expect(result.kinds).toEqual(['permissionRequest']);
+      expect(result.approval?.toolUseId).toBe(toolUseId);
+      expect(result.approval?.questions).toHaveLength(1);
+      expect(result.approval?.questions[0]?.question).toContain('1 Codex hook needs review');
+      expect(result.approval?.questions[0]?.question).toContain('impeccable hook');
+      expect(result.approval?.questions[0]?.options.map((o) => o.label)).toEqual(['1. Trust', '2. Run without these hooks']);
+    });
+
+    it('shows a pending command approval before the hooks review', async () => {
+      seedAppServerFiles();
+      nextResponses.push({ pendingRequests: [{ id: 71, method: 'item/commandExecution/requestApproval', params: { command: 'ls' } }], hooksReview: review });
+
+      const result = await codexConversationPendingInput(conv, true, '2026-12-21T00:00:00.000Z');
+
+      expect(result.approval?.toolUseId).toBe('codex-approval:conv-test:71');
+    });
+
+    it('posts the trust decision for the operator', async () => {
+      seedAppServerFiles();
+      nextResponses.push({ hooksReview: review }, { ok: true, decision: 'trust', trusted: 1 });
+
+      const response = await handleConversationCodexApproval('conv-test', { optionNumber: 1, toolUseId }, { operator: true });
+
+      expect(response.status).toBe(200);
+      expect(httpBodies).toEqual([{ op: 'status' }, { op: 'hooks-review', decision: 'trust', reviewId: 'abc123' }]);
+      expect(noted(`auq:${toolUseId}`)).toBe(true);
+    });
+
+    it('maps option 2 to running without the hooks', async () => {
+      seedAppServerFiles();
+      nextResponses.push({ hooksReview: review }, { ok: true, decision: 'skip' });
+
+      await handleConversationCodexApproval('conv-test', { optionNumber: 2, toolUseId }, { operator: true });
+
+      expect(httpBodies[1]).toEqual({ op: 'hooks-review', decision: 'skip', reviewId: 'abc123' });
+    });
+
+    it('counts only the operator credentials as the operator', () => {
+      const operator = (credential: unknown) => codexApprovalCaller(credential as never).operator;
+      expect(operator({ kind: 'internal-token' })).toBe(true);
+      expect(operator({ kind: 'root-session' })).toBe(true);
+      expect(operator({ kind: 'device', deviceId: 'd', scopes: ['approve'] })).toBe(true);
+      expect(operator({ kind: 'phone', tokenId: 't', clientId: 'c', phoneKey: 'k', scopes: ['approve'] })).toBe(true);
+      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: 'operator', access: 'operator' })).toBe(false);
+      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: {}, access: 'agent-fenced' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], agentId: 'conv-test', agentKind: 'conversation', role: 'conversation' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], oauthClientId: 'client' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'] })).toBe(false);
+      expect(operator({ kind: 'connector', tokenId: 't', clientId: 'c', connectorKey: 'k', scopes: ['approve'] })).toBe(false);
+      expect(operator({ kind: 'member', tokenId: 't', userId: 'u', orgId: 'o', login: 'l', scopes: [] })).toBe(false);
+      expect(operator(null)).toBe(false);
+    });
+
+    it('names a hooks review id so trigger delivery does not hold on it', () => {
+      expect(isCodexHooksReviewToolUseId(toolUseId)).toBe(true);
+      expect(isCodexHooksReviewToolUseId('codex-approval:conv-test:71')).toBe(false);
+      expect(isCodexHooksReviewToolUseId(undefined)).toBe(false);
+    });
+
+    it('refuses an agent caller before reading or writing anything', async () => {
+      seedAppServerFiles();
+
+      const response = await handleConversationCodexApproval('conv-test', { optionNumber: 1, toolUseId });
+
+      expect(response.status).toBe(403);
+      expect(httpBodies).toHaveLength(0);
+    });
+
+    it('refuses an answer for a review that changed', async () => {
+      seedAppServerFiles();
+      nextResponses.push({ hooksReview: { ...review, id: 'other' } });
+
+      const response = await handleConversationCodexApproval('conv-test', { optionNumber: 1, toolUseId }, { operator: true });
+
+      expect(response.status).toBe(409);
+      expect(httpBodies).toEqual([{ op: 'status' }]);
+    });
+
+    it('surfaces the native CLI hook prompt on tui transport without its Review hooks row, and refuses an agent answer', async () => {
+      transport = 'tui';
+      const hooksPrompt = {
+        reason: 'tool_permission' as const,
+        prompt: 'Hooks need review\n2 hooks are new or changed.\nHooks can run outside the sandbox after you trust them.\n› 1. Review hooks\n2. Trust all and continue\n3. Continue without trusting (hooks won\'t run)\nenter confirm · esc skip',
+      };
+      vi.mocked(detectAwaitingInputForAgent).mockResolvedValueOnce(hooksPrompt).mockResolvedValueOnce(hooksPrompt);
+
+      const result = await codexConversationPendingInput(conv, true, '2026-12-21T00:00:00.000Z');
+      expect(result.kinds).toEqual(['permissionRequest']);
+      expect(result.approval?.questions[0]?.header).toBe('Codex hooks');
+      expect(result.approval?.questions[0]?.options.map((o) => o.label)).toEqual([
+        '2. Trust all and continue',
+        "3. Continue without trusting (hooks won't run)",
+      ]);
+
+      const response = await handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+      expect(response.status).toBe(403);
+      expect(sendRawKeystroke).not.toHaveBeenCalled();
+    });
+
+    it('moves from the live cursor row when the operator answers the native CLI prompt', async () => {
+      vi.useFakeTimers();
+      transport = 'tui';
+      paneIoBackend = 'tmux';
+      vi.mocked(detectAwaitingInputForAgent).mockResolvedValueOnce({
+        reason: 'tool_permission',
+        prompt: 'Hooks need review\n1 hook is new or changed.\n1. Review hooks\n2. Trust all and continue\n› 3. Continue without trusting (hooks won\'t run)\nenter confirm · esc skip',
+      });
+
+      const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: true });
+      await vi.advanceTimersByTimeAsync(70);
+      expect((await handled).status).toBe(200);
+
+      expect(sendRawKeystroke).toHaveBeenNthCalledWith(1, 'conv-test', 'Up', 'codex-approval');
+      expect(sendRawKeystroke).toHaveBeenNthCalledWith(2, 'conv-test', 'Enter', 'codex-approval');
+      expect(sendRawKeystroke).toHaveBeenCalledTimes(2);
+    });
   });
 });

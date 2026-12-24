@@ -2,10 +2,13 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getForgeAdapter, type ForgeType } from '../forge.js';
 import {
+  artifactRepository,
   ensureMergeSetForIssue,
+  getMergeSet,
   type MergeSet,
 } from '../merge-set.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { reviewedHeadsForMerge } from './reviewed-heads-record.js';
 
 const execAsync = promisify(exec);
@@ -18,6 +21,10 @@ export interface MergeCompletenessRepoResult {
   aheadCount: number;
   artifactUrl?: string;
   artifactId?: string;
+  /** PAN-6944: the head commit of the merged PR, for a spanning member proven merged; teardown checks its worktree holds nothing beyond it. */
+  mergedHeadSha?: string;
+  /** PAN-7123: when a spanning member proven merged was merged, when its forge says so. */
+  mergedAt?: string;
   reason: string;
 }
 
@@ -157,7 +164,148 @@ async function reviewedHeadInMergedArtifact(
   }
 }
 
-export async function assessRepoMergeCompleteness(repo: RepoToAssess, issueId: string): Promise<MergeCompletenessRepoResult> {
+/** PAN-6944: the merge verdict of a spanning issue, proven member by member from each member's forge. */
+export interface MemberMergeVerdict {
+  merged: boolean;
+  reason: string;
+  /** Members whose own PR is proven merged. */
+  landed: number;
+  /** Members the issue spans, home included. */
+  required: number;
+  repos: MergeCompletenessRepoResult[];
+  /** Set when no member is definitely unmerged but some could not be read. */
+  unreadable?: true;
+}
+
+type MemberRow = Pick<RepoToAssess, 'repoKey' | 'repoPath' | 'forge' | 'sourceBranch' | 'targetBranch' | 'artifactUrl' | 'artifactId'>;
+
+/**
+ * PAN-6944: one member counts as landed only when its own forge reports a
+ * merged PR from its source branch (`memberSourceBranch`: `feature/<issue>` or
+ * an adopted PR's own branch) into the target the membership record holds,
+ * in the recorded repository, not from a fork, and, when the server recorded a
+ * reviewed head, holding that head (equal for a squash merge, else an
+ * ancestor). The forge is the only evidence: a deleted source branch, a branch
+ * with no commits ahead or a closed unmerged PR is never a landing.
+ */
+async function proveMemberMerged(issueId: string, member: ResolvedIssueMember, row: MemberRow | undefined): Promise<MergeCompletenessRepoResult> {
+  const result = (state: MergeCompletenessRepoState, reason: string, artifact: { url?: string; id?: string; headSha?: string; mergedAt?: string } = {}): MergeCompletenessRepoResult => ({
+    repoKey: member.key, state, aheadCount: 0, reason,
+    ...(artifact.url ? { artifactUrl: artifact.url } : {}), ...(artifact.id ? { artifactId: artifact.id } : {}),
+    ...(state === 'merged' && artifact.headSha?.trim() ? { mergedHeadSha: artifact.headSha.trim() } : {}),
+    ...(state === 'merged' && artifact.mergedAt ? { mergedAt: artifact.mergedAt } : {}),
+  });
+  if (!row) return result('unmerged', `${member.key} has no row in the merge set, so no PR of it was recorded`);
+  const target = member.entry.targetBranch;
+  if (row.targetBranch !== target) {
+    return result('unverifiable', `${member.key} merge set row targets ${row.targetBranch}, but the member targets ${target}`);
+  }
+  const sourceBranch = memberSourceBranch(issueId, member.entry);
+  const separator = member.entry.repository.indexOf(':');
+  const kind = member.entry.repository.slice(0, separator);
+  const repository = member.entry.repository.slice(separator + 1);
+  const onForge = kind === 'github' || kind === 'gitlab';
+  try {
+    const merged = await getForgeAdapter(onForge ? kind : row.forge).findMergedArtifact({
+      sourceBranch,
+      targetBranch: target,
+      artifactUrl: row.artifactUrl,
+      artifactId: row.artifactId,
+      cwd: row.repoPath,
+      ...(onForge ? { repository } : {}),
+    });
+    if (!merged) return result('unmerged', `${member.key} has no merged PR from ${sourceBranch} into ${target}${row.artifactUrl ? ` (${row.artifactUrl})` : ''}`);
+    const link = merged.url ?? merged.id ?? 'its merged PR';
+    const named = merged.url ? artifactRepository(merged.url) : null;
+    if (!named || named.path !== repository) {
+      return result('unverifiable', `${member.key} merged PR ${link} does not name the member repository ${member.entry.repository}`);
+    }
+    if (merged.isCrossRepository === true) return result('unmerged', `${member.key} merged PR ${link} comes from a fork`);
+    if (merged.baseRefName !== undefined && merged.baseRefName !== target) {
+      return result('unmerged', `${member.key} merged PR ${link} went into ${merged.baseRefName}, not ${target}`);
+    }
+    const reviewed = await reviewedHeadsForMerge(issueId);
+    const reviewedHead = 'heads' in reviewed ? reviewed.heads[member.key]?.trim() : undefined;
+    // A squash merge's PR head is the reviewed head itself; only a door merge on top needs git.
+    if (reviewedHead && merged.headSha?.trim() !== reviewedHead) {
+      const covered = await reviewedHeadInMergedArtifact({ ...row, repoKey: member.key, required: true }, issueId, merged);
+      if (covered && !covered.covered) {
+        return result('unmerged', `${member.key} merged PR ${link} does not hold the reviewed head ${reviewedHead.slice(0, 12)}, so it is an earlier merge`);
+      }
+    }
+    return result('merged', `${member.key} PR ${link} is merged into ${target}`, merged);
+  } catch (error) {
+    return result('unverifiable', `${member.key} merge state is unverifiable: ${errorMessage(error)}`);
+  }
+}
+
+/**
+ * PAN-6944: the merge proof of a spanning issue. Every member of the host
+ * record must have its own merged PR (see {@link proveMemberMerged}); PR links
+ * come from the stored merge set, which this never builds or writes, so a
+ * missing set refuses instead of falling back to a single-repo answer. A
+ * membership or merge-set read failure refuses too.
+ */
+export async function verifyEveryMemberPr(issueId: string): Promise<MemberMergeVerdict> {
+  let members: ResolvedIssueMember[] | null;
+  let mergeSet: MergeSet | null;
+  try {
+    members = resolveIssueMembers(issueId);
+    mergeSet = getMergeSet(issueId);
+  } catch (error) {
+    return { merged: false, reason: `Member merge state of ${issueId} is unverifiable: ${errorMessage(error)}`, landed: 0, required: 0, repos: [], unreadable: true };
+  }
+  if (!members || members.length < 2) {
+    return { merged: false, reason: `${issueId} has no member projects to prove merged`, landed: 0, required: 0, repos: [], unreadable: true };
+  }
+  if (!mergeSet) {
+    return { merged: false, reason: `${issueId} spans ${members.length} projects but has no merge set, so no member PR can be proven merged`, landed: 0, required: members.length, repos: [] };
+  }
+  const rows = new Map(mergeSet.repos.map((row) => [row.repoKey, row]));
+  const repos = await Promise.all(members.map((member) => proveMemberMerged(issueId, member, rows.get(member.key))));
+  const landed = repos.filter((repo) => repo.state === 'merged').length;
+  if (landed === repos.length) {
+    return { merged: true, reason: `Every member PR is merged (${landed} of ${landed}): ${repos.map((repo) => repo.reason).join('; ')}`, landed, required: repos.length, repos };
+  }
+  const blockers = repos.filter((repo) => repo.state !== 'merged');
+  const unreadable = blockers.every((repo) => repo.state === 'unverifiable');
+  return {
+    merged: false,
+    reason: `${landed} of ${repos.length} member PRs merged: ${blockers.map((repo) => repo.reason).join('; ')}`,
+    landed,
+    required: repos.length,
+    repos,
+    ...(unreadable ? { unreadable: true as const } : {}),
+  };
+}
+
+/** PAN-6944: one member row of a spanning issue, judged by the member proof only. */
+async function assessMemberRepo(repo: RepoToAssess, issueId: string): Promise<MergeCompletenessRepoResult> {
+  try {
+    const member = resolveIssueMembers(issueId)?.find((candidate) => candidate.key === repo.repoKey);
+    if (member) return await proveMemberMerged(issueId, member, repo);
+    return { repoKey: repo.repoKey, state: 'unverifiable', aheadCount: 0, reason: `${repo.repoKey} is not a member project of ${issueId}` };
+  } catch (error) {
+    return { repoKey: repo.repoKey, state: 'unverifiable', aheadCount: 0, reason: `${repo.repoKey} merge state is unverifiable: ${errorMessage(error)}` };
+  }
+}
+
+/**
+ * `spanning` (PAN-6944): whether the issue spans registered projects, when the
+ * caller already knows it from the merge set it resolved (`getMergeSet` derives
+ * a set's layout from the membership record). Omitted, the record is read here;
+ * a failed read is unverifiable, never merged.
+ */
+export async function assessRepoMergeCompleteness(repo: RepoToAssess, issueId: string, spanning?: boolean): Promise<MergeCompletenessRepoResult> {
+  if (spanning === undefined) {
+    try {
+      spanning = hasRegisteredMembers(issueId);
+    } catch (error) {
+      return { repoKey: repo.repoKey, state: 'unverifiable', aheadCount: 0, reason: `${repo.repoKey} merge state is unverifiable: ${errorMessage(error)}` };
+    }
+  }
+  if (spanning) return assessMemberRepo(repo, issueId);
+
   if (!repo.required) {
     return {
       repoKey: repo.repoKey,
@@ -283,6 +431,11 @@ export async function assessMergeCompleteness(
   issueId: string,
   labels: string[] = [],
 ): Promise<MergeCompletenessResult> {
+  // PAN-6944: a spanning issue is complete only when every member PR is proven merged. A failed membership read throws.
+  if (hasRegisteredMembers(issueId)) {
+    const verdict = await verifyEveryMemberPr(issueId);
+    return { complete: verdict.merged, repos: verdict.repos, summary: verdict.reason };
+  }
   const resolved = resolveRepos(issueId, labels);
   if (!resolved.repos || resolved.repos.length === 0) {
     const repos: MergeCompletenessRepoResult[] = [];

@@ -5,8 +5,10 @@
 // the dock is open, the active tab, its width, and the transient state a
 // caller asked for: reveal/diff/scope, the Search tab's folder (`searchPath`),
 // an `openSeq` that counts `openDock` calls (so a tab can react to a repeat
-// open), the Go to file flag (`quickOpen`) and a root override with the pane
-// it belongs to (`rootOverrideAnchor`, B-D17). Only `open`, `tab` and `width`
+// open), the Go to file flag (`quickOpen`), a root override with the pane
+// it belongs to (`rootOverrideAnchor`, B-D17), the opening last shown
+// beside the page (`besideSeq`, PAN-7073), and a count of files the Stage
+// has opened (`fileOpenSeq`, PAN-7073). Only `open`, `tab` and `width`
 // persist, as JSON under
 // `overdeck.dock.<deckKey>`; every read and write is in try/catch, and a
 // corrupt stored field hydrates its default.
@@ -71,6 +73,10 @@ export interface DockState {
   openSeq: number
   /** Go to file is open; shared by the Stage + menu and the dock, never persisted. */
   quickOpen: boolean
+  /** The openSeq last shown beside the page (PAN-7073): that opening never turns into an overlay. Never persisted. */
+  besideSeq?: number
+  /** Counts files opened through the Stage's openBeside (PAN-7073); never persisted. */
+  fileOpenSeq?: number
 }
 
 export interface WorkDockStore {
@@ -99,6 +105,10 @@ export interface WorkDockStore {
   setWidth(deckKey: string, width: number): void
   /** Sets the override and its anchor pane; `rootId` undefined clears both. */
   setRootOverride(deckKey: string, rootId: string | undefined, anchorPaneId?: string): void
+  /** The dock is shown beside the page: remember which opening this is. */
+  noteBeside(deckKey: string): void
+  /** A file was opened in the deck: an overlay dock closes so the file is visible. */
+  noteFileOpened(deckKey: string): void
 }
 
 export function dockStorageKey(deckKey: string): string {
@@ -217,6 +227,18 @@ export const useWorkDockStore = create<WorkDockStore>((set, get) => {
       const next: DockState = { ...rest, rootOverride: rootId }
       if (anchorPaneId !== undefined) next.rootOverrideAnchor = anchorPaneId
       commit(deckKey, next)
+    },
+
+    noteBeside: (deckKey) => {
+      const deck = get().byDeck[deckKey]
+      if (!deck || deck.besideSeq === deck.openSeq) return
+      commit(deckKey, { ...deck, besideSeq: deck.openSeq })
+    },
+
+    noteFileOpened: (deckKey) => {
+      const deck = get().byDeck[deckKey]
+      if (!deck) return
+      commit(deckKey, { ...deck, fileOpenSeq: (deck.fileOpenSeq ?? 0) + 1 })
     },
   }
 })

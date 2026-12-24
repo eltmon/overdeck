@@ -73,9 +73,13 @@ describe('activity labels (FR-5)', () => {
       'blocked.declared', 'blocked.woken',
       'handoff.requested', 'handoff.deferred', 'handoff.retried', 'handoff.started', 'handoff.abandoned', 'planning.finalized',
       'workspace.adopted', 'workspace.adoption-failed', 'workspace.synced-to-pr-head',
+      'members.adopted',
       'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
+      'operator.push-requested', 'operator.push-observed',
       'stack.reclaimed', 'stack.restored', 'stack.evicted',
-      'close-out.deploy-observed',
+      'close-out.completed', 'close-out.deploy-observed',
+      'reopen.reset',
+      'release.accepted',
     ];
     expect(Object.keys(JOURNAL_ACTIVITY_LABELS).sort()).toEqual([...types].sort());
     for (const label of Object.values(JOURNAL_ACTIVITY_LABELS)) {

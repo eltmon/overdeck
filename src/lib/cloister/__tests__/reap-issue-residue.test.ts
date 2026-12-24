@@ -15,10 +15,25 @@ const mocks = vi.hoisted(() => ({
   ),
   agentsDir: '',
   reapWorkerWorktrees: vi.fn(async () => [] as string[]),
-  getWorkspaceForIssue: vi.fn((): { id: string; name: string } | null => null),
+  getWorkspaceForIssue: vi.fn((): { id: string; name: string; path: string } | null => null),
   archiveWorkspace: vi.fn(async () => {}),
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
+  isAdoptedBranch: vi.fn((_issueId: string, _branch: string) => false),
+}));
+
+// PAN-7128: ordinary issues unless a test marks one operator-push.
+const pushPolicy = vi.hoisted(() => ({ refusal: null as string | null }));
+// PAN-7304: the reaper asks the tracker once more right before it deletes.
+vi.mock('../issue-closed.js', () => ({ confirmClosedForRemoval: vi.fn(async () => null) }));
+
+vi.mock('../../projects/push-policy.js', () => ({
+  operatorPushRefusal: () => pushPolicy.refusal,
+  issuePushPolicy: () => (pushPolicy.refusal ? 'operator' : 'agent'),
+}));
+
+vi.mock('../../workspace-manager/issue-members.js', () => ({
+  isAdoptedBranch: mocks.isAdoptedBranch,
 }));
 
 // PAN-6734: the local branch goes through deleteLocalBranch, never `git branch -D`.
@@ -76,7 +91,8 @@ vi.mock('../../workspace-manager/docker.js', () => ({
   teardownWorkspaceDockerByName: mocks.teardownWorkspaceDockerByName,
 }));
 
-vi.mock('../../paths.js', () => ({
+vi.mock('../../paths.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../paths.js')>()),
   get AGENTS_DIR() {
     return mocks.agentsDir;
   },
@@ -102,6 +118,7 @@ describe('reapIssueResidue', () => {
     });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['merged']);
     mocks.checkWorkspaceUncommittedWork.mockResolvedValue({ clean: true, checked: [] });
+    mocks.isAdoptedBranch.mockReturnValue(false);
     mocks.teardownWorkspaceDockerByName.mockResolvedValue({
       networkRemoved: true,
       steps: ['Stopped Docker stack'],
@@ -152,6 +169,32 @@ describe('reapIssueResidue', () => {
     expect(actions).toContain('deleted local branch feature/pan-2054');
     expect(mocks.exec.mock.calls.some((call) => String(call[0]) === 'git push origin --delete "feature/pan-2054"')).toBe(true);
     expect(mocks.killSession).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps an adopted PR\'s branch, locally and on origin (PAN-6983)', async () => {
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
+    mocks.isAdoptedBranch.mockReturnValue(true);
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.isAdoptedBranch).toHaveBeenCalledWith('PAN-2054', 'feature/pan-2054');
+    expect(actions).toContain('kept adopted branch feature/pan-2054');
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+  });
+
+  it('deletes the local branch and keeps the remote one for an operator-push issue (PAN-7128 ac4)', async () => {
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
+    pushPolicy.refusal = 'push_policy is operator for PAN-2054';
+    try {
+      const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+      expect(mocks.deleteLocalBranch).toHaveBeenCalledWith(projectPath, 'feature/pan-2054', { force: true });
+      expect(actions).toContain('kept remote branch feature/pan-2054 (push_policy is operator)');
+      expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+    } finally {
+      pushPolicy.refusal = null;
+    }
   });
 
   it('preserves agent JSONL transcripts while reaping runtime residue', async () => {
@@ -343,7 +386,7 @@ describe('reapIssueResidue', () => {
   it('reports a workspace the removal door cannot remove and keeps its row (PAN-5959)', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
     mkdirSync(workspacePath, { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
     failGitWorktreeRemove();
     mocks.removeWorkspaceDirectory.mockRejectedValue(new Error('Docker fallback also failed'));
 
@@ -367,20 +410,35 @@ describe('reapIssueResidue', () => {
     expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
   });
 
-  it('PAN-5233: archives the issue workspace row once the worktree directory is gone', async () => {
+  it('PAN-5233/PAN-7130: archives a merged issue\'s row exactly once once the worktree directory is gone', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
     mkdirSync(workspacePath, { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
 
     const actions = await reapIssueResidue(projectPath, 'pan-2054');
 
     expect(mocks.getWorkspaceForIssue).toHaveBeenCalledWith('PAN-2054');
+    expect(mocks.archiveWorkspace).toHaveBeenCalledTimes(1);
     expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
     expect(actions).toContain('archived workspace row feature-pan-2054');
   });
 
+  it('PAN-7130: archives the row of an unmerged issue whose folder is already gone', async () => {
+    // The project's workspaces/ dir exists; only this feature's folder is gone.
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
+    mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
+    expect(actions).toContain('archived workspace row feature-pan-2054');
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+  });
+
   it('PAN-5233: archives the row when the directory was already removed', async () => {
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
 
     await reapIssueResidue(projectPath, 'PAN-2054');
 
@@ -389,7 +447,7 @@ describe('reapIssueResidue', () => {
 
   it('PAN-5233: keeps the row when the branch is unmerged and the directory stays', async () => {
     mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
 
     await reapIssueResidue(projectPath, 'PAN-2054');

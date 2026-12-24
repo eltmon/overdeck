@@ -7,6 +7,7 @@
  */
 import { runGh } from '../github-quota/run-gh.js';
 import { fetchPullRequestByNumber, type IssuePrEndpointResponse, type IssuePullRequestData } from '../overdeck/pull-requests.js';
+import { requiresMergeSet } from '../merge-set.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import type { LifecycleContext } from './types.js';
@@ -15,7 +16,7 @@ import { mergeCommitOidOf, mergedIntoTargetRefusal, resolveTargetComparison } fr
 const CLOSING_PRS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) {
     closedByPullRequestsReferences(first: 50, includeClosedPrs: true) {
-      nodes { number state mergedAt repository { nameWithOwner } }
+      nodes { number state mergedAt headRefName repository { nameWithOwner } }
     }
   } }
 }`;
@@ -24,6 +25,7 @@ export interface ClosingPullRequestRef {
   number: number;
   state: string;
   mergedAt?: string | null;
+  headRefName?: string;
   repository: { nameWithOwner: string };
 }
 
@@ -39,18 +41,27 @@ export interface ClosingPullRequestDeps {
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
   fetchPullRequest: (issueId: string, repoArg: string, prNumber: number) => Promise<IssuePrEndpointResponse>;
   resolveRepos: (issueId: string) => ResolvedProjectRepo[] | null;
+  /**
+   * PAN-6944: the issue spans registered projects, so one PR cannot prove it
+   * landed. `requiresMergeSet` without the project's config by default: the
+   * repo count already covers an umbrella project. A failed read throws.
+   */
+  spansProjects?: (issueId: string) => boolean;
+}
+
+/** Every pull request GitHub links to the issue by a closing reference, merged or not. Throws when the read fails. */
+export async function listClosingPullRequests({ owner, repo, number }: NonNullable<LifecycleContext['github']>): Promise<ClosingPullRequestRef[]> {
+  const { stdout } = await runGh(
+    ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
+    { timeout: 15000 },
+  );
+  const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
+  return nodes as ClosingPullRequestRef[];
 }
 
 const defaultDeps: ClosingPullRequestDeps = {
-  listClosingPullRequests: async ({ owner, repo, number }) => {
-    const { stdout } = await runGh(
-      ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
-      { timeout: 15000 },
-    );
-    const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
-    if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
-    return nodes as ClosingPullRequestRef[];
-  },
+  listClosingPullRequests,
   fetchPullRequest: fetchPullRequestByNumber,
   resolveRepos: resolveProjectReposForIssue,
 };
@@ -82,6 +93,18 @@ export async function applyClosingPullRequest(
   if (branchAbsent) merged.status = 'pass';
 }
 
+/**
+ * PAN-7265: a pull request of another branch may have finished the issue after its own one merged. The rows for
+ * green CI on main and for the deploy then read that merge.
+ */
+export function applyFinishingMerge(ctx: LifecycleContext, merged: { status: string; observed: string; mergedAt?: string; mergeCommit?: string }): void {
+  const finishing = ctx.finishingMerge;
+  if (merged.status !== 'pass' || !finishing?.mergeCommit || !(Date.parse(finishing.mergedAt) > Date.parse(merged.mergedAt ?? ''))) return;
+  merged.mergedAt = finishing.mergedAt;
+  merged.mergeCommit = finishing.mergeCommit;
+  merged.observed += `; finished by a later merge at ${finishing.mergedAt}`;
+}
+
 export async function readClosingPullRequest(
   ctx: LifecycleContext,
   deps: ClosingPullRequestDeps = defaultDeps,
@@ -89,8 +112,8 @@ export async function readClosingPullRequest(
   const { github } = ctx;
   if (!github) return { pr: null };
   const repos = (deps.resolveRepos(ctx.issueId) ?? []).filter(repo => repo.required);
-  // One PR does not prove that a polyrepo issue landed in every member.
-  if (repos.length > 1) return { pr: null };
+  // One PR does not prove that a polyrepo or spanning issue landed in every member.
+  if (repos.length > 1 || (deps.spansProjects ?? ((id: string) => requiresMergeSet(id, null)))(ctx.issueId)) return { pr: null };
   const root = { dir: repos[0]?.repoPath ?? ctx.projectPath, targetBranch: repos[0]?.targetBranch ?? 'main' };
   const repoArg = `${github.owner}/${github.repo}`;
   let refusals: string[] = [];

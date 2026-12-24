@@ -11,7 +11,7 @@ import { ResourcesGroup } from './ResourcesGroup';
 import { getUatStackSummary } from '../UatStackStatus';
 import { FeatureAppLink, FeatureUatChip } from './FeatureAppLink';
 import { UatStackTreeGroup } from './UatStackTreeGroup';
-import { useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
+import { RESTING_ROW_REFETCH_MS, useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
 import { createUatActionHandler } from './uat-action-handlers';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../shared/ContextMenu';
 import {
@@ -638,6 +638,8 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     rawTrackerState: feature.rawTrackerState,
     workStart: storeDerived?.workStart,
     prOutsidePipeline: storeDerived?.prOutsidePipeline,
+    operatorPush: storeDerived?.operatorPush,
+    agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
   });
 
   // Dominant session state for the feature row StatusDot (blocker-7)
@@ -651,16 +653,20 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const edgeClass = hasErrorSession ? styles.featureItemWrapperError : '';
 
   const pipeline = useMemo(
-    () => derivePipeline(feature, feature.sessions ?? [], isReady),
-    [feature, isReady],
+    () => derivePipeline(feature, feature.sessions ?? [], isReady, storeDerived?.plan),
+    [feature, isReady, storeDerived?.plan],
   );
   const pipelineLabel = useMemo(() => describePipeline(pipeline), [pipeline]);
   const trainInfo = useUatTrainMembership().get(feature.issueId.toUpperCase());
   const shouldShowUatStack = expanded && isReady && Boolean(feature.resourceDetails?.hasWorkspace);
   // Any expanded row with a workspace queries (not just merge-ready), so
   // FeatureAppLink can render during work phase; collapsed rows never poll.
+  const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
   const workspaceQuery = useWorkspaceQuery(feature.issueId, {
     enabled: expanded && Boolean(feature.resourceDetails?.hasWorkspace),
+    // Without a container there is no app link to keep current. The project list, read every 30 s, brings the
+    // container count, so this row reads at its normal pace again soon after a stack starts (PAN-7177).
+    refetchInterval: (query) => (hasContainers || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
   });
   const workspace = workspaceQuery.data;
   const stackPending = workspace?.pendingOperation?.status === 'running' && (

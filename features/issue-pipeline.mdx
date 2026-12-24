@@ -51,6 +51,8 @@ When every item is done, the agent runs `pan done`, which refuses to proceed on 
 
 Once preflight passes, `pan done` rebases the branch onto the target branch and pushes, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review. A new pull request is titled `<issue id>: <issue title>` (for example `PAN-1: Fix the board`), falling back to the bare issue id when the plan carries no title.
 
+In a project with `push_policy: operator` the agent commits locally and never pushes; `pan task done` closes each item on its local commit. `pan done` runs the same preflight and then stops at "ready, waiting for your push": you push the branch (often as one squashed commit) and open the pull request, and Overdeck starts verification and review on what you pushed. See [When you do the pushing](/configuration/projects#when-you-do-the-pushing). An item whose kind is `research` or `decision` makes no commit; the agent closes it with `pan task done --evidence <path>` or `--result "<text>"`.
+
 ## Verification
 
 Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head before review starts. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
@@ -217,7 +219,7 @@ The verdict is a pull request review: approve, or request changes. Approval coun
 
 Re-request review after fixing feedback with `pan review request`, re-dispatch reviewer lanes that never reported with `pan review restart`, or stop running reviewers with `pan review abort`. See [Review commands](/cli/review-commands) for the full set. Automatic re-requests are capped at 25 per issue.
 
-There is no hard limit on review rounds, but after at least 3 rounds where the blocker count rose or stalled, automatic re-review stops and Needs you shows `Review loop not converging`. The count resets once a round is approved.
+There is no hard limit on review rounds. When the same blocker comes back after the author was told about it, the author still gets the verdict, with a note to say so on the pull request if they disagree. Overdeck then starts no further round by itself; `pan review request` does. Different blockers count as progress, and an approval starts the count again.
 
 ## Tests and UAT
 
@@ -246,6 +248,10 @@ As of this writing, the test role does not start automatically the moment review
 Needs you is the one list of things a person must act on, shown as the top bar's `Needs you · N` button and in the project Home and Board panels. It covers several different kinds of attention: pending agent questions and permission prompts, plans waiting for your approval, and `pan ask` decisions. A work agent paused after verification got stuck, a review loop that stopped converging, and a conflict-repair timeout are also announced as needing you, on the activity feed and, when a Flywheel run is active, in its own needs-you rows.
 
 An agent asks you a blocking decision with `pan ask`: `--option <label>` offers 2 to 4 choices, `--context <text>` carries what it already tried or knows, and `--withdraw` closes a request that is no longer needed. The question appears in the dashboard as a Decision dialog; whatever you pick or type arrives back in the agent's own session as a message, and the agent resumes from there.
+
+An agent that can carry on without the answer asks with `pan ask --title` instead, and the Flywheel asks all its questions this way. The question is a card in every Needs you list, on the Flywheel page, in the dock, on the page of the issue it names and on the phone. Click it to see the choices, the recommended one first, and click a choice to send it. The card says **Sent** until the agent has read the answer, and you can dismiss it earlier. If sending fails, the card stays and says why. When more than one question is open and each has a recommendation, a button such as **Accept 2 recommendations** lists the answers and then sends them together. Questions about deleting, publishing or money are never part of that: their cards say **Answer this one yourself**, and a choice needs a second click. A question whose conversation has ended says so and can be dismissed.
+
+An operator-push issue whose work is done shows as **Waiting for your push**, with each repository's branch, its commits and a button that copies the push command. The row leaves once Overdeck sees the push and the pull request.
 
 Two related commands cover other kinds of pending input: `pan answer` shows a pending pane choice, or answers its numbered option; `pan parked` lists every issue parked in a stall orbit, oldest first, with why and how to release it.
 

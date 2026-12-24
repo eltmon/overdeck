@@ -1,0 +1,220 @@
+{
+  "version": "1",
+  "issueId": "PAN-6984",
+  "created": "2026-12-21T18:54:54.050Z",
+  "updated": "2026-12-21T21:51:53.093Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T21:01Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-21T21:01:01.779Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T21:11Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-21T21:11:07.396Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T21:51Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-21T21:51:53.092Z"
+    }
+  ],
+  "items": {
+    "ticket-key-matcher": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T18:54:54.050Z",
+      "doneAt": "2026-12-21T19:20:45.931Z"
+    },
+    "ticket-key-matcher.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:20:45.931Z"
+    },
+    "ticket-key-matcher.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:20:45.931Z"
+    },
+    "ticket-key-matcher.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:20:45.931Z"
+    },
+    "ticket-remote-branches": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:23:01.945Z",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-remote-branches.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-work-search": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:28:48.398Z",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "ticket-work-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "ticket-work-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "ticket-work-search.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "ticket-work-search.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "ticket-work-search.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:37:34.276Z"
+    },
+    "github-ticket-source": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:37:41.898Z",
+      "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "github-ticket-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "github-ticket-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "github-ticket-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "github-ticket-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "gitlab-ticket-source": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:56:13.139Z",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "ticket-forge-sources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T20:18:04.293Z",
+      "doneAt": "2026-12-21T20:32:48.101Z"
+    },
+    "ticket-forge-sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:32:48.101Z"
+    },
+    "ticket-forge-sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:32:48.101Z"
+    },
+    "ticket-forge-sources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:32:48.101Z"
+    },
+    "ticket-forge-sources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:32:48.101Z"
+    },
+    "ticket-work-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T20:32:54.251Z",
+      "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T20:42:09.180Z",
+      "doneAt": "2026-12-21T20:44:13.799Z"
+    },
+    "ticket-work-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:44:13.799Z"
+    },
+    "ticket-work-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:44:13.799Z"
+    },
+    "ticket-work-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:44:13.799Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-21T21:01:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6984\n\n# Review — PAN-6984\n## Verdict: CHANGES REQUESTED — one polyrepo GitHub member whose checkout is missing or not a git repository makes `GET /api/tickets/:key/work` answer 500 for every project\n\n## Context\n- Run ID: agent-pan-6984-review-03c5dadb\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6984/.pan/review/agent-pan-6984-review-03c5dadb/context.json\n- Branch / workspace: feature/pan-6984 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6984\n- PR: https://github.com/eltmon/overdeck/pull/7011\n- HEAD reviewed: 03c5dadb8ccdb2a2d708a63fa2aaf5a924aa3fcf\n- Base / prior cycle SHA: merge-base 0b63f4fe2637eb6555b0d45f98db296ff6f7e93b; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] A git failure while resolving one GitHub member's slug rejects the whole search — `src/lib/tickets/ticket-forge-sources.ts:51`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect, with a contributing spec gap; in_pr_scope (FR-6, D-12).\n- Trigger and changed-code connection: `buildTicketWorkSources` awaits `githubSlugFn(repo.repoPath)` (default `gitHubRepoForListing`) for every polyrepo GitHub member, with no catch. `gitHubRepoForListing` → `readOriginRepo` (`src/lib/overdeck/github-listing-repos.ts` lines 38–48) returns null only for \"no such remote\". It rejects on purpose when git itself fails, for example when the member checkout does not exist (`spawn git ENOENT`), is not a git repository (exit 128), or `git remote get-url` passes its 5 s timeout. The rejection goes up through `findTicketWork` (`ticket-work-search.ts`, `await Promise.all([deps.sources(), deps.projects()])`, which has no catch) into the route's `Effect.promise`, and `httpHandler` turns it into a 500.\n- Expected / observed / impact: Expected (FR-6: \"A source that throws … yields a row with … a one-line `error`. The search still answers for every other source\"; D-12: a GitHub source whose owner/name cannot be resolved \"is still listed: its row has `repository` set to its `repoKey` and an `error`\"): one failed row, and the other 30 sources answer. Observed: HTTP 500 `{\"error\":\"Command failed: git remote get-url origin\\nfatal: not a git repository …\"}`, and no row for any project. One broken member checkout in any of the three polyrepo projects stops ticket search for all 24 registered projects. botland alone has 8 GitHub members. The new docs section also promises \"every other source still answers\", which is false in this case.\n- Evidence: Reproduced in a scratch directory with a polyrepo config whose GitHub member `api` points at a non-git directory. (1) `gitHubRepoForListing(<notgit>)` rejects with code 128, and `gitHubRepoForListing(<missing>)` rejects with ENOENT. (2) `buildTicketWorkSources({ projects })` rejects. (3) The real route layer (`createTicketWorkRouteLayer`, real `findTicketWork` and `buildTicketWorkSources`, called with the `tickets.test.ts` `call` pattern) answered `STATUS 500`. Evidence limit: on the live registry today all 31 sources build without error (read-only probe), so the trigger needs a member checkout that is missing, corrupt or slow. It is not happening on this machine right now. A GitLab member cannot trigger it, because `resolveGitLabRepoTarget` catches its own errors.\n- Fix: in `buildTicketWorkSources`, catch a rejection from `githubSlugFn` (and, for symmetry, from `gitlabSlugFn`) for each listing repo. Build `failedGitHubSource(projectKey, repo)` and include the git error's first line in its message, so the row carries `error` and the search answers for every other source. Add a `ticket-forge-sources.test.ts` case where `githubSlug` rejects: assert the call resolves, the member gets a source whose `candidatePullRequests` rejects, and the other members' sources are present. Do not change the shared `gitHubRepoForListing`, because its reject-on-git-failure contract is deliberate. Spec correction: WI-6 should say that a slug lookup that rejects is treated like a null slug.\n\n## Non-blocking Findings\n\n### [requirements] Each row's `prs` is not sorted by `number` descending — `src/lib/tickets/ticket-work-search.ts:150`\n- Severity: ~ SHOULD\n- Classification: implementation defect against the PRD's \"Result shape (exact)\" section (\"Each row's `prs` is sorted by `number` descending\"); in_pr_scope. No AC and no xBRIEF item repeats it, and the docs do not promise it.\n- Observed: `matches` keeps the insertion order of `byNumber`, which is GitHub search relevance order followed by branch-lookup order. #6979's UI would get rows in a different order on every call.\n- Fix: `matches.sort((a, b) => b.number - a.number)` before returning, plus one assertion in `ticket-work-search.test.ts`.\n\n### [correctness] The per-call timeout can outlive the source budget for sequential chunks — `ticket-github-source.ts` `pullRequestsForBranches`, `ticket-gitlab-source.ts` commit and branch waves\n- Severity: ? MAY\n- The `opts.timeoutMs` value is read once when the call starts and reused for each sequential chunk or wave, so a later `gh` or `glab` child can run after the 20 s budget ends. The race in `findTicketWork` still answers on time, and the child is still killed by its own timeout, so the impact is a child that lives longer than needed. A new `remaining()`-style deadline per chunk would tighten it. The direct-REST GitLab path uses its fixed 20 s `REQUEST_TIMEOUT_MS`, which follows the spec's own WI-5 design.\n\n### [validation] AC-13's `@file` half has no test\n- Severity: ? MAY (validation gap)\n- `ticket-github-source.test.ts` asserts only `--evil`. A static trace shows `@file` is handled the same way: it is passed only as a `-f b0=@file` raw field, and gh does not expand `@` for `-f` (only `-F` does). Adding `'@file'` to the same case would close the gap.\n\n### [validation] AC-8's shared-prefix path through `findTicketWork` is not exercised\n- Severity: ? MAY\n- The test checks `ticketHomeFor` for a shared prefix and checks that `findTicketWork` resolves for an unowned prefix. `ticketHomeFor` never throws, so `findTicketWork` resolves in the shared case too (static trace).\n\n### [process] Minor test-shape notes\n- AC-6 tests the rejecting source and the hung source in separate cases, not together. AC-7 counts how many sources started (4 of 6, then 6), not an in-flight counter. Both assert the required behaviour.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/server/routes/tickets.ts | Reviewed. Handler order (isolated → 403, parse → 400, `findWork`) matches FR-14 and D-9. `withGitHubCaller('ui')` wraps the default. A rejection from `findWork` reaches 500 (the blocker). |\n| src/dashboard/server/route-scopes.ts | Reviewed. GET `/api/tickets/:key/work` → `read:state`. |\n| src/dashboard/server/server.ts | Reviewed. Layer imported and merged after `issueMembersRouteLayer`. |\n| packages/contracts/src/telemetry.ts | Reviewed. Route and `tickets` area are in sorted position. |\n| tests/unit/lib/overdeck/no-loss-matrix.ts | Reviewed. READ row present. |\n| src/lib/tickets/ticket-key.ts | Reviewed. Matches FR-1 and FR-2 exactly; the pattern has no `g` flag, so no `lastIndex` state. |\n| src/lib/tickets/ticket-remote-branches.ts | Reviewed. Async `execFile` with timeout; `ls-remote --heads origin`; no fetch. |\n| src/lib/tickets/ticket-work-search.ts | Reviewed. Concurrency, budget race, timer cleanup, error first line and matchedBy order are all correct. The race subscribes to the abandoned promise, so no unhandled rejection. `prs` is not sorted (advisory). |\n| src/lib/tickets/ticket-github-source.ts | Reviewed. Every untrusted value goes through `-f` (key, repo, owner, name, branches), caller `ui`, `readGraphqlRateLimit`, chunks of 20. The node budget is 50×100 for search and 20×5×100 for branches, well under 500k. |\n| src/lib/tickets/ticket-gitlab-source.ts | Reviewed. `:fullpath` door (direct REST, then `glab api` inside `gitLabCall` with `fallbackCaller: 'ui'`); `encodeURIComponent` on key and branch; commit reads capped at 10, 4 at once; branch lookups capped at 50, 4 at once. |\n| src/lib/tickets/ticket-forge-sources.ts | Reviewed. Uses `projectListingRepos` (writable members only, never the wrapper root); dedupe keys follow D-12. Missing catch on slug rejection (the blocker). |\n| src/dashboard/server/routes/__tests__/tickets.test.ts | Reviewed. Covers AC 24–26. |\n| tests/unit/lib/tickets/*.test.ts (6 files) | Reviewed. Cover ACs 1–23; gaps noted above. No `.skip`, `.only`, `skipIf` or source-file reads (grep of the test diff found nothing). |\n| docs/WORKSPACES-AND-PROJECTS.md | Reviewed. Section at line 817, before \"Disk floor\" (line 874), exactly once. Names the route, `read:state`, `commitMessageScope`, the ABC-12 example, the deleted-branch limit and read-only members. |\n| docs/TELEMETRY.md | Reviewed. Route and area added. |\n| changelog.d/pan-6984.md | Reviewed. One `#### New` heading, one bullet linking #6984. |\n| .overdeck/context/codebase/architecture.md | Reviewed. One `tickets/` bullet. |\n| .pan/drafts/pan-6984.md, .pan/specs/…xbrief.json, .pan/continues/PAN-6984.xbrief.json | Read as the spec. These are planning artifacts, not runtime code. |\n\n### Dimensions\n- **Correctness:** one blocker (slug-rejection propagation) and one bounded advisory (timeouts). Traced the route, `findTicketWork`, `withConcurrencyLimit` (it rejects on the first rejection, so per-task catches are needed; present per source but missing in source construction), `projectListingRepos`, `gitHubRepoForListing` and `resolveGitLabRepoTarget`. `ticketHomeFor` follows the same three rules as `projectsPrefixIndex` (D-10).\n- **Security:** no injection path. Keys are validated to `[A-Za-z0-9_]+-\\d+` before reaching any query. Branch names, owner and name are passed only as `gh -f` raw fields and never put into the query text. GitLab paths are URL-encoded. Isolated agent tokens get 403, and the fence still covers the route (`isolated-agent-fence.ts` unchanged, D-9). The response omits bodies and commit messages (D-7).\n- **Performance:** per-request work is bounded: at most 4 sources at once, 20 s each, capped queries and reads. No `execSync`. `listProjectsAsync` is used. `projectListingRepos` and `findProjectByPath` are existing sync config readers already used on server paths. No cache (NFR-3).\n- **Requirements/UX:** API-only feature (no UI; #6979). No flag, setting or env var. Read-only: no fetch and no writes. The sort-order deviation is advisory.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–3 | Met | ticket-key.test.ts (15 cases) passed locally |\n| 4–5 | Met | ticket-work-search.test.ts \"finds a PR by…\", \"ignores near-miss keys\" |\n| 6 | Met | failing-source and fake-timer 20 s cases (separate tests) |\n| 7 | Met | \"runs at most 4 sources at once\" (start counter) |\n| 8 | Met | `ticketHomeFor` cases; shared case through `findTicketWork` by static trace |\n| 9–11 | Met | ticket-remote-branches.test.ts |\n| 12 | Met | github source search case |\n| 13 | Met (partly verified) | `--evil` tested; `@file` by static trace only |\n| 14–15 | Met | chunking and truncation cases |\n| 16–19 | Met | ticket-gitlab-source.test.ts |\n| 20–22 | Met | ticket-forge-sources.test.ts |\n| 23 | Met for a null slug, as written. The rejected-slug case that D-12 and FR-6 need is unmet (blocker) | forge-sources test plus scratch reproduction |\n| 24–26 | Met | tickets.test.ts passed locally |\n| 27 | Met | route-scopes, no-loss-matrix, telemetry-client-route, telemetry-docs, isolated-agent-fence and route-auth-policy tests passed locally (63 tests) |\n| 28–29 | Met | docs lines 817–873 read |\n| 30 | Met | changelog file read; `npm run lint:docs` exit 0 |\n\n## Verification\n- `npx vitest run` on the 6 ticket lib test files and `tickets.test.ts`: 7 files, 47 tests, all passed.\n- `npx vitest run` on route-scopes, no-loss-matrix, telemetry-client-route, telemetry-docs, isolated-agent-fence and route-auth-policy: 6 files, 63 tests, all passed.\n- `npm run lint:effect-diagnostics`: passed (227 known findings, none new).\n- `npm run lint:docs`: passed.\n- AC-3 grep (`execFile('gh'|git fetch|listProjectsSync|execSync` in `src/lib/tickets/`): no output.\n- Scratch probes (scratchpad only, read-only git commands): the slug resolver rejects for a non-git or missing checkout; `buildTicketWorkSources` rejects; the real route answers 500. The live-registry build of 31 sources succeeds.\n- CI on PR #7011 at HEAD 03c5dadb: every job passes, including all 4 test shards, test-frontend, build, every lint group and `overdeck/test` (verification gate: install + typecheck). Only test-e2e is still pending, so it is unverified. CodeRabbit was skipped, and no CodeRabbit or Semgrep findings were in the manifest.\n- The full test suite was not run on the host (CI owns it).\n\n## Scope Note\nNone.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6984/.pan/review/agent-pan-6984-review-03c5dadb/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6984 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-21T21:11:07Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6984\n\nPull request: https://github.com/eltmon/overdeck/pull/7011 (head `03c5dadb`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/157114748010/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50895087627/job/157114748010  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/157100920214/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50895087627/job/157100920214  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-21T21:51:53Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6984 (PR #7011)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5008462778 · src/lib/tickets/ticket-forge-sources.ts:90 [Minor]: Include the GitLab host in repository deduplication.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462778\n- Thread 5008462795 · src/lib/tickets/ticket-github-source.ts:122 [Minor]: Recalculate the remaining budget before each chunk.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462795\n- Thread 5008462809 · src/lib/tickets/ticket-gitlab-source.ts:58 [Minor]: Pass the remaining budget to the direct HTTP transport.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462809\n- Thread 5008462818 · src/lib/tickets/ticket-gitlab-source.ts:108 [Minor]: Recompute the timeout before each queued GitLab read.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462818\n- Thread 5008462828 · src/lib/tickets/ticket-remote-branches.ts:8 [Minor]: Preserve valid Unicode characters in branch names.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462828\n- Thread 5008462837 · src/lib/tickets/ticket-work-search.ts:93 [Minor]: Fall back to the error message when stderr is empty.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462837\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7011/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6984 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7011 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

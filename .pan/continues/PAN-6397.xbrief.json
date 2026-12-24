@@ -1,0 +1,362 @@
+{
+  "version": "1",
+  "issueId": "PAN-6397",
+  "created": "2026-12-21T04:36:00.404Z",
+  "updated": "2026-12-21T06:42:04.339Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T06:41Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-21T06:41:58.252Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T06:42Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-21T06:42:04.338Z"
+    }
+  ],
+  "items": {
+    "row-status": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T04:36:00.404Z",
+      "doneAt": "2026-12-21T04:44:58.535Z"
+    },
+    "row-status.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:44:58.535Z"
+    },
+    "row-status.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:44:58.535Z"
+    },
+    "row-status.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:44:58.535Z"
+    },
+    "row-status.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:44:58.535Z"
+    },
+    "list-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:07:50.281Z",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "list-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "list-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "list-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "list-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "list-model.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:07:56.038Z"
+    },
+    "lane-agents-pending": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:17.734Z",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "session-trees-loaded": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:20.647Z",
+      "doneAt": "2026-12-21T05:15:19.037Z"
+    },
+    "drawer-loading": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:22.947Z",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "merge-train-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:25.265Z",
+      "doneAt": "2026-12-21T05:15:27.497Z"
+    },
+    "pickup-menu": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:27.466Z",
+      "doneAt": "2026-12-21T05:15:31.511Z"
+    },
+    "issue-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:30.418Z",
+      "doneAt": "2026-12-21T05:15:35.582Z"
+    },
+    "backlog-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:33.376Z",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "lane-agents-pending.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "lane-agents-pending.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "lane-agents-pending.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "session-trees-loaded.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:19.037Z"
+    },
+    "session-trees-loaded.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:19.037Z"
+    },
+    "session-trees-loaded.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:19.037Z"
+    },
+    "drawer-loading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "drawer-loading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "drawer-loading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "merge-train-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:27.497Z"
+    },
+    "merge-train-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:27.497Z"
+    },
+    "merge-train-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:27.497Z"
+    },
+    "merge-train-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:27.497Z"
+    },
+    "pickup-menu.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:31.511Z"
+    },
+    "pickup-menu.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:31.511Z"
+    },
+    "pickup-menu.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:31.511Z"
+    },
+    "pickup-menu.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:31.511Z"
+    },
+    "issue-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:35.582Z"
+    },
+    "issue-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:35.582Z"
+    },
+    "issue-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:35.582Z"
+    },
+    "backlog-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "backlog-panel.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:39.411Z"
+    },
+    "project-backlog-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:27:21.591Z",
+      "doneAt": "2026-12-21T05:27:26.011Z"
+    },
+    "project-backlog-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:26.011Z"
+    },
+    "project-backlog-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:26.011Z"
+    },
+    "project-backlog-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:26.011Z"
+    },
+    "project-backlog-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:26.011Z"
+    },
+    "pipeline-table": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:27:30.343Z",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-table.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-table.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-table.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-table.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-table.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:36:00.551Z",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "pipeline-card.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:05.864Z"
+    },
+    "ci-test-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:36:10.812Z",
+      "doneAt": "2026-12-21T05:36:16.612Z"
+    },
+    "ci-test-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:16.612Z"
+    },
+    "ci-test-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:36:16.612Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:37:07.653Z",
+      "doneAt": "2026-12-21T05:37:13.815Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:13.815Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:13.815Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:13.815Z"
+    },
+    "home-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:37:24.837Z",
+      "doneAt": "2026-12-21T05:47:27.758Z"
+    },
+    "home-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
+    },
+    "home-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
+    },
+    "home-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
+    },
+    "home-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:47:27.758Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-21T06:41:58Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6397\n\n# Review — PAN-6397\n## Verdict: CHANGES REQUESTED — Home's row context menus unmount their dialog owner on close, so Plan…, Message agent, Open in editor, Restart agent… and Add to order book never open\n\n## Context\n- Run ID: agent-pan-6397-review-8cc78cbc\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6397/.pan/review/agent-pan-6397-review-8cc78cbc/context.json\n- Branch / workspace: feature/pan-6397 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6397\n- PR: https://github.com/eltmon/overdeck/pull/6967\n- HEAD reviewed: 8cc78cbcb9ac51748d6ee96f56215128f626af64\n- Base / prior cycle SHA: merge-base 69bf54e6c537827a2f8d58327c7c4d2515f5bea0 / no prior review cycle\n\n## Blocking Findings\n\n### [correctness] Row context menus unmount the dialog host when they close — `src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx:129`, `src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx:144`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3 \"A right-click or the ⋯ button opens the shared issue context menu\", FR-11 \"then the shared issue menu\"). This is CodeRabbit's \"Major\" finding, verified.\n- Trigger and changed-code connection: both new tables wrap their rows in `<ContextMenuRoot onOpenChange={(open) => { if (!open) setMenuIssueId(null); }}>` and render `{menuIssueId ? <BacklogRowContextMenu key=… issueId=… /> : null}`. `BacklogRowContextMenu` (`components/backlog/BacklogRowContextMenu.tsx`) owns `useIssueActions(issueId)`, whose dialog state is local (`useIssueActions.ts:215`, `const [activeDialog, setActiveDialog] = useState`), and it renders `IssueActionDialogHost`. Choosing a dialog-backed item (`dialogActionKeys` at `useIssueActions.ts:176`: `plan` \"Plan…\", `tell` \"Message agent\", `open` \"Open in editor\", `restartAgent` \"Restart agent…\"; also `addToOrderBook`, kind dialog with no endpoint, which `IssueActionDialogHost` renders at `IssueActionMenu.tsx:462`) calls `setActiveDialog(...)` synchronously (`useIssueActions.ts:476-478`); Radix then closes the menu, `onOpenChange(false)` clears `menuIssueId`, and the component that held `activeDialog` and the dialog host unmounts.\n- Expected / observed / impact: expected the Plan dialog, the Message-agent form, the Open-in-editor dialog, the Restart dialog or the Add-to-order-book dialog to open. Observed: the menu closes and nothing opens. On Project Home, those items in the lane-row and backlog-row menus do nothing, with no error. The lane-row menu is new in this PR (main's `PipelineSection`/`PipelineRow` had no menu), and the backlog menu is new on Home.\n- Baseline: the PRD's WI-9 tells the panel to follow \"pattern: `pages/BacklogSequencerPage.tsx` lines 681–851\". That page uses a bare `<ContextMenuRoot>` and never clears `contextIssueId` (`BacklogSequencerPage.tsx:681`, `:850`), so its dialogs survive the menu closing. The added `onOpenChange` clearing is the deviation; the spec is correct.\n- Evidence: runtime probe in an isolated scratch dir (`/home/eltmon/.overdeck/tmp/claude-1000/s/557557294406/scratchpad/probe/menu-dialog.probe.test.tsx`), run through the frontend Vitest config with the real Radix `ContextMenu` primitives and the real `BacklogPanel`. `BacklogRowContextMenu` was replaced by a stand-in that, like `useIssueActions`, keeps a dialog flag in local state set from the item's `onSelect`.\n  - Control (bare `ContextMenuRoot`, the /backlog pattern): right-click, select the item → the dialog renders. PASSED.\n  - `BacklogPanel`: right-click a backlog row, select the item → `MENU ITEM STILL PRESENT: false`, `DIALOG PRESENT: false`. FAILED.\n  - Limitation: the probe uses a stand-in for `useIssueActions`, not the real hook with store data; the unmount mechanism is the same. `PipelineSection` uses the identical `onOpenChange` pattern (static trace, not separately run). CI is green because `BacklogPanel.test.tsx` mocks `BacklogRowContextMenu` and no test selects a dialog-backed item through either menu.\n- Fix: keep the menu owner mounted after the menu closes, as `BacklogSequencerPage` does: do not clear `menuIssueId` in `onOpenChange` (keep the last id; a new right-click replaces it via `key`). If the `data-menu-open` row highlight needs the open state, track it in a separate `menuOpen` boolean set from `onOpenChange`. Add a test in `BacklogPanel.test.tsx` and in `ProjectOverview.test.tsx` (lane rows) whose `BacklogRowContextMenu` mock keeps a dialog flag in local `useState`, set from a menu item's `onSelect`, and assert the dialog renders after the menu closes (the shape of the scratch probe above).\n\n## Non-blocking Findings\n\n1. **~ Empty pipeline plus a typed filter loses the empty line and its Start an issue link** — `CommandDeck/PipelineSection.tsx:126`. `groupPipelineEntries` always returns at least the Building, In review and Ready groups (`pipeline-helpers.ts:429-432`), so `allGroups.length > 0` is always true. With no issue in flight and a filter typed (to filter the backlog), the pipeline area says `No issue in flight matches “x”.` instead of FR-2's line with the Start an issue button. The text is true and the button returns when the filter clears. Fix: `allGroups.some((g) => g.entries.length > 0)`. (CodeRabbit, confirmed.)\n2. **~ A failed CSRF/session setup gives no toast** — `backlog/list/BacklogPickupMenuItems.tsx:128-133`. `dashboardMutationJsonHeaders()` can throw (`lib/wsTransport.ts:178`, `Dashboard CSRF token unavailable`) before `fetch` runs; the `.catch` only covers `fetch`, and callers discard the promise, so Release/Park/Unpark fail silently with an unhandled rejection. Fix: one `try/catch` around headers and fetch that toasts and returns `false`. (CodeRabbit, confirmed.)\n3. **~ A failed `/api/orders` read reads as \"no active book\"** — `backlog/list/useProjectBacklog.ts:89`. `books.isError` with no cache yields `active = null`, so a planned, ready, unreleased member of the active book shows `Not released` with `Start` rather than `Starts next`; `refetch` retries only the sequence. Bounded by the 60 s refetch. (CodeRabbit, confirmed.)\n4. **~ Drawer linked-conversation branch can show the no-agent PR notice and Start CTA before the live snapshot** — `drawer/DrawerAgentSession.tsx:392-429`. Specification defect: WI-5 prescribes the guard exactly as implemented (`!agent && !linked && !liveSnapshot`, placed before `if (!agent || !conversation)`), which leaves the `linked` branch outside it, while FR-16 says \"never … a no-agent PR notice, or the Start CTA\". Narrow edge (an only-visited linked conversation in the first second). Spec correction: extend FR-16's guard to the `linked` branch's `notice`. (CodeRabbit, confirmed as spec gap.)\n5. **? New project added mid-session uses placeholder trees** — `frame/deck/useDeckProjects.ts:66`. With `keepPreviousData`, a newly added project's features carry no sessions while `sessionTreesLoaded` stays true, so they can read stalled for one fetch. This is what AC-14 explicitly requires (\"sessionTreesLoaded stays true\"); spec concern, not an implementation defect. (CodeRabbit.)\n6. **~ Merge train line hides a failed board read** — `merge-train/train/MergeTrainLine.tsx:53`. Main's project `MergeTrain` showed `LOAD_FAILED_LINE` and a card for a disabled train; the line now renders nothing for both. FR-14 and AC-48 require hiding an idle train; the error state is unspecified. No action is lost: the per-project merge-train setting stays on Home in the project settings section (`ProjectSettingsDisclosure.tsx:459-490`, `POST /api/projects/<key>/merge-train`), and its `Merge train ↓` link falls back to `/awaiting-merge` when `#merge-train` is absent (`ProjectSettingsDisclosure.tsx:632-641`). Spec-compliant advisory. (CodeRabbit, confirmed.)\n7. **? Release/Park toasts success on HTTP 200 even if `gh issue edit` was refused** — pre-existing server behaviour (`label-ops.ts` swallows `runGh` failures; `routes/backlog.ts:571` returns ok). Non-goal 1 forbids the server change here; follow-up material. Same root cause as CodeRabbit's architecture note on partial Release writes. The \"Unpark cannot clear a legacy hold label\" and \"switch shows override, line shows effective state\" architecture notes are pre-existing semantics surfaced by the new line; advisory.\n8. **~ `singlePrefix` uses the first `-` segment** — `Stage/ProjectHome.tsx:97-100` uses `issueId.split('-')[0]`, while FR-12 and `issuePrefixOf` use the text before the last `-`. For a hyphenated prefix with no registered `issuePrefixes`, Home would say \"No backlog sequence\" for its own nodes. Not reachable today (the sequence holds only `PAN-`).\n9. **? While agents are pending, a stalled entry whose phase is not plan/work/review drops out of every lane** (`homeLaneFor` returns null), so it can briefly appear in no lane, then in Stalled. Spec-consistent with FR-15/AC-10; cosmetic.\n10. **~ AC-53 screenshots are committed but not shown in the PR description** — `docs/screenshots/pan-6397/*.png` are in the PR diff and show the described states (`agents-loading`: WFX-5 reads `Loading: reading agent state` with no Stalled lane; `no-sequence`: `No backlog sequence for this project yet.` with `Why (#1999)`). The PR body and comments embed none. Embed them in the PR description.\n13. **~ `features/mission-control.mdx:129` describes Waiting as live** — it says **Waiting** holds issues \"held by another issue, a busy zone or no free agent slot\", but no wait reason is passed today (non-goal 3), so the chip is always 0 and such issues show as **Starts next**. `docs/BACKLOG-SEQUENCING.md` states this correctly. Add \"(empty until #6395 supplies wait reasons)\". (CodeRabbit, confirmed.)\n11. Stub-UI scanner hits are mitigated: `tall` is toggled by the Taller/Shorter list button (`BacklogPanel.tsx:94`), `expanded` by the Details button (`MergeTrainLine.tsx:89`).\n12. Spec note: non-goal 8 (\"No Pipeline card for a project with no listed issues (PAN-5294 G-D1 stays)\") conflicts with D-11 and AC-49, which render the card for `features=[]`. The implementation follows D-11/AC-49; reconcile the non-goal text.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| `.pan/continues/PAN-6397.xbrief.json`, `.pan/drafts/pan-6397.md`, `.pan/specs/…xbrief.json` | reviewed (plan artifacts; PRD read for WI-5, WI-9, WI-11, WI-12, D-10, D-11) |\n| `changelog.d/pan-6397.md` | reviewed — `#### New` and `#### Fixed` bullets link #6397 (AC-58) |\n| `docs/BACKLOG-SEQUENCING.md` | reviewed — row reads **Live** (PAN-6397), names `components/backlog/list/` (AC-57) |\n| `docs/design/project-home/README.md` | reviewed — \"Built\" section lists the files and recorded deviations (D-5, D-7, D-9) |\n| `docs/screenshots/pan-6397/*.png` (5) | not applicable (binary UAT evidence; presence checked) |\n| `features/dashboard-views.mdx`, `features/mission-control.mdx` | reviewed — AC-56 content present |\n| `scripts/frontend-test-subset.txt` | reviewed — AC-54/55 verified |\n| `CommandDeck/PipelineRow.tsx` (deleted) | reviewed — AC-43 grep empty |\n| `CommandDeck/PipelineSection.tsx` | reviewed — blocker, finding 1 |\n| `CommandDeck/ProjectOverview.tsx` | reviewed |\n| `CommandDeck/index.tsx`, `Stage/paneWindows/PaneWindowDeckBody.tsx` | reviewed — AC-52 |\n| `CommandDeck/pipeline-helpers.ts` | reviewed — FR-15 options; `homeStageTag`/`homeWhoFor` intentionally call `homeLaneFor` without options to detect would-be-stalled |\n| `IssueActionMenu/IssueActionMenu.tsx` | reviewed — `leading` additive |\n| `Stage/ProjectHome.tsx` | reviewed — finding 8 |\n| `backlog/BacklogRowContextMenu.tsx` | reviewed |\n| `backlog/list/BacklogPanel.tsx` | reviewed — blocker |\n| `backlog/list/BacklogPickupMenuItems.tsx` | reviewed — finding 2 |\n| `backlog/list/IssueRow.tsx`, `IssueTableHead.tsx` | reviewed |\n| `backlog/list/backlogRows.ts`, `rowStatus.ts` | reviewed — rules table matches PRD |\n| `backlog/list/useProjectBacklog.ts` | reviewed — finding 3 |\n| `backlog/list/issueTable.module.css` | spot-checked by grep (radius, tone colours, region heights 406 px / `max(406px, calc(100vh - 290px))` / 74 px) — tokens only, no pill badges, live tone uses `--state-live` |\n| `drawer/DrawerAgentSession.tsx` | reviewed — finding 4 |\n| `frame/deck/useDeckProjects.ts`, `useProjectScope.ts` | reviewed — finding 5 |\n| `issue-detail/IssueDrawerDetails.tsx` | reviewed — rename only |\n| `merge-train/train/MergeTrainLine.tsx`, `useProjectTrainSwitch.ts`, `ProjectTrainCard.tsx`, `trainCopy.ts` | reviewed — switch logic moved unchanged; finding 6 |\n| All 14 new/modified test files (incl. `ProjectOverview-merge-train.test.tsx`) | reviewed by test-case titles mapped to ACs, not line by line; all 14 are in the CI subset |\n\n### Dimensions\n- **Correctness:** one blocker (dialog owner unmount); bounded defects 1–3, 8.\n- **Security:** no new trust boundary. Label writes go through the existing CSRF-protected admin route; no HTML injection (filter highlight renders text nodes); external link uses `rel=\"noreferrer\"`. No finding.\n- **Performance:** per-render rebuild of backlog rows over the (one global, ~550-node) sequence, and filtering in `BacklogPanel`/`PipelineSection`; bounded and React-Compiler-memoized; region virtualized via `useVirtualList`. No finding.\n- **Requirements/UX:** FR-3/FR-11 shared menu broken for dialog actions (blocker); FR-16 spec gap (4); AC-53 PR attachment (10).\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–4 | met | `rowStatus.test.ts` one case per rule; positions 1 and 3 |\n| 5–9 | met | `backlogRows.test.ts` cases (filter, sort nulls last, regionItems, openedAge) |\n| 10–12 | met | `pipeline-helpers.test.ts:749,756,762,767` |\n| 13–15 | met | `useDeckProjects.test.tsx` (loaded flag, keepPrevious); `useProjectScope` returns it |\n| 16–18 | met | `DrawerAgentSession.test.tsx:789,801,813` (both layouts, cache-bootstrapped, live snapshot); `IssueDrawer.test.tsx` (CI test-frontend green) |\n| 19–22 | met | `MergeTrainLine.test.tsx`; `ProjectTrainCard` switch moved to shared hook |\n| 23–25 | met | `BacklogPickupMenuItems.test.tsx` |\n| 26 | met | `leading` optional; `IssueActionContextMenu.test.tsx` in CI |\n| 27–29 | met | `IssueRow.test.tsx`, `IssueTableHead` cases |\n| 30–34 | met | `BacklogPanel.test.tsx` |\n| 35–38 | met | `useProjectBacklog.test.tsx` |\n| 39–42 | met | `ProjectOverview.test.tsx:308,320` (empty line, only non-empty lanes); `pipeline-helpers.test.ts:777,783,789` (AC-41); `ProjectOverview.test.tsx:678` (filter) |\n| 43 | met | `git grep -n PipelineRow -- src/dashboard/frontend/src` prints nothing |\n| 44–51 | met | `ProjectOverview.test.tsx:678,687,700,708,719,725,732,740`; `ProjectHome.test.tsx:434,446,452,460,540,548` |\n| 52 | met | exactly two matches: `CommandDeck/index.tsx:340`, `PaneWindowDeckBody.tsx:110` |\n| 53 | met | screenshots committed in the PR under `docs/screenshots/pan-6397/` and inspected (finding 10: embed them in the description). The UAT did not exercise menu dialog actions |\n| 54–55 | met | dry-run args include the seven paths; each listed once and exists |\n| 56–58 | met | `mission-control.mdx` names all six statuses, filter and sort, Release/Park, the train line and the no-sequence sentence (finding 13 on Waiting wording); changelog and BACKLOG-SEQUENCING rows present; CI `lint` green |\n| FR-3/FR-11 shared issue menu | **unmet** for dialog-backed items | blocker probe |\n\nNon-goals: 1, 2, 6 — `git diff --stat` on server routes, `pickupStatus.ts`, `lib/issueActions.ts` and Home header files is empty. 9 — no added line contains `useMemo`, `useCallback` or `memo(` (ProjectHome's existing `useMemo` only gained a dependency). 3 — Waiting stays empty (no wait reason passed). 7 — no arrow-key nav or extra menu rows added. 8 — see finding 12.\n\n## Verification\n- CI on PR head 8cc78cbc (`gh pr checks 6967`): test-frontend, test-shard 1–4, test-browser, lint, lint-group (core/effect/skills/state), build (22), Clean install + server smoke, integrations, Prompt change trailer gate, CodeRabbit — pass. `overdeck/test` — pass (install + typecheck).\n- `test-e2e` (18m46s) and `bare-host-linux` (7m46s): pending at first read, pass on a re-read before signalling, same HEAD.\n- `npm run lint:effect-diagnostics`: reused the green `lint-group (effect)` CI job for this exact HEAD (frontend-only change).\n- Mechanical checks run locally: AC-43 and AC-52 `git grep`; `node scripts/run-frontend-test-subset.mjs --dry-run` (AC-54); subset uniqueness and existence (AC-55); non-goal diff/grep checks.\n- Runtime probe: scratch Vitest probe (isolated dir, frontend config, real Radix menu and `BacklogPanel`) — control passed, Home pattern failed (blocker evidence).\n- Live workspace UAT not used: the feature workspace API answered 503 (\"Dashboard entrypoint changed after this process started\").\n- Full test suite not run (CI owns it).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6397/.pan/review/agent-pan-6397-review-8cc78cbc/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6397 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-21T06:42:04Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6397 (PR #6967)\n\nCodeRabbit posted 9 inline finding(s). CodeRabbit is advisory.\n\n- Thread 4997606271 · features/mission-control.mdx:129 [Minor]: Document that wait reasons are not available yet.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606271\n- Thread 4997606282 · src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx:129 [Major]: Keep the dialog owner mounted after either row menu closes.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606282\n- Thread 4997606289 · src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx:27 [Minor]: Catch failures while preparing mutation headers.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606289\n- Thread 4997606297 · src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx:34 [Minor]: Report success only after the server confirms the labels were applied.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606297\n- Thread 4997606303 · src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts:89 [Minor]: Do not treat a failed order-book read as an empty book list.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606303\n- Thread 4997606310 · src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx:126 [Minor]: Check whether a lane contains entries, not whether groups exist.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606310\n- Thread 4997606316 · src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx:432 [Minor]: Apply the live-snapshot policy to linked-conversation notices.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606316\n- Thread 4997606322 · src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts:66 [Minor]: Do not mark a new project's agent data loaded from placeholder trees.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606322\n- Thread 4997606331 · src/dashboard/frontend/src/components/merge-train/train/MergeTrainLine.tsx:49 [Minor]: Distinguish a failed board read from an idle train.\n  https://github.com/eltmon/overdeck/pull/6967#discussion_r4997606331\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6967/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6397 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #6967 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

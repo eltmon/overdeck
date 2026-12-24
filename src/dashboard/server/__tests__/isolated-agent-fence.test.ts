@@ -86,6 +86,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       // PAN-6698: PR and CI state, and the waits on it.
       '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
       '/api/github/ci/eltmon/overdeck', '/api/github/ci/eltmon/overdeck/wait',
+      '/api/github/discussions/eltmon/overdeck/42', // PAN-7309: the filtered text of an issue or PR
       '/api/orders', '/api/orders/o1', '/api/orders/backlog-candidates', '/api/orders/o1/preview-brief', // order-book reads
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
@@ -121,7 +122,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
     // drift in either direction fails the test. Self routes and the agent's own browser are allowed
     // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
-    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/skills/packs/available'];
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/skills/packs/available'];
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
@@ -192,7 +193,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     for (const path of [
       '/api/conversations/pending-input', '/api/palette/search', '/api/fleet/search',
       '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
-      '/api/needs-you', '/api/push/history', '/api/agent-requests', '/events/stream',
+      '/api/needs-you', '/api/needs-you/feeds', '/api/push/history', '/api/agent-requests', '/events/stream',
       '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
@@ -213,6 +214,18 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     expect(isolatedAgentFence(work, 'POST', '/api/conversations/pan-1-chat/scheduled-messages', deps())).toBe(ISOLATED_FENCED);
     expect(isolatedAgentFence(work, 'POST', '/api/conversations/@laptop/lead/message', deps())).toBe(ISOLATED_FENCED);
     expect(isolatedAgentFence(work, 'POST', '/api/agents/agent-pan-2/message', deps())).toBe(ISOLATED_FENCED);
+  });
+
+  it('fences a write by numeric conversation id, not only by stored name (PAN-6948)', () => {
+    for (const action of ['message', 'stop', 'abort', 'plan-action']) {
+      expect(isolatedAgentFence(work, 'POST', `/api/conversations/42/${action}`, deps()), action).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('refuses an isolated conversation linking itself to an issue (PAN-6985)', () => {
+    const chat = token('pan-1-chat', 'conversation', 'worker');
+    expect(isolatedAgentFence(chat, 'PATCH', '/api/conversations/pan-1-chat/issue', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(chat, 'PATCH', '/api/conversations/pan-1-chat', deps())).toBeNull();
   });
 
   it('lets an isolated agent message its own issue\'s agents and the workers it started', () => {
@@ -293,6 +306,8 @@ describe('isolatedLaunchRefusal (PAN-5754)', () => {
  *   hooks, PR links), or for another credential kind (phones).
  */
 const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
+  'POST /api/questions': 'handler',
+  'POST /api/questions/:id/resolve': 'handler',
   'POST /api/agents/:id/message': 'target',
   'POST /api/agents/:id/tell': 'target',
   'POST /api/agents/:id/send-now': 'target',
@@ -358,6 +373,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'PATCH /api/orders/:id': 'fenced',
   'POST /api/orders/:id/start': 'fenced',
   'POST /api/orders/:id/items': 'fenced',
+  'POST /api/orders/from-epic': 'fenced',
   'PATCH /api/orders/:id/items/:issue': 'fenced',
   'DELETE /api/orders/:id/items/:issue': 'fenced',
   'POST /api/skills/packs/preview': 'fenced',
@@ -427,6 +443,10 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   // PAN-6363: the bot side refuses every credential but a bot's OAuth token (403 not-a-bot).
   'POST /api/bot-tasks/:id/claim': 'handler',
   'POST /api/bot-tasks/:id/report': 'handler',
+  // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
+  'POST /api/issues/:id/members': 'fenced',
+  // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
+  'PATCH /api/conversations/:name/issue': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

@@ -92,7 +92,7 @@ async function fetchSettings(): Promise<SettingsConfig> {
   return res.json();
 }
 
-async function saveSettings(settings: SettingsConfig): Promise<SaveSettingsResponse> {
+export async function saveSettings(settings: SettingsConfig): Promise<SaveSettingsResponse> {
   // PAN-1048 review feedback 004 (C4): WorkhorsePanel and RolesPanel save
   // workhorses + roles via their own PUTs. SettingsPage's parent formData is
   // populated once on mount and never refreshed, so a top-level save would
@@ -100,7 +100,7 @@ async function saveSettings(settings: SettingsConfig): Promise<SaveSettingsRespo
   // change the user made through the child panels in this session.
   // Refetch before each PUT and overlay the latest workhorses/roles on top
   // of the parent's edits — those are the two slices the child panels own.
-  let merged: SettingsConfig = settings;
+  let merged: SettingsConfig;
   try {
     const latest = await fetchSettings();
     // workhorses + roles live on the API payload but are not modelled on
@@ -165,10 +165,10 @@ async function saveSettings(settings: SettingsConfig): Promise<SaveSettingsRespo
       ...(latest.ui !== undefined ? { ui: latest.ui } : {}),
     } as SettingsConfig;
   } catch (err) {
-    // Non-fatal — fall back to the parent's payload rather than blocking the
-    // save. The user gets the same overwrite semantics the bug surfaced, but
-    // only when the GET also fails (which would already be a bigger problem).
-    console.warn('[settings] Pre-save refetch failed; saving parent payload as-is:', err);
+    // PAN-7012: never PUT the parent's document unmerged. Its workhorses/roles can predate a
+    // child panel's save, and the PUT replaces the whole document. The edit stays in formData.
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Could not read the current settings, so this change was not saved (${detail})`);
   }
   const res = await fetch('/api/settings', {
     method: 'PUT',
@@ -212,6 +212,19 @@ async function saveVoiceSettings(settings: VoiceSettings): Promise<VoiceSettings
     throw new Error(error || 'Failed to save voice settings');
   }
   return res.json();
+}
+
+export type SettingsPageView = 'loading' | 'error' | 'ready';
+
+/**
+ * Which whole-page view Settings shows (PAN-7000). Once both forms have loaded, a failed
+ * background refetch keeps the page mounted: TanStack Query keeps `data` and sets `error`,
+ * and degraded mode never hides mounted content (PAN-4279).
+ */
+export function settingsPageView(s: { loading: boolean; hasFormData: boolean; hasVoiceFormData: boolean }): SettingsPageView {
+  if (s.loading) return 'loading';
+  if (!s.hasFormData || !s.hasVoiceFormData) return 'error';
+  return 'ready';
 }
 
 export function SettingsPage() {
@@ -446,7 +459,8 @@ export function SettingsPage() {
     )),
   ], [openRouterFavoriteModels]);
 
-  if (isLoading || voiceSettingsLoading) {
+  const view = settingsPageView({ loading: isLoading || voiceSettingsLoading, hasFormData: formData !== null, hasVoiceFormData: voiceFormData !== null });
+  if (view === 'loading') {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="w-8 h-8 text-primary animate-spin" />
@@ -454,7 +468,7 @@ export function SettingsPage() {
     );
   }
 
-  if (error || voiceSettingsError || !formData || !voiceFormData) {
+  if (view === 'error' || !formData || !voiceFormData) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-destructive">

@@ -94,6 +94,12 @@ function renderPanel() {
   );
 }
 
+function panelRoot(): HTMLElement {
+  const root = document.querySelector('[data-component="anywhere-integrations-panel"]');
+  if (!(root instanceof HTMLElement)) throw new Error('no integrations panel');
+  return root;
+}
+
 function installRow(workspaceId: string): HTMLElement {
   const row = document.querySelector(`[data-install-id="${workspaceId}"]`);
   if (!(row instanceof HTMLElement)) throw new Error(`no row for ${workspaceId}`);
@@ -116,14 +122,41 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     expect(screen.getByText('Loading integrations…')).toBeInTheDocument();
   });
 
-  it('shows a Jira sign-in with its site, person and machine, managed under Tracker Keys (PAN-6924)', async () => {
+  it('marks the panel data-state loading while the list loads', () => {
+    fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPanel();
+    expect(panelRoot()).toHaveAttribute('data-state', 'loading');
+    expect(screen.getByText('Loading integrations…')).toBeInTheDocument();
+  });
+
+  it('marks the panel data-state ready once the list loads', async () => {
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'ready'));
+  });
+
+  it('marks the panel data-state error when the load fails', async () => {
+    answerGet(500, { error: 'boom' });
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'error'));
+    expect(screen.getByText('Could not load integrations: boom')).toBeInTheDocument();
+  });
+
+  it('marks the panel data-state error on a 403', async () => {
+    answerGet(403, { error: 'admin scope required' });
+    renderPanel();
+    await waitFor(() => expect(panelRoot()).toHaveAttribute('data-state', 'error'));
+    expect(screen.getByText('This device cannot manage integrations. Open Settings on the machine itself.')).toBeInTheDocument();
+  });
+
+  it('shows a Jira sign-in with its site and machine, managed under Tracker Keys (PAN-6924)', async () => {
     const jira: IntegrationInstallRow = {
       ...ACTIVE,
       provider: 'jira',
       workspaceId: 'ab'.repeat(32),
       workspaceName: 'https://acme.atlassian.net',
       status: 'reconnect',
-      installer: { id: 'hash', name: 'Jo Jira' },
+      installer: { id: 'hash', name: 'Jira user' },
       allowlist: [],
       jira: { site: 'https://acme.atlassian.net', cloudId: 'cloud-1' },
       target: { thisMachine: false, label: 'laptop' },
@@ -132,7 +165,7 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     renderPanel();
     await screen.findByText('https://acme.atlassian.net');
     const row = within(installRow(jira.workspaceId));
-    expect(row.getByText(/Jira sign-in of Jo Jira on laptop/)).toBeInTheDocument();
+    expect(row.getByText(/Jira sign-in on laptop/)).toBeInTheDocument();
     expect(row.getByText('Needs reconnect')).toBeInTheDocument();
     expect(row.getAllByRole('button').map((button) => button.textContent)).toEqual(['Manage in Tracker Keys']);
     expect(row.queryByText(/allow/i)).not.toBeInTheDocument();
@@ -144,6 +177,25 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     const linear = within(installRow(ACTIVE.workspaceId));
     expect(linear.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
     expect(linear.getAllByText(/always allowed/).length).toBeGreaterThan(0);
+  });
+
+  it('names a Jira sign-in of this machine when jiraPerson is known (PAN-6978)', async () => {
+    const jira: IntegrationInstallRow = {
+      ...ACTIVE,
+      provider: 'jira',
+      workspaceId: 'ab'.repeat(32),
+      workspaceName: 'https://acme.atlassian.net',
+      installer: { id: 'hash', name: 'Jira user' },
+      allowlist: [],
+      jira: { site: 'https://acme.atlassian.net', cloudId: 'cloud-1' },
+      target: { thisMachine: true, label: 'desk' },
+      jiraPerson: 'Jo Jira',
+    };
+    answerGet(200, response({ installs: [jira] }));
+    renderPanel();
+    await screen.findByText('https://acme.atlassian.net');
+    const row = within(installRow(jira.workspaceId));
+    expect(row.getByText(/Jira sign-in of Jo Jira on this machine/)).toBeInTheDocument();
   });
 
   it('shows the empty state', async () => {

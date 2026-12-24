@@ -244,6 +244,38 @@ describe('LinearTracker', () => {
 
       await expect(tracker.getIssue('MIN-999')).rejects.toThrow(IssueNotFoundError);
     });
+
+    // PAN-7108 (honest-tracker-rows, review blocker 1): the backfill path reads
+    // this rawState to show the tracker's own status instead of Overdeck's own.
+    it('carries the state\'s real name through as rawState', async () => {
+      const { LinearClient } = await import('@linear/sdk');
+      const mockClient = new LinearClient({ apiKey: 'test' });
+
+      answerGetIssue(mockClient, issueNode({
+        identifier: 'MIN-630', state: { type: 'started', name: 'QA' },
+      }));
+
+      const tracker: any = wrap(new LinearTracker('test-api-key'));
+      (tracker as any).client = mockClient;
+
+      const issue = await tracker.getIssue('MIN-630');
+
+      expect(issue.rawState).toBe('QA');
+    });
+
+    it('omits rawState when the state has no name', async () => {
+      const { LinearClient } = await import('@linear/sdk');
+      const mockClient = new LinearClient({ apiKey: 'test' });
+
+      answerGetIssue(mockClient, issueNode({ identifier: 'MIN-630', state: { type: 'started' } }));
+
+      const tracker: any = wrap(new LinearTracker('test-api-key'));
+      (tracker as any).client = mockClient;
+
+      const issue = await tracker.getIssue('MIN-630');
+
+      expect(issue).not.toHaveProperty('rawState');
+    });
   });
 
   describe('createIssue', () => {

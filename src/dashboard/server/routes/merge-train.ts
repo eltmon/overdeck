@@ -72,7 +72,7 @@ import {
   type ScheduleAutoMergeResult,
 } from '../../../lib/overdeck/merge-sync.js';
 import { removeQueuedMerge } from '../../../lib/overdeck/merge.js';
-import { clearManualQueueRun } from '../services/merge-queue-service.js';
+import { clearManualQueueRun, getMergeRun } from '../services/merge-queue-service.js';
 import {
   issueIdFromBranch,
   listReadyIssuesForProject,
@@ -84,6 +84,7 @@ import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 // PAN-4970: moved to services/auto-merge-door-policy.js to break an import
 // cycle through services/uat-train.js and services/merge-path-owner.js.
@@ -151,7 +152,8 @@ async function queueEntryForProject(
   const projectPath = resolve(config.path);
   // PAN-3917 FR-9: the ready set is the forge's — approvals, green checks, and
   // mergeability — not a scan of review-status records.
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-6944: issues with attached member projects merge as one set, never on the train.
+  const candidates = (await listReadyIssuesForProject(projectPath)).filter((issue) => !excludedAsSpanning(issue.issueId));
   if (candidates.length === 0) return { ...base, queue: [] };
 
   const rawQueue = await orderedQueueForProject(config, projectPath, candidates);
@@ -253,9 +255,10 @@ async function defaultOrderedIssueIdsForProject(projectPath: string): Promise<st
   return queue.map((item) => item.issueId);
 }
 
-async function defaultMergeOne(issueId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function defaultMergeOne(issueId: string): Promise<{ ok: true; queued?: string } | { ok: false; reason: string }> {
   const { triggerMerge } = await import('./workspaces/merge-ops.js');
   const r = await triggerMerge(issueId);
+  if (r.success && r.outcome === 'queued') return { ok: true, queued: r.message ?? 'Queued for merge' };
   return r.success ? { ok: true } : { ok: false, reason: r.error ?? r.message ?? 'merge failed' };
 }
 
@@ -729,7 +732,17 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
   if (!issueId) return { status: 400, body: { error: 'issueId must be a non-empty string' } };
 
   const entry = (deps.getPending ?? getActionableAutoMerge)(issueId);
-  if (!entry) return { status: 404, body: { error: `No pending auto-merge for ${issueId}` } };
+  if (!entry) {
+    // PAN-7238: a manual merge has no auto-merge row. It waits only in the project merge queue.
+    if ((deps.removeQueued ?? removeQueuedMergeAndRun)(issueId) > 0) {
+      return { status: 200, body: { issueId, status: 'cancelled' as const, queued: true, remainingActionable: 0 } };
+    }
+    const phase = getMergeRun(issueId)?.phase;
+    if (phase === 'merging' || phase === 'verifying') {
+      return { status: 409, body: { error: `The merge of ${issueId} is in progress and cannot be cancelled` } };
+    }
+    return { status: 404, body: { error: `No pending auto-merge or waiting merge for ${issueId}` } };
+  }
   if (entry.status === 'merging') {
     return { status: 409, body: { error: `Auto-merge cooldown has expired for ${issueId}; merge is in progress` } };
   }

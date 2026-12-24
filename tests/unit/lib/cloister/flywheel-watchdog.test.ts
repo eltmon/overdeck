@@ -494,6 +494,15 @@ describe('readWatchdogTranscriptFile against real Claude JSONL (PAN-5667)', () =
     expect(result?.atTurnBoundary).toBe(false);
   });
 
+  it('a tool call an earlier session never finished does not hide a later turn boundary (PAN-7155)', async () => {
+    const result = await read('orphaned-tool', [
+      assistant('a1', '2026-11-25T12:01:00.000Z', [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} }], 'tool_use'),
+      user('u1', '2026-11-25T12:10:00.000Z', 'resumed after a crash'),
+      assistant('a2', '2026-11-25T12:11:00.000Z', [{ type: 'text', text: `Done.\n${tick}` }], 'end_turn'),
+    ]);
+    expect(result?.atTurnBoundary).toBe(true);
+  });
+
   it('a user message after an ended turn is not a turn boundary', async () => {
     const result = await read('trailing-user', [
       assistant('a1', '2026-11-25T12:01:00.000Z', [{ type: 'text', text: `Done.\n${tick}` }], 'end_turn'),

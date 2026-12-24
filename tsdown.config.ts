@@ -8,6 +8,16 @@ const buildCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
 }).trim();
 const builtAt = new Date().toISOString();
 
+/**
+ * Packages that cost every CLI start much time from node_modules (PAN-7191).
+ * `drizzle-orm` has a 179 KB package.json, and Node parses its `exports` map again
+ * for each of the 112 files it loads; the other two load 80 files each. Bundled,
+ * `pan task` starts in half the time. They stay in `dependencies`: the dashboard
+ * server loads them from node_modules, and the type declarations refer to them.
+ */
+const SLOW_TO_LOAD = ['drizzle-orm', '@anthropic-ai/sdk', 'yaml'];
+const isSlowToLoad = (id: string) => SLOW_TO_LOAD.some((name) => id === name || id.startsWith(`${name}/`));
+
 export default defineConfig({
   entry: {
     'cli/index': 'src/cli/index.ts',
@@ -46,8 +56,9 @@ export default defineConfig({
     // like @overdeck/*; it stays a devDependency build input.
     // The boot preflight that detects an incomplete node_modules (PAN-4541)
     // must not itself need node_modules, so its lexer is bundled too.
-    alwaysBundle: (id) => id.startsWith('@overdeck/') || id === 'effect-acp' || id.startsWith('effect-acp/')
-      || id === 'es-module-lexer',
+    alwaysBundle: (id, importer) => id.startsWith('@overdeck/') || id === 'effect-acp' || id.startsWith('effect-acp/')
+      || id === 'es-module-lexer'
+      || (isSlowToLoad(id) && !/\.d\.[cm]?ts$/.test(importer ?? '')),
     // PAN-4645 (D-4645-2): the Noise stack resolves `sodium-native` prebuilds via
     // `require-addon`; bundling any of the four breaks that lookup.
     neverBundle: ['@lydell/node-pty', /^noise-handshake(\/.*)?$/, '@hyperswarm/secret-stream', 'sodium-universal', 'sodium-native'],

@@ -1,6 +1,6 @@
 /**
- * DockerStatsCollector — polls `docker stats` every 5 seconds and maintains
- * a rolling 5-minute history (60 samples) per container.
+ * DockerStatsCollector — polls `docker stats` and `docker ps` every 10 seconds and
+ * maintains a rolling 5-minute history (30 samples) per container.
  */
 
 import { Effect, Schedule, Duration, Stream } from 'effect';
@@ -8,6 +8,7 @@ import { ChildProcess } from 'effect/unstable/process';
 import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
 
 import { noteHostToolSpawnFailed, resolveHostTool } from './host-tools.js';
+import { execFileRead, spawnHelperPid } from './spawn-helper/client.js';
 
 export interface ContainerStats {
   id: string;
@@ -58,7 +59,12 @@ interface DockerPsRaw {
   Labels?: string;
 }
 
-const HISTORY_MAX = 60; // 5 min at 5s intervals
+/**
+ * PAN-5972: 10 s, so a listing (recorded about 2 s after it began) stays under the 15 s after which
+ * `readDockerContainerNames` starts its own `docker ps`.
+ */
+export const DOCKER_POLL_INTERVAL_MS = 10_000;
+const HISTORY_MAX = 5 * 60_000 / DOCKER_POLL_INTERVAL_MS;
 let cachedContainerLifecycleSnapshot: DockerContainerLifecycle[] = [];
 let cachedContainerLifecycleObservedAt: string | null = null;
 
@@ -66,6 +72,7 @@ export function getCachedDockerContainerLifecycleSnapshot(): DockerContainerLife
   return cachedContainerLifecycleSnapshot.map(container => ({ ...container }));
 }
 
+/** When the cached listing's `docker ps` began (PAN-7059); null before the first one. */
 export function getCachedDockerContainerLifecycleObservedAt(): string | null {
   return cachedContainerLifecycleObservedAt;
 }
@@ -75,12 +82,21 @@ export function resetCachedDockerContainerLifecycleSnapshotForTests(): void {
   cachedContainerLifecycleObservedAt = null;
 }
 
+/**
+ * PAN-7059: `beganAt` is when the listing's `docker ps` began, never when it
+ * is recorded: the collector holds a listing until `docker stats` answers,
+ * about 2 s later. A listing that began before the cached one is dropped, so a
+ * slow poll cannot replace the listing taken after a stack rebuild. A cached
+ * stamp in the future (the clock was set back) is always replaced.
+ */
 export function recordDockerContainerLifecycleSnapshot(
   containers: DockerContainerLifecycle[],
-  observedAt = new Date().toISOString(),
+  beganAt: string,
 ): void {
+  const cachedAt = cachedContainerLifecycleObservedAt === null ? 0 : Date.parse(cachedContainerLifecycleObservedAt);
+  if (Date.parse(beganAt) < cachedAt && cachedAt <= Date.now()) return;
   cachedContainerLifecycleSnapshot = containers.map(container => ({ ...container }));
-  cachedContainerLifecycleObservedAt = observedAt;
+  cachedContainerLifecycleObservedAt = beganAt;
 }
 
 /**
@@ -142,6 +158,8 @@ function parseNetIO(s: string): { in: number; out: number } {
  */
 export type DockerCommandResult = { ok: true; stdout: string } | { ok: false };
 
+const DOCKER_MAX_BUFFER = 64 * 1024 * 1024;
+
 // Run a docker subcommand and return its stdout. A missing docker binary
 // spawns nothing (PAN-5168) and is an empty success: no Docker, no containers.
 export function runDockerCommand(
@@ -150,6 +168,16 @@ export function runDockerCommand(
 ): Effect.Effect<DockerCommandResult, never, ChildProcessSpawner> {
   const docker = resolveHostTool('docker');
   if (docker === null) return Effect.succeed({ ok: true, stdout: '' });
+  // PAN-7253: the server's polls start in the spawn helper while one runs.
+  if (spawnHelperPid() !== null) {
+    return Effect.promise(() => execFileRead(docker, args, { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: DOCKER_MAX_BUFFER }).then(
+      ({ stdout }): DockerCommandResult => ({ ok: true, stdout }),
+      (error: unknown): DockerCommandResult => {
+        noteHostToolSpawnFailed('docker', error);
+        return { ok: false };
+      },
+    ));
+  }
   return Effect.gen(function* () {
     const handle = yield* ChildProcess.make(docker, [...args], { stderr: 'ignore' });
     const chunks: Uint8Array[] = [];
@@ -190,13 +218,14 @@ export class DockerStatsCollector {
   collect(): Effect.Effect<void, never, ChildProcessSpawner> {
     const self = this;
     return Effect.gen(function* () {
+      const beganAt = new Date().toISOString();
       const [statsResult, psResult] = yield* Effect.all([
         runDockerCommand(['stats', '--no-stream', '--format', '{{json .}}'], 10000),
         runDockerCommand(['ps', '-a', '--format', '{{json .}}'], 5000),
       ], { concurrency: 2 });
       self.stale = !statsResult.ok || !psResult.ok;
 
-      if (psResult.ok) self.recordPs(psResult.stdout);
+      if (psResult.ok) self.recordPs(psResult.stdout, beganAt);
       if (statsResult.ok) {
         self.recordStats(statsResult.stdout);
         self.polled = true;
@@ -204,7 +233,7 @@ export class DockerStatsCollector {
     });
   }
 
-  private recordPs(psOut: string): void {
+  private recordPs(psOut: string, beganAt: string): void {
     const lifecycleContainers: DockerContainerLifecycle[] = [];
     this.containerStatuses.clear();
     this.containerLabels.clear();
@@ -233,7 +262,7 @@ export class DockerStatsCollector {
         // Skip malformed JSON lines.
       }
     }
-    recordDockerContainerLifecycleSnapshot(lifecycleContainers);
+    recordDockerContainerLifecycleSnapshot(lifecycleContainers, beganAt);
     for (const id of [...this.current.keys()]) {
       if (!existingIds.has(id)) this.current.delete(id);
     }
@@ -296,7 +325,7 @@ export class DockerStatsCollector {
     this.current = next;
   }
 
-  start(intervalMs = 5000): Effect.Effect<void, never, ChildProcessSpawner> {
+  start(intervalMs = DOCKER_POLL_INTERVAL_MS): Effect.Effect<void, never, ChildProcessSpawner> {
     const self = this;
     return Effect.gen(function* () {
       yield* self.collect();

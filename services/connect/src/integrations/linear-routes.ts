@@ -1,10 +1,15 @@
 /**
  * The Linear install flow on the connect Worker (PRD PAN-6140 WI-9, FR-3, FR-4, D-6140-3).
  *
- * `/i/linear/install` → Linear `scope=read` authorization → `/i/linear/identify` (who approves: the
- * user token is read and revoked at once) → Linear `actor=app` authorization → `/i/linear/callback`
- * (exchange, organization check, install). One single-use state binds the three steps: `<doId>.<nonce>`,
- * the account Durable Object's id and 32 hex of nonce; only the nonce's SHA-256 leaves this module.
+ * `/i/linear/install` → account.overdeck.ai's owner check (PAN-6957, install-owner.ts) → `/i/linear/owner`
+ * → Linear `scope=read` authorization → `/i/linear/identify` (who approves: the user token is read and
+ * revoked at once) → Linear `actor=app` authorization → `/i/linear/callback` (exchange, organization
+ * check, install). One single-use state binds the steps: `<doId>.<nonce>`, the account Durable Object's
+ * id and 32 hex of nonce. The account DO holds only the nonce's SHA-256, but the raw state also travels
+ * to account.overdeck.ai. `/identify` and `/callback` need the owner cookie of the browser that passed
+ * the owner check (without it the state is spent and no Linear code is exchanged); `/callback` clears
+ * it only once the state has accepted it, so an older link's callback never clears a newer install's
+ * cookie (PAN-6972).
  *
  * Pages are plain HTML with every interpolated value escaped and `default-src 'none'`. No response
  * body or log line carries a code, a nonce or a token (NFR-1).
@@ -16,25 +21,22 @@
 import { INTEGRATION_BODY_MAX_BYTES } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
 import type { LinearConfig } from '../env.ts';
-import { INSTALL_PATHS, INTERNAL, parseLinearConfig } from '../env.ts';
+import { INSTALL_PATHS, parseLinearConfig } from '../env.ts';
 import { json } from '../http.ts';
-import { sha256Hex, timingSafeEqualHex } from '../inbox.ts';
+import { timingSafeEqualHex } from '../inbox.ts';
 import { bytesToHex } from '../fingerprint.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
 import type { LinearApiContext, LinearTokens } from './linear-api.ts';
-import {
-  appIdentity,
-  exchangeCode,
-  LINEAR_APP_SCOPES,
-  LINEAR_AUTHORIZE_URL,
-  LinearOAuthError,
-  revokeToken,
-  viewerIdentity,
-} from './linear-api.ts';
+import { appIdentity, exchangeCode, linearAuthorizeUrl, LinearOAuthError, revokeToken, viewerIdentity } from './linear-api.ts';
+import type { InstallState } from './install-state.ts';
+import { clearOwnerCookie, otherBrowser, ownerBrowserHash, refuseOtherBrowser, startOwnerCheck } from './install-owner.ts';
+import { integrationStateOp, redirect, stateOf } from './install-state.ts';
+import { htmlPage } from './pages.ts';
 
-const STATE_RE = /^([0-9a-f]{64})\.([0-9a-f]{32})$/;
+export { escapeHtml, htmlPage } from './pages.ts';
+
 const ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 const MAX_NAME_CHARS = 128;
 /** FR-1: a webhook whose `webhookTimestamp` is further than this from now is refused. */
@@ -52,37 +54,6 @@ export const PAGE_TEXT = {
   unavailable: 'Linear did not answer. Start again in a minute from Overdeck Settings → Anywhere → Integrations.',
 } as const;
 
-/** An HTML page with no script, no external resource and every value escaped. */
-export function htmlPage(status: number, title: string, message: string): Response {
-  const body = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}h1{font-size:1.25rem}</style>
-</head>
-<body>
-<h1>${escapeHtml(title)}</h1>
-<p>${escapeHtml(message)}</p>
-</body>
-</html>
-`;
-  return new Response(body, {
-    status,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-    },
-  });
-}
-
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
-}
-
 const expiredPage = (): Response => htmlPage(400, 'Install link expired', PAGE_TEXT.expired);
 const cancelledPage = (): Response => htmlPage(200, 'Install cancelled', PAGE_TEXT.cancelled);
 const unavailablePage = (): Response => htmlPage(502, 'Linear did not answer', PAGE_TEXT.unavailable);
@@ -91,63 +62,6 @@ const unavailablePage = (): Response => htmlPage(502, 'Linear did not answer', P
 export function cleanName(value: string, fallback: string): string {
   const cleaned = value.replace(CONTROL_RE, '').trim().slice(0, MAX_NAME_CHARS).trim();
   return cleaned === '' ? fallback : cleaned;
-}
-
-interface InstallState {
-  /** The state exactly as Linear echoes it back. */
-  readonly raw: string;
-  readonly accountDoId: string;
-  readonly nonceHash: string;
-  readonly stub: DurableObjectStub;
-}
-
-async function stateOf(rc: RequestContext, url: URL): Promise<InstallState | null> {
-  const raw = url.searchParams.get('state') ?? '';
-  const match = STATE_RE.exec(raw);
-  if (!match) return null;
-  const [, accountDoId, nonce] = match as unknown as [string, string, string];
-  let stub: DurableObjectStub;
-  try {
-    stub = rc.env.DIRECTORY.get(rc.env.DIRECTORY.idFromString(accountDoId));
-  } catch {
-    return null;
-  }
-  return { raw, accountDoId, nonceHash: await sha256Hex(nonce), stub };
-}
-
-async function stateOp(state: InstallState, body: Record<string, unknown>): Promise<{ ok: boolean; body: Record<string, unknown> }> {
-  const res = await state.stub.fetch('https://directory' + INTERNAL.integrationState, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, nonceHash: state.nonceHash }),
-  });
-  let answer: Record<string, unknown> = {};
-  try {
-    const value: unknown = await res.json();
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) answer = value as Record<string, unknown>;
-  } catch {
-    // Mapped by status.
-  }
-  return { ok: res.status === 200, body: answer };
-}
-
-function authorizeUrl(config: LinearConfig, redirectUri: string, state: string, app: boolean): string {
-  const params = new URLSearchParams({
-    client_id: config.clientId,
-    redirect_uri: redirectUri,
-    response_type: 'code',
-    scope: app ? LINEAR_APP_SCOPES : 'read',
-    state,
-  });
-  if (app) {
-    params.set('actor', 'app');
-    params.set('prompt', 'consent');
-  }
-  return `${LINEAR_AUTHORIZE_URL}?${params.toString()}`;
-}
-
-function redirect(location: string): Response {
-  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 
 /** The shared front of every step: configuration, then the state. */
@@ -168,33 +82,57 @@ async function discard(api: LinearApiContext, tokens: LinearTokens): Promise<voi
   await revokeToken(api, tokens.accessToken);
 }
 
-/** GET /i/linear/install?state=…: the first, user-actor authorization (`scope=read`). */
+/**
+ * GET /i/linear/install?state=…: bind the link to this browser and send it to account.overdeck.ai's owner check
+ * (PAN-6957); `/i/linear/owner` then starts the first, user-actor authorization (`scope=read`).
+ */
 export const linearInstall: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
-  const { config, state } = front;
-  if (!(await stateOp(state, { op: 'peek', stage: 'new' })).ok) {
+  const started = await startOwnerCheck(rc, front.state, 'linear');
+  if (started === null) {
     logFrame('linear-install', null, 'expired');
     return expiredPage();
   }
-  return redirect(authorizeUrl(config, `${rc.config.publicBaseUrl}/i/linear/identify`, state.raw, false));
+  logFrame('linear-install', null, 'owner_check');
+  return started;
 };
+
+/**
+ * PAN-6957 D-9: the owner cookie's hash, or the refusal: without the cookie the state is spent and the
+ * "other browser" page answers, before any Linear request.
+ */
+async function ownerOf(req: Request, state: InstallState, frame: string): Promise<{ browserHash: string } | { done: Response }> {
+  const browserHash = await ownerBrowserHash(req, 'linear');
+  if (browserHash !== null) return { browserHash };
+  logFrame(frame, null, 'other_browser');
+  return { done: await refuseOtherBrowser(state, 'linear') };
+}
+
+/** The page for a state op that did not answer 200: 403 not_owner (already spent by the DO) or expired. */
+function refused(status: number, frame: string): Response {
+  logFrame(frame, null, status === 403 ? 'other_browser' : 'expired');
+  return status === 403 ? otherBrowser() : expiredPage();
+}
 
 /** GET /i/linear/identify?code=…&state=…: read who approved, revoke that token, then ask for the app install. */
 export const linearIdentify: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { config, api, url, state } = front;
+  const owner = await ownerOf(req, state, 'linear-identify');
+  if ('done' in owner) return owner.done;
+  const { browserHash } = owner;
   if (url.searchParams.has('error')) {
-    await stateOp(state, { op: 'consume' });
+    const spent = await integrationStateOp(state, 'linear', { op: 'consume', browserHash });
+    if (spent.status === 403) return refused(403, 'linear-identify');
     logFrame('linear-identify', null, 'cancelled');
     return cancelledPage();
   }
   const code = url.searchParams.get('code');
-  if (!code || !(await stateOp(state, { op: 'peek', stage: 'new' })).ok) {
-    logFrame('linear-identify', null, 'expired');
-    return expiredPage();
-  }
+  if (!code) return refused(404, 'linear-identify');
+  const peeked = await integrationStateOp(state, 'linear', { op: 'peek', stage: 'new', browserHash });
+  if (peeked.status !== 200) return refused(peeked.status, 'linear-identify');
   let tokens: LinearTokens;
   try {
     tokens = await exchangeCode(api, code, `${rc.config.publicBaseUrl}/i/linear/identify`);
@@ -216,35 +154,41 @@ export const linearIdentify: Handler = async (req, rc) => {
     logFrame('linear-identify', null, 'bad_identity');
     return unavailablePage();
   }
-  const identified = await stateOp(state, {
+  const identified = await integrationStateOp(state, 'linear', {
     op: 'identify',
+    browserHash,
     installer: { id: viewer.id, name: cleanName(viewer.name, 'Linear user') } satisfies IntegrationUser,
     workspaceId: viewer.organization.id,
     workspaceName: cleanName(viewer.organization.name, 'Linear workspace'),
   });
-  if (!identified.ok) {
-    logFrame('linear-identify', null, 'expired');
-    return expiredPage();
-  }
+  if (identified.status !== 200) return refused(identified.status, 'linear-identify');
   logFrame('linear-identify', null, 'identified');
-  return redirect(authorizeUrl(config, `${rc.config.publicBaseUrl}/i/linear/callback`, state.raw, true));
+  return redirect(linearAuthorizeUrl(config, `${rc.config.publicBaseUrl}/i/linear/callback`, state.raw, true));
 };
 
-/** GET /i/linear/callback?code=…&state=…: exchange the app code, check the organization, install. */
+/** GET /i/linear/callback?code=…&state=…: exchange the app code, check the organization, install. Clears the owner cookie only once the state has accepted it (D-9, PAN-6972). */
 export const linearCallback: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { api, url, state } = front;
+  const owner = await ownerOf(req, state, 'linear-callback');
+  if ('done' in owner) return owner.done;
+  const { browserHash } = owner;
   if (url.searchParams.has('error')) {
-    await stateOp(state, { op: 'consume' });
+    const spent = await integrationStateOp(state, 'linear', { op: 'consume', browserHash });
+    if (spent.status === 403) return refused(403, 'linear-callback');
     logFrame('linear-callback', null, 'cancelled');
-    return cancelledPage();
+    return spent.status === 200 ? clearOwnerCookie(cancelledPage(), 'linear') : cancelledPage();
   }
   const code = url.searchParams.get('code');
-  if (!code || !(await stateOp(state, { op: 'peek', stage: 'identified' })).ok) {
-    logFrame('linear-callback', null, 'expired');
-    return expiredPage();
-  }
+  if (!code) return refused(404, 'linear-callback');
+  const peeked = await integrationStateOp(state, 'linear', { op: 'peek', stage: 'identified', browserHash });
+  if (peeked.status !== 200) return refused(peeked.status, 'linear-callback');
+  return clearOwnerCookie(await finish(rc, api, state, browserHash, code), 'linear');
+};
+
+/** The callback once the state has accepted this browser's cookie: exchange the app code, check the organization, install. */
+async function finish(rc: RequestContext, api: LinearApiContext, state: InstallState, browserHash: string, code: string): Promise<Response> {
   let tokens: LinearTokens;
   try {
     tokens = await exchangeCode(api, code, `${rc.config.publicBaseUrl}/i/linear/callback`);
@@ -261,13 +205,12 @@ export const linearCallback: Handler = async (req, rc) => {
     return unavailablePage();
   }
   // Single use: whatever happens next, this state is spent.
-  const consumed = await stateOp(state, { op: 'consume' });
+  const consumed = await integrationStateOp(state, 'linear', { op: 'consume', browserHash });
   const installer = consumed.body['installer'] as IntegrationUser | null | undefined;
   const environmentId = consumed.body['environmentId'];
-  if (!consumed.ok || !installer || typeof environmentId !== 'string') {
+  if (consumed.status !== 200 || !installer || typeof environmentId !== 'string') {
     await discard(api, tokens);
-    logFrame('linear-callback', null, 'expired');
-    return expiredPage();
+    return refused(consumed.status === 403 ? 403 : 404, 'linear-callback');
   }
   if (app.organization.id !== consumed.body['workspaceId'] || !ID_RE.test(app.appUserId)) {
     await discard(api, tokens);
@@ -299,7 +242,7 @@ export const linearCallback: Handler = async (req, rc) => {
   }
   logFrame('linear-callback', environmentId, 'installed');
   return htmlPage(200, 'Overdeck installed', PAGE_TEXT.installed(workspaceName));
-};
+}
 
 /** Hex HMAC-SHA256 of the raw body with the app's webhook signing secret. */
 async function webhookSignature(secret: string, body: Uint8Array): Promise<string> {

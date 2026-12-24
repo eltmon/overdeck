@@ -25,6 +25,7 @@
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { type DeftGuardVerdict, deftMergeGuardForIssue } from '../deft/merge-guard.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { externalMergeRefusal, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { issueHoldsForUat } from './auto-merge-eligibility.js';
 import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
 import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
@@ -201,6 +202,11 @@ export async function evaluateIssueMergeGate(
       return { ...readiness, ready: false, reason: verdict.reason, facts, ...(verdict.deftDrift ? { deftDrift: verdict.deftDrift } : {}) };
     }
   }
+  // PAN-7003: every merge door asks this gate before it touches a branch or a workspace.
+  if (readiness.ready) {
+    const external = externalMergeRefusal(issueId);
+    if (external) return { ...readiness, ready: false, reason: external, facts };
+  }
   // PAN-6514: the acceptance evidence decision, only for an otherwise-ready PR (NFR-3).
   if (readiness.ready) {
     const acceptance = await (deps.acceptanceEvidence ?? readAcceptanceMergeDecision)(
@@ -314,6 +320,9 @@ export async function evaluateConflictRepairGate(
   if (facts.error || !facts.open || facts.mergeable !== false) {
     return { conflicting: false, reason: facts.error ?? 'PR is not conflicting', facts };
   }
+  // PAN-7003: the repair merges and pushes in the pipeline workspace; an external worktree's owner does that.
+  const external = externalMergeRefusal(issueId);
+  if (external) return { conflicting: false, reason: external, facts };
   if (facts.draft || facts.changesRequested) {
     return { conflicting: false, reason: 'PR is not otherwise merge-ready', facts };
   }
@@ -372,7 +381,7 @@ export async function readApprovalStandsAtHead(
     & { findWorkBeyondPrHead?: typeof findWorkBeyondPrHead } = {},
   options: { includeUnpushed?: boolean } = {},
 ): Promise<boolean | undefined> {
-  const fresh: PrFactsOptions = { preferBranch: `feature/${issueId.toLowerCase()}` };
+  const fresh: PrFactsOptions = { preferBranch: reviewBranchFor(issueId) };
   const facts = deps.getFacts ? await deps.getFacts(issueId, fresh) : await getPrFacts(issueId, {}, fresh);
   if (facts.error || !facts.open) return undefined;
   const beyond = await (deps.findWorkBeyondPrHead ?? findWorkBeyondPrHead)(issueId, facts, options);

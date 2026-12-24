@@ -10,6 +10,8 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { resolve, sep } from 'node:path';
 import { getDashboardApiUrl } from '../../lib/config.js';
+import { resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 
 const DASHBOARD_URL = getDashboardApiUrl();
 
@@ -52,7 +54,12 @@ function printPolyrepoResults(repos: SyncMainRepoResponse[], failed: boolean): v
   }
 }
 
-/** Return the canonical issue-workspace root containing cwd, when cwd is in one. */
+/**
+ * Return the canonical issue-workspace root containing cwd, when cwd is in one. PAN-6944: a
+ * member worktree (`<home-parent>/.members/<key>/feature-<issue>`) resolves to the issue's home
+ * workspace, whose sync merges every member's own `origin/<targetBranch>`. Throws when the home
+ * does not resolve.
+ */
 export function workspacePathForSyncMain(issueId: string, cwd = process.cwd()): string | undefined {
   const issueLower = issueId.toLowerCase();
   const parts = resolve(cwd).split(sep);
@@ -61,6 +68,9 @@ export function workspacePathForSyncMain(issueId: string, cwd = process.cwd()): 
     parts.lastIndexOf(`feature-${issueLower}-strike`),
   );
   if (workspaceIndex < 0) return undefined;
+  if (parts[workspaceIndex] === `feature-${issueLower}` && parts[workspaceIndex - 2] === '.members') {
+    return homeWorkspacePath(resolveIssueHome(issueId).config, issueId);
+  }
   return parts.slice(0, workspaceIndex + 1).join(sep) || sep;
 }
 
@@ -68,8 +78,15 @@ export async function syncMainCommand(id: string): Promise<void> {
   const issueId = id.toUpperCase();
   const spinner = ora(`Syncing main into ${issueId}...`).start();
 
+  let workspacePath: string | undefined;
   try {
-    const workspacePath = workspacePathForSyncMain(issueId);
+    workspacePath = workspacePathForSyncMain(issueId);
+  } catch (error) {
+    spinner.fail(chalk.red(`Could not resolve the home workspace of ${issueId}: ${(error as Error).message}`));
+    return exitCli(1);
+  }
+
+  try {
     const workspaceQuery = workspacePath
       ? `?workspacePath=${encodeURIComponent(workspacePath)}`
       : '';

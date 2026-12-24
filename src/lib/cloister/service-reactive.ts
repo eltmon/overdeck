@@ -16,6 +16,7 @@ import {
 } from './autonomous-work-dispatch.js';
 import { isIssueClosed } from './issue-closed.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
+import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
 
 export function parseSpecialistAgentSession(name: string): {
   projectKey: string;
@@ -197,6 +198,9 @@ Required steps:
  */
 async function resolveWorkspaceForIssue(issueId: string): Promise<string | null> {
   const issueLower = issueId.toLowerCase();
+  // PAN-7003: the run probe compares a reviewer's head with this folder's, so it must be the reviewer's.
+  const external = externalReviewCheckout(issueId);
+  if (external) return external.path;
   const agentState = getAgentState(`agent-${issueLower}`);
   if (agentState?.workspace) return agentState.workspace;
   const resolved = resolveProjectFromIssueSync(issueId);
@@ -349,6 +353,12 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       const skipMessage = `${normalizedIssueId}: ${role} role already running; skipping lifecycle spawn`;
       console.log(`[cloister] ${skipMessage}`);
       emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message: skipMessage, issueId: normalizedIssueId });
+      return;
+    }
+    if (error instanceof Error && error.name === 'BookStartRefusedError') {
+      // PAN-6944: the start door (spawnRun → assertBookStartAllowed) refused: the book holds the issue back.
+      console.log(`[cloister] ${normalizedIssueId}: ${message}`);
+      emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'timeline', message: `${normalizedIssueId}: ${message}`, issueId: normalizedIssueId });
       return;
     }
     console.error(`[cloister] Failed to start ${role} role for ${normalizedIssueId}:`, error);

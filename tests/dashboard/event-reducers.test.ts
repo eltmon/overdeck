@@ -14,7 +14,7 @@ import {
   ReadModelState,
 } from '../../packages/contracts/src/event-reducers.js'
 import { deriveProjectCi } from '../../packages/contracts/src/project-ci.js'
-import type { AgentSnapshot, DashboardSnapshot, PrStateView, ProjectCiSnapshot } from '../../packages/contracts/src/index.js'
+import type { AgentSnapshot, DashboardSnapshot, DomainEvent, PrStateView, ProjectCiSnapshot } from '../../packages/contracts/src/index.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1253,5 +1253,31 @@ describe('github.pr_state_changed', () => {
     expect(Object.keys(state.githubPrs)).toHaveLength(200)
     expect(state.githubPrs['github.com/o/r#1']).toBeUndefined()
     expect(state.githubPrs['github.com/o/r#201']).toBeDefined()
+  })
+})
+
+// ─── issue.statusChanged (PAN-7108: ticketStatusKept) ────────────────────────
+
+describe('issue.statusChanged', () => {
+  const statusChanged = (payload: Record<string, unknown>, sequence = 5) => ({
+    type: 'issue.statusChanged' as const, sequence, timestamp: ts(), payload,
+  }) as unknown as DomainEvent
+
+  const withIssue = () => makeState({
+    issuesRaw: [{ identifier: 'PAN-1', status: 'In Progress', canonicalStatus: 'in_progress', state: 'in_progress' }],
+    sequence: 1,
+  })
+
+  it('patches status, canonicalStatus, state and labels for an ordinary ticket', () => {
+    const next = applyEvent(withIssue(), statusChanged({ issueId: 'PAN-1', status: 'Done', canonicalStatus: 'done', labels: ['merged'] }))
+    expect(next.issuesRaw).toEqual([{ identifier: 'PAN-1', status: 'Done', canonicalStatus: 'done', state: 'done', labels: ['merged'] }])
+    expect(next.sequence).toBe(5)
+  })
+
+  it('leaves issuesRaw untouched and only advances sequence for a kept ticket', () => {
+    const before = withIssue()
+    const next = applyEvent(before, statusChanged({ issueId: 'PAN-1', status: 'Done', canonicalStatus: 'done', ticketStatusKept: true }))
+    expect(next.issuesRaw).toBe(before.issuesRaw)
+    expect(next.sequence).toBe(5)
   })
 })

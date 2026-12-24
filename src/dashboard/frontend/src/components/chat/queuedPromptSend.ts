@@ -34,6 +34,7 @@ export async function deliverQueuedPrompt(prompt: QueuedPrompt): Promise<void> {
     const outcome = await runCancellableSend(name, clientMessageId, prompt.agentId ? 'agent' : 'conversation', () =>
       sendConversationMessage(name, message, prompt.agentId, prompt.deliverAs, undefined, {
         clientMessageId,
+        onReceived: () => useComposerStore.getState().markReceived(name, clientMessageId),
         // PAN-4292 NFR-4: never let a steer degrade to a queued message silently.
         onSteerDegraded: (reason) => toast.warning(`Sent without interrupting: ${reason}`),
       }));

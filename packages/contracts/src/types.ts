@@ -361,6 +361,8 @@ export const AgentSnapshot = Schema.Struct({
   pendingQuestionCount: Schema.optional(Schema.Number),
   pendingQuestionPrompt: Schema.optional(Schema.String),
   pendingQuestionReason: Schema.optional(Schema.String),
+  /** PAN-7057 — when the tool call behind the permission prompt on the agent's screen was asked for. */
+  approvalWaitingSince: Schema.optional(Schema.String),
   // PAN-1520 — unified pending-input surfaces. `pendingInputKinds` lists every
   // active blocking surface (askUserQuestion, permissionRequest, exitPlanMode,
   // enterPlanMode, sessionResume). `pendingInputCount` is the count.
@@ -796,6 +798,8 @@ export type FeatureNode = typeof FeatureNode.Type
 export const ProjectSessionTree = Schema.Struct({
   projectKey: Schema.String,
   features: Schema.Array(FeatureNode),
+  /** PAN-7164: the project did not answer in time; this is its last good tree, read at `since` (null: none yet). */
+  stale: Schema.optional(Schema.Struct({ since: Schema.NullOr(Schema.String) })),
 })
 export type ProjectSessionTree = typeof ProjectSessionTree.Type
 

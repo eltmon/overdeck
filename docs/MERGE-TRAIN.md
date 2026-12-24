@@ -34,7 +34,7 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 
 ## The merge route rule
 
-`mergeRouteFor({ heldForUat, trainOn, highPriority, droppedFromBatch })`.
+`mergeRouteFor({ heldForUat, trainOn, highPriority, repairsRedMain, droppedFromBatch })`.
 First match wins:
 
 | # | Condition | Route |
@@ -42,8 +42,9 @@ First match wins:
 | 1 | Held for UAT (its label, else the project default, else global) | `batch`. A hold always wins; priority never bypasses it. |
 | 2 | The train is off for the issue's project (master switch, project override, or the project lacks batch CI) | `per-pr` |
 | 3 | High priority | `per-pr` |
-| 4 | Dropped from a batch because the combined CI failed | `per-pr` |
-| 5 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
+| 4 | Its open PR repairs a red `main` ([While main is red](MERGE-WORKFLOW.md#while-main-is-red-pan-7272)); a batch waits until `main` is green | `per-pr` |
+| 5 | Dropped from a batch because the combined CI failed | `per-pr` |
+| 6 | Otherwise (train on, normal priority) | `batch`; the batch window decides when it assembles |
 
 The schedule door's policy check (`autoMergePolicyRefusal`), auto-merge
 eligibility, `mergePathOwner` and the board all ask this one rule, so the

@@ -24,6 +24,7 @@ import { initializedSubmodules, NESTED_LIST_MAX_BUFFER } from '../git/nested-rep
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { emitActivityEntry } from '../activity-logger.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -231,6 +232,7 @@ async function runFinishStrike(
   if (worktreePath) {
     let dirty = '';
     let statusUnknown = false;
+    let lost: string | null = null;
     let submodules: string[] = [];
     try {
       const env = await gitEnvForFolder(worktreePath); // PAN-6850: never through the folder's own .git
@@ -252,6 +254,10 @@ async function runFinishStrike(
       notes.push(`kept ${worktreePath}: it has uncommitted changes to tracked files`);
     } else if (submodules.length > 0) {
       notes.push(`kept ${worktreePath}: it has initialized submodules (${submodules.join(', ')}), and Overdeck does not look for uncommitted work in them`);
+    } else if (existsSync(worktreePath) && (lost = await workLostByRemoval(worktreePath, issueId.toUpperCase(), 'judged'))) {
+      // PAN-7304: new files and precious ignored ones too, which the status above leaves out.
+      notes.push(`kept ${worktreePath}: ${lost}`);
+      await reportKeptWorkspace(issueId, worktreePath, lost);
     } else {
       try {
         await execAsync(`git worktree remove --force ${shellQuote(worktreePath)}`, opts);

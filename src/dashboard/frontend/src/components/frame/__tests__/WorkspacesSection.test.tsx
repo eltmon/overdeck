@@ -27,14 +27,6 @@ function ws(overrides: Partial<WorkspaceRegistryRow> & { id: string }): Workspac
   };
 }
 
-const derivedPr = {
-  'PAN-9': {
-    issueId: 'PAN-9',
-    state: 'in-review',
-    pr: { url: 'https://github.com/eltmon/overdeck/pull/9', number: 9, reviewState: 'approved', checks: 'green', mergeable: true },
-  },
-};
-
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
 let onNewWorkspace: ReturnType<typeof vi.fn>;
 
@@ -89,16 +81,20 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.getByTestId('sidebar-workspace-ws-main-fav')).toHaveTextContent('Overdeck');
   });
 
-  it('badges an issue row with its pipeline phase and a scratch row with nothing', () => {
+  it('renders an issue row as a ticket row with its key, tracker title and signal, and a scratch row with nothing (PAN-6979)', () => {
     useDashboardStore.setState({
-      issuesRaw: [{ id: 'PAN-9001', identifier: 'PAN-9001', title: 't', status: 'In Progress', priority: 4, labels: [], url: '', createdAt: '', updatedAt: '' } as Issue],
-      derivedIssueStateByIssueId: { 'PAN-9001': { issueId: 'PAN-9001', state: 'working' } },
+      issuesRaw: [{ id: 'PAN-9001', identifier: 'PAN-9001', title: 'Apple Pay at checkout', status: 'In Progress', priority: 4, labels: [], url: '', createdAt: '', updatedAt: '' } as Issue],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderSection([
-      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', isFavorite: true }),
+      // PAN-7130: "working" needs a live agent to read as "Agent working".
+      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working', agentLive: true } }),
       ws({ id: 'ws-scratch', name: 'scratch-notes' }),
     ]);
-    expect(within(screen.getByTestId('sidebar-workspace-ws-issue')).getByText('Work')).toBeInTheDocument();
+    const ticket = screen.getByTestId('sidebar-ticket-workspace-ws-issue');
+    expect(ticket).toHaveTextContent('PAN-9001');
+    expect(ticket).toHaveTextContent('Apple Pay at checkout');
+    expect(ticket).toHaveTextContent('2 repos');
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-issue')).toHaveTextContent('Agent working');
     expect(screen.getByTestId('sidebar-workspace-ws-scratch').textContent).toBe('scratch-notes');
   });
 
@@ -111,27 +107,23 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.queryByTestId('sidebar-workspace-memory-phase-ws-issue')).toBeNull();
   });
 
-  it('renders the PR badge on an issue row with a derived PR; clicking it opens the PR without selecting the row', () => {
-    useDashboardStore.setState({ derivedIssueStateByIssueId: derivedPr } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+  it('signals Ready to merge for an approved, green, mergeable PR and selects the ticket on click (PAN-6979)', () => {
     renderSection([
-      ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', isFavorite: true }),
-      ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', isFavorite: true }),
+      ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } } }),
+      ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'red', reviewState: 'approved', mergeable: true, merged: false } } }),
     ]);
-    const badge = screen.getByTestId('sidebar-workspace-pr-ws-pan-9');
-    expect(within(badge).getByText('#9')).toBeInTheDocument();
-    expect(screen.queryByTestId('sidebar-workspace-pr-ws-pan-1')).toBeNull();
-
-    fireEvent.click(within(badge).getByText('#9'));
-    expect(openSpy).toHaveBeenCalledWith('https://github.com/eltmon/overdeck/pull/9', '_blank', 'noopener,noreferrer');
-    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('Ready to merge');
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('Checks failing');
+    fireEvent.click(screen.getByTestId('sidebar-ticket-workspace-ws-pan-9'));
+    expect(onSelectWorkspace).toHaveBeenCalledWith('ws-pan-9');
   });
 
   it('collapses archived rows behind an Archived count that expands on click', () => {
     renderSection([
       ws({ id: 'ws-active' }),
       ws({ id: 'ws-archived-1', isArchived: true }),
-      ws({ id: 'ws-archived-2', isArchived: true }),
+      ws({ id: 'ws-archived-2', isArchived: true, kind: 'issue', issueId: 'PAN-5', gathered: true }),
+      ws({ id: 'ws-archived-ordinary', isArchived: true, kind: 'issue', issueId: 'PAN-6' }),
     ]);
     expect(screen.queryByTestId('sidebar-workspace-ws-archived-1')).not.toBeInTheDocument();
     const toggle = screen.getByTestId('sidebar-workspaces-archived-toggle');
@@ -139,11 +131,19 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     fireEvent.click(toggle);
     expect(screen.getByTestId('sidebar-workspace-ws-archived-1')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('sidebar-workspace-ws-archived-ordinary')).toBeNull(); // PAN-7144
   });
 
-  it('renders nothing when the project has no workspace rows', () => {
+  it('renders nothing when the project has no workspace rows (PAN-7144)', () => {
     const { container } = renderSection([ws({ id: 'ws-krux', projectId: 'krux' })]);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('with only operator rows shows no ticket caption and no All workspaces line (PAN-7144)', () => {
+    renderSection([ws({ id: 'ws-scratch' }), ws({ id: 'ws-issue', kind: 'issue', issueId: 'PAN-3' })]);
+    expect(rowIds()).toEqual(['sidebar-workspace-ws-scratch']);
+    expect(screen.queryByTestId('sidebar-workspaces-caption')).toBeNull();
+    expect(screen.queryByTestId('sidebar-all-workspaces')).toBeNull();
   });
 
   it('+ creates a workspace in the project; a row click selects that workspace', () => {

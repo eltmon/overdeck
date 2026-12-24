@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { readClosingPullRequest, type ClosingPullRequest, type ClosingPullRequestDeps, type ClosingPullRequestRef } from '../../../../src/lib/lifecycle/dod-closing-pr.js';
+import { applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest, type ClosingPullRequestDeps, type ClosingPullRequestRef } from '../../../../src/lib/lifecycle/dod-closing-pr.js';
 import { checkMergedRow, checkReviewRow, checkTestsRow, evaluateDodGate } from '../../../../src/lib/lifecycle/dod-gate.js';
 import { BRANCH_ABSENT_MERGE_ERROR, dodRowResult } from '../../../../src/lib/lifecycle/dod.js';
 import { PR_READ_PAUSE_MS } from '../../../../src/lib/lifecycle/dod-pr-read.js';
@@ -175,7 +175,7 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
     });
     expect(result.rows.find(row => row.id === 'tests')).toMatchObject({ status: 'pass' });
     expect(result.rows.find(row => row.id === 'merged')?.observed).toContain('closes PAN-5963 by reference, merged at 2026-12-04T01:31:01Z');
-    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), onMain);
+    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), onMain, null);
     // The rows are serialized for `pan close --json` and the dashboard: no whole PR in them.
     expect(result.rows.find(row => row.id === 'merged')).not.toHaveProperty('closing');
   });
@@ -219,7 +219,7 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
     expect(readClosing).not.toHaveBeenCalled();
     expect(result.rows.find(row => row.id === 'merged')).toMatchObject({ status: 'pass', evidence: 'branch-containment' });
     expect(result.rows.find(row => row.id === 'review')).toMatchObject({ status: 'skip', observed: expect.stringContaining('skipped by the strike path') });
-    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), undefined);
+    expect(mainVerify).toHaveBeenCalledWith(expect.anything(), undefined, null);
   });
 
   it('uses no closing PR when branch containment cannot be read (PAN-6837)', async () => {
@@ -267,5 +267,23 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
 
     expect((await evaluated).passed).toBe(true);
     expect(readClosing).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyFinishingMerge (PAN-7265)', () => {
+  const own = { status: 'pass', observed: 'PR #1 MERGED', mergedAt: '2026-12-24T05:00:00Z', mergeCommit: 'aaa' };
+  const read = (finishingMerge: { mergedAt: string; mergeCommit?: string } | undefined, row = own) => {
+    const merged = { ...row };
+    applyFinishingMerge({ issueId: 'PAN-1', projectPath: '/repo', finishingMerge }, merged);
+    return merged;
+  };
+
+  it('uses a later merge of a proven row, and nothing else', () => {
+    const later = { mergedAt: '2026-12-24T06:00:00Z', mergeCommit: 'bbb' };
+    expect(read(later)).toMatchObject({ ...later, observed: 'PR #1 MERGED; finished by a later merge at 2026-12-24T06:00:00Z' });
+    expect(read(undefined)).toEqual(own);
+    expect(read({ mergedAt: later.mergedAt })).toEqual(own);
+    expect(read({ mergedAt: own.mergedAt, mergeCommit: 'aaa' })).toEqual(own);
+    expect(read(later, { ...own, status: 'miss' })).toMatchObject({ mergeCommit: 'aaa' });
   });
 });

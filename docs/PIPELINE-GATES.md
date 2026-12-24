@@ -56,6 +56,10 @@ runs these steps in order. Each step that fails returns early with the named
 4. Non-polyrepo only: run the package manager's install (60 s timeout) and
    each `workspace_packages[].build_command` (30 s timeout). Warn-only — a
    failure here is logged, not a `failedCheck`, and does not block the run.
+   When the install succeeds, a declared gate named `install` runs without
+   queueing for an admission slot in step 7 (PAN-6115). It usually has nothing
+   left to install; a command that always installs again, such as `npm ci`,
+   costs the same as this step, which does not queue either.
 5. Run the test-skip diff check (`evaluateTestSkipGate`) — `failedCheck:
    test-skip`. See [Test-skip gate](#test-skip-gate-pan-3847-pan-3906).
 6. If step 5 passed, run the plan-integrity check (`evaluatePlanIntegrityGate`)
@@ -88,7 +92,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-eighteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -161,8 +165,9 @@ supervisor announces it once per run in the dashboard
 (`runSupervisedVerification`), however many doors share the run. A red CI
 test job is announced by `ci-failure-feedback.ts`, which runs in the dashboard:
 one entry per red head, with the stuck reason in it when it escalated, and,
-for a stuck failure, the reason its notice was not delivered (a non-stuck
-undelivered notice is still its own needs-you).
+for a stuck failure, the reason its notice was not delivered. A non-stuck
+failure that reached nobody belongs to deacon-lite's routine 18
+(`watchUndeliveredFeedback`), wherever it was found.
 
 After a pass, `createRequestReviewPipeline`
 (`src/lib/cloister/request-review-pipeline.ts`) pushes the branch
@@ -201,7 +206,8 @@ merge before it stamps any success commit status (PAN-5771; see
   `resources.quality_gate_cpu_bypass_minutes` (default 10, PAN-5520); the
   bound counts once per pressure episode, so the next head does not wait it
   again (PAN-5588). A gate with a memory footprint also waits while starting
-  it would push MemAvailable below `resources.governor_soft_reserve_gb`; see
+  it would push MemAvailable below `resources.governor_soft_reserve_gb`, with
+  a 5-minute bound that also counts per queue (PAN-7146); see
   [CPU and memory admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623).
 - **Agent shells share the queue.** Both `vitest.config.ts` and
   `src/dashboard/frontend/vitest.config.ts` load
@@ -217,7 +223,12 @@ merge before it stamps any success commit status (PAN-5771; see
   `bash scripts/lint-effect-diagnostics.sh` run directly, still takes its own
   admission through `scripts/tsc-admitted.mjs`. A hand-typed `npx tsc …` or
   `node_modules/.bin/tsc …` is not admitted; run
-  `node scripts/tsc-admitted.mjs <tsc args…>` instead.
+  `node scripts/tsc-admitted.mjs <tsc args…>` instead. A local
+  `npx playwright test …` run against `src/dashboard/frontend/playwright.config.ts`
+  joins the same queue through `tests/playwright-gate-admission.ts`, with the
+  same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
+  `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
+  because a person paces them (PAN-7024).
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -319,7 +330,7 @@ failure surfaces.
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
-| CI | `lint-group` (`core`, `effect`, `skills`, `state`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all four groups. |
+| CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
 
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
 and `lint:slash-commands` — because each one dominates a per-item wall clock on its
@@ -329,6 +340,16 @@ relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
 verification failure; unlike a red test job, it is not counted against the
 verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
+
+Every agent runs these guards for every item, so a guard must not start a program for
+each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
+starts about 180 now; keep it under 200). Count with `strace -f -c -e trace=execve`
+(calls minus errors); lines of a plain `strace` log can be split and are easy to miss. Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+file contents at a commit with one `git cat-file --batch`.
+`tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
+starts more programs for 40 files than for 5; add a new per-file guard to that list.
+`lint:changed` runs each step's command from `package.json` directly, without `npm run`,
+unless the step has a `pre` or `post` script.
 
 The verification pass status (the `overdeck/test` commit status) names the quality
 gates that actually ran, instead of always naming the same two fixed gates — see
@@ -580,8 +601,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
-  in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  in-progress and `cancelled` runs), and the deploy rule is
+  `pan reload --green`: deploy the newest commit on `main` whose CI passed,
+  never wait for the verdict's tip to turn green (PAN-7036). The Flywheel page's
   health strip (`flywheel/health.ts`) shows the same verdict: the newest of
   the last 20 completed main runs that concluded `success` or `failure`, so a
   superseded `cancelled` run never replaces it (PAN-6765).
@@ -590,24 +612,50 @@ main's CI treat a commit without a decisive run as "keep looking," not
   where a candidate was built, and the green check itself is judged
   separately.
 
-#### CI job layout and runner cost (PAN-6765)
+#### CI job layout and runner cost (PAN-6765, PAN-7199)
 
 The repo is public, so it gets GitHub's free-tier concurrency of about 20
-jobs at once, which is roughly one full `CI` run. Measured on 2026-12-19
-(run 50429486879 on `main`), one run had 22 jobs and took 113 runner-minutes
-and 32 minutes of wall time, and `test-e2e` alone took 27.6 minutes: the
-frontend vitest subset (11.7 minutes) and the Command Deck Playwright spec
-(11.4 minutes) ran one after the other. They now run as two jobs side by
-side. `test-frontend` runs the frontend subset, the desktop suite and the
-resource-discovery benchmark. `test-e2e` keeps the Anywhere AC-1
-two-machine test and the Playwright spec. The `test` aggregator requires
-both. The split costs about 3 more runner-minutes per run (one more
-checkout, install and build) and cuts the critical path from ~28 to ~15
-minutes, so the run's wall time is set by the test shards and the bare-host
-jobs instead.
+jobs at once, which is roughly one full `CI` run. A run works in two stages:
+
+1. **`dist` builds once.** It runs `npm run build` without the frontend's type
+   check (`SKIP_FRONTEND_TYPECHECK=1`; `build (22)` checks the same tsconfig, and
+   `clean-install` runs the full build), uploads every file the
+   build wrote as the `build-output` artifact, and packs the bare-host subject.
+   Jobs that need no build (`mobile-android`, `integrations`, `prompt-gate`,
+   `bare-host-changes`, `clean-install`) run beside it.
+2. **Every other job needs `dist`** and unpacks its output with
+   `.github/actions/restore-build` instead of building again. Add a job that
+   needs built files the same way. `clean-install` builds by itself, because
+   the clean build is what it tests.
+
+`build (22)` is a required check on main. It keeps the type check and the CLI
+smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
+skipped job. The bare-host jobs need only `dist`, so they do not wait for the
+type check (PAN-6111).
+
+`test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
+jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
+two-machine test) concluded `success`. `test` needs those jobs directly, not
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/3)` runs every
+frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
+three shards; the first also runs the desktop suite and the resource-discovery
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
+how the Playwright shards are balanced, "Frontend Playwright specs in CI".
+
+More jobs are not always faster: jobs over the limit wait for a free runner.
+Before you split a job, look for work it repeats.
+
+The longest path is `dist`, then `bare-host-linux` (about 11 minutes). That
+smoke waits through about 5.5 minutes of measuring and settling windows, which
+are calibrated and must not be shortened (PAN-5836).
+
+The `CI time budget` workflow runs daily (`scripts/ci/job-budget.mjs`). It
+compares each job's median time over the last 8 successful main runs with its
+budget (8 minutes, 9 for `bare-host-linux`) and names the jobs over it in one
+open issue, "CI: jobs over their time budget".
 
 Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
-a path filter or a `needs:` condition: the aggregator requires each one to
+a path filter or an `if:` condition; only a failed `dist` skips them. The aggregator requires each one to
 conclude `success`, so a skipped job fails it, and DoD row 6 requires both
 names on main. The workflow-level `paths-ignore` must equal
 `BOOKKEEPING_PATH_GLOBS` in `cloister/bookkeeping-paths.ts`, so docs-only pushes
@@ -677,9 +725,10 @@ CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
-`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
-every `tsc` lane run through `scripts/tsc-admitted.mjs` or a whole chain run
-through `scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
+`~/.overdeck/verification-workers/admission/`. Direct local Vitest runs,
+local Playwright runs and every `tsc` lane run through
+`scripts/tsc-admitted.mjs` or a whole chain run through
+`scripts/gate-admitted.mjs` join the same queue. Up to `resources.quality_gate_slots` gates hold admission at
 once (default 2; set it in the global `~/.overdeck/config.yaml`, because a
 project `.pan.yaml` value is ignored). A gate is admitted only when its CPU
 sample is unpressured both before and 1.5 s after it takes its slot:
@@ -710,14 +759,19 @@ already queued, without killing them:
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  `playwright:workers-<n>` for a local Playwright run, `<n>` being the workers
+  it can keep busy: one per named spec file on the command line, or the full
+  worker count when any filter is not an existing spec file (including an
+  option value such as `--output <dir>` passed as its own argument), when
+  there is no filter, with `--repeat-each`, or when `fullyParallel` is set
+  (PAN-7024). Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
   run is `named` when every filter is an existing file (Vitest's
   `<file>:<line>` location form counts), however many there are, because
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
   filters as path substrings, so anything else counts as `suite`: no filters,
   a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
-  `admission`. The frontend subset (about 960 named files) is therefore a
-  `named` run. A `named` run is `heavy` when any named file lies under
+  `admission`. `npm run test:frontend` names no file, only `--exclude` flags,
+  so it is a `suite` run. A `named` run is `heavy` when any named file lies under
   `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
   `.slow.test.ts`, because those start a browser or a Vite harness, so a
   multi-GB e2e peak never becomes the estimate for a two-file unit run
@@ -728,9 +782,12 @@ already queued, without killing them:
   or under the PAN-6448 `files` shape, are no longer read; the first `named`
   or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
-  sampled every 2 s. It is recorded only when the gate exited on its own; a
-  timeout or a signal records nothing. macOS records no peaks and keeps the
-  default estimate.
+  sampled every 2 s. It is recorded only when the gate's own teardown runs:
+  not on a memory-reason timeout or a forced kill (a Playwright hold-limit
+  stop, PAN-7024). A signal a gate catches and still shuts down from on its
+  own — a plain Ctrl-C included — still runs that teardown and records
+  whatever was sampled up to that point. macOS records no peaks and keeps
+  the default estimate.
 - **Reservations.** Every live owner reserves the part of its footprint it has
   not allocated yet: `footprint − (current tree RSS − RSS baseline)`, floored
   at 0. The baseline is the owner's tree RSS just before it took its slot, so
@@ -748,7 +805,10 @@ already queued, without killing them:
   waited 30 minutes for memory (…)` and exits 75 without running `tsc`, and a
   local Vitest run stops with the same line. Every other admission failure (a
   CPU or queue timeout, a file-system error) runs the command unadmitted with
-  `[gate-admission] proceeding without admission: <reason>`.
+  `[gate-admission] proceeding without admission: <reason>`, except a local
+  Playwright run, which refuses to start on every admission timeout (memory,
+  CPU, queue or slots), not only a memory one, because it is much heavier than
+  Vitest and the queue is slowest when the host is busiest (PAN-7024).
   `scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout,
   whatever it last waited on (`[gate-admission] refusing to start <key>:
   waited 60 minutes for admission (last waiting on <kind>)`), because a chain
@@ -757,6 +817,18 @@ already queued, without killing them:
   with `OVERDECK_GATE_ADMISSION=0` so its lanes do not each fail again. A
   chain waits up to 60 minutes for admission, a single lane 30, because a
   chain waits once behind holders that keep their slot for a whole chain.
+- **Playwright hold limit (PAN-7024).** A local Playwright run is told to stop
+  10 minutes after it takes its slot, and the processes of a run that does not
+  stop in the following minute are killed before the slot is released, so no
+  run holds a slot for longer than about 11 minutes — well under the
+  25-minute stale-owner reclaim above, so the queue never loses track of a
+  held slot while a run is still within its limit. The process tree for that
+  kill is read straight from `/proc` (Linux only), not from a spawned `ps`,
+  so a missing or hung `ps` binary cannot stop it from finding and killing a
+  leftover process; off Linux, or on the rare host where `/proc` itself
+  cannot be read, it falls back to the same `ps`-based reader every other
+  gate uses, where a failed read still releases the slot without killing
+  anything.
 - **Passing a memory-blocked head (PAN-5285).** FIFO yields only to memory. A
   waiter may pass the waiters ahead of it when every one of them is blocked on
   memory; each waiter judges the ones ahead from their tickets with the same
@@ -767,9 +839,11 @@ already queued, without killing them:
   never keeps anyone in place, and the first waiter behind only hopeless
   waiters takes the head's role: memory clock, run-alone admission and the CPU
   clock (PAN-6448). A waiter that loses the role drops both clocks; the
-  queue's CPU marker keeps the pressure episode.
+  queue's CPU and memory markers keep their episodes.
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
-  counted from the first poll where the head failed the memory rule as head.
+  counted from the first poll where the head failed the memory rule as head,
+  or from the start of the queue's memory episode when that is earlier (see
+  the next bullet).
   Time the head spent waiting on a slot or on CPU before that poll does not
   count. Once started, the clock keeps running through later slot or CPU
   waits, and it clears only when the head fits. The head writes that moment into its ticket
@@ -798,6 +872,27 @@ already queued, without killing them:
   its estimate and reserve at enqueue, so after a reserve change it can look
   as if it fits and still never start; one that has looked that way for 30 s
   with a slot free is treated as blocked on memory.
+- **The memory bound counts per queue (PAN-7146).** The first head that fails
+  the memory rule writes `memory-blocked-since.json` (`{"since": <ms>}`) in the
+  admission root. A blocked head counts its 5 minutes from the earlier of its
+  own `memoryBlockedSince` and that marker, and the waiters behind it judge it
+  by the same time. So the first head of an episode waits the bound, which lets
+  smaller gates pass and gives memory time to recover, and each later head that
+  still fits above the hard reserve starts alone as soon as the slots are
+  empty: one gate at a time, back to back. The marker shortens only the wait.
+  The empty-slots rule, the hard-reserve check before and after the settle, and
+  the passing of hopeless heads do not change. The episode ends when the first
+  gate in the queue is admitted above the soft reserve, which deletes the
+  marker. A gate that passes a memory-blocked waiter keeps it, because the
+  waiter it passed is still blocked. So do an admission alone, a release, and
+  an admission that had no memory reading or footprint. A marker that outlives
+  its episode (nothing was admitted above the soft reserve after memory
+  recovered) lets the next episode's first head start alone without the bound,
+  still only above the hard reserve. `memoryBlockedSince` in the ticket stays
+  the head's own time, because starvation detection counts from it. Gates from
+  checkouts older than PAN-7146 neither read nor delete the marker: such a head
+  waits its own 5 minutes, and newer waiters judge it by its own clock only
+  (tickets say which with `admissionVersion`, 3 or higher reads the marker).
 - **Starvation (PAN-5621).** The alone-admission rule above has a floor: a head
   stuck below the hard reserve can never start, even alone. Detection catches
   that case. While no owner holds a slot and the head has been memory-blocked
@@ -1220,6 +1315,32 @@ from which `recoverUndispatchedReviews` can re-request the review:
   PAN-5925 that dirt refused the dispatched review and every deacon-lite
   re-request of it. Both now skip the issue's own continue file and nothing
   else; an agent's own request still refuses it.
+
+### Issues that span registered projects (PAN-6944)
+
+For a members-layout issue, verification runs each member project's own
+checks: its own `quality_gates` and test mode, its own environment, in its
+own worktree, against its own base `origin/<target>`
+(`src/lib/cloister/verification-member.ts`). Results are keyed by issue,
+project, check and head and stored on that member's merge-set row. One
+summary, one feedback file and one cycle increment cover the whole issue,
+and each failure line is prefixed `<key>@<head8>`. One member's waiver or
+green CI never covers another member, and a missing member worktree fails
+the run with no pass recorded. Review sees every member's diff with paths
+prefixed by project key, and an approval is pinned to the complete ordered
+key-to-head map, so a new head in any member invalidates it.
+
+**Release waits at the start door.** `assertBookStartAllowed`
+(`src/lib/orders/release-prereqs.ts`) runs for every plan and work start
+(`pan start`, `POST /api/agents`, the autonomous dispatch and `spawnRun`).
+When an active order book holds the issue, it recomputes that book's
+eligibility from fresh issue states and fresh release evidence and refuses
+an unmet ordinary prerequisite, an unverified release tag ("Waiting for
+library tag v2.4.0") or a paused book, with no `--force` override. A book
+release wait is pinned in the consumer's receipt at the first work start, and
+a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
+`releasePrereqs`) still permits planning; claiming, completing or dispatching
+that task, and `pan done`, refuse until the tag is verified.
 
 ## Verification artifacts (FR-8)
 
@@ -1658,7 +1779,9 @@ its plan.
 approved head (`expectedHeadSha`), else the PR head the merge gate approved;
 for a polyrepo merge set, the reviewed head of each repo. It is never the
 server's post-rebase commit, because merge-verify's acceptance hook runs after
-the rebase and is not awaited, so no receipt for that commit can exist yet. The
+the rebase and is not awaited, so no receipt for that commit can exist yet. That
+is why an `enforce` merge does not give its merge slot back to wait for CI on
+such a commit (PAN-7238, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The
 server's own rebase of a reviewed head is accepted under the same rule the
 approval uses (#3983). A head the agent pushed after approval has no approval
 and its older receipts are `stale`.
@@ -2128,9 +2251,14 @@ journaled the key is the pre-#4035 key. A delivery that did not land is
 journaled as `feedback.undelivered { kind, dedupKey?, reason }` instead
 (PAN-6190), so the Flywheel board shows "review feedback not delivered"; the
 skip check reads only `feedback.delivered`, so the next verdict run retries
-it. The review relay records `feedback.undelivered` on every branch that
-leaves the agent untold: no live target, a failed or unconfirmed nudge, a
-non-converging review loop, a feedback file that could not be written, a
+it. The entry is also the only report of an undelivered delivery: deacon-lite's
+routine 18 (`watchUndeliveredFeedback`, PAN-7274) reads it, tells the Flywheel,
+raises Needs-you after 10 minutes and clears the row when the case is settled.
+Report one through `reportUndeliveredFeedback` (`cloister/undelivered-feedback.ts`),
+never with a needs-you row of your own: nothing would clear it. Only an issue
+with no workspace, which has no journal, still gets its row at once.
+The review relay records `feedback.undelivered` on every branch that
+leaves the agent untold: no live target, a failed or unconfirmed nudge, a feedback file that could not be written, a
 forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
@@ -2140,9 +2268,9 @@ announcements (`surfaceIssueFeedbackNeedsYou`) go through
 `emitActivityEntryOncePortable`, because the CLI process has no activity
 store; with no store the entry is posted to the dashboard's
 `/api/internal/events/append-once` route. The `specialists done` deadline
-branches use the keys `review-feedback-timeout:<issue>:<run id>` and
-`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
-re-recorded verdict shows one entry; other calls get a fresh key per call. A
+branches journal `feedback.undelivered` (PAN-7274). A call without an `id`
+gets a fresh key, so no later row can clear it; pass one when the condition
+can end. A
 failed settled append falls back to the queued `emitActivityEntry` path with
 the same id (PAN-6687).
 
@@ -2251,7 +2379,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-eighteen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -2264,7 +2392,7 @@ each thread's ID, path, line, severity, title and link. Rework can revive a
 stopped work agent. For an adopted PR with no work-agent state and no live
 slot, a live handoff conversation linked to the issue can receive feedback
 (PAN-5271). The relay never starts a conversation. If delivery fails, it
-records `feedback.undelivered` and raises Needs-you only for rework.
+records `feedback.undelivered`; routine 18 acts on it only for rework.
 
 The relay runs on the webhook only, so a review posted while the dashboard is
 down is not routed later. The reviewer context still lists CodeRabbit findings
@@ -2338,6 +2466,12 @@ nothing while a review is already running. Every completed pass keeps each candi
 `GET /api/merge-train/auto-merge/pending` and shown on the Flywheel page's
 Pending auto-merges card as "Not scheduled: <reason>". A reason is logged only
 when it changes.
+PAN-7164: a pass that is still running after 5 minutes is abandoned, and the
+operator sees it. The project the pass was reading and every project after it
+get a project-wide skip entry ("the auto-merge pass was given up after 300 s
+while it read <project>"), which the merge-train board shows as a notice, and
+the activity feed gets one row when a streak of abandoned passes starts and one
+when a pass completes again.
 PAN-5036: the scheduler never schedules nothing silently. When the project's
 PR listing read fails (`readOpenRepoPullRequests` answers `null` — PAN-5042:
 the scheduler reads the open-only listing, since every candidate is an open
@@ -2805,17 +2939,50 @@ issue's failure never stops the rest.
 
 ## Review Convergence Gate (PAN-3151)
 
-When a review round comes back with blocking findings, the finding count is
-tracked across rounds from the round artifacts on disk. Only the current
-episode is judged: the rounds after the last 0-blocker (approved) round,
-because blockers found after an approval come from new code such as a
-conflict repair or a main merge, not from the reviewer reversing itself
-(PAN-4993). When the episode has ≥3 rounds and shows a reversal (latest
-count > previous) or a stall (two consecutive non-decreases), automatic
-rework re-drive is
-suppressed — feedback is still written and posted, but the work agent is not
-re-messaged automatically — and a needs-you escalation surfaces with the
-round history and guidance to decompose the change into sibling issues.
+A review loop does not converge when a blocker comes back that its author was
+told about before (PAN-7298). `judgeReviewRound`
+(`src/lib/cloister/review-rounds.ts`) reads the blockers of the newest round from
+its report in `.pan/review/<runId>/` and compares them with those the pipeline
+journal says the author got: each `feedback.delivered` of a review lists its
+`blockers`.
+
+- **The same blocker** has the same category and names the same file; line
+  numbers do not count, because a fix moves them. A blocker that names no file
+  is compared by its heading.
+- **A round whose verdict reached nobody** has no `feedback.delivered`, so it
+  does not count.
+- **Only the rounds after the last approval** count, because blockers found
+  after one come from new code, such as a conflict repair (PAN-4993).
+- **Different blockers are progress**, whatever their number. "Prior blocker:
+  fixed" is a note, not a blocker.
+
+What happens when a loop does not converge:
+
+1. **The verdict goes to the author's conversation or the work agent, as
+   always.** The message and the feedback file say that the same blocker came
+   back, and that whoever disagrees with the reviewer should say why in a comment
+   on the pull request (on GitLab, where replies are not read, that they should
+   ask the operator). The next reviewer gets that reply in its context
+   (`author-replies.ts`). Because anyone can comment on a public repository, code
+   picks the comments: only those written since the verdict by the account that
+   opened the pull request (not from a fork) or by Overdeck's own identities,
+   matched by login and account type. They are quoted in the untrusted-text
+   envelope, and a reply never settles a blocker: the reviewer checks the code.
+   The reviewer cannot read the other comments with `gh` either: its shim refuses
+   and names `pan review discussion` (PAN-7309, [AGENT-ISOLATION.md](AGENT-ISOLATION.md)).
+   A second review of the same commit has the run id of the first one,
+   so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
+2. **The Flywheel gets one line** for the newest verdict, from the deacon's undelivered
+   feedback routine (`repeated-blocker-notice.ts`). It reads `repeatedBlockers`
+   in the journal entry of the delivery.
+3. **Overdeck starts no further round by itself.** The review door refuses a
+   request from the PR webhook, deacon-lite, conflict repair, the merge train or
+   the stale-approval check (`automatic-review-hold.ts`, HTTP 409
+   `not-converging`). `pan review request` and `pan done` start a round, and so
+   do unpause, the operator's push and a review started from the dashboard
+   (`POST /api/review/:issueId/trigger`); from then on automatic requests work
+   again. Restarting a reviewer goes around this door and does not end the hold.
+
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered
 blockers. It never suppresses a confirmed blocker solely because a previous
@@ -2939,19 +3106,21 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's nine current rows:
+The overdeck repo's eleven current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
-| `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
+| `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts`, `scripts/generate-telemetry-docs.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Run `npx tsx scripts/generate-telemetry-docs.ts`, which rewrites the allowed values in `docs/TELEMETRY.md` from `packages/contracts/src/telemetry.ts`. A new or changed event also needs its row in the event table of `docs/TELEMETRY.md`, by hand. Then commit. |
+| `github-app-docs` | `src/lib/github-app-requirements.ts`, `configuration/github-app.mdx`, `tests/unit/docs/github-app-docs.test.ts` | `npx vitest run tests/unit/docs/github-app-docs.test.ts` | Change the same row in `src/lib/github-app-requirements.ts` and in the tables of `configuration/github-app.mdx`, then commit. |
 | `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
 | `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
-| `http-route-lists` | `src/dashboard/server/routes/*.ts` and `routes/<dir>/*.ts` for each of `agents`, `misc`, `resources`, `specialists`, `workspaces` (every route source file the no-loss scanner reads; never `__tests__/`), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route in any route source file, nested modules included, or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343, PAN-6344) |
+| `http-route-lists` | `src/dashboard/server/routes/*.ts` and `routes/<dir>/*.ts` for each of `agents`, `misc`, `resources`, `specialists`, `workspaces` (every route source file the no-loss scanner reads; never `__tests__/`), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route in any route source file, nested modules included, or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), then run `npx tsx scripts/generate-telemetry-docs.ts`. (PAN-6343, PAN-6344) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `sync-sources/hooks/*.ts`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | A hook bundle keeps a package import: bundle or alias it in `sync-sources/hooks/tsdown.config.ts`, then commit. The bundles are build output in `dist/hooks/`; never commit them, and `git rm` any `sync-sources/hooks/*.js` or `*.d.ts` a merge brought back. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419, PAN-6079) |
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 | `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
 | `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
+| `workflow-installs` | `.github/**`, `tests/unit/scripts/workflow-installs.test.ts` | `npx vitest run tests/unit/scripts/workflow-installs.test.ts` | Install through `node scripts/ci/install-deps.mjs bun` (or `npm`), which retries a transient registry failure, then commit. (PAN-7089) |
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
@@ -3138,7 +3307,8 @@ Auto-resume is intentionally suppressible:
   watch &le; 25%, recovery &le; 35% of total RAM; see
   `src/lib/config-yaml/governor-reserves.ts`), so a small host (an 8-16 GB
   Mac) gets workable reserves instead of a recovery reserve at or above its
-  total RAM; hosts at or above 40 GB keep the pre-PAN-4267 values. It does
+  total RAM; hosts at or above 40 GB keep the pre-PAN-4267 values. A Mac
+  under 40 GB uses 5, 10, 15 and 20% instead (PAN-7076). It does
   **not** gate every dispatch path: no spawn path reads
   `getCachedMemoryVerdict`. POST `/api/agents` — the operator's start, the
   planning auto-handoff and its deferred retry — sees memory only through
@@ -3147,6 +3317,31 @@ Auto-resume is intentionally suppressible:
   hysteresis; these defaults are also scaled, `min(4, RAM/8)` GB warn and
   `min(2, RAM/16)` GB block. This is separate from `--no-resume`, which
   suppresses resume outright regardless of memory.
+- **Shedding is reported and recorded (PAN-7055):** the `shedding` level stops
+  nothing, because `shed()` has no caller. On entry the patrol does this, in
+  order: (1) it writes two deacon log lines, `shedding-level (…)` and `shed
+  nothing (…)`, and repeats the second once a minute while the level lasts;
+  (2) it starts the durable record; (3) after the kernel journal read it waits
+  at most 5 s for the runtime census and emits the feed row, which opens with the available memory and says
+  that Overdeck stopped nothing. Only the first shedding row of an episode has
+  `desktop: true`. An episode ends when the governor releases its hold, and a
+  Deacon restart also starts a new one. The dashboard skips a desktop
+  notification only for an id that already asked for one, so a row that was
+  `holding` when the page loaded still notifies when it becomes critical. If
+  `shed()` ever gets a caller, it logs one `memory-shed:` line for each stack or
+  agent it stops, with the reason and the memory before, or one line for nothing.
+  **The record** (`cloister/memory-pressure-record.ts`) is
+  `~/.overdeck/metrics/memory-pressure.jsonl` (mode 0600): one JSON line per
+  entry with `at`, `availableBytes`, `totalBytes`, `swapFreeBytes`,
+  `swapTotalBytes`, `trigger` and `groups`, the 10 largest process groups by
+  resident memory. A group has `pgid`, up to 3 process `names`, `processes`,
+  `rssBytes` and `owner` (an agent or conversation id). It never holds
+  command-line arguments. The reading is appended and fsynced at once with
+  `groups: null`; the line with the groups follows under the same `at`, and the
+  last line wins. The file keeps 20 entries, and one episode adds at most one
+  every 5 minutes. The process table is the shared single-flight census, whose
+  `ps` is killed after 10 s; if it fails, one `ps` without command lines runs
+  after it. A failed record is one log line and never stops the patrol.
 - **CPU pressure (PAN-4311):** the signal is CPU PSI `some avg60` from
   `/proc/pressure/cpu` (`system-health/cpu-psi.ts`), the share of the last
   minute during which a runnable task waited for a CPU. Unlike load average
@@ -3189,6 +3384,16 @@ Auto-resume is intentionally suppressible:
   Ticket and owner files are published atomically (written to a temp file,
   then hard-linked into place), and a waiter whose ticket disappears
   recreates it in place with its original queue position (PAN-4610).
+  **What waiting costs (PAN-7218).** One waiter, the judge, lists the queue and
+  measures memory once a second, reading only the running gates' process trees.
+  It writes `queue-board.json` with a word for every waiter: a wait reason, or
+  `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
+  second. The board never admits anyone: a waiter told to act runs the complete
+  poll with its own readings and all the rules above. A judge that leaves names
+  the next waiter; when its process is dead, or its board is older than 5 s,
+  another waiter takes over. A waiter in another PID namespace polls for itself
+  while records from its namespace exist that the judge cannot check. Older
+  checkouts ignore the board and are judged from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it
@@ -3210,19 +3415,30 @@ Auto-resume is intentionally suppressible:
   one escalation at 60 minutes, and one `info` entry when the group exits.
   The same sample feeds `/api/resources` `hostProcesses` and the load-spike
   sampler.
-- **macOS measurement (PAN-4267):** the header collector
-  (`system-health/darwin.ts`) and the governor's reader
-  (`readProcMemoryDarwin` in `dashboard/server/services/proc-memory.ts`)
-  share one available-memory calculation
-  (`computeDarwinAvailableMemoryBytes`): `memory_pressure -Q`'s free
-  percentage of total RAM first, falling back to the Activity Monitor
-  `vm_stat` formula (`total - (anonymous - purgeable + wired + compressor)`)
-  when memory_pressure is unavailable. macOS has no PSI and allocates swap
+- **macOS measurement (PAN-4267, PAN-7076):** `computeDarwinAvailableMemoryBytes`
+  (`system-health/darwin.ts`) is the only available-memory calculation: `vm_stat`'s
+  `Pages free + File-backed pages + Pages purgeable`, times the page size. The header
+  collector and `readProcMemory` (`dashboard/server/services/proc-memory.ts`: governor,
+  gate queue, machine load) both call it, so two readers can't disagree. XNU counts
+  speculative pages inside `File-backed pages` (`vm_page_speculate`), so adding
+  `Pages speculative` would count them twice. `memory_pressure -Q` prints
+  `kern.memorystatus_level`, active + inactive + free + speculative pages over usable
+  RAM, which includes app memory; it is only the header's pressure signal.
+  Total minus Activity Monitor's Memory Used is not used either: `hw.memsize` includes
+  memory reserved before the kernel counts pages (0.5-0.9 GiB on Apple Silicon).
+  There is no fallback formula. A failed, timed-out or impossible reading is
+  `null` (unknown). The governor's hysteresis then does not step, the automatic
+  resume doors wait (`automaticResumeBand`), and a quality gate starts only while no other gate
+  holds a slot. An agent start does not wait for a reading: `readUnknownMemoryEvidence`
+  (`services/unknown-memory-start.ts`) reads memory and the kernel level again, at most
+  twice. A number uses the normal thresholds, level normal starts with a `memory_unknown`
+  warning that needs no acknowledgement, warn or critical refuses with 429, and no
+  answer at all starts with the warning. macOS has no PSI and allocates swap
   on demand, so the governor ignores swap runway there
   (`swapGrowsOnDemand`) and instead reads the kernel's own
   `kern.memorystatus_vm_pressure_level` sysctl as its stall signal: level 4
-  (critical) sheds immediately regardless of the memory reserves, and level
-  1 (normal) counts as calm for the holding re-admit window.
+  (critical) sheds immediately regardless of the memory reserves, with or without a
+  reading, and level 1 (normal) counts as calm for the holding re-admit window.
 - **Operator-started exemption (PAN-1812, PAN-3634):** when
   `exempt_operator_started` is on, the emergency brake
   (`concurrency.ts:emergencyBrake`) and the memory governor's shed
@@ -3274,7 +3490,8 @@ Auto-resume is intentionally suppressible:
   unavailable, the agent inventory falls back to the last one that completed
   in the last 2 minutes, and without one the work-agent count is unknown. So
   the gate reads `fresh` within about 35 s of a restart even when one phase
-  hangs. While available memory or the work-agent count is unknown, every
+  hangs. While available memory (except on a Mac, see "macOS
+  measurement") or the work-agent count is unknown, every
   start is refused with 503 "System health could not measure … in the last
   sample.". The refusal starts with the first collection that could not
   measure the signal; it does not wait for three samples. A Herdr inventory
@@ -3323,6 +3540,24 @@ Auto-resume is intentionally suppressible:
   or Docker still refuses. A rebuild failure after a stack was already brought
   down keeps its attempt and its cooldown, so retries cannot bring down stack
   after stack.
+- **The check after a rebuild reads a new container list (PAN-7059):** the
+  stack health gate reads the shared `docker ps` snapshot, which the Docker
+  collector refreshes every few seconds. After the spawn-time rebuild, the spawn
+  route instead requires a listing whose `docker ps` began after the rebuild
+  finished (`listedSince` on `getWorkspaceStackHealth`). The spawn gate does the
+  same before it decides to rebuild: an unhealthy reading from the snapshot is
+  confirmed with a new listing, so a stack that is running is not torn down. Starts that need one at
+  the same moment share it (`listDockerContainersSince`,
+  `workspace/stack-health.ts`: at most one runs at a time). The snapshot carries
+  the time its `docker ps` began, and a listing that began before the cached one
+  never replaces it. Before PAN-7059 the collector held each `docker ps` result
+  until `docker stats` answered, about 2 s later, and stamped it with that later
+  time, so a poll from before the rebuild replaced the rebuilt stack's listing
+  and the start was refused with "No Docker containers found". A `docker ps` that
+  fails is refused with "Could not list Docker containers for workspace stack …",
+  still a retryable `'stack-unhealthy'` answer, and is never cached as an empty
+  list. Code that changes containers and then reads health passes `listedSince`;
+  display reads keep the snapshot.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
@@ -3794,7 +4029,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
-| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -3813,6 +4048,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`) (PAN-5623) |
 | `workspace.adopted` | `cloister/pr-workspace-adoption.ts` `adoptPrWorkspace`, after it creates the pipeline workspace on an outside PR's head (`data.prNumber`, `headSha`, `repo`) |
 | `workspace.adoption-failed` | the same function and `preflightPrAdoption`, at the moment of every refusal once the owning project is known (PAN-5932), in the canonical workspace path, creating a metadata-only directory there when no workspace exists; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
+| `members.adopted` | `workspace-manager/member-adopt.ts` `adoptIssueMemberPrs`, in the home workspace after it adopts existing PRs as members of a spanning issue (`data.members`: `key`, `prNumber`, `branch`, `headSha`); the out-of-band merge sweep accepts it where it otherwise needs `review.requested`, so PRs merged on their forges close the issue (PAN-6983) |
 | `workspace.synced-to-pr-head` | `cloister/workspace-pr-head-sync.ts` `syncWorkspaceRootsToPrHead`, at the start of a verification run that moved a repo root to its PR head (`data.branch`, `from`, `to`, `mode` `fast-forward` or `reset`, and `repo` for a polyrepo root) |
 
 `pan show <id>` prints the last six entries under the derived state; `--json`
@@ -3942,6 +4178,38 @@ Three readers use it:
   On success it sets `kickoffDelivered: true` and moves a `starting` row to
   `running`. On failure it raises one Needs-you item that names the reason
   and suggests `pan tell <agent>` or the terminal.
+
+### Which pull request belongs to an issue (PAN-6285)
+
+A PR belongs to an issue by its branch name (`feature/<issue>`, `strike/<issue>`,
+`bypass/<issue>`) only when its head branch is in the project's own repository.
+A PR from a fork starts nothing: no tracker move, verification, push, review,
+adoption, CI feedback or post-merge cleanup. The webhook logs one line and
+stops. A PR whose fork was deleted counts as a fork's.
+
+`src/lib/pr-head-repository.ts` holds the rule. A reader that takes a pull request
+from a list or an event by its branch name uses it (`gh pr view <branch>` needs
+nothing, because `gh` itself matches only the repository's own branch there):
+
+- **Webhooks and REST rows** use `isOwnRepository`, which compares the head
+  repository with the event's or the row's base repository, by id, or by full
+  name in any case when one side has no id.
+- **`gh pr list` reads** use `ownRepositoryRows` on `isCrossRepository`. `--head`
+  matches forks too, so a reader asks for that field, names the repository with
+  `--repo`, lists more than one row and filters before it picks. The shared
+  listing (`overdeck/pr-listing.ts`) filters once for everything built on it.
+- **GitLab listings** use `ownProjectMergeRequests` in the same way.
+
+The comparison is with the repository the PR was read from, so a project whose
+tracked repository is itself a fork works like any other. An operator's explicit
+adoption of a PR into a spanning issue (PAN-6983) is a decision, not a name
+match: it accepts any branch name in that member's own repository.
+
+A PR that moves between draft and ready asks for a review each time. Those
+requests pass the breaker of `POST /api/review/:issueId/request`
+(`cloister/review-request-breaker.ts`): both share one count of 25 spawned
+reviews per issue and process. Past it, the webhook starts nothing, and only the
+dashboard's Request review starts another one.
 
 ### A PR opened outside a pipeline workspace (PAN-4605)
 
@@ -4087,6 +4355,110 @@ window can merge `origin/main` into the workspace, moving its head and making
 adoption refuse with `workspace-head-mismatch`. Adoption's head check stays
 exact.
 
+#### A worktree `pan start` did not create (PAN-7003)
+
+Adoption moves a `feature/<issue>` branch into a pipeline workspace. Work built
+in an ordinary worktree, on a branch named by the team's convention
+(`<KEY>-<n>-<slug>`), stays where it is instead:
+`pan review request <id> --workspace <abs-path> [--branch <name>]` records the
+worktree, and every later review of the issue reads it.
+
+- **The record.** The home entry of the issue's membership record
+  (`<OVERDECK_HOME>/issue-members/<issue>.json`) gets `branch` and
+  `reviewWorktree`. It stores no status. `external-review-worktree.ts` checks
+  and writes it; `externalReviewCheckout` and `reviewBranchFor`
+  (`issue-members.ts`) read it. `resolveProjectReposForIssue` answers with the
+  recorded branch, so verification, push, merge set and forge lookups follow.
+- **Two paths, on purpose.** The review path asks `getReviewWorkspacePath`,
+  `resolveReviewTarget` or the route's `reviewWorkspaceInfo`. Everything that
+  merges, cleans or deletes keeps asking `getIssueWorkspacePath` and never sees
+  the external folder. `spawnReviewRoleForIssue`, the one door every dispatcher
+  passes, replaces the workspace and branch its caller derived from the issue id;
+  `dispatchTestAgentAndNotify` does the same for the test role.
+- **The checks** run on every request and every dispatch, against
+  `git worktree list` of the registered checkout, never against the folder's own
+  `.git`: absolute path, existing folder, a worktree of the registered
+  repository, not the primary checkout, not under a project's `workspaces/`, on
+  a plain branch that is not the target branch or another issue's. A refusal
+  answers 409 with `error`, `hint` and `reason`.
+- **Who may name one.** `workspace` and `branch` in the request body need
+  the credential that attaching a member project needs (`membersMutationCaller`):
+  the operator, or a conversation of the issue's own project. An agent token, the
+  Flywheel and an agent-fenced machine link get 403, and the forwarded `review request` verb
+  does not pass the flags.
+- **Overdeck does not own the folder.** Verification runs with
+  `syncTargetBranch: false` (no merge of the target branch, no reset to the PR
+  head), skips the plan checklist and the acceptance-criteria check, which
+  `pan task` cannot tick there (the review judges the
+  criteria, which `externalReviewPlanPath` finds by issue id: on the branch, then in
+  the pipeline workspace, then on the main checkout), and
+  installs packages without writing a lockfile. The conflict gate names the fix
+  and starts no resolver. `isExternalReviewWorktree` guards
+  `findAllWorkspacePaths` (teardown), `removeWorkspaceDirectory`, the handoff
+  worktree cleanup, `pan hygiene` and `pan lane reap`. `isAdoptedBranch` keeps the
+  recorded branch and the issue's own `feature/<issue>`. Work agents are refused
+  through `adoptedBranchWorkRefusal`.
+- **The pull request.** After the push, the request finds or opens the branch's
+  PR, because nobody ran `pan done`. With no PR the reviewer is not dispatched.
+- **Merge is refused** (`externalMergeRefusal`) in `evaluateIssueMergeGate`,
+  `evaluateConflictRepairGate` and `isAutoMergeEligible`: the merge doors write in
+  the pipeline workspace. The PR is merged on the forge (follow-up: #7097).
+- **Webhooks** match a PR to an issue by its pipeline branch name, so a push to
+  such a branch starts no re-review. Deacon-lite does walk the recorded worktrees
+  to recover a stalled or undispatched review and to announce a failed or
+  deferred verification.
+
+#### A follow-up pull request (PAN-7222)
+
+`feature/<issue>-<anything>` is a follow-up of the issue. When such a pull
+request is opened, reopened or marked ready, the webhook gives it to
+`handleOutsidePr` (`cloister/follow-up-pr.ts`). For an open issue it records the
+worktree that holds the branch, as `pan review request --workspace` does, starts
+the review, and tells the conversation there to keep the worktree on the branch.
+So everything above applies: the review reads that worktree,
+and the merge happens on the forge.
+
+- **After the first merge.** The merged-PR guard of every dispatch
+  (`shouldSkipDispatchAsMerged`) judges the branch under review
+  (`reviewBranchFor`), so a merged `feature/<issue>` does not stop the review of
+  its follow-up.
+- **Two open pull requests of one issue.** The record holds one worktree, so
+  they are reviewed one after the other: the one under review goes on, then
+  `feature/<issue>`, then the follow-ups by number. Each waiting one is told which
+  one it waits for (`ownPrWaits` for `feature/<issue>`). When a pull request of the
+  issue is merged or closed, `startNextFollowUp` removes its record and starts the
+  next one. After a merge that happens when the post-merge lifecycle has ended,
+  because it closes the agents of the issue.
+- **Unfinished work of the issue itself.** While a worktree is recorded, no agent
+  of Overdeck works on the issue. So a webhook never records one while the issue
+  has a workspace on `feature/<issue>` without a merged pull request; the
+  follow-up is refused and the message says what decides it.
+- **A recorded worktree counts first.** `pan review request --workspace` takes any
+  branch, so a pull request from a recorded worktree is under review, whatever its
+  branch is called.
+- **No review possible.** The issue is closed, the branch names no issue, no
+  worktree holds the branch, the branch name is not plain, the issue has unfinished
+  work, or the worktree fails a check above. The live conversation in the worktree
+  gets a message, the pull request a comment, and the activity feed an entry, each
+  with the reason and the commands. The comment names no local path. The entry is a
+  "Needs you" when no conversation was reached. It is said once per head.
+- **Whose pull request.** A branch without an issue counts only when a worktree
+  of this machine holds it. Others, forks and drafts are left alone.
+- **`pan pr wait --until review`** and `wait_pull_request` ask `noReviewComing`,
+  the same judgement, and end with `no-review-coming` and that text.
+- All of this starts from webhooks. An event that arrives while the dashboard is
+  down is not made up for; `pan pr wait` still answers.
+
+#### Who gets the feedback of such a pull request (PAN-7222)
+
+`resolveIssueFeedbackTarget` serves verdicts, red checks and conflicts. When the
+issue has no work agent and no live conversation, it reads the
+`Overdeck-Conversation` trailers of the branch's own commits
+(`cloister/feedback-commit-author.ts`), newest first, and answers the first live
+conversation. When all are gone it asks who started them, up to five steps. A
+trailer is only text in a commit, so a conversation of another project is never
+an answer. With nobody left it is a "Needs you", as before.
+
 Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
@@ -4164,7 +4536,50 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: sixteen routines
+## Operator push (PAN-7128)
+
+A project with `push_policy: operator` (`src/lib/projects/push-policy.ts`) is
+pushed only by the operator. `pan done` runs its preflight and then appends
+`operator.push-requested` to the journal, naming each repository whose branch
+differs from `origin/<target>` outside `.pan` and `.overdeck`, with its head,
+remote tip and newest commits; it makes no rebase, push, pull request, tracker
+write or review request (`src/cli/commands/done-operator-push.ts`). The open
+wait is derived on read (`src/lib/cloister/operator-push-wait.ts`): `push`,
+then `pull-request` once every repository is observed, or `nothing-to-push`
+when every item is commitless. A later `review.requested` closes only a
+`pull-request` wait; `merge.completed` closes any.
+
+`settleOperatorPush` (`operator-push-observe.ts`) observes a push when origin's
+tip exists and differs from the recorded one, saves the per-item commits under
+`refs/overdeck/local/<issue>/<head>`, resets a clean workspace to the pushed
+commit and appends `operator.push-observed`. The operator-push patrol (every
+60 s, remote reads at most every 3 minutes per issue) settles push waits and,
+for a pull-request wait, links an open non-draft pull request and starts review
+with source `operator-push`. A review request before the push lands answers
+409 `awaiting-push`. Derived state carries `attention: 'awaiting-push'` and
+`operatorPush`; such an issue is never `stuck`, never nudged and is parked as
+an `operator-gate` row with gate `operator-push`.
+
+Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
+
+| Door | For an operator-push issue |
+| --- | --- |
+| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal |
+| `rebaseAndPushRepos` (`pan done`) | every repository `blocked` |
+| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one |
+| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` |
+| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction |
+| `.planning/` strip and approve-route push | strip refused; push skipped |
+| Merge train `rebaseSibling` | throws the refusal, recorded as `error` |
+| UAT batch push | throws when an operator-push branch was merged in |
+| Swarm slot merge push | skipped |
+| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction |
+| `pushLocalReviewBranches` | returns before any git |
+| Residue reap, teardown | local branch deleted; remote branch kept |
+| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
+| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
+
+## Deacon-lite: eighteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4192,8 +4607,36 @@ The host-hygiene timers (`startHygieneScheduler` in
 `singleFlight`: a tick that fires while that routine's previous pass is still
 running is skipped and logged, never stacked.
 
-1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
-   unpushed commits.
+1. `checkStuckWorkAgents` (`src/lib/cloister/stuck-work-nudge.ts`) — one
+   nudge per hour to a running work agent that has gone quiet, on either of
+   two triggers:
+   - **Unpushed commits:** its work activity has been stale for 20 minutes and
+     its feature branch has commits not on its upstream. The message says to
+     continue, or to push and open a PR.
+   - **Remaining work (PAN-6963):** its plan, merged with the continue file,
+     still has an item to work on (one already claimed, which `pan task
+     claim` records as `in_progress`, else the first dispatchable item;
+     `src/lib/cloister/stuck-work-remaining.ts`), and the pipeline journal
+     shows no verification or review run in flight. An agent that follows
+     `roles/work.md` pushes each item before closing it, so an agent that
+     ends its turn between items has nothing unpushed and only this trigger
+     sees it. The message names the item (to finish, or to claim with its
+     `pan task claim` command) and tells the agent not to stop for a progress
+     report. When the agent stopped between items (no item claimed) and
+     Herdr reads its pane as `idle` or `done` (the turn ended; Herdr reports
+     this for Claude Code panes), 5 minutes of stale work activity is
+     enough. Mid-item, the agent may be waiting on a backgrounded gate run,
+     so the 20-minute rule applies; it applies too on tmux and for a harness
+     Herdr reads as `unknown`, where the Deacon process has no turn-end
+     signal. An agent left with only `blocked` items is not nudged:
+     `blocker-wake.ts` wakes it when the blocker clears.
+
+   When both triggers apply, the unpushed-commits message is sent. The
+   one-hour cooldown covers both. Neither trigger nudges an issue the
+   operator paused, or a pane Herdr reads as `blocked` (waiting on a
+   question or permission prompt): the runtime mirror that `isIdle` reads
+   for `waiting-on-human` is empty in the Deacon child process, so the pane
+   state is the signal there.
 
    `checkStuckWorkAgents` does **not** read the Jev turn-end assessment
    (PAN-4371) in this release. That assessment only labels the Needs-you row
@@ -4209,6 +4652,15 @@ running is skipped and logged, never stacked.
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
+   Overdeck's own notes and the 5-minute cache only decide whether the tracker is
+   asked; it must say "closed" at that moment (`closed-issue-stop.ts`, PAN-7311).
+   No clear answer stops nothing, and the activity feed says so after an hour. An
+   agent with work in the last 10 minutes gets one line first, and the Flywheel
+   one; it is stopped at a pass at least 2 minutes later, and until then the
+   panes, containers and files of the issue stay. The same holds for a `pan spawn`
+   worker whose pane is working. A `conv-*` session is never
+   stopped. In shadow mode the ticket stays open in the tracker, so this routine
+   stops nothing there; close-out stops the agents itself.
    It runs beside the patrol as a single-flight pass started by each tick
    and never awaited, so a long pass cannot delay the other routines
    (PAN-6066).
@@ -4361,11 +4813,11 @@ running is skipped and logged, never stacked.
     - It posts one activity entry, "Verification failed for `<issue>` at
       `<check>`", with the stuck reason ahead of the summary when the
       failure escalated.
-    - When `undelivered` is set, it posts one "`<issue>` needs you" entry.
-      A stuck failure's feedback is never delivered (the pause holds the
-      agent), so for a stuck failure the reason goes into the one entry.
+    - A stuck failure's feedback is never delivered (the pause holds the
+      agent), so its `undelivered` reason goes into the same entry. For any
+      other failure `undelivered` is a case of routine 18.
 
-    Both go through `emitActivityEntryOnce`, keyed by the journal entry's
+    It goes through `emitActivityEntryOnce`, keyed by the journal entry's
     timestamp. The event store's idempotency key is the durable delivery
     record: repeated ticks and deacon restarts never post one twice, and an
     entry the store did not take, or that a frozen deacon never sent, is sent
@@ -4377,14 +4829,16 @@ running is skipped and logged, never stacked.
 13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
     runs right after `resumeCrashedWorkAgents` and settles the `state.json`
     status of an issue agent (an `agent-*` or `planning-*` id with role
-    plan, work, review, test or ship) whose harness is gone. Conversations,
-    workers, strike and sequencer agents, and remote Fly agents (whose state
-    is `remote-state.json`) are never touched. Every settle needs the agent
-    absent from the selected backend's inventory and confirmed dead by
-    `liveness.ts` on two ticks at least 45 s apart, at the same launch
-    generation; a null inventory or a `runtime-indeterminate` verdict is not
-    a death. The write is conditional: the door re-reads the row and writes
-    only if it still holds the probed launch generation, with no await
+    plan, work, review, test or ship) whose harness is gone, and of a
+    `starting` sequencer, worker or knowledge role run whatever its id
+    (PAN-6982). Conversations, strike agents, and remote Fly agents (whose
+    state is `remote-state.json`) are never touched. A settle of a dead
+    launch or a dead `running` row needs the agent absent from the selected
+    backend's inventory and confirmed dead by `liveness.ts` on two ticks at
+    least 45 s apart, at the same launch generation; a null inventory or a
+    `runtime-indeterminate` verdict is not a death. The write is
+    conditional: the door re-reads the row and writes only if it still
+    holds the probed launch generation, with no await
     between that check and the write. A relaunch that lands while the
     routine waits on anything wins, and nothing is announced.
     - **Launch time.** The save doors stamp `launchStartedAt` every time a
@@ -4408,12 +4862,40 @@ running is skipped and logged, never stacked.
       `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
       the harness did write a transcript. The routine never relaunches
       anything.
+    - **A launch whose launcher died after its pane came up (PAN-6982).**
+      Role runs (`spawnRun`: sequencer, review, test, ship, worker,
+      knowledge) launch inside the dashboard process. A `pan reload` that
+      SIGKILLs it between the pane launch and `markAgentRunning` leaves the
+      pane up and the row `starting`; on 2026-12-20 the sequencer's kickoff
+      sat unsent in its input box for 33 hours. A `starting` row whose pane
+      the inventory lists, past the same 15-minute threshold, with no start
+      claim in flight and a probeable `liveness.ts` verdict on two ticks
+      45 s apart, is settled by evidence. A transcript written, or work
+      activity seen (`idleAgeMs`), since the launch means the harness took
+      its turn and only the state write was lost, so the row is marked
+      `running`; some harnesses index no transcript path for a role run, so
+      activity counts too. A transcript index that cannot be read defers the
+      decision to a later tick. Neither means the kickoff never ran: the routine closes the pane first (a live pane refuses
+      every later start as "already running"), then records the failed
+      launch with a `launch abandoned: …` reason in `lastFailureReason` and
+      the lifecycle log. A close that fails writes nothing and is tried on a
+      later tick. An issue role run also raises the Needs-you entry; the
+      sequencer has no issue and its next pass is the retry. Until a pass
+      runs or submits, `GET /api/backlog/sequencer-status` returns the
+      recorded reason as `failure: { reason, at }`
+      (`getSequencerStartFailure`), and the Backlog page shows "The last
+      pass did not start: <reason>". A work agent's
+      live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
+      resubmits the kickoff instead. `spawnRun` now holds the start claim
+      for the whole role-run launch, as `spawnAgent` does, and writes a
+      `launch: pane up` line to the lifecycle log once the pane exists.
     - **Slow launches.** A start claim records its launcher's pid and that
       process's start time (`/proc/<pid>/stat`). While that same process
       still runs (not a reused pid), the launch is in flight however slow it
       is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
-      launcher counts as hung. Work spawns hold the claim for the whole
-      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launcher counts as hung. Work spawns and role runs (`spawnRun`,
+      PAN-6982) hold the claim for the whole spawn, and
+      `spawnPlanningSession` now holds one for the whole planning
       launch (workspace, stack, pane, kickoff). A claim with no process start
       time (written before this change, or off Linux) keeps the 30-minute
       window.
@@ -4467,6 +4949,15 @@ running is skipped and logged, never stacked.
       GitHub repo in `projects.yaml` (`gh issue list`, quota caller
       `close-out`, which a quota pause skips). Other trackers do not state
       the phase as a label, so their issues are closed out by hand.
+      Every 30 minutes also the open issues that a merged pull request of
+      **another** issue closes by reference (`Closes #7192` in the pull
+      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). The
+      branch of that pull request must name an issue of the same project, so
+      a registered repository that others run is never touched. An
+      issue with work of its own is left out: an epic, a label such as
+      `planned`, `in-progress` or `in-review`, or a workspace. All steps
+      below apply. The delay counts from the merge, and the close comment
+      names the pull request.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -4487,11 +4978,51 @@ running is skipped and logged, never stacked.
       merged at least the delay ago whose merge is still not live gets one
       activity entry naming row 8. A merged PR's merge time and commit are
       read once per issue.
+      For an issue that spans projects, every member PR must be merged on
+      its forge, and the merge time is the last member's (PAN-7123).
+    - **Log.** An issue that waits gets one `deacon.log` line naming the row
+      it waits on (row 4 with the unmerged or unreadable PR, row 8, or the
+      rows the gate missed) and another only when that changes or the deacon
+      restarts (PAN-7123).
     - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
       of minutes 0 or more turns the pass off and logs why, so a typo in
       `cloister.toml` never closes issues with no wait. The patrol gets the
       raw TOML value, so `false` or `""` is rejected, not coerced to 0
       (PAN-6809).
+    - **Unfinished issues.** After the delay, just before close-out, it reads
+      what says the issue is not finished (`lifecycle/close-out-holds.ts`,
+      PAN-7259) and leaves such an issue open:
+      - No merged pull request finishes it. One does when GitHub links it by
+        a closing reference (`Closes #n`), or when it is the pull request
+        Overdeck opened for the issue's plan, whose body has the line
+        `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        "Part of #n" never does, and neither does one that merged before
+        Overdeck last closed the issue out (its newest `closed-out` label
+        event) or before someone reopened it. A reopen within 5 minutes after
+        the label `verifying-on-main` is the post-merge step's own and does
+        not count. An issue with registered member projects, or adopted from an
+        existing pull request, is exempt: its member set says when it is
+        complete.
+      - Another pull request of the issue is open: its branch or title names
+        the issue, its body says "Part of #n", or it closes the issue by
+        reference.
+      - A pushed branch that names the issue has commits that neither a
+        merged pull request nor the default branch holds. A squash-merged
+        branch that was kept does not count.
+      - One of these reads failed.
+
+      GitHub itself closes none of these issues: a merge by the App's bot
+      leaves the issues its pull request says it closes open. The App needs
+      only `issues: read` (see `configuration/github-app.mdx`), and in this
+      repository none of 221 such merges closed one.
+
+      The issue gets one `timeline` entry with the reasons and what to do, and
+      the issue page's status line shows it instead of "Wrapping up"
+      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      after 5 days, because the event store keeps an entry for 7. When a later
+      pull request finishes the issue, the delay and the deploy check count
+      from that merge. A failed read is only logged. The routine
+      looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any
@@ -4504,6 +5035,61 @@ running is skipped and logged, never stacked.
       restarts, and a different set of misses posts again. A miss or a
       failure after the gate backs the issue off for 30 minutes, and a scan
       runs at most 3 close-outs.
+17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
+    PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
+    keeps ticking but leaves order-book items at "Starts next". It reads the
+    dashboard's `GET /api/flywheel/status` with the internal token, because
+    only the dashboard holds the issue facts behind `orderBook.startable`.
+    - **Unlaunched.** The run is `running`, and the item is in
+      `orderBook.startable`, has no row on the status's in-flight board (no
+      workspace, and not in the loop's own tick), and has no active handoff
+      conversation, no live agent and, once the loop was told, no open pull
+      request.
+    - **First miss.** An item unlaunched for more than 30 minutes gets one
+      message to `conv-flywheel` through `deliverAgentMessage`. The message
+      names every such item and asks the loop to start each one or write why
+      it does not. A failed delivery is logged and not retried.
+    - **Second miss.** If a tick that started after the message ends and
+      the item is still unlaunched, the routine raises a needs-you activity
+      row (`flywheel-startable:<id>`, one per item). The tick right after the
+      one current at the message may have been running already, so it does
+      not count: the miss needs tick number `told + 2` or later, or a lower
+      number, which means a new loop conversation.
+    - **Clears.** An item that starts or leaves the list is forgotten, and
+      its open row is replaced by a diagnostic row with the same id. A run
+      that is not `running` clears every item. The feed also drops the row
+      when the issue's work agent starts. State lives only in the deacon
+      process's memory, so the first answered check after a start reads the
+      open rows back from `GET /api/activity/feed` and takes them over
+      (PAN-7274). The routine never throws.
+18. `watchUndeliveredFeedback` (`cloister/undelivered-feedback-patrol.ts`,
+    PAN-7274) runs right after `surfaceVerificationFailures`. It owns every
+    needs-you row about feedback that reached nobody. The cases come from
+    each journal: `feedback.undelivered` (review, browser test, CodeRabbit
+    rework, CI) and a non-stuck `verification.failed` with `undelivered`,
+    under six days old.
+    - **Settled.** The journal went on (a review request, a verification
+      run, a newer verdict, a delivery of the same kind, the merge); the pull
+      request is a draft, merged, closed, approved, another one, or at a newer
+      commit; the conversation that wrote the change or the issue's work agent
+      has had a turn since then; or a conversation was started on the
+      issue. The author is read from the newest `Overdeck-Conversation`
+      commit trailer on the branch, then from the issue's conversations. A
+      turn is a stored `agent.message_received` event, or the supervisor's
+      turn start for a harness without prompt hooks. For an issue with
+      several repositories the pull request settles nothing: `getPrFacts`
+      knows one of them, and the head a review names there is a digest.
+    - **Flywheel first.** A running Flywheel gets one message with every new
+      case: what reached nobody, whom to pass it to, and the feedback file.
+    - **Operator after 10 minutes.** A case that is still open then gets one
+      row, `feedback-undelivered:<issue>:<entry time>` (local checks keep
+      `verification-feedback-undelivered:…`), with **Open conversation** and
+      **Start agent**. While the pull request cannot be read, nothing is
+      raised.
+    - **Clears.** A settled case's row is replaced by a diagnostic row with
+      the same id. "Told", "raised" and "cleared" are at-most-once keys in
+      the event store, so a deacon restart repeats none of them. Rows from
+      before PAN-7274 have a random id and leave with the issue's next stage.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

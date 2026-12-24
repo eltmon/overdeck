@@ -1,46 +1,45 @@
-# Flywheel report — 2026-12-20
+# Flywheel report, 2026-12-24 05:30 local (10:30 UTC)
 
-Loop stopped by the operator at 21:44 EST. Live build: `d133ff24` (healthy). Main CI green at `d133ff241`; the run on `3afe324d8` (PAN-6943) was still in progress at stop.
+62 pull requests merged since 2026-12-23 18:20 local. Live now: build abb5dfdd6 (05:14). The next restart comes after 05:50.
 
-## Shipped (merged, deployed, closed)
+## What the operator will notice
+- **Messages get through.** They go over the connection that is always open (PAN-7164); a lost answer can no longer block the page. Tested with real messages, one and four tabs: each arrived once.
+- **xBRIEF viewer** in its own window, follows dark mode, map from top to bottom (PAN-7200). The Plan tab uses it (PAN-7198).
+- **Blueprint**, a third theme: Settings, Appearance (PAN-7134).
+- **Backlog page** as list and map, says why each issue waits (PAN-6396).
+- **Needs you** shows the choices, one click answers (PAN-7201).
+- **Bars at the left edge** of a conversation jump to messages and bookmarks (PAN-7204).
+- **Token meter** beside "agents working" (PAN-7208). Timers count down (PAN-7195). Conversations with something new are marked (PAN-7135).
+- After a restart the pages say "loading", never a false zero (PAN-7251, PAN-7255).
 
-| Issue | What it fixed |
-| --- | --- |
-| PAN-6922 | Project Home put parent tickets (epics) in Stalled/Building; they now have a Parent tickets lane with child progress, and the who-cell never names a synthetic session. |
-| PAN-6926 | Three CodeRabbit follow-ups on PAN-6922. |
-| PAN-6929 | Two CodeRabbit follow-ups on PAN-6926. |
-| PAN-6923 | Order books said "start the dashboard" when the real problem was an unconnected tracker; adds add-time warnings. |
-| PAN-6924 | Jira Cloud sign-in through one shared Overdeck OAuth app (ships inactive until PAN-6928). |
-| PAN-6932 | "Worker exited unexpectedly" on main: a reload test's real teardown SIGTERMed other Vitest workers; adds a sibling-signal guard and an unfinished-files CI report. |
-| PAN-6934 | conversation-message-rewind-snapshot tests gave up after a fixed step count. |
-| PAN-6935 | Four CodeRabbit follow-ups on PAN-6923 (15 s deadline on `pan orders add`, closed-issue and shared-prefix warnings). |
-| PAN-6939 | The turn-count-wait class: fixed the anywhere-integrations helper, audited similar loops, added a lint guard. |
-| PAN-6941 | One CodeRabbit follow-up on PAN-6939. |
-
-Also closed on operator approval: PAN-6505 (AI software factory epic, all 27 children done).
-
-## In flight at stop
-
-| Issue | State | Next step |
+## Performance, measured on the live dashboard
+| | Evening | Now |
 | --- | --- | --- |
-| PAN-6943 | Merged as `3afe324d8`; main CI running. Not deployed, not closed. | Once main CI passes: `pan reload`, then `pan close PAN-6943`. |
-| PAN-6945 | Planning. `pan orders item` commits order-book files to a non-Overdeck repo's primary checkout on its default branch. | Agent continues on its own. |
-| PAN-6947 | Planning. One CodeRabbit finding on PAN-6943 (`validate.ts` directory-read failures). | Agent continues on its own. |
-| PAN-6944 | Operator's conversation `conv-20261221-5178` is writing the PRD. Not started by the Flywheel. | Start with `pan start PAN-6944` once the PRD is pushed. |
-| PAN-6698 | Phases 1-3 merged; phase 5 waits for 48 clean webhook-comparison hours (about 21:35 EST 2026-12-21). | Supervised handoff when the window is clean. |
+| Longest stall | 2.3 to 4.3 s | 0.43 s (before the helper process) |
+| Main thread when idle, of one core | 49 % | 21 % (before the helper process) |
+| Programs started a minute | about 600 | median 158, at night |
+| Requests a minute, visible tab | 235 | 93 |
+| Requests a minute, hidden tab | 63 | 4 |
+| First load of the page | about 7 MB | 2.3 MB |
+| One CI run | 28 to 30 min | 11 to 15 min plus the queue |
 
-The Flywheel's merge watchers and the PAN-6943 deploy script were stopped with the loop, so nothing merges or deploys on its own from here.
+## Went wrong
+- The dashboard crashed once at 01:59, down 35 s, nothing lost (PAN-7249). Fixed and live since 04:19.
+- main was red from 03:16 to 03:50: two changes to the top bar, each green alone (PAN-7263).
+- #7257 (restart notices) merged by the scheduler before the operator's yes. Drafts are now used for whatever waits for the operator.
+- The automatic close-out archived a conversation in the middle of its work (PAN-7259); brought back, nothing lost; fixed, live with the next restart.
 
-## Waiting on the operator
+## In flight
+- Fewer requests for open tabs, second step (#7279). Messages count as sent at once, and only once (#7287).
+- "Needs you" without settled entries (#7282), one list for every place (PAN-7283). "Building" only with a live agent (#7285).
+- Faster first look after a restart (#7277). Reviews for follow-up pull requests (#7278). Merges stop while main is red (PAN-7272). Finished issues close by themselves (#7286).
+- Rest of the crash work (#7281). CI runs every frontend test (#7244). Smaller database caches (PAN-7253).
 
-1. **0.98.0 release.** Built, tagged locally (`c952a0bce`, release clone `~/Projects/release-overdeck`), live-checked. It needs the GitHub Actions Trusted Publisher saved on https://www.npmjs.com/package/@overdeck/timelapse/access, which asks for the security key. `release-098-push.sh` is still waiting (until about 07:45 EST 2026-12-21) for its go file; it does nothing until then.
-2. **PAN-6928 (Jira sign-in rollout).** Sign in at developer.atlassian.com and approve a private test app, then the production app, secrets and deploy.
-3. **Older backlog.** Choose what runs next; suggested: the security fixes starting with PAN-6255.
+## Waiting for the operator
+1. The restart notices in the top bar: a question with buttons stands in Needs you. Recommended: yes (#7270).
+2. Release 0.101.0. Recommended once the crash fix has been quiet for a few hours.
+3. The GitHub test queue is the bottleneck: 20 machines at a time, one run has 28 jobs. A bigger plan, or runners of our own with protection against outside code.
+4. PAN-7102 (start issues from active order books) still needs a decision.
 
-## Substrate fixes and lessons this run
-
-- Count-bounded waits on real I/O in tests are a class (PAN-6934, PAN-6939); "Test timed out" or "condition never held" in a file a PR does not touch points there first.
-- Find the file behind "Worker exited unexpectedly" by rebuilding the shard: Vitest sorts files by sha1 of `/` + path; the one file missing from the finished list crashed (PAN-6932).
-- Two of my own CI waiters sent the same `gh run list` within 30 s; the gh shim refused one each time and the error was hidden, so a deploy waited 15 minutes. One waiter per sha, never two watchers for one issue.
-- mawk buffers piped input, so an `awk` dedupe in a Monitor stays silent; use a bash `while read` loop.
-- `gh api .../logs` needs `--allow-escape-sequences`.
+## Next
+- PAN-7138 and PAN-7139 (epic page, parts 2 and 3), PAN-7112, PAN-7147, PAN-7126, PAN-7136, PAN-7111, PAN-7075, PAN-7070, PAN-7098.

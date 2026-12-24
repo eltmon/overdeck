@@ -62,7 +62,7 @@ describe('metered gh callers (PAN-4264)', () => {
   });
 
   it('the open-PR snapshot records caller pipeline-membership in the REST bucket', async () => {
-    gh.stdout = JSON.stringify([[{ number: 1, title: 't', html_url: 'u', state: 'open', head: { ref: 'feature/pan-1', repo: { full_name: 'o/r' } }, base: { ref: 'main' } }]]);
+    gh.stdout = JSON.stringify([[{ number: 1, title: 't', html_url: 'u', state: 'open', head: { ref: 'feature/pan-1', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { full_name: 'o/r' } } }]]);
     await expect(listOpenPullRequestsSnapshot('metered-owner', 'metered-repo')).resolves.toHaveLength(1);
     expect(await ledger()).toEqual([expect.objectContaining({ caller: 'pipeline-membership', pool: 'user', bucket: 'rest' })]);
   });

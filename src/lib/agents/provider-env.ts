@@ -76,7 +76,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
       throw new Error(`Failed to bridge Google API key into CLIProxy before using model "${model}".`);
     }
 
-    return getCliproxyClientEnv();
+    return await getCliproxyClientEnv();
   }
 
   if (provider.name === 'openai') {
@@ -85,7 +85,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
       // Route through the local CLIProxyAPI sidecar using the user's
       // ChatGPT subscription OAuth tokens. Claude Code sees a normal
       // Anthropic-compatible endpoint and never needs an API key.
-      return getCliproxyClientEnv();
+      return await getCliproxyClientEnv();
     }
 
     const configuredKey = apiKey || authStatus.hasOpenAIApiKey;

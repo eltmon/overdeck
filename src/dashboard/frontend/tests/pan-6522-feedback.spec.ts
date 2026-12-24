@@ -20,6 +20,7 @@ import { test, expect, type Browser, type Page, type Route } from '@playwright/t
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
 
@@ -167,8 +168,10 @@ test.describe('PAN-6522 customer feedback in Work', () => {
     await installFixtures(page);
     await stubFeedback(page, (route) => route.fulfill({ json: view(OPEN) }));
 
+    const read = nextLoadResponse(page, isGet(READ_ROUTE));
     await page.goto(`${dashboard.baseUrl}/work/feedback?project=demo`);
     await expect(page.getByTestId('work-tab-feedback')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+    await read;
     await expect(page.getByTestId('feedback-proposal')).toHaveCount(2);
     await expect(page.getByTestId('feedback-proposal').first()).toContainText('The export button does not work');
     await closeContextQuietly(context);
@@ -225,9 +228,11 @@ test.describe('PAN-6522 customer feedback in Work', () => {
         await installFixtures(page, theme);
         await stubFeedback(page, (route) => route.fulfill({ json: view(OPEN) }));
 
+        const read = nextLoadResponse(page, isGet(READ_ROUTE));
         await page.goto(`${dashboard.baseUrl}/work/feedback?project=demo`);
         const panel = page.getByTestId('feedback-view');
         await expect(panel).toBeVisible({ timeout: 30_000 });
+        await read;
         expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
         await page.getByTestId('feedback-proposal-toggle').first().click();
         await expect(page.getByTestId('feedback-proposal').first()).toBeVisible();

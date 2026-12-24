@@ -6,6 +6,7 @@
  * subscribe (persistent stream with auto-reconnect) operations.
  * subscribe() also re-issues every in-flight stream after a silent socket
  * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
+ * A busy server does not count as a ping timeout (PAN-7155, see ./busyServerSocket).
  * Console logging for every retry across every subscription floods the
  * console after a sleep/wake; each per-subscription warning instead reports
  * to the pool's WsOutageLog, which logs one line per outage (PAN-6720).
@@ -21,8 +22,10 @@ import { RpcClient, RpcSerialization } from 'effect/unstable/rpc'
 import * as Socket from 'effect/unstable/socket/Socket'
 import { PanRpcGroup } from '@overdeck/contracts'
 import { useConnectionState } from './connectionState'
+import { tolerateBusyServer } from './busyServerSocket'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { isNativeShell } from './nativeShell'
+import { setMessageSocketBoot } from './messageSocket'
 import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
 import { WsOutageLog } from './wsOutageLog'
 
@@ -156,10 +159,11 @@ export function ensureDashboardSession(url?: string): Promise<void> {
     })
     if (response.status === 401) throw new DashboardSessionUnauthorizedError(sessionUrl)
     if (!response.ok) throw new Error(`Dashboard session bootstrap failed: HTTP ${response.status}`)
-    const data = await response.json().catch(() => null) as { csrfToken?: unknown } | null
-    return typeof data?.csrfToken === 'string' ? data.csrfToken : null
-  }))).then((csrfTokens) => {
-    dashboardCsrfToken = csrfTokens.find((csrfToken) => csrfToken !== null) ?? null
+    const data = await response.json().catch(() => null) as { csrfToken?: unknown; messageDelivery?: unknown } | null
+    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageDelivery: typeof data?.messageDelivery === 'string' ? data.messageDelivery : null }
+  }))).then((sessions) => {
+    dashboardCsrfToken = sessions.find(({ csrfToken }) => csrfToken !== null)?.csrfToken ?? null
+    setMessageSocketBoot(sessions[0]?.messageDelivery ?? null) // the first is the server that /ws/rpc reaches
     useConnectionState.getState().setSessionAuthFailed(false)
   }).catch((err) => {
     dashboardSessionPromise = null
@@ -185,7 +189,7 @@ export async function dashboardMutationJsonHeaders(url?: string): Promise<Record
 function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, outageLog: WsOutageLog, url?: string) {
   const resolvedUrl = resolveRpcUrl(url)
 
-  const socketLayer = Socket.layerWebSocket(resolvedUrl).pipe(
+  const socketLayer = Layer.effect(Socket.Socket)(Effect.map(Socket.makeWebSocket(resolvedUrl), tolerateBusyServer)).pipe(
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   )
 
@@ -285,6 +289,37 @@ export class WsTransport {
     if (this.disposed) throw new Error('WsTransport disposed')
     const client = await this.clientPromise
     return this.runtime.runPromise(Effect.suspend(() => execute(client)))
+  }
+
+  /**
+   * One request on the socket that is open now (PAN-7164), or null when none is. `request` waits for the
+   * next socket and never hears that its own one closed; this one rejects as soon as the socket closes,
+   * and then never goes out on a later one.
+   */
+  requestOnOpenSocket<TSuccess>(
+    execute: (client: PanRpcProtocolClient) => Effect.Effect<TSuccess, Error, never>,
+    signal: AbortSignal,
+  ): Promise<TSuccess> | null {
+    if (this.disposed || !this.socketGenerations.isOpen) return null
+    const stop = new AbortController()
+    return new Promise<TSuccess>((resolve, reject) => {
+      const lost = (): void => {
+        stop.abort()
+        reject(new Error('The socket closed before the answer'))
+      }
+      const cancelClose = this.socketGenerations.onNextClose(lost)
+      signal.addEventListener('abort', lost, { once: true })
+      this.clientPromise
+        .then((client) => {
+          stop.signal.throwIfAborted()
+          return this.runtime.runPromise(Effect.suspend(() => execute(client)), { signal: stop.signal })
+        })
+        .then(resolve, reject)
+        .finally(() => {
+          cancelClose()
+          signal.removeEventListener('abort', lost)
+        })
+    })
   }
 
   /** Stream to completion (one-shot) */

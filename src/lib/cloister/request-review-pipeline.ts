@@ -65,10 +65,15 @@ export const requestReviewPipeline = createRequestReviewPipeline();
 export type StartRequestReviewOutcome =
   | { started: true; remoteVmName?: string }
   | { started: false; reason: 'no-workspace' | 'already-running' | 'no-project' | 'deft-pipeline' }
-  | { started: false; reason: 'dirty-workspace'; error: string };
+  /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
+  | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string }
+  /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */
+  | { started: false; reason: 'awaiting-push'; error: string }
+  /** PAN-7298: the review loop does not converge, and nobody asked for this round (`automatic-review-hold.ts`). */
+  | { started: false; reason: 'not-converging'; error: string };
 
 /** Who asked for the review — journalled as the `review.requested` source. */
-export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpause' | 'webhook' | 'deacon-lite' | 'api' | 'conflict-repair' | 'verification-adoption' | 'remote-reap' | 'merge-train' | 'stale-approval';
+export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpause' | 'webhook' | 'deacon-lite' | 'api' | 'conflict-repair' | 'verification-adoption' | 'remote-reap' | 'merge-train' | 'stale-approval' | 'operator-push';
 
 /**
  * `resume` (PAN-4622, boot adoption only): the request was accepted before a
@@ -83,7 +88,7 @@ export type RequestReviewStartOptions = { note?: string; source?: RequestReviewS
 export type RequestReviewStarter = (
   issueId: string,
   options?: RequestReviewStartOptions,
-) => Promise<StartRequestReviewOutcome>;
+) => Promise<StartRequestReviewOutcome | { started: false; reason: 'circuit-breaker' }>;
 
 let requestReviewStarter: RequestReviewStarter | null = null;
 
@@ -113,7 +118,11 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'tests-requeued' }
   | { kind: 'circuit-breaker'; autoRequeueCount: number }
   | { kind: 'no-workspace' }
-  | { kind: 'dirty-workspace'; error: string }
+  | { kind: 'dirty-workspace' | 'external-worktree'; error: string }
+  /** PAN-7128: the operator has not pushed the branch yet. */
+  | { kind: 'awaiting-push'; error: string }
+  /** PAN-7298: an automatic round of a loop that does not converge. */
+  | { kind: 'not-converging'; error: string }
   | { kind: 'no-project'; autoRequeueCount: number }
   | { kind: 'already-running' }
   /** PAN-4820: the issue runs on Deft's pipeline; Overdeck review is off. */

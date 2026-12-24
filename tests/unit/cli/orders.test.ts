@@ -21,6 +21,7 @@ import {
   runOrdersUnarchive,
   runOrdersUnqueue,
 } from '../../../src/cli/commands/orders.js';
+import { runOrdersItem } from '../../../src/cli/commands/orders-edit.js';
 import { addItems, createBook } from '../../../src/lib/orders/writer.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
 
@@ -30,10 +31,11 @@ vi.mock('../../../src/lib/config.js', async (importOriginal) => ({
   getDashboardApiUrl: vi.fn(() => 'http://localhost:3011'),
 }));
 
-const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun } = vi.hoisted(() => ({
+const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun, mockFindProjectByPath } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockGetProjectPanPaths: vi.fn(),
   mockStartFlywheelRun: vi.fn(),
+  mockFindProjectByPath: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/pan-dir/paths.js', async (importOriginal) => {
@@ -49,12 +51,16 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
   return {
     ...actual,
     getProjectSync: mockGetProjectSync,
+    findProjectByPath: mockFindProjectByPath,
   };
 });
 
 vi.mock('../../../src/cli/commands/flywheel.js', () => ({
   startFlywheelRun: mockStartFlywheelRun,
 }));
+
+// PAN-7099: start tests that do not inject `headroomWarnings` get no lines, never the machine's real usage.
+vi.mock('../../../src/lib/plan-usage/headroom.js', () => ({ cliHeadroomWarnings: async () => [] }));
 
 const roots: string[] = [];
 const at = '2026-07-18T12:00:00.000Z';
@@ -63,7 +69,7 @@ function git(args: string[], cwd: string): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
-function gitFixture(): string {
+function gitFixture(options: { projectFiles?: boolean } = {}): string {
   const root = join(process.cwd(), `.test-orders-cli-${process.pid}-${roots.length}`);
   const origin = `${root}-origin.git`;
   roots.push(root, origin);
@@ -73,6 +79,11 @@ function gitFixture(): string {
   git(['config', 'user.email', 'orders-cli@example.com'], root);
   writeFileSync(join(root, 'README.md'), 'orders cli fixture\n', 'utf8');
   git(['add', 'README.md'], root);
+  if (options.projectFiles !== false) {
+    mkdirSync(join(root, '.pan', 'notes'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'notes', 'fixture.md'), 'fixture\n', 'utf8');
+    git(['add', '.pan/notes/fixture.md'], root);
+  }
   git(['commit', '-m', 'seed'], root);
   git(['branch', '-M', 'main'], root);
   execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
@@ -85,6 +96,7 @@ beforeEach(() => {
   mockGetProjectSync.mockReset().mockReturnValue(null);
   mockGetProjectPanPaths.mockReset().mockReturnValue(undefined);
   mockStartFlywheelRun.mockReset();
+  mockFindProjectByPath.mockReset().mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -182,12 +194,13 @@ describe('pan orders commands', () => {
       'preview',
       'candidates',
       'check',
+      'add-epic',
     ]);
     for (const child of command.commands) {
       expect(child.options.map((option) => option.long)).toContain('--project');
     }
     const add = command.commands.find((child) => child.name() === 'add')!;
-    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--project']);
+    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--wait-for-release', '--member-project', '--project']);
     const move = command.commands.find((child) => child.name() === 'move')!;
     expect(move.options.map((option) => option.long)).toEqual(['--lane', '--order', '--project']);
     const list = command.commands.find((child) => child.name() === 'list')!;
@@ -223,10 +236,13 @@ describe('pan orders commands', () => {
     expect(logSpy).toHaveBeenCalledTimes(1);
     const printed = JSON.parse(logSpy.mock.calls[0]![0] as string) as { id: string };
     expect(printed.id).toBe(created.id);
-    // No dashboard runs in this test, so the check could not run — the one
-    // stderr line still proves the split: book on stdout, warnings on stderr.
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy.mock.calls[0]![0]).toContain('Could not check the added issues');
+    // No dashboard runs in this test, so the check could not run — one stderr
+    // line proves the split (book on stdout, warnings on stderr); the other
+    // is the PAN-6945 committed-write line from a seeded fixture.
+    const errorLines = errorSpy.mock.calls.map((call) => String(call[0]));
+    expect(errorLines).toHaveLength(2);
+    expect(errorLines.some((line) => line.includes('Could not check the added issues'))).toBe(true);
+    expect(errorLines.some((line) => /^Order book committed on main \([0-9a-f]{7}\) and pushed to origin\/main\.$/.test(line))).toBe(true);
     expect(process.exitCode).not.toBe(1);
   });
 
@@ -572,6 +588,7 @@ describe('pan orders pushes its order-book commits', () => {
     const deps = { panDir, now: () => new Date(at), actor: 'operator' };
     commitElsewhere(panDir, 'README.md', 'moved on origin\n');
     const moved = originMain(panDir);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const created = await runOrdersCreate('Replayed', deps);
 
@@ -580,6 +597,8 @@ describe('pan orders pushes its order-book commits', () => {
     expect(git(['show', `${tip}:README.md`], originOf(panDir))).toBe('moved on origin');
     expect(git(['ls-tree', '-r', '--name-only', tip, '--', '.pan/orders'], originOf(panDir))).toContain(created.id);
     expect(git(['rev-parse', 'HEAD'], home)).toBe(tip);
+    expect(errorSpy.mock.calls.map((call) => String(call[0])))
+      .toContain(`Order book committed on main (${tip.slice(0, 7)}) and pushed to origin/main.`);
   });
 
   it('warns and leaves origin alone when local main carries a commit outside .pan/', async () => {
@@ -595,5 +614,94 @@ describe('pan orders pushes its order-book commits', () => {
 
     expect(originMain(panDir)).toBe(before);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('README.md'));
+  });
+});
+
+/**
+ * PAN-6945: `pan orders` write verbs commit and push only when
+ * `decideProjectArtifactCommit` allows it; otherwise the book stays local.
+ */
+describe('PAN-6945 commit decision', () => {
+  it('keeps create and item local and untracked when the upstream holds no project file', async () => {
+    const panDir = gitFixture({ projectFiles: false });
+    const home = dirname(panDir);
+    const origin = `${home}-origin.git`;
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const beforeOriginMain = git(['rev-parse', 'main'], origin);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const created = await runOrdersCreate('Kept Local', deps);
+    await addItems(panDir, created.id, [{ issue: 'PAN-1', lane: 'A', order: 1, prereqs: [], reVerify: false }], 'operator', at);
+    await runOrdersItem(created.id, 'PAN-1', { prereqs: 'PAN-2' }, deps);
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(git(['rev-parse', 'main'], origin)).toBe(beforeOriginMain);
+    const status = git(['status', '--porcelain', '--', '.pan/orders'], home);
+    expect(status.length).toBeGreaterThan(0);
+    expect(status.split('\n').every((line) => line.startsWith('??'))).toBe(true);
+    expect(errorSpy.mock.calls.some((call) =>
+      String(call[0]).includes('not committed: origin/main has no committed Overdeck project files'))).toBe(true);
+  });
+
+  it('keeps local when commit_project_artifacts is false', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockFindProjectByPath.mockReturnValue({ name: 'x', path: home, commit_project_artifacts: false } as ProjectConfig);
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Config Off', deps);
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false'))).toBe(true);
+  });
+
+  it('commits, pushes and prints the committed line while stdout stays the book JSON', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const created = await runOrdersCreate('Committed Line', deps);
+
+    const committedLines = errorSpy.mock.calls
+      .map((call) => String(call[0]))
+      .filter((line) => /^Order book committed on main \([0-9a-f]{7}\) and pushed to origin\/main\.$/.test(line));
+    expect(committedLines).toHaveLength(1);
+    expect(created.id).toBe('2026-07-18-committed-line');
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6961: keeps local and names the resolved project when the plan home is registered as another project with commit true', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: false } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: true } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false for project app'))).toBe(true);
+  });
+
+  it('PAN-6961: commits when the resolved project is true even though the plan home is registered as another project with commit false', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: true } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: false } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersCreate('Owner', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).not.toBe(beforeHead);
   });
 });

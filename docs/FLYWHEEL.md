@@ -71,7 +71,7 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
 | `pick` | The issue the tick picked, or `none` (parsed as `null`). |
 | `phase` | One of `orient`, `pick`, `launch`, `watch`, `park`, `idle`, `stopping`. An unknown value is parsed as `watch`. `stopping` is the only phase that marks a stopped loop: the watchdog never nudges it, and an idle stop uses it too. |
 | `in-flight` | Comma-separated issue ids, or `none` (parsed as `[]`). |
-| `needs-you` | Free text for the operator, or `none` (parsed as `null`). It is always the last key and takes the rest of the line, so it may contain spaces and `=`. Separate several items with `; `; write a PR outside the flywheel's project as `owner/repo#<n>`. An item may end with a target in angle brackets, `<https://…>`; the URL may not contain spaces or `;`. Example: `needs-you=PR eltmon/overdeck-landing#7 merge; upload AAB <https://play.google.com/console/…>`. |
+| `needs-you` | Free text for the operator, or `none` (parsed as `null`). It is always the last key and takes the rest of the line, so it may contain spaces and `=`. Separate several items with `; `; write a PR outside the flywheel's project as `owner/repo#<n>`. An item may end with a target in angle brackets, `<https://…>`; the URL may not contain spaces or `;`. Example: `needs-you=PR eltmon/overdeck-landing#7 merge; upload AAB <https://play.google.com/console/…>`. An item that names a question id (`q-` and 8 hex digits, from `pan ask --title`) is shown as that question's card, and disappears once the question has ended (PAN-7201). |
 
 `formatTickMarker` and `parseTickMarker` live in `src/lib/flywheel/tick-marker.ts`. When a message contains more than one marker, the last one wins. User messages are ignored: the stop and report requests contain a marker template, and the skill's own example appears in a user turn when the slash command expands.
 
@@ -90,7 +90,17 @@ After a safe shutdown (`pan shutdown`) the watchdog never resumes the Flywheel: 
 
 After an unclean restart (a host reboot, an OOM kill or a crash of the dashboard, PAN-5803) the restart-recovery offer also lists `conv-flywheel` when its transcript was written in the 30 minutes before Overdeck went down. The watchdog may already have resumed it by then; the offer then drops it as already running.
 
-Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: thirteen routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: seventeen routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+
+## Startable order-book items
+
+The watchdog only notices a loop whose ticks stop. A loop can keep ticking and still leave a book item at "Starts next" for hours, because starting it depends on the skill's Phase 2 (PAN-6956). Three parts close that gap:
+
+1. **The list.** `pan flywheel status --json` reports `orderBook.startable`: the upper-case ids of the active book's items that may start now, Lane A then Lane B, each in book order. `startableOrderItems` (`src/lib/orders/startable.ts`) computes it from the page's own guards (not landed, not parked, derived state not holding a pipeline slot, book phase `active`) and then `evaluateOrderDispatchEligibility`. So it names exactly the rows the order book page labels "Starts next", and a parity test runs the same fixtures through both. In the dashboard the status read then drops an item a hard dependency or a busy conflict zone holds back (`pickupConstraintForIssue`, PAN-6395), so the list agrees with `pan backlog next`'s start list and the Deacon never flags a waiting item; see [BACKLOG-SEQUENCING.md](BACKLOG-SEQUENCING.md#enforcement-points). The same summary's `status` is the book's derived phase (`active`), and `landed` counts an item as the page does: closed in the tracker, or derived state `merged` or `closed`.
+2. **The rule.** The skill's Phase 2 starts every startable item each tick, up to the lane's free slots, or writes the reason it does not start one in the tick's `needs-you`.
+3. **The check.** The Deacon's `watchStartableOrderItems` (`src/lib/cloister/flywheel-startable-watch.ts`) messages the loop once about an item that stayed startable for over 30 minutes with no workspace, tick entry, live agent or active handoff. If a tick that starts after the message still misses it, the Deacon raises a needs-you row `flywheel-startable:<id>`. The row goes away when the issue starts, also after a Deacon restart. See routine 17 in [PIPELINE-GATES.md](PIPELINE-GATES.md#deacon-lite-eighteen-routines).
+
+The facts behind the list live in the dashboard's shared issue service. The dashboard computes the summary in-process (`readActiveOrderBookView`, `src/lib/flywheel/order-book-summary.ts`) and loads derived states for the book's open items that have no workspace. The CLI takes `orderBook` from the dashboard's `GET /api/flywheel/status`. When the dashboard does not answer, the CLI reads the book locally and leaves `startable` out: an unknown list is absent, never guessed.
 
 ## `.pan/flywheel/` files
 
@@ -134,7 +144,7 @@ The loop never polls GitHub. It reads GitHub state from `pan flywheel status --j
 - `.github.mainCi` is the red-main verdict: the newest CI run on the default branch that concluded `success` or `failure`. A null `conclusion` means no run has decided yet; a null `mainCi` means the dashboard could not be asked.
 - `.github.pauses` lists the active GitHub rate-limit pauses. `.github.throttles` is empty until caller shares are enforced.
 - `.inFlight[].pr` carries each PR's review state, checks and mergeability.
-- `pan ci wait main --commit <merge sha>` (or `wait_ci`) gates `pan reload`. Exit 5 means a newer commit superseded that one, so the loop waits on the newer head instead.
+- `pan reload --green` deploys the newest commit on `main` whose CI passed; never wait for the tip. `pan ci wait main --commit <merge sha>` (or `wait_ci`) only waits for one merge's CI, to tell when it can be deployed. Exit 5 means a newer commit superseded that one, so the loop waits on the newer head instead.
 - `pan pr wait <pr> --until checks|review|mergeable|merged` (or `wait_pull_request`) blocks on one PR.
 
 The exit codes are in [CLI: core commands](../cli/core-commands.mdx).
@@ -147,6 +157,6 @@ The exit codes are in [CLI: core commands](../cli/core-commands.mdx).
 - Changing the loop's phases or the `pan start` launch path.
 - Launching `roles/flywheel.md` as a role prompt. The skill is the prompt, and the role file is only the source of the text it quotes.
 
-Known limits: `listRepoPullRequests` reads at most 200 PRs, so a 90-day window on a busy repo undercounts merged PRs, the c1 denominator. The order book's landed count reads the issue cache. The dashboard keeps that cache loaded, but a bare CLI process may not have it, so `pan flywheel status` can report fewer landed items than the page — and, since it has no issue cache to backfill, its order-book line can still name a book as active that has in fact finished (PAN-5599). `pan orders list` and the dashboard apply the skip rule with the backfilled evidence.
+Known limits: `listRepoPullRequests` reads at most 200 PRs, so a 90-day window on a busy repo undercounts merged PRs, the c1 denominator. The order book's landed count reads the issue cache. `pan flywheel status` takes the dashboard's summary, which has that cache (PAN-6956). Only when the dashboard does not answer does the CLI read the book locally, and that fallback can report fewer landed items than the page, or name a finished book as active, with no `startable` list (PAN-5599).
 
 The elapsed time counts from the flywheel conversation's creation, not from the loop's first tick, so a conversation that sat paused and was resumed reads as one long run. A tick-only id — one the loop named but that has no `workspaces/feature-*` directory — is derived against the flywheel's own project, so an id belonging to another project derives as `backlog` with no branch or PR rather than being resolved elsewhere. The headline strip's "bugs fixed" counts only bugs *filed* inside the window that have since closed; one filed earlier and closed inside it is not counted.

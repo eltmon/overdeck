@@ -234,10 +234,12 @@ describe('model capabilities', () => {
     'claude-fable-5-2',
     'claude-fable-5-1',
     'claude-fable-5',
+    'claude-opus-5-6',
     'claude-opus-5-5',
     'claude-opus-5',
     'claude-opus-4-8',
     'claude-opus-4-7',
+    'claude-sonnet-5-6',
     'claude-sonnet-5',
     'claude-haiku-5-5',
   ])('modelSupportsSamplingParams returns false for %s', (model) => {
@@ -269,6 +271,38 @@ describe('model capabilities', () => {
       costPer1MTokens: 24,
     });
     expect(capabilityClassOf('claude-fable-5-2')).toBe('frontier');
+  });
+
+  it('registers Claude Opus 5.6 and Claude Sonnet 5.6 (PAN-7017)', () => {
+    const opus56 = MODEL_CAPABILITIES['claude-opus-5-6'];
+    expect(opus56).toMatchObject({
+      model: 'claude-opus-5-6',
+      provider: 'anthropic',
+      displayName: 'Claude Opus 5.6',
+      contextWindow: 1000000,
+      maxOutputTokens: 128000,
+      effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+      supportsSamplingParams: false,
+      minClaudeCodeVersion: '2.1.354',
+      costPer1MTokens: 12,
+    });
+    expect(opus56.skills).toEqual(MODEL_CAPABILITIES['claude-opus-5-5'].skills);
+    expect(capabilityClassOf('claude-opus-5-6')).toBe('frontier');
+
+    const sonnet56 = MODEL_CAPABILITIES['claude-sonnet-5-6'];
+    expect(sonnet56).toMatchObject({
+      model: 'claude-sonnet-5-6',
+      provider: 'anthropic',
+      displayName: 'Claude Sonnet 5.6',
+      contextWindow: 1000000,
+      maxOutputTokens: 128000,
+      effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+      supportsSamplingParams: false,
+      minClaudeCodeVersion: '2.1.354',
+      costPer1MTokens: 6,
+    });
+    expect(sonnet56.skills).toEqual(MODEL_CAPABILITIES['claude-sonnet-5-5'].skills);
+    expect(capabilityClassOf('claude-sonnet-5-6')).toBe('workhorse');
   });
 
   it('registers Claude Haiku 5.5 as a small 1M-context model alongside Haiku 4.5', () => {

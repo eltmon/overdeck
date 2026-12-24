@@ -22,22 +22,48 @@ matters.
 
 ### The conversation list
 
-The left column lists your conversations. Top-level rows have two lines, and the same
-things always sit in the same place, so you can scan a column of rows at a
-glance.
+The left column lists your conversations. A row has one status mark at the
+left, then its text:
 
-- **Line 1** is the conversation's title and, at the right end, the harness icon
-  and the model name (for example the OpenAI mark and `GPT-5.6 Sol`). Every row
-  shows them, Claude Code rows included. Hover the model name to see the full
-  harness name and the model id. A long model name is cut with an ellipsis; the
-  tooltip has all of it.
-- **Line 2** has four columns, in this order: **activity** (what the agent is
-  doing, such as *Working* or *Needs you*, or how long ago it was last active,
-  such as `44m`), **changes** (`+added −removed` lines), **cost**, then the
-  **pull request** badge and the other chips. A column with nothing to show
-  stays blank instead of closing up, so the columns line up from row to row.
-  Hover the changes to see how many files changed and how many are not
-  committed yet.
+- **Line 1** is the conversation's title. A small square dot before it means
+  the conversation has something new. A favorite keeps its star here, and in
+  **All projects** the project mark comes first.
+- **Line 2**, the meta line, reads in this order: **Latest**, **Continued** or
+  **Side branch** when they apply, the **activity** (what the agent is doing,
+  such as *Working*, *Needs you*, *Stalled* or *Spawn failed*, or how long ago
+  it was last active, such as `44m`), the pull request (`#231`), the **cost**,
+  the **changes** (`+added −removed`), any machine or schedule chip, and the
+  snooze time. The harness icon and model name sit at its right end. An item
+  that does not fit is left out whole, never cut; the details card has it.
+  Hover the activity for the reason behind a failure or a stall, and the
+  changes for how many files changed.
+- **A note line** appears only when there is something to tell: a permission
+  wait (*Waiting for approval, 22 h*), a failed handoff (*Handoff failed.
+  Started from a summary instead.*, with the technical reason in its tooltip),
+  a lost transcript, or an offline machine.
+
+**The unread mark.** A square dot before the title, with a stronger title in the
+Broadsheet look, says that something happened since you last looked: the agent
+finished a turn, or it asked you something and still waits (a question, a plan to
+approve, or a tool call that needs permission). A turn that is still running
+does not set it, and neither does a turn you stopped yourself. Opening the
+conversation in a visible, focused window clears it, in every browser and on
+the phone. While you have a conversation open, its new turns count as read. The
+mark appears with the next refresh of the list, at most about 20 seconds after
+the turn.
+
+To set or clear it by hand, use **Mark as unread** or **Mark as read** in the
+row's **⋯** menu. A conversation you marked unread keeps its mark until you open
+it again or come back to its window. When a group, or the Snoozed or Settled
+section, is folded, the dot on its row or header means an unread conversation
+is inside. Lanes, archived conversations, and conversations of linked machines
+or saved copies have no mark.
+
+Hover a row to show its actions over the end of the title: **Settle** (top-level
+rows), **Stop** (while the agent runs), **Favorite**, **Open beside** and the
+**⋯** menu. The text never moves. At 245 px or narrower, Settle, Favorite and
+Open beside move into the menu only. On a touch screen only **⋯** shows; its menu
+has every action, Favorite and Stop agent included.
 
 A **Started by** row above the list filters it to **Mine**, **Agents** or **All**
 conversations, defaulting to Mine so agent-started work doesn't crowd out your
@@ -45,7 +71,8 @@ own. A conversation whose starter wasn't recorded counts as Mine. A group of
 nested conversations (a conversation's successors and lanes) shows under a
 filter when any conversation in the group matches it, so handing a
 conversation off to an agent, or an agent handing one back to you, never hides
-the group. The row holding whatever needs you, and the row holding the
+the group. A successor listed in another project's group still shows whenever
+its source does. The row holding whatever needs you, and the row holding the
 conversation you have open, stay visible under every filter. When the filter
 hides rows, a line above the list reads how many and switches to All when
 clicked.
@@ -55,11 +82,13 @@ The glyph before the title shows the conversation's state:
 | Glyph | Meaning |
 |:------|:--------|
 | Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
+| Blue hourglass | Waiting: the turn ended but a background command it started (a tick timer, `pan pr wait`, a build) is still running |
 | Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
-| Red alert | Spawn failed, fork failed, or the agent stalled |
+| Red alert | Spawn failed, fork failed, or the agent stalled. The meta line names which |
 | Gauge | Paused at a usage limit |
 | Filled neutral dot | Idle: the session is alive and waiting for you |
 | Hollow ring | Ended, or a linked conversation whose machine is offline |
+| Archive box | An archived conversation, shown under its parent's archived line |
 
 Each conversation has a live **Conversation** view and a **Terminal** view of the
 same session. The conversation pane streams the agent's turns (reasoning, tool
@@ -76,20 +105,64 @@ colleague.
 | **Copy link** | ⋯ → Copy link copies the `overdeck.localhost/conv/<id>` URL; ⋯ → Open in new window opens the conversation in its own window |
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
 | **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
+| **Message bars** | Point at a small line at the left edge of a conversation to see which message it is, and click it to go there; `Ctrl Alt K` and `Ctrl Alt J` go to the previous and next message |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
 
 ### Organizing successors
 
 A **successor** is a conversation created by forking or handing off another
-conversation. Successors appear beneath their source with connecting lines and a
-**Continued from** link. Their model and harness appear on a compact metadata
-line. Lane agents keep their compact rows.
+conversation. The list draws a conversation and its line of successors as one
+**thread**: they share one left edge and one line (the spine) down the marks,
+however long the chain gets, so the newest conversation never gets a shorter
+title.
 
-The disclosure button shows the number of displayed successors. Click it, or
-focus it and press Enter or Space, to expand or collapse the group. A selected
-successor stays visible when you collapse its group. **Latest** marks the newest
-active successor, otherwise the newest nonfailed one, otherwise the newest failed
-one. It does not indicate whether the agent is working; the status glyph does.
+- **Latest** marks the one successor the thread is heading to: the newest
+  active one, otherwise the newest that did not fail, otherwise the newest
+  failed one. It does not say whether the agent is working; the status mark
+  does. Each thread has exactly one.
+- **Continued** on every other successor links to its source. Hover it for
+  *Continued from* and the source's full title; click it to open the source.
+- A **side branch** is another successor of the same conversation that is not
+  on the way to Latest. It sits one step in, beside the conversation it came
+  from, and says *Side branch*.
+- **Lanes** sit one step in under the conversation that launched them, joined
+  by a thin bar, and show the lane's full key, its role and iteration (such as
+  *Builder 2*) and one badge: the verdict, or the report. A critic sits one more
+  step in under the builder it judges. A lane whose launcher is not in the list
+  shows as a top-level row with its title.
+- **N archived conversations** is a closed line under a conversation whose
+  children were archived. Click it to list them, each with an archive box in
+  place of the status mark; click one to open it. The list asks for them only
+  when you open the line, and the line is closed again after a reload. The
+  Favorites tab shows no archived lines.
+
+In the **All projects** list a successor in a different project from its source
+appears in its own project's group, still showing **Continued**.
+
+Every member of a thread can close. Click its chevron or the summary under it
+(*2 lanes · 1 working*) to hide its lanes, side branches, archived line and every
+later member; the summary then counts what it hides. A thread with a successor
+starts open. A conversation with only lanes starts closed unless a lane needs
+you. What you close stays closed after a reload. A selected conversation stays
+visible when you close the member above it.
+
+**Full name and details** in a row's **⋯** menu (not on a row from a linked
+machine, whose menu keeps only Copy link, Archive and Hide this machine), the
+`i` key on a focused row,
+or resting the pointer on a title or lane key for half a second opens the
+details card: the full title, the path of sources, and every fact of the row,
+including its branch, tokens, lane task and name. Escape, a scroll or a click
+elsewhere closes it.
+
+The list is a tree for the keyboard. Tab reaches each row as before, and Enter
+or Space opens it. **Up** and **Down** move between rows, **Home** and **End**
+go to the first and last, **Right** opens a closed row or steps into an open
+one, and **Left** closes an open row or goes to the row above it in the tree.
+
+While conversations are selected (Shift click, or **Select** in a top-level row's
+menu), every top-level row shows a checkbox at the left. In the left column Ctrl
+or Cmd click opens a conversation beside the panes instead. Escape clears the
+selection.
 
 Use a row's **⋯** menu or right-click the row:
 
@@ -230,6 +303,29 @@ This live view is for the conversation you are watching. An ended
 conversation and a Shared Sessions viewer show the command and its final
 result, but not this live output box.
 
+### Waiting on a background command after the turn ends
+
+When a turn ends with a background command still running — a Flywheel tick
+timer, `pan pr wait`, a build, a long test run — the conversation does not
+read as idle. Below the timeline, a strip names each still-running command
+(its description, or **Background command** when the entry has not loaded
+yet) with its time, which ticks every second, up to 3 at once with a
+**+N more** line past that. Click a named row to jump to its card in the
+timeline and expand it.
+
+A plain timer (a command that is only `sleep`) counts down, for example
+**6m 25s left**, so you can see when the agent goes on. Its tooltip says when it
+ends, and the row reads **finishing** once the time is up. Other commands show
+how long they have run, for example **running 2m 35s**. A timer longer than 30
+minutes leaves the strip after 30 minutes without output.
+
+The conversation list shows the same thing at a glance: a live row with a
+background command still running draws an hourglass instead of the idle dot,
+labelled **Waiting on N background task(s)** — below the working spinner in
+priority, so a row that is actually working never flips to the waiting icon,
+but above idle, so a quiet-looking conversation still says what it is
+waiting on.
+
 ### File paths in replies
 
 A file path in a reply, or in a tool's output (for example "The file
@@ -285,6 +381,33 @@ The `@` menu is not offered for a linked conversation, a
 conversation whose folder is outside every project, or a conversation opened
 outside a project tab.
 
+### Attaching files
+
+Paste a picture, drop files on the composer, or click **+**. You can attach
+pictures and text, code or PDF files of up to 5 MB each; a larger file is
+refused at once with the reason. See [Attachments](#attachments) for the file
+types.
+
+Each file gets a card that shows how much of it has been sent. If an upload
+makes no progress for 15 seconds, Overdeck tries it once more. If that fails
+too, the card says **Upload failed** and offers **Retry**; hover the card's
+status to see why. When the connection drops or the dashboard restarts during
+an upload, the card says "Connection lost, retrying…" and the upload is sent
+again as soon as Overdeck answers, for up to a minute. To cancel an upload,
+remove its card.
+
+You don't have to wait for an upload before you press Send. The composer
+locks, says "Waiting for 1 upload, then sending", and sends the message when
+the upload is done, even if you switch to another conversation meanwhile.
+**Cancel** gives the composer back with your text and the upload still running.
+If the upload fails, nothing is sent and your text stays: retry the file, or
+choose **Send without it** to send the message alone. `/pan` commands never
+carry attachments, so they don't wait.
+
+The same rules hold in the phone app and on Home. On Home, leaving the page
+cancels a waiting send, because sending would open the new conversation; your
+text stays there.
+
 ### Sending to a busy agent
 
 The composer's **Send** menu sets how your next message reaches an agent that
@@ -326,7 +449,7 @@ A new conversation's effort is chosen with an effort picker next to the model pi
 
 ### Cancelling a message that is still sending
 
-Messages you send go out one at a time, in order. While a message reads **Sending…** it has a **Cancel** link:
+Messages you send go out one at a time, in order. While a message reads **Sending…**, or **Sent** because Overdeck has it but the agent does not yet, it has a **Cancel** link:
 
 - A message still waiting its turn is never sent. If the composer is empty, the text goes back into it so you can edit it. If you have already typed something new, the text goes to the failed-message list below the conversation, marked **Cancelled**, with **Resend**, **Copy** and **Discard**.
 - A message already on its way is stopped if the agent has not received it yet, and its text comes back the same way. If the agent already has it, the message says "Already delivered, can't cancel". If the dashboard cannot tell, it says "Couldn't confirm the cancel" and you can try again.
@@ -335,6 +458,8 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
 
 ### When the connection drops
+
+If Overdeck restarts after it has your message and before the agent has it, the page asks again by itself, for up to two minutes, and the message is delivered once. If the agent may already have it, Overdeck does not send it a second time and says that the delivery is not confirmed. Keep the page open meanwhile.
 
 A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
 
@@ -395,6 +520,10 @@ offers **Open terminal** instead: it switches the view to the terminal, where
 Claude Code draws the prompt in full, and you answer it there. On the
 Flywheel page, Open terminal switches that pane's own Conversation | Terminal
 toggle and brings the terminal into focus, instead of leaving the page.
+
+The card shows how long the prompt has waited. After 1 hour, allowing it asks you to confirm, because the workspace
+may have changed since the agent asked; **Deny** is still one click. See
+[Prompts that have waited a long time](/configuration/permissions#prompts-that-have-waited-a-long-time).
 
 ### Choice menus and the usage-limit menu
 
@@ -548,6 +677,10 @@ for the outcomes and which packs need a restart.
   for an empty conversation. See
   [Project home](/features/mission-control#project-home). The button is one
   filled line, and its right half names the model.
+  The message you send shows at once as the first message of the new
+  conversation, while the session starts. If the session fails to start, or ends
+  before it saves the message, the text stays on screen with **Copy** and
+  **Discard**, and the reason shows below it.
 - **The caret beside it** (on Project home, the right half) opens a menu with the model and harness picker, the
   effort picker and the Retrospective button, which set the defaults for quick
   create, and **New conversation with options…**. The command palette has the
@@ -632,7 +765,10 @@ in the left column and pick the project from **Move**.
 
 ### Native OpenCode CLI in Terminal
 
-For an OpenCode conversation, **Terminal** attaches OpenCode's own interactive
+This needs OpenCode 1.x. OpenCode 2.x keeps a running conversation's server private, so
+Terminal shows **Native CLI unavailable** with the reason, and **Runtime log** stays available.
+
+For an OpenCode 1.x conversation, **Terminal** attaches OpenCode's own interactive
 CLI to the same running server and the same session, instead of showing the
 Overdeck host log. What you type there and what you send from the composer land
 in one session and one transcript; no second OpenCode server or session starts.
@@ -751,7 +887,7 @@ vision-capable model (for example, Claude Sonnet 5.5) to include images.
 
 ### File size and limits
 
-- Maximum attachment size: **5 MB** per file.
+- Maximum attachment size: **5 MB** per file. A larger file is not sent, and its card says why.
 - Maximum message length: **50,000** characters.
 - Unsupported or binary file types are rejected at selection time with a toast.
 
@@ -842,7 +978,8 @@ opens a popover to rename or remove the bookmark.
 The header's **Bookmarks** button shows how many bookmarks the conversation
 has and opens the list; `Ctrl Alt Shift B` / `⌃⌥⇧B` shows or hides it. The
 list shows each bookmark's label and time; clicking a label scrolls the
-timeline to that message and outlines it briefly. Embedded conversation
+timeline to that message and outlines it briefly. A bookmark also has a line
+in its own color among the [message bars](#message-bars). Embedded conversation
 panels (the Flywheel page, workspace view, Agents directory) show the same
 bar once a bookmark exists, so a bookmark set there can be reopened without
 switching to the full conversation view. With no bookmarks yet, the open
@@ -857,6 +994,54 @@ list shows "This message is not in the loaded transcript." A transcript
 Overdeck keeps no conversation record for, such as a work agent's session
 in the issue drawer, shows no bookmark controls. The phone app reads
 bookmarks but cannot add, rename or remove them.
+
+## Message bars
+
+A column of small lines at the left edge of a conversation shows where its
+messages are. Each line stands for one message, and the lines of the part on
+screen are darker. The lines lie in the empty margin, so the text never moves.
+
+<ThemedImage
+  light="/images/dashboard/conversation-message-bars-light.png"
+  dark="/images/dashboard/conversation-message-bars-dark.png"
+  alt="A conversation with message bars at its left edge, and the preview of one message beside its bar"
+/>
+
+A line is stronger the more likely it is that you look for its message:
+
+- **Long and dark:** a message a person typed, in the message box, on a phone or
+  in the terminal.
+- **Shorter and paler:** a message from another agent or conversation. A review
+  agent's findings count as one.
+- **Shortest:** the first message of a handoff, and a compaction.
+
+A bookmark has its own color, at the length of its message. Timers, system
+notifications and Overdeck's own notices have no line, because they'd hide the
+messages you look for.
+
+Point at a line to see the message, the last answer of its turn and the time.
+For an agent's message it also names the sender. Click the line to go there. If
+that part of the conversation isn't loaded yet, Overdeck loads it first. The
+arrows above and below the lines go to the previous and next message. They step
+over the typed messages only when the conversation has any, and over every line
+otherwise. `Ctrl Alt K` / `⌃⌥K` and `Ctrl Alt J` / `⌃⌥J` do the same from the
+message box. When a line has the focus, Up, Down, Home and End move between the
+lines, and Enter goes to the message.
+
+A long conversation can have more messages than there is room for. Neighbors then
+share a line, and the preview says how many more there are. A typed message always
+wins its shared line, and a bookmark on a shared line shows as a small dot.
+
+Overdeck records who sent a message when it delivers it. For messages from before
+this version, and for text typed straight into a terminal, it judges by the text.
+In doubt a message looks like one from another agent, without a name.
+
+For Claude Code conversations the lines cover the whole conversation, however
+long it is. For other agents they cover the messages that are loaded, and a
+dashed line at the top says that older messages are not listed yet. The column is
+hidden when the conversation has fewer than three lines, when the panel is
+narrower than 848 pixels or lower than 240, and in the phone app. The two
+shortcuts still work in a narrow panel.
 
 ## Scheduled runs
 
@@ -995,7 +1180,7 @@ signed thinking blocks) that won't validate on a different provider. Use a
 Two model choices live in this dialog, and they are independent:
 
 - **Launch model**: the model the *new conversation* will run on. Defaults to the parent conversation's model.
-- **Authoring model**: the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations.
+- **Authoring model**: the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations. For a handoff it defaults to your Handoff author model setting, else to the source conversation's own model.
 
 ## Progressive disclosure: Advanced options
 
@@ -1009,7 +1194,7 @@ The dialog keeps the common case to one screen. Everything else lives behind
 
 If authoring fails (the document never arrives or fails validation, or the
 authoring request errors), Overdeck falls back to a summary fork automatically,
-whoever authors it. A missing authoring model is the exception: that handoff fails.
+whoever authors it. The exception is a source model that cannot write the document, for example because its provider is off or signed out. That handoff is refused before anything is created, and the message names the setting and the `--author-model` flag.
 
 Under **Agent handoff**, a **Fresh start** checkbox sits beside Hold. Checking it skips authoring entirely: the Focus field relabels to "First message", the Authored-by controls disappear, and Continue creates a root conversation with no parent link whose first message is the focus text verbatim.
 
@@ -1083,7 +1268,7 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | `--role <role>` | Pane role for the new conversation: `conversation` (default), `work`, `review`, `test` or `plan`. With `--issue`, `review` makes the handoff the issue's Review row. |
 | `--title <title>` | Title for the new conversation. Defaults to `Handoff: <focus>` (the first ~70 characters of the focus), or `Handoff: <source title>` without focus. |
 | `--author <who>` | Who authors the handoff doc: `external` (default) or `source`. |
-| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Falls back to `conversations.handoff_author_model` in `config.yaml` when omitted. There is no built-in default, so set one of the two or the handoff fails with a clear error. |
+| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Without it, Overdeck uses `conversations.handoff_author_model`, else the source conversation's own model, and prints which one it used. |
 | `--author-harness <harness>` | Accepted and ignored with a printed notice; there is no authoring harness choice. |
 | `--skill <name>` | Turn this skill on for the new conversation only (repeatable). `<name>` is a native skill name or a pack skill id `<pack>/<skill>`. Claude Code and Codex only; a Pi successor stores the values but never applies them. |
 | `--pack <id>` | Turn on every non-opt-in skill of this cached skill pack, for the new conversation only (repeatable). Claude Code and Codex only; a Pi successor stores the values but never applies them. The values are a snapshot of the pack at creation. |
@@ -1150,6 +1335,19 @@ prints the reason:
 A successful handoff prints the new conversation id, terminal session, model, effort,
 harness, project (when set), issue, handoff document path and dashboard link. Fallbacks print the same
 details plus a yellow fallback notice.
+
+`pan handoff` prints the new conversation's id and link as soon as the dashboard
+creates it, before it waits for the session, so you have them even if the command
+is stopped. While that handoff is still in progress, a repeat from the same
+conversation into the same directory with the same focus is refused: no new
+conversation is created, and the message names the running one. A handoff with a
+different focus or a different directory is accepted.
+
+A handoff whose session cannot start is removed if it has no session and no
+messages. `pan handoff` prints the reason and `No conversation was kept.`, and the
+dashboard shows the same reason in a notice. A handoff document already written
+stays on disk, and its path is printed. Other failed conversations stay in the
+list, marked failed.
 
 ## Branch to explore
 
@@ -1296,6 +1494,30 @@ links. This only applies to the main dashboard layout, which is the only place
 that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
 opens the tracker in a new tab.
+
+### Linking a conversation to a ticket
+
+A conversation shows on an issue page only if it was linked when it started.
+To gather a conversation that worked on a ticket from elsewhere onto that
+ticket's page, open the conversation row's ⋮ menu or the conversation
+header's ⋯ menu, choose **Link to ticket…**, type a key such as `PAN-123`,
+and choose **Link**. **Unlink** removes the link again.
+
+The item is missing on another machine's conversations, Session Vault
+copies, conversations continued on another device, lanes, and pipeline
+agent conversations — these are not gathered this way.
+
+Linking takes effect immediately, also for a conversation that is still
+running, and unlinking turns the same effects off: the conversation shows on
+the ticket's issue page and counts toward the Flywheel's status for that
+ticket; review feedback for the ticket may be delivered to the linked
+conversation when no work agent for the ticket is live; while the
+conversation is live, the Flywheel treats the ticket as busy; a linked
+conversation can be named as the one still working the ticket's pull
+request; a fork or handoff successor of the conversation inherits the link;
+a handoff successor's link lets close-out archive it once the ticket closes
+and its last turn ends; and the conversation's own task and done tools act
+on the linked ticket's checklist and pipeline.
 
 ### Conversation links
 
@@ -1579,7 +1801,7 @@ what the consolidating conversation owns in its place.
 
 Settling and archiving only tidy the list. Consolidation reads each
 conversation before it archives it, and carries forward the commitments it
-finds there.
+finds there. To tidy only the conversation you are in and what it started, use [`/pan-catch-up`](#catching-up-one-conversation-tree) instead.
 
 ### When to use it
 
@@ -1639,7 +1861,7 @@ dashboard must be running, because archiving goes through it.
 ### What it never touches
 
 - **Itself**, and **system conversations**: rows whose names do not start
-  with a `YYYYMMDD-` date, such as `sequencer-runner`.
+  with a `YYYYMMDD-` date, such as `sequencer-overdeck` (each project's backlog sequencer is `sequencer-<project>`).
 - **Running conversations**, as described in step 2.
 - **Other projects.** Only conversations in the current project's scope are
   read or archived.
@@ -1655,6 +1877,67 @@ The ledger lists every archived name so you can find it again.
 
 Agents that were reporting to an archived conversation with `pan tell` keep
 running but now have no listener. Check on them with `pan show`.
+
+## Catching up one conversation tree
+
+Catching up does what consolidation does, but only for the conversation you
+are in and everything it started: the conversations it handed off to or
+started, its `/clear` continuations, its critic lanes, the workers it ran,
+and the issues and pull requests those opened. Other conversations in the
+project are not read.
+
+### When to use it
+
+Use it when one work stream has spread across several conversations and
+workers and you want it back in one place, without touching the rest of the
+project. Coming back to a conversation after a few days is the usual case:
+its children may have finished, stalled or been overtaken by other work. To
+take over every conversation in a project, use
+[consolidation](#consolidating-conversations) instead.
+
+### Running it
+
+Catching up is the `pan-catch-up` skill. Type `/pan-catch-up` in the
+composer, or ask in plain words, for example "catch up this conversation".
+Run it in the conversation whose work you want to tidy. The dashboard must
+be running, because archiving goes through it.
+
+To see the scope first, run `pan conv tree`. It prints the same tree the
+skill works from and changes nothing; see
+[pan conv tree](/cli/conversation-commands#pan-conv-tree).
+
+### What it does
+
+1. **Maps the tree** with `pan conv tree --json`.
+2. **Leaves running nodes alone.** A child conversation that is mid-turn or
+   still has background work, a running worker, and an issue whose work
+   agent is running all stay as they are. The report names each one.
+3. **Digests and verifies.** It reads each child conversation, lists what
+   it still owed you, and checks each item against live state (the issue,
+   the pull request, CI on `main`, the deployed build) before acting on it.
+4. **Drops or continues each work stream.** A stream is dropped only on
+   clear evidence: its pull requests merged or closed, the problem fixed on
+   `main`, or newer work superseding it. Dropping closes the pull requests
+   and issues the tree itself opened and stops the stream's idle workers.
+   Any doubt means the stream continues, and this conversation takes over
+   its next step.
+5. **Archives** the finished child conversations that are not running.
+6. **Reports** a ledger with one row per conversation, worker, linked entry
+   and issue, then a four-line summary for each continued stream: what it
+   is, where it stands, what is left, and the next step.
+
+### What it never touches
+
+- **Merges, deep-wipes, rebases and force-pushes.** It never does any of them.
+- **Pull requests and issues the tree did not open.** It closes only what a
+  conversation in the tree created, and it brings a pipeline issue with an
+  open pull request to you as a question instead of dropping it.
+- **This conversation**, including its own `/clear` predecessors and
+  continuations, the conversations above it, and system conversations.
+- **Conversations and workers on other machines.** They are listed but not
+  read or archived.
+
+Archived children come back with `pan unarchive-conversation <name>`.
 
 ## Resuming a stopped conversation
 

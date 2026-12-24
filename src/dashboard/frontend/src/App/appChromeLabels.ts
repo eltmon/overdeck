@@ -40,6 +40,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   sessions: 'Sessions',
   'awaiting-merge': 'Awaiting merge',
   'workspace-new': 'New workspace',
+  workspaces: 'Workspaces',
   'project-new': 'New project',
   workspace: 'Workspace',
 };

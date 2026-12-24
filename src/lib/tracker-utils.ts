@@ -5,11 +5,13 @@
  * Eliminates hardcoded prefix checks like `issueId.startsWith('PAN-')`.
  */
 
-import { readFileSync, existsSync } from 'fs';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
+import { readOverdeckEnvText } from './env-loader.js';
 import { loadProjectsConfigSync, getIssuePrefix, type ProjectConfig } from './projects.js';
 import { extractPrefix, extractNumber, parseIssueId } from './issue-id.js';
+import { projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
 
 export interface GitHubRepoConfig {
   owner: string;
@@ -42,7 +44,8 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
   // 1. Check GITHUB_REPOS env var
   const envFile = join(homedir(), '.overdeck.env');
   if (existsSync(envFile)) {
-    const content = readFileSync(envFile, 'utf-8');
+    // PAN-7023: an isolated agent's sandbox denies the file; Overdeck passes this value by name instead.
+    const content = readOverdeckEnvText() ?? `GITHUB_REPOS=${process.env.GITHUB_REPOS ?? ''}`;
     const reposMatch = content.match(/GITHUB_REPOS=(.+)/);
     if (reposMatch) {
       repos.push(...reposMatch[1].trim().split(',').map(r => {
@@ -57,12 +60,17 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
   // PAN-2449: the old behavior skipped projects.yaml entirely whenever
   // GITHUB_REPOS yielded any entry, silently hiding correctly-registered
   // GitHub projects (LEX-1 resolved against the wrong tracker entirely).
-  const envPrefixes = new Set(repos.map(r => r.prefix));
   try {
     const { projects } = loadProjectsConfigSync();
+    // PAN-7293: `status_owner: tracker` says where the tickets are, so an env entry for the same prefix does not
+    // turn them into GitHub issues. The pull requests are found through `github_repo`, so it must be there.
+    const kept = new Set(Object.entries(projects).flatMap(([key, project]) =>
+      project.status_owner === 'tracker' && project.github_repo && ticketTrackerOutsideGitHub(project) ? projectIssuePrefixes(key, project) : []));
+    for (let i = repos.length - 1; i >= 0; i -= 1) if (kept.has(repos[i]!.prefix)) repos.splice(i, 1);
+    const envPrefixes = new Set(repos.map(r => r.prefix));
     for (const [key, project] of Object.entries(projects)) {
-      // PAN-5152: a Jira project keeps its code on GitHub but its issues in Jira.
-      if (project.github_repo && project.tracker !== 'jira') {
+      // PAN-5152, PAN-7293: the code is on GitHub but the tickets are in the project's own tracker.
+      if (project.github_repo && !ticketTrackerOutsideGitHub(project)) {
         const [owner, repo] = project.github_repo.split('/');
         // Derive prefix: linear_team if set, otherwise uppercase project key
         const prefix = (getIssuePrefix(project) || key.toUpperCase().replace(/-/g, '')).toUpperCase();
@@ -131,14 +139,15 @@ function findProjectForIssueId(issueId: string): ProjectConfig | undefined {
  * Resolve the GitHub repo that holds an issue's pull requests (PAN-5152, D-7).
  *
  * Returns {@link resolveGitHubIssue}'s repo when the issue lives on GitHub.
- * Otherwise, for a `tracker: jira` project with `github_repo`, returns that
- * repo: its issues live in Jira but its pull requests live on GitHub.
+ * Otherwise, for a project whose tickets live elsewhere
+ * ({@link ticketTrackerOutsideGitHub}) and that has a `github_repo`, returns that
+ * repo: its pull requests live on GitHub.
  */
 export function resolveGitHubPullRequestRepo(issueId: string): { owner: string; repo: string } | null {
   const resolved = resolveGitHubIssue(issueId);
   if (resolved.isGitHub) return { owner: resolved.owner, repo: resolved.repo };
   const project = findProjectForIssueId(issueId);
-  if (project?.tracker !== 'jira' || !project.github_repo) return null;
+  if (!project?.github_repo || !ticketTrackerOutsideGitHub(project)) return null;
   const [owner, repo] = project.github_repo.split('/');
   return owner && repo ? { owner, repo } : null;
 }
@@ -156,7 +165,7 @@ export type TrackerTypeResolution = 'github' | 'rally' | 'linear' | 'gitlab' | '
  * Resolve the tracker type for an issue ID by checking projects.yaml configuration.
  *
  * Resolution order:
- * 0. Jira — prefix matches a `tracker: jira` project (outranks its github_repo)
+ * 0. Jira, or Linear/Rally with `status_owner: tracker` — outranks the project's github_repo
  * 1. GitHub — prefix matches a configured github_repo project
  * 2. Rally — prefix matches a project with rally_project or tracker: 'rally'
  * 3. Linear — fallback (matches linear_team or unknown prefix)
@@ -164,7 +173,10 @@ export type TrackerTypeResolution = 'github' | 'rally' | 'linear' | 'gitlab' | '
 export function resolveTrackerType(issueId: string): TrackerTypeResolution {
   // PAN-5152: an explicit `tracker: jira` outranks github_repo (code lives on GitHub,
   // issues live in Jira). Other trackers keep the GitHub-first order (PAN-2449).
-  if (findProjectForIssueId(issueId)?.tracker === 'jira') return 'jira';
+  // PAN-7293: except when the project says that its tracker owns the ticket status.
+  const project = findProjectForIssueId(issueId);
+  const outside = project ? ticketTrackerOutsideGitHub(project) : null;
+  if (outside) return outside;
   // Check GitHub first (existing logic)
   if (resolveGitHubIssue(issueId).isGitHub) {
     return 'github';

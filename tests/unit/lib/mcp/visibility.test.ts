@@ -20,6 +20,7 @@ const FENCED_FOR_ISOLATED_TOOLS = [
   'create_order_book',
   'update_order_book',
   'add_order_book_issues',
+  'add_order_book_epic',
   'update_order_book_issue',
   'remove_order_book_issue',
   'start_order_book',

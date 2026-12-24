@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const screenshots = fileURLToPath(new URL('../../../../docs/screenshots/pan-6600/', import.meta.url));
 const project = { key: 'overdeck', name: 'Overdeck', path: '/workspaces/overdeck' };
@@ -31,17 +32,18 @@ async function openDeck(page: Page) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   // Late setup/search banners change the available list height during a drag.
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
   await page.goto(`${dashboard.baseUrl}/command-deck/${project.name}`);
   await expect(page.getByTestId('conversation-scope-all')).toHaveText('All 200', { timeout: 30_000 });
   await expect(page.getByTestId('issues-section-count')).toHaveText('40');
-  await expect(page.getByTitle('conversation-1', { exact: true })).toBeInViewport();
+  await expect(page.locator('[data-conversation-name="conversation-1"]')).toBeInViewport();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -108,7 +110,7 @@ test('drag both dividers, open More and scroll the conversation list independent
     await expect(menu).toBeHidden();
 
     const rows = pane.locator('[data-component="conversation-list-rows"] [data-index]');
-    const last = pane.getByTitle('conversation-200', { exact: true });
+    const last = pane.locator('[data-conversation-name="conversation-200"]');
     const lower = page.getByTestId('left-column-lower');
     await expect(last).toHaveCount(0);
     expect(await rows.count()).toBeLessThan(60);

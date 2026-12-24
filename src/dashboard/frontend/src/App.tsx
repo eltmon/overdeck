@@ -209,6 +209,8 @@ function DesktopApp() {
     handleSelectProject, openInDeck, restoreDeckRoute,
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
+  // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
+  const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
 
@@ -341,7 +343,10 @@ function DesktopApp() {
     setActiveTabState('workspace');
     setWorkspaceRouteId(workspaceId);
     const path = `/workspace/${encodeURIComponent(workspaceId)}`;
-    if (window.location.pathname !== path) window.history.pushState({ tab: 'workspace' }, '', path);
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.pushState({ tab: 'workspace' }, '', path);
+      setWorkspaceVisit((visit) => visit + 1);
+    }
   }, []);
   const onNewWorkspace = useCallback((projectKey?: string) => { const path = projectKey ? `/workspaces/new?project=${encodeURIComponent(projectKey)}` : '/workspaces/new'; setActiveTabState('workspace-new'); window.history.pushState({ tab: 'workspace-new' }, '', path); }, []);
   const onWorkspaceViewBack = useCallback(() => {
@@ -596,8 +601,10 @@ function DesktopApp() {
           onNewWorkspace={onNewWorkspace}
           onOpenUpdater={() => setIsUpdateDialogOpen(true)}
           onSelectWorkspace={onSelectWorkspace}
+          selectedWorkspaceId={activeTab === 'workspace' ? workspaceRouteId : null}
           onOpenShortcuts={openShortcutsSheet}
         />
+        <div className="relative flex min-w-0 flex-1" data-testid="page-host">
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
@@ -611,7 +618,8 @@ function DesktopApp() {
             pendingConversationTarget={pendingConversationTarget}
             cockpitRoute={cockpitRoute}
             workspaceRouteId={workspaceRouteId}
-            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
+            workspaceVisit={workspaceVisit}
+            onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
             onNewProject={handleNewProject}
@@ -634,6 +642,7 @@ function DesktopApp() {
           </ConversationLinkOpenerProvider>
         </main>
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
+        </div>
         <UiCommandsHost />
         <OpenPathHost />
         <ArchMapLinkHost />

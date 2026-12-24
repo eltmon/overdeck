@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileConversations } from '../MobileConversations';
 
 vi.mock('../../chat/ConversationPanel', () => ({
@@ -40,7 +40,7 @@ async function findGroupHeader(label: string) {
 
 async function expandGroup(label: string) {
   fireEvent.click(await findGroupHeader(label));
-  return screen.findByRole('list', { name: label });
+  return screen.findByRole('tree', { name: label });
 }
 
 describe('MobileConversations', () => {
@@ -61,10 +61,23 @@ describe('MobileConversations', () => {
     ]);
     renderWithQuery(<MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} />);
     const list = await expandGroup('No project');
-    const titles = Array.from(list.querySelectorAll('li')).map((li) => li.querySelector('span span')?.textContent);
+    const titles = Array.from(list.querySelectorAll('[data-testid="conversation-title"]')).map((title) => title.textContent);
     expect(titles).toEqual(['Newest', 'Middle', 'Oldest']);
     expect(screen.queryByText('Archived')).not.toBeInTheDocument();
     expect(screen.getByText('PAN-2355')).toBeInTheDocument();
+  });
+
+  it('shows the unread mark on a closed project group, and on the row when the group is open (PAN-7135)', async () => {
+    stubFetch([
+      row(1, 'New answer', '2026-11-01T00:00:00.000Z', { unread: true }),
+      row(2, 'Read', '2026-10-31T00:00:00.000Z', { unread: false }),
+    ]);
+    renderWithQuery(<MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} />);
+    const header = await screen.findByRole('button', { name: /Unread conversation inside.*No project/ });
+    fireEvent.click(header);
+    expect(within(header).queryByTestId('unread-inside-mark')).toBeNull();
+    expect(screen.getByRole('treeitem', { name: /Unread\..*New answer/ })).toBeInTheDocument();
+    expect(screen.getAllByTestId('unread-mark')).toHaveLength(1);
   });
 
   it('opens a row by id', async () => {
@@ -72,7 +85,7 @@ describe('MobileConversations', () => {
     const onOpen = vi.fn();
     renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
     await expandGroup('No project');
-    fireEvent.click(await screen.findByRole('button', { name: /Seven/ }));
+    fireEvent.click(await screen.findByRole('treeitem', { name: /Seven/ }));
     expect(onOpen).toHaveBeenCalledWith('7');
   });
 
@@ -88,7 +101,7 @@ describe('MobileConversations', () => {
     const onOpen = vi.fn();
     renderWithQuery(<MobileConversations conversationId={null} onOpen={onOpen} onBack={() => {}} />);
     await expandGroup('No project');
-    fireEvent.click(await screen.findByRole('button', { name: /Remote/ }));
+    fireEvent.click(await screen.findByRole('treeitem', { name: /Remote/ }));
     expect(onOpen).toHaveBeenCalledWith('@env-a/conv-9');
   });
 

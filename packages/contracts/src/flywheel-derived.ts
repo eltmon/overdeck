@@ -203,6 +203,7 @@ export const FlywheelBlockerKind = Schema.Literals([
   "agent-error",
   "start-failed",
   "pr-outside-pipeline",
+  "awaiting-push",
   "agent-stuck",
   "test-removal-waiver",
   "verification-failed",
@@ -266,9 +267,17 @@ export type FlywheelInFlightRow = typeof FlywheelInFlightRow.Type
 export const FlywheelOrderBookSummary = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+  /** The book's derived phase (`active`, `queued`, …), the word `pan orders list` prints (PAN-6956). */
   status: Schema.String,
+  /** Items landed, as the order book page counts them: tracker closed, or derived state merged or closed. */
   landed: Schema.Number,
   total: Schema.Number,
+  /**
+   * PAN-6956: upper-case ids the page labels "Starts next", Lane A then Lane B,
+   * each in book order. Absent when the facts behind it are unknown (a CLI with
+   * no dashboard to ask); an empty list means nothing may start now.
+   */
+  startable: Schema.optional(Schema.Array(Schema.String)),
 })
 export type FlywheelOrderBookSummary = typeof FlywheelOrderBookSummary.Type
 

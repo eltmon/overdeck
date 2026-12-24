@@ -39,6 +39,12 @@
  *
  * GitLab projects are skipped with a log line: their MRs are not listed here.
  *
+ * PAN-6944: an issue that spans registered projects is scheduled only by its
+ * home project ({@link withSpanningCandidates}). A member project drops its
+ * row; the home lists the issue once from every member repo, so the gate
+ * judges all outstanding PRs, and only once the home sets
+ * `auto_merge_polyrepo: true`, as for an umbrella project.
+ *
  * PAN-5036: the pass never schedules nothing silently. The listing is read
  * with `readOpenRepoPullRequests` (PAN-5042: the open-only read, since a
  * schedule candidate is always an open PR), so a failed forge read (`null`)
@@ -57,13 +63,14 @@
  * changes.
  */
 import { resolve } from 'node:path';
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
-import { recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
+import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
 type DoorResult = { status: number; body: unknown };
@@ -107,6 +114,12 @@ export interface AutoMergeSchedulerDeps {
   listCandidates?: (projectPath: string) => Promise<ScheduleCandidates | null>;
   /** PAN-6070: a polyrepo project's listing, read from every member repo; {@link listMergeSetCandidates} by default. */
   listMergeSetCandidates?: (projectPath: string) => Promise<ScheduleCandidates | null>;
+  /** PAN-6944: the home key of a spanning issue, null for an ordinary one; throws on a bad record. */
+  spanningHome?: (issueId: string) => string | null;
+  /** PAN-6944: every spanning issue with its home key, from the host membership records. */
+  spanningIssues?: () => Promise<ReadonlyArray<{ issueId: string; home: string }>>;
+  /** PAN-6944: one spanning issue's listing from every member repo, or null when a member read failed. */
+  listSpanningCandidates?: (issueId: string) => Promise<ScheduleCandidates | null>;
   /** The door's forge-free policy check; `autoMergePolicyRefusal` by default. A strike passes its branch. */
   policyRefusal?: (issueId: string, options?: { branch?: string }) => DoorResult | null;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
@@ -133,6 +146,10 @@ export interface AutoMergeSchedulerDeps {
    * nothing more. Set by {@link runAutoMergeSchedulerTick}.
    */
   isCurrent?: () => boolean;
+  /** PAN-7164: hears the project keys not finished yet, the current one first, as the pass reaches each project. */
+  onProject?: (unfinished: readonly string[]) => void;
+  /** PAN-7164: reports the first abandoned pass of a streak, and the first completed one after it; the activity feed by default. */
+  notify?: (notice: SchedulerNotice) => void;
 }
 
 export interface AutoMergeScheduleOutcome {
@@ -229,7 +246,7 @@ export async function listMergeSetCandidates(
   projectPath: string,
   deps: MergeSetListingDeps = {},
 ): Promise<ScheduleCandidates | null> {
-  const [{ projectListingRepos }, { readRepoMergeRequests }, { readOpenRepoPullRequests }, { toChecksState }, { checksPass }, { issueIdForBranch }] = await Promise.all([
+  const [{ projectListingRepos }, { readRepoMergeRequests }, { readOpenRepoPullRequests }, { toChecksState }, { checksPass }, { issueIdForRepoBranch }] = await Promise.all([
     import('../../../lib/overdeck/project-pr-listing.js'),
     import('../../../lib/overdeck/gitlab-mr-listing.js'),
     import('../../../lib/overdeck/pr-listing.js'),
@@ -249,7 +266,7 @@ export async function listMergeSetCandidates(
       const rows = await (deps.readMergeRequests ?? readRepoMergeRequests)(repo.repoPath);
       if (!rows) return null;
       for (const row of rows) {
-        const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
+        const issueId = issueIdForRepoBranch(row.source_branch, repo);
         if (!issueId || row.state !== 'opened') continue;
         issues.add(issueId);
         const head = row.sha ?? undefined;
@@ -260,7 +277,7 @@ export async function listMergeSetCandidates(
       const rows = await (deps.readOpenPullRequests ?? readOpenRepoPullRequests)(repo.repoPath);
       if (!rows) return null;
       for (const row of rows) {
-        const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
+        const issueId = issueIdForRepoBranch(row.headRefName, repo);
         if (!issueId || (row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt) continue;
         issues.add(issueId);
         const head = row.headRefOid ?? undefined;
@@ -275,6 +292,80 @@ export async function listMergeSetCandidates(
   return {
     candidates: [...issues].filter(issueId => !dropped.has(issueId)).map(candidateOf),
     dropped: [...dropped.values()],
+  };
+}
+
+export interface SpanningCandidateDeps {
+  spanningHome: (issueId: string) => string | null;
+  spanningIssues: () => Promise<ReadonlyArray<{ issueId: string; home: string }>>;
+  listSpanningCandidates: (issueId: string) => Promise<ScheduleCandidates | null>;
+}
+
+/**
+ * PAN-6944: one single-repo project's listing with spanning issues routed to
+ * their home. A member project drops every row of an issue homed elsewhere:
+ * it cannot merge one member alone. The home drops its own rows of the issue
+ * and lists the issue once from every member repo, so one candidate is judged
+ * over all outstanding PRs, also after the home PR merged. A membership that
+ * cannot be read becomes that issue's skip reason. An ordinary listing comes
+ * back unchanged. `spanning` names the home's spanning issues.
+ */
+export async function withSpanningCandidates(
+  projectKey: string,
+  listing: ScheduleCandidates,
+  deps: SpanningCandidateDeps,
+): Promise<{ listing: ScheduleCandidates; spanning: ReadonlySet<string> }> {
+  const candidates: GateCandidate[] = [];
+  const dropped: DroppedScheduleCandidate[] = [];
+  const refused = new Map<string, DroppedScheduleCandidate>();
+  const homed = new Set<string>();
+  let routed = false;
+  const route = <T extends GateCandidate>(row: T, into: T[]) => {
+    const issueId = row.issueId.toUpperCase();
+    let home: string | null;
+    try {
+      home = deps.spanningHome(issueId);
+    } catch (error) {
+      routed = true;
+      if (!refused.has(issueId)) refused.set(issueId, { issueId, kind: 'feature', branch: `feature/${issueId.toLowerCase()}`, reason: errorMessage(error) });
+      return;
+    }
+    if (home === null) into.push(row);
+    else {
+      routed = true;
+      if (home === projectKey) homed.add(issueId);
+    }
+  };
+  for (const row of listing.candidates) route(row, candidates);
+  for (const row of listing.dropped) route(row, dropped);
+  for (const record of await deps.spanningIssues()) if (record.home === projectKey) homed.add(record.issueId.toUpperCase());
+  if (!routed && homed.size === 0) return { listing, spanning: new Set() };
+  for (const issueId of [...homed].sort()) {
+    const branch = `feature/${issueId.toLowerCase()}`;
+    let members: ScheduleCandidates | null;
+    try {
+      members = await deps.listSpanningCandidates(issueId);
+    } catch (error) {
+      dropped.push({ issueId, kind: 'feature', branch, reason: `member PR listing failed: ${errorMessage(error)}` });
+      continue;
+    }
+    if (!members) {
+      dropped.push({ issueId, kind: 'feature', branch, reason: 'member PR listing unavailable: a member forge read failed, so the issue cannot be scheduled until it answers' });
+      continue;
+    }
+    candidates.push(...members.candidates.filter((row) => row.issueId.toUpperCase() === issueId));
+    dropped.push(...members.dropped.filter((row) => row.issueId.toUpperCase() === issueId));
+  }
+  return { listing: { candidates, dropped: [...dropped, ...refused.values()] }, spanning: homed };
+}
+
+async function defaultSpanningDeps(deps: AutoMergeSchedulerDeps): Promise<SpanningCandidateDeps> {
+  const spanning = await import('../../../lib/overdeck/spanning-issues.js');
+  return {
+    spanningHome: deps.spanningHome ?? spanning.spanningHomeOf,
+    spanningIssues: deps.spanningIssues ?? spanning.spanningIssueHomes,
+    listSpanningCandidates: deps.listSpanningCandidates
+      ?? ((issueId) => listMergeSetCandidates(issueId, { repos: () => spanning.spanningMemberRepos(issueId) })),
   };
 }
 
@@ -349,15 +440,19 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   const schedule = deps.schedule ?? defaultSchedule;
   const rereview = deps.rereview ?? defaultRereview;
   const isCurrent = deps.isCurrent ?? (() => true);
+  const spanningDeps = await defaultSpanningDeps(deps);
 
   const outcomes: AutoMergeScheduleOutcome[] = [];
-  for (const { key, config } of listProjects()) {
+  const projects = listProjects();
+  for (const [index, { key, config }] of projects.entries()) {
     if (!isCurrent()) return outcomes;
+    deps.onProject?.(projects.slice(index).map((project) => project.key));
     const projectPath = resolve(config.path);
 
     // PAN-6070: a polyrepo project lists every member repo; single-repo GitLab waits for PAN-6075 (D1).
     const polyrepo = config.workspace?.type === 'polyrepo';
     let listing: ScheduleCandidates | null;
+    let spanning: ReadonlySet<string> = new Set();
     try {
       // PAN-6070 review: a polyrepo project's merge sets are scheduled only once the operator opts in.
       if (polyrepo && config.auto_merge_polyrepo !== true) {
@@ -375,6 +470,8 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         continue;
       }
       listing = polyrepo ? await listMergeSets(projectPath) : await listCandidates(projectPath);
+      // PAN-6944: an umbrella project's members are not registered projects, so only a single-repo listing routes.
+      if (listing && !polyrepo) ({ listing, spanning } = await withSpanningCandidates(key, listing, spanningDeps));
     } catch (error) {
       log(`[auto-merge-scheduler] candidates for ${key} failed: ${errorMessage(error)}`);
       continue;
@@ -391,10 +488,16 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
       if (!isCurrent()) return outcomes;
       const issueId = candidate.issueId.toUpperCase();
       const strike = candidate.kind === 'strike';
+      const mergeSet = polyrepo || spanning.has(issueId);
       let head: string | undefined;
       const skip = (reason: string, extra: { alreadyScheduled?: true } = {}) =>
         outcomes.push({ projectKey: key, issueId, scheduled: false, reason, ...(head ? { head } : {}), ...extra });
       try {
+        // PAN-6944: a spanning issue merges as a merge set, so it needs the umbrella opt-in.
+        if (spanning.has(issueId) && config.auto_merge_polyrepo !== true) {
+          skip(`spans registered projects; ${key} has no auto_merge_polyrepo: true, so its merge set is not auto-scheduled`);
+          continue;
+        }
         // Free checks first: a held or already-scheduled issue costs no forge read.
         const refusal = strike ? policyRefusal(issueId, { branch: candidate.branch }) : policyRefusal(issueId);
         if (refusal) {
@@ -429,7 +532,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           const reason = gate.reason ?? 'merge gate says not ready';
           let stale: string | null = null;
           // D8: the stale-approval re-review reads one GitHub PR; a merge set has several.
-          if (isCurrent() && !strike && !polyrepo) {
+          if (isCurrent() && !strike && !mergeSet) {
             try {
               stale = await rereview(issueId, gate.facts);
             } catch (error) {
@@ -483,6 +586,15 @@ export const AUTO_MERGE_SCHEDULER_PASS_TIMEOUT_MS = 5 * 60_000;
 let activePass: Promise<AutoMergeScheduleOutcome[]> | null = null;
 /** The generation of the pass allowed to act; bumped when a pass is abandoned. */
 let passGeneration = 0;
+/** An abandoned pass was reported and no pass has completed since. */
+let abandonedReported = false;
+
+type SchedulerNotice = { readonly level: 'warn' | 'success'; readonly message: string };
+
+/** One activity-feed row, so a stopped auto-merge is seen without opening the board. */
+function defaultNotify({ level, message }: SchedulerNotice): void {
+  emitActivityEntry({ id: 'auto-merge-pass-abandoned', source: 'dashboard', level, audience: 'feed', message, link: '/flywheel' });
+}
 
 /**
  * Single-flight: a tick that lands while the previous pass is still reading the
@@ -496,19 +608,36 @@ export function runAutoMergeSchedulerTick(
   const log = deps.log ?? console.log;
   const generation = ++passGeneration;
   const isCurrent = () => generation === passGeneration;
+  const notify = (notice: SchedulerNotice): void => {
+    try {
+      (deps.notify ?? defaultNotify)(notice);
+    } catch (error) {
+      log(`[auto-merge-scheduler] could not report "${notice.message}": ${errorMessage(error)}`);
+    }
+  };
+  let unfinished: readonly string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<AutoMergeScheduleOutcome[]>((resolveTimeout) => {
     timer = setTimeout(() => {
       passGeneration += 1;
-      log(`[auto-merge-scheduler] pass still running after ${timeoutMs}ms; abandoning it so the next tick can run`);
+      log(`[auto-merge-scheduler] pass still running after ${timeoutMs}ms${unfinished[0] ? ` on ${unfinished[0]}` : ''}; abandoning it so the next tick can run`);
       resolveTimeout([]);
+      // PAN-7164: the board shows the reason, and the activity feed says it once per streak.
+      const reason = recordAbandonedPass(unfinished, timeoutMs, deps.now ? { now: deps.now } : {});
+      if (!abandonedReported) notify({ level: 'warn', message: `Auto-merge is not running: ${reason}` });
+      abandonedReported = true;
     }, timeoutMs);
     timer.unref?.();
   });
-  const pass: Promise<AutoMergeScheduleOutcome[]> = Promise.race([scheduleReadyAutoMerges({ ...deps, isCurrent }), timedOut])
+  const onProject = (keys: readonly string[]) => { if (isCurrent()) unfinished = keys; };
+  const pass: Promise<AutoMergeScheduleOutcome[]> = Promise.race([scheduleReadyAutoMerges({ ...deps, isCurrent, onProject }), timedOut])
     .then((outcomes) => {
       // PAN-4772: only a pass that ran to completion replaces the visible skips.
-      if (isCurrent()) recordSchedulerOutcomes(outcomes, { log, ...(deps.now ? { now: deps.now } : {}) });
+      if (isCurrent()) {
+        recordSchedulerOutcomes(outcomes, { log, ...(deps.now ? { now: deps.now } : {}) });
+        if (abandonedReported) notify({ level: 'success', message: 'Auto-merge passes complete again' });
+        abandonedReported = false;
+      }
       return outcomes;
     })
     .finally(() => {

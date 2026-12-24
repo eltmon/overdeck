@@ -17,7 +17,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Effect } from 'effect';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DockerStatsCollector } from '../../../src/lib/docker-stats.js';
+import { DockerStatsCollector, resetCachedDockerContainerLifecycleSnapshotForTests } from '../../../src/lib/docker-stats.js';
 import { resetHostToolsForTests, setHostToolFinderForTests, type HostToolName } from '../../../src/lib/host-tools.js';
 import { conversationSessionAlive, listLiveConversationSessions } from '../../../src/lib/overdeck/conversation-liveness.js';
 import { listHostTmuxPanes } from '../../../src/lib/runtime-census.js';
@@ -66,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetHostToolsForTests();
+  resetCachedDockerContainerLifecycleSnapshotForTests(); // one poller's listing answers another (PAN-5972)
   vi.useRealTimers();
 });
 

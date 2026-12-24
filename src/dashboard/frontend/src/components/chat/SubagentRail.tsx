@@ -227,16 +227,16 @@ function AgentRow({ label, description, status, halo = false, depth, selected, o
     <button
       type="button"
       aria-current={selected ? 'true' : undefined}
-      className={`flex w-full items-start gap-2 border-b border-l-2 border-b-border px-3 py-2 text-left transition-colors ${selected ? 'border-l-primary bg-accent' : 'border-l-transparent hover:bg-accent'}`}
+      className={`flex w-full items-start gap-2 border-b border-l-2 border-b-border px-3 py-2 text-left transition-colors ${selected ? 'border-l-primary selected-fill' : 'border-l-transparent hover:bg-accent'}`}
       onClick={onClick}
     >
       <span aria-label={status} className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
         {/* Live halo: the core dot stays solid so the row reads as active even at the ping's faded phase. */}
         {halo && (
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-activity opacity-60" />
         )}
         <span
-          className={`relative inline-flex rounded-full ${status === 'running' ? 'h-2.5 w-2.5 bg-primary' : 'h-2 w-2 bg-muted-foreground/70'}`}
+          className={`relative inline-flex rounded-full ${status === 'running' ? 'h-2.5 w-2.5 bg-activity' : 'h-2 w-2 bg-muted-foreground/70'}`}
         />
       </span>
       <span className="min-w-0 flex-1">

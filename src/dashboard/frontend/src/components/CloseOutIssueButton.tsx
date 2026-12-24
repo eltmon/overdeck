@@ -5,6 +5,7 @@ import { capture } from '../lib/telemetry';
 import { useConfirm } from './DialogProvider';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
+import { useDerivedIssueState } from '../lib/store';
 
 interface CloseOutIssueButtonProps {
   issueId: string;
@@ -28,6 +29,7 @@ export function closeOutErrorMessage(data: CloseOutErrorPayload): string {
 export function CloseOutIssueButton({ issueId, variant = 'card', stopPropagation = true }: CloseOutIssueButtonProps) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const derived = useDerivedIssueState(issueId);
 
   const closeOutMutation = useMutation({
     mutationFn: async () => {
@@ -49,9 +51,13 @@ export function CloseOutIssueButton({ issueId, variant = 'card', stopPropagation
 
   const handleCloseOut = async (e: MouseEvent) => {
     if (stopPropagation) e.stopPropagation();
+    // PAN-7108: a kept ticket's status is the tracker's to write.
+    const lastStep = derived?.ticket
+      ? '• Leave the ticket open: the tracker owns its status'
+      : '• Close the tracker issue\n• Apply the closed-out label';
     if (await confirm({
       title: 'Close Out Issue',
-      message: `Close out ${issueId}?\n\nThis final cleanup is destructive and will:\n• Verify the branch is merged on main\n• Archive workspace artifacts\n• Clean up agent state and workspace resources\n• Close the tracker issue\n• Apply the closed-out label`,
+      message: `Close out ${issueId}?\n\nThis final cleanup is destructive and will:\n• Verify the branch is merged on main\n• Archive workspace artifacts\n• Clean up agent state and workspace resources\n${lastStep}`,
       variant: 'destructive',
       confirmLabel: 'Close Out',
     })) {

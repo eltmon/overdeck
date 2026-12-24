@@ -2,16 +2,21 @@
  * Resource history route: `GET /api/resources/history/:range` for 1h, 24h and 7d.
  *
  * PAN-5847: samples go into one module-level store (`history-store.ts`) that
- * aggregates on ingest. Once `startResourceHistory()` has run, every closed
- * 5-minute bucket is appended to `<OVERDECK_HOME>/metrics/resources-history.jsonl`
+ * aggregates on ingest. Once `startResourceHistory()` has run, every 5-minute
+ * bucket is appended, once a minute while open and again when it closes, to `<OVERDECK_HOME>/metrics/resources-history.jsonl`
  * (`history-persist.ts`) and loaded back at the next start, so a dashboard
  * reload keeps the 24h and 7d history. The file is compacted at load (when the
- * load dropped or deduped lines) and after every 288 appends, but only after a
+ * load dropped or deduped lines) and after every 288 closed buckets, but only after a
  * load in this process succeeded, so one read error cannot truncate the history.
+ *
+ * PAN-7055: memory and swap come from `recordHostMemorySample`, once per host
+ * health reading. The snapshot tick records everything else after its Docker,
+ * terminal-backend and cost reads, and those stall on a paging host.
  */
 import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
+import type { HostMetricSample, HostMetricSignal } from '../../../../lib/system-health/types.js';
 import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import type { StoredEvent } from '../../event-store.js';
 import { jsonResponse } from '../../http-helpers.js';
@@ -43,7 +48,8 @@ const RANGE_MS: Record<HistoryRange, number> = {
 /** Resource annotations run about 215 a week; the category filter runs in SQL. */
 const MAX_ANNOTATION_EVENTS = 500;
 /** One day of 5-minute buckets between compactions. */
-const APPENDS_PER_COMPACTION = 288;
+const CLOSES_PER_COMPACTION = 288;
+const GIB = 1024 ** 3;
 const RANGE_ERROR = 'range must be 1h, 24h or 7d';
 
 /** PAN-5847: the structured owner of an annotation, resolved on the server. */
@@ -91,19 +97,22 @@ export interface ResourceHistoryResponse {
 let persister: HistoryPersister | null = null;
 let startPromise: Promise<void> | null = null;
 let loadSucceeded = false;
-let appendsSinceCompaction = 0;
+let closesSinceCompaction = 0;
 
 function onBucketClosed(bucket: HistoryBucket): void {
   if (!persister) return;
   persister.append(bucket);
-  appendsSinceCompaction += 1;
-  if (loadSucceeded && appendsSinceCompaction >= APPENDS_PER_COMPACTION) {
-    appendsSinceCompaction = 0;
+  closesSinceCompaction += 1;
+  if (loadSucceeded && closesSinceCompaction >= CLOSES_PER_COMPACTION) {
+    closesSinceCompaction = 0;
     persister.compact(store.closedBuckets());
   }
 }
 
-const store = createResourceHistoryStore({ onBucketClosed });
+const store = createResourceHistoryStore({
+  onBucketClosed,
+  onBucketProgress: (bucket) => persister?.append(bucket),
+});
 
 export function isHistoryRange(value: string): value is HistoryRange {
   return value === '1h' || value === '24h' || value === '7d';
@@ -113,18 +122,39 @@ export function recordResourceHistorySample(sample: ResourceHistorySample): void
   store.record(sample);
 }
 
+function signalValue(signal: HostMetricSignal<number> | undefined): number | null {
+  return signal?.status === 'available' ? signal.value : null;
+}
+
+/**
+ * PAN-7055: host-wide memory and swap from one host health reading. A reading
+ * without available memory adds nothing for it, never 0.
+ */
+export function recordHostMemorySample(sample: HostMetricSample): void {
+  const total = signalValue(sample.totalMemoryBytes);
+  const available = signalValue(sample.availableMemoryBytes);
+  const swapTotal = signalValue(sample.swapTotalBytes);
+  const swapUsed = signalValue(sample.swapUsedBytes);
+  if (available === null && swapUsed === null) return;
+  store.record({
+    memoryPercent: total && available !== null ? ((total - available) / total) * 100 : null,
+    memoryAvailableGib: available === null ? null : available / GIB,
+    swapPercent: swapTotal && swapUsed !== null ? (swapUsed / swapTotal) * 100 : null,
+    swapUsedGib: swapUsed === null ? null : swapUsed / GIB,
+  });
+}
+
 /** Clear the in-memory history and persistence state; never touches disk. */
 export function resetResourceHistorySamples(): void {
   store.reset();
   persister = null;
   startPromise = null;
   loadSucceeded = false;
-  appendsSinceCompaction = 0;
+  closesSinceCompaction = 0;
 }
 
 /**
- * Load persisted buckets into the store and turn on persistence of closed
- * buckets. Runs once per process; later calls return the first call's promise.
+ * Load persisted buckets into the store and turn on persistence. Runs once per process; later calls return the first call's promise.
  */
 export function startResourceHistory(): Promise<void> {
   if (startPromise) return startPromise;
@@ -136,7 +166,7 @@ export function startResourceHistory(): Promise<void> {
     store.loadBuckets(load.buckets);
     loadSucceeded = load.ok;
     if (load.ok && load.needsCompaction) {
-      appendsSinceCompaction = 0;
+      closesSinceCompaction = 0;
       activePersister.compact(store.closedBuckets());
     }
   })();

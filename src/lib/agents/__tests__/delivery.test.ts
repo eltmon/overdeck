@@ -464,7 +464,8 @@ describe('PTY supervisor delivery', () => {
 
 describe('state-projected supervisor method (PAN-3743 review-loop stall)', () => {
   beforeEach(() => {
-    tmpHome = mkdtempSync(join(tmpdir(), 'pan-state-supervisor-delivery-'));
+    // Short: the socket path below may have at most 107 characters.
+    tmpHome = mkdtempSync(join(tmpdir(), 'pan-ssd-'));
     stateDir = join(tmpHome, 'agents');
     socketDir = join(tmpHome, 'sockets');
     mkdirSync(stateDir, { recursive: true });
@@ -601,6 +602,31 @@ describe('deliverMessageWithTranscriptConfirmation subagent landing (PAN-4247)',
       lastDelivery: { ok: true, path: 'tmux' },
     });
     expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('never redelivers text a Herdr refusal left unsent in the composer (PAN-7006)', async () => {
+    const lastDelivery = { ok: false, path: 'herdr' as const, failure: 'refused: message_unsubmitted — the text is in the composer' };
+    const deliver = vi.fn(async () => lastDelivery);
+    const probe = vi.fn(async () => ({ matchedUserRecord: false, realAssistantTurnCount: 0, compactBoundaryCount: 0 }));
+
+    const result = await deliverMessageWithTranscriptConfirmation({
+      agentId: 'agent-x',
+      workspace: '/tmp/workspace',
+      sessionId: 'session-1',
+      message: 'please pause and check the logs',
+      caller: 'test',
+      deliver,
+      snapshot: stubSnapshot(),
+      probe,
+      probeSidechains: vi.fn(async () => null),
+      captureOffsets: stubCaptureOffsets(),
+      timeoutMs: 500,
+      intervalMs: 10,
+    });
+
+    expect(result).toEqual({ delivered: false, attempts: 1, landing: { kind: 'none' }, lastDelivery });
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it('returns delivered true, attempts 1, and landing.kind main when the main probe matches (AC2)', async () => {

@@ -12,7 +12,7 @@ import { useDashboardStore, selectBackendPanes, selectMemoryObservations, select
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { derivePipelineState } from '../../lib/issuePipelineState';
-import { phaseRailState } from '../../lib/simple/phases';
+import { phaseRailState, planSkippedReason } from '../../lib/simple/phases';
 import { userFacingDisplay } from '../../lib/simple/userFacingState';
 import { PhaseDots } from '../issue-detail/PhaseDots';
 import { cn } from '../../lib/utils';
@@ -51,7 +51,7 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       panes,
       issueCanonicalState: issue.state ?? issue.status ?? null,
     });
-    const rail = phaseRailState(pipelineState);
+    const rail = phaseRailState(pipelineState, derived?.plan);
     const display = userFacingDisplay({
       pipelineState,
       pendingInput: agents.some((a) => !!a.pendingAskUserQuestion || (a.pendingInputCount ?? 0) > 0),
@@ -87,7 +87,7 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       </div>
       <div className="space-y-2 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          <PhaseDots rail={model.rail} />
+          <PhaseDots rail={model.rail} skippedReason={planSkippedReason(derived?.plan)} />
           <span className="text-[12px] font-medium">{model.display.title}</span>
         </div>
         <div className="text-[12px] leading-snug text-muted-foreground">{model.display.sentence}</div>

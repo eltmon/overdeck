@@ -14,7 +14,7 @@ import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
-import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { canonicalIp, isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { phoneMayUseBrowserRoute } from '../phone-browser-access.js';
 import { gatePathname, gatePathnameCased, requiredScopeFor } from '../route-scopes.js';
@@ -449,6 +449,44 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
 }
 
 /**
+ * PAN-7030: true when this dashboard runs in a container and the TCP peer sits on one of the
+ * container's own networks. Such a peer may be a proxy (Traefik, the stack's Vite frontend) for a
+ * client on any machine, and a dashboard in a container cannot check which one.
+ */
+export function peerIsOnContainerNetwork(request: HttpServerRequest.HttpServerRequest): boolean {
+  return dashboardRunsInContainer()
+    && peerIsLocalContainerNetwork(stripMappedPrefix(requestPeerAddress(request)), networkInterfaces());
+}
+
+/**
+ * PAN-6283: the address of a direct caller (no Funnel, no relay) for the MCP sign-in card:
+ * the TCP peer without its IPv4-mapped prefix, or, when a loopback peer or the managed Traefik
+ * forwards for someone, the last X-Forwarded-For entry (the one that proxy appended). Never
+ * anything but an IP address or 'unknown'.
+ */
+export function directCallerIp(request: HttpServerRequest.HttpServerRequest): string {
+  const peer = stripMappedPrefix(requestPeerAddress(request));
+  // PAN-7030: a container-network peer's address is its own, not the client's it may forward for.
+  if (peer === '' || peerIsOnContainerNetwork(request)) return 'unknown';
+  const proxy = peer === '127.0.0.1' || peer === '::1' || managedTraefikIdentity()?.addresses.has(peer) === true;
+  if (proxy) {
+    const forwardedFor = getHeaderFromMap(request.headers as HeaderMap, 'x-forwarded-for');
+    if (forwardedFor !== undefined) {
+      const last = stripMappedPrefix(forwardedFor.split(',').pop()?.trim() ?? '');
+      return isIP(last) !== 0 ? last : 'unknown';
+    }
+  }
+  return isIP(peer) !== 0 ? peer : 'unknown';
+}
+
+/** PAN-6283 D-6b: true when the TCP peer is a loopback address (127.0.0.0/8, ::1, or an IPv4-mapped form). */
+export function peerIsLoopback(request: HttpServerRequest.HttpServerRequest): boolean {
+  const peer = requestPeerAddress(request);
+  const family = isIP(peer);
+  return family !== 0 && LOOPBACK_ADDRESSES.check(peer, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+/**
  * Refresh the managed Traefik identity this request's trust check will read.
  * Await it before {@link isTrustedLocalCaller} or {@link isLoopbackPeer} on any
  * path that runs ahead of the remote request gate middleware (which awaits it).
@@ -470,7 +508,30 @@ function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean
 }
 
 /**
- * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
+ * PAN-7048: true when a process on this machine can have opened a connection from `address`: any
+ * loopback address, or an address of one of its interfaces, however it is spelled (`canonicalIp`).
+ */
+export function isOwnMachineAddress(
+  address: string,
+  interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces,
+): boolean {
+  const ip = canonicalIp(address);
+  const family = isIP(ip);
+  if (family === 0) return false;
+  if (LOOPBACK_ADDRESSES.check(ip, family === 6 ? 'ipv6' : 'ipv4')) return true;
+  return Object.values(interfaces()).some((entries) => entries?.some((entry) => canonicalIp(entry.address) === ip));
+}
+
+/**
+ * PAN-7023: true when the server knows this request comes from an isolated agent: its process tree
+ * owns the connection, or it arrived on the agent socket. Read after {@link ensurePeerIdentityFresh}.
+ */
+export function isFromIsolatedPeer(request: HttpServerRequest.HttpServerRequest): boolean {
+  return isSocketMarkedIsolated(socketOfRequest(request));
+}
+
+/**
+ * PAN-5754 D-10: for a peer on this machine with no credential, resolve (once per connection)
  * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
  * The rule runs only while `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off
  * nothing is isolated, so it records no mark and reads neither the roots nor /proc.
@@ -480,9 +541,9 @@ async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServer
   if (!agentIsolationEnabled()) return;
   const socket = socketOfRequest(request);
   if (typeof socket !== 'object' || socket === null) return;
-  const addr = stripMappedPrefix(requestPeerAddress(request));
-  if (addr !== '127.0.0.1' && addr !== '::1') return;
   if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
+  // PAN-7023: also a connection to one of this machine's own addresses, which an isolated agent can open too.
+  if (!isOwnMachineAddress(requestPeerAddress(request))) return;
   await markIsolatedPeer(socket as object & PeerSocket);
 }
 

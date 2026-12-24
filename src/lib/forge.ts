@@ -17,6 +17,7 @@ import { retryTransientForgeOp } from './forge-transient.js';
 import { runGh } from './github-quota/run-gh.js';
 import { gitLabCall, GitLabRateLimitedError } from './gitlab-quota/gate.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
+import { ownProjectMergeRequests, ownRepositoryRows } from './pr-head-repository.js';
 import {
   cancelGitLabAutoMerge,
   gitLabMergeReadiness,
@@ -100,6 +101,8 @@ export interface CreateReviewArtifactResult extends ReviewArtifactRef {
   baseRefName?: string;
   mergeCommitOid?: string;
   isCrossRepository?: boolean;
+  /** Merged lookups: when the PR or MR merged (PAN-7123). */
+  mergedAt?: string;
 }
 
 /** `gh` returns `mergeCommit` as `{ oid }`; REST returns the bare sha. */
@@ -116,12 +119,13 @@ type GhMergedPr = {
 };
 
 /** The merged-lookup facts of a `gh` PR row. */
-function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository'> {
+function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository' | 'mergedAt'> {
   return {
     headSha: pr.headRefOid,
     baseRefName: pr.baseRefName,
     mergeCommitOid: ghMergeCommitOid(pr.mergeCommit),
     isCrossRepository: typeof pr.isCrossRepository === 'boolean' ? pr.isCrossRepository : undefined,
+    ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
   };
 }
 
@@ -313,8 +317,7 @@ async function getExistingGitLabArtifact(
   const trimmed = stdout.trim();
   if (!trimmed) return null;
 
-  const parsed = JSON.parse(trimmed) as Array<{ iid?: number; web_url?: string }>;
-  const existing = parsed[0];
+  const [existing] = ownProjectMergeRequests(JSON.parse(trimmed) as Array<Pick<GlabMergedMr, 'iid' | 'web_url' | 'source_project_id' | 'target_project_id'>>);
   if (!existing) return null;
   return {
     forge: 'gitlab',
@@ -359,6 +362,7 @@ async function findMergedGitHubArtifact(
         id: String(state.number),
         headSha: state.headSha || undefined,
         baseRefName: state.baseBranch,
+        ...(state.mergedAt ? { mergedAt: state.mergedAt } : {}),
       };
     }
 
@@ -371,8 +375,9 @@ async function findMergedGitHubArtifact(
           id: String(pr.number),
           headSha: pr.headSha ?? undefined,
           mergeCommitOid: pr.mergeCommit ?? undefined,
-          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
+          ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
         };
       }
       const state = await getPullRequestState(parsedRepo.owner, parsedRepo.repo, pr.number);
@@ -386,8 +391,9 @@ async function findMergedGitHubArtifact(
           headSha: state.headSha || undefined,
           baseRefName: state.baseBranch,
           mergeCommitOid: pr.mergeCommit ?? undefined,
-          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          // `listPullRequestsForHead` drops forks' PRs.
           isCrossRepository: false,
+          ...(pr.mergedAt ? { mergedAt: pr.mergedAt } : {}),
         };
       }
     }
@@ -418,7 +424,7 @@ async function findMergedGitHubArtifact(
   );
   const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
   // PAN-5964: `--head` also matches a fork's branch of the same name.
-  const merged = parsed.find((pr) => pr.mergedAt && pr.isCrossRepository !== true && matchesCurrentArtifact(input, {
+  const merged = ownRepositoryRows(parsed).find((pr) => pr.mergedAt && matchesCurrentArtifact(input, {
     sourceBranch: pr.headRefName,
     targetBranch: pr.baseRefName,
     headSha: pr.headRefOid,
@@ -466,13 +472,14 @@ async function findMergedGitLabArtifact(
     // records only `squash_commit_sha`. Either is the commit on the target.
     mergeCommitOid: merged.merge_commit_sha || merged.squash_commit_sha || undefined,
     isCrossRepository: glabIsCrossProject(merged),
+    ...(merged.merged_at ? { mergedAt: merged.merged_at } : {}),
   } : null;
 }
 
 type GlabMergedMr = {
   iid?: number; web_url?: string; state?: string; source_branch?: string;
   target_branch?: string; sha?: string;
-  merge_commit_sha?: string | null; squash_commit_sha?: string | null;
+  merge_commit_sha?: string | null; squash_commit_sha?: string | null; merged_at?: string | null;
   source_project_id?: number | null; target_project_id?: number | null;
 };
 

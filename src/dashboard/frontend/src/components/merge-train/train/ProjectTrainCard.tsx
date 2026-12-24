@@ -24,6 +24,7 @@ import { useConfirm } from '../../DialogProvider';
 import { canRetryAssembly, retryAssemblyConfirmCopy } from '../mergeTrainCopy';
 import { ToggleSwitch } from '../../flywheel/primitives';
 import { postJson } from '../mergeTrainApi';
+import { useProjectTrainSwitch } from './useProjectTrainSwitch';
 import type { BoardProject } from './boardTypes';
 import { BatchCard } from './BatchCard';
 import { Pill } from './CarStatusPill';
@@ -55,11 +56,9 @@ import {
 } from './trainCopy';
 import {
   inLiveHeroBatch,
-  useApplyProjectTrainWrite,
   useInvalidateBoard,
   useNow,
   type LiveMergeRun,
-  type ProjectTrainWrite,
 } from './useMergeTrainBoard';
 import { OLDER_ROWS_VISIBLE, buildBatchSections, capOlderRows, type OlderRow } from './batchSections';
 
@@ -72,27 +71,17 @@ export interface ProjectTrainCardProps {
   onNavigateIssue?: (issueId: string) => void;
   /** Opens the card's project when the project name is clicked. */
   onOpenProject?: (deckKey: string) => void;
+  /** PAN-6397: the Home merge-train line shows the switch, so the card under it hides its own. */
+  hideSwitch?: boolean;
 }
 
-export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue, onOpenProject }: ProjectTrainCardProps) {
+export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue, onOpenProject, hideSwitch = false }: ProjectTrainCardProps) {
   const invalidate = useInvalidateBoard();
-  const applyTrainWrite = useApplyProjectTrainWrite();
   const waiting = project.window?.waiting ?? 0;
   const now = useNow(30_000, waiting > 0);
 
-  const trainSwitch = useMutation({
-    mutationFn: (on: boolean) => postJson<ProjectTrainWrite>(
-      `/api/projects/${encodeURIComponent(project.projectKey)}/merge-train`,
-      { value: on ? null : 'disabled' },
-    ),
-    // Returned, so the switch shows `variables` until the confirmed value is in the cache (PAN-5363).
-    onSuccess: (write) => applyTrainWrite(project.projectKey, write),
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not change the merge train'),
-  });
-
-  const switchOn = trainSwitch.isPending && trainSwitch.variables !== undefined
-    ? trainSwitch.variables
-    : project.override !== 'disabled';
+  const trainSwitch = useProjectTrainSwitch(project);
+  const switchOn = trainSwitch.on;
   const sections = buildBatchSections(project.batches);
   const hero = sections.hero;
   const cars = project.cars.filter((car) => !inLiveHeroBatch(car, project.batches));
@@ -173,16 +162,18 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
             title={project.manualMerge ? MANUAL_MERGE_REASON[project.manualMerge] : undefined}
             testId={`mode-chip-${project.projectKey}`}
           >{modeChip(project)}</Pill>
-          <span className="ml-auto">
-            <ToggleSwitch
-              label={TRAIN_SWITCH_LABEL}
-              checked={switchOn}
-              disabled={trainSwitch.isPending}
-              title={switchOn ? (project.manualMerge ? TRAIN_SWITCH_TITLE_ON_MANUAL : TRAIN_SWITCH_TITLE_ON) : TRAIN_SWITCH_TITLE_OFF}
-              testId={`merge-train-switch-${project.projectKey}`}
-              onChange={(next) => trainSwitch.mutate(next)}
-            />
-          </span>
+          {!hideSwitch && (
+            <span className="ml-auto">
+              <ToggleSwitch
+                label={TRAIN_SWITCH_LABEL}
+                checked={switchOn}
+                disabled={trainSwitch.pending}
+                title={switchOn ? (project.manualMerge ? TRAIN_SWITCH_TITLE_ON_MANUAL : TRAIN_SWITCH_TITLE_ON) : TRAIN_SWITCH_TITLE_OFF}
+                testId={`merge-train-switch-${project.projectKey}`}
+                onChange={(next) => trainSwitch.set(next)}
+              />
+            </span>
+          )}
         </div>
         {repoLine && <div className="font-mono text-[11px] text-muted-foreground">{repoLine}</div>}
       </header>

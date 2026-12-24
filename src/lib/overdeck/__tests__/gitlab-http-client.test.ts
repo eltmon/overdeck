@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _resetGitLabHttpClientForTests,
   parseGitLabRemoteUrl,
+  REQUEST_TIMEOUT_MS,
   readGlabHostConfig,
   resolveGitLabAuth,
   resolveGitLabRepoTarget,
@@ -105,6 +106,31 @@ describe('glab config', () => {
 });
 
 describe('tryGitLabSlugApi', () => {
+  // PAN-7164. The step that was lost: `fetch` gives the headers, then `json()` never settles, abort or not.
+  // Reproduced on Node 22.22.0 (undici 6.23) with a loopback server, not simulated: when the abort fired
+  // within about 1 ms of a gzip response finishing, 11 of 1740 reads hung for ever; 0 with a plain body.
+  // That race needs real sockets and real time, so this test puts the same dead body in place directly.
+  it('falls back to glab when the body never settles, though the abort signal fired', async () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation(async (_url: URL, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return { ok: true, status: 200, statusText: 'OK', headers: new Headers(), json: () => new Promise(() => {}) };
+    });
+
+    const read = tryGitLabSlugApi('group/repo', mrPath, HOST);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    await expect(read).resolves.toEqual({ used: false });
+    expect(signal?.aborted).toBe(true);
+    // Like any transport failure: the host rests for a minute, then is asked directly again.
+    fetchMock.mockResolvedValue(jsonResponse({ iid: 7 }));
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
+  });
+
   it('sends Authorization Bearer to the configured host over https', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
 

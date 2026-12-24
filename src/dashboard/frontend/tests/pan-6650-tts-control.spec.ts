@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { isGet, nextLoadResponse } from './fixtures/next-response.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(180_000);
 
@@ -73,6 +75,7 @@ interface ControlMock {
  */
 async function mockControl(page: Page, initial: Snapshot, options: { paused?: boolean; persist?: boolean } = {}): Promise<ControlMock> {
   const mock: ControlMock = { current: initial, paused: options.paused ?? false, puts: [] };
+  await pollStatusRoutes(page);
   await page.route('**/api/tts/control', async (route) => {
     const request = route.request();
     if (request.method() === 'PUT') {
@@ -109,6 +112,14 @@ async function expectState(page: Page, state: State): Promise<void> {
   await expect(control).toHaveAttribute('data-tts-state', state);
 }
 
+/** Navigates, then waits for the two reads that decide the control's state (PAN-7031). */
+async function loadAndExpectState(page: Page, navigate: () => Promise<unknown>, state: State): Promise<void> {
+  const reads = ['/api/tts/control', '/api/notifications/pause'].map((path) => nextLoadResponse(page, isGet(path)));
+  await navigate();
+  await Promise.all(reads);
+  await expectState(page, state);
+}
+
 let dashboard: IsolatedDashboard;
 
 test.beforeAll(async () => {
@@ -130,8 +141,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
         for (const state of Object.keys(STATES) as State[]) {
           mock.current = STATES[state];
           mock.paused = state === 'paused';
-          await page.reload();
-          await expectState(page, state);
+          await loadAndExpectState(page, () => page.reload(), state);
           await page.getByTestId('topbar').screenshot({
             path: screenshotPath(`${state}-${viewport.width}-${theme}`),
             animations: 'disabled',
@@ -144,8 +154,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
     test(`opens the popover at ${viewport.width}px`, async ({ browser }) => {
       const { context, page } = await newPage(browser, viewport, 'dark');
       await mockControl(page, STATES.muted);
-      await page.goto(`${dashboard.baseUrl}/`);
-      await expectState(page, 'muted');
+      await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'muted');
       await page.getByTestId('topbar-tts-menu').click();
       const dialog = page.getByRole('dialog', { name: 'Text-to-speech' });
       await expect(dialog).toBeVisible();
@@ -166,13 +175,14 @@ test.describe('PAN-6650 top-bar TTS control', () => {
   test('one click mutes, and ArrowRight on the slider raises the volume by 5 %', async ({ browser }) => {
     const { context, page } = await newPage(browser, DESKTOP);
     const mock = await mockControl(page, STATES.idle);
-    await page.goto(`${dashboard.baseUrl}/`);
-    await expectState(page, 'idle');
+    await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'idle');
 
     await page.getByTestId('topbar-tts-mute').click();
     await expect(page.getByTestId('topbar-tts-mute')).toHaveAttribute('aria-pressed', 'true');
     await expectState(page, 'muted');
-    expect(mock.puts).toEqual([{ muted: true }]);
+    // PAN-7016: mute is optimistic (the cache updates in onMutate before the PUT lands), so a
+    // one-shot read can run before the route has recorded it.
+    await expect.poll(() => mock.puts).toEqual([{ muted: true }]);
 
     await page.getByTestId('topbar-tts-menu').click();
     const slider = page.getByTestId('topbar-tts-volume');
@@ -186,8 +196,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
   test('keeps 44 px touch targets and no overflow at 390 px with a coarse pointer', async ({ browser }) => {
     const { context, page } = await newPage(browser, PHONE);
     await mockControl(page, STATES.idle);
-    await page.goto(`${dashboard.baseUrl}/`);
-    await expectState(page, 'idle');
+    await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'idle');
 
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     for (const testId of ['topbar-tts-mute', 'topbar-tts-menu']) {
@@ -210,8 +219,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
   test('a top-bar volume change on Home shows in Settings, and TTS settings opens /settings', async ({ browser }) => {
     const { context, page } = await newPage(browser, DESKTOP);
     const mock = await mockControl(page, STATES.idle, { persist: true });
-    await page.goto(`${dashboard.baseUrl}/`);
-    await expectState(page, 'idle');
+    await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'idle');
 
     await page.getByTestId('topbar-tts-menu').click();
     await page.getByTestId('topbar-tts-volume').fill('45');
@@ -226,8 +234,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
   test('a top-bar volume change updates an open Settings page', async ({ browser }) => {
     const { context, page } = await newPage(browser, DESKTOP);
     const mock = await mockControl(page, STATES.idle);
-    await page.goto(`${dashboard.baseUrl}/settings`);
-    await expectState(page, 'idle');
+    await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/settings`), 'idle');
     await expect(page.getByText(/% output volume$/)).toBeVisible({ timeout: 30_000 });
 
     await page.getByTestId('topbar-tts-menu').click();
@@ -240,8 +247,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
 
   test('the real route reports TTS off on a fresh home and keeps a mute across a reload', async ({ browser }) => {
     const { context, page } = await newPage(browser, DESKTOP);
-    await page.goto(`${dashboard.baseUrl}/`);
-    await expectState(page, 'off');
+    await loadAndExpectState(page, () => page.goto(`${dashboard.baseUrl}/`), 'off');
     await expect(page.getByTestId('topbar-tts-mute')).toHaveCount(0);
 
     const put = await page.evaluate(async () => {
@@ -255,8 +261,7 @@ test.describe('PAN-6650 top-bar TTS control', () => {
     expect(put.status).toBe(200);
     expect(put.body).toMatchObject({ muted: true, enabled: false });
 
-    await page.reload();
-    await expectState(page, 'off');
+    await loadAndExpectState(page, () => page.reload(), 'off');
     const after = await page.evaluate(async () => (await fetch('/api/tts/control')).json() as Promise<{ muted?: boolean }>);
     expect(after.muted).toBe(true);
     await closeContextQuietly(context);

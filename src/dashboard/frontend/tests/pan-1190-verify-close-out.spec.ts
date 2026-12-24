@@ -1,5 +1,6 @@
 // playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { test, expect, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const BASE_URL = 'http://127.0.0.1:3013';
 const ISSUE_ID = 'PAN-1190';
@@ -123,9 +124,9 @@ async function routeDashboardApis(page: Page) {
     await route.fulfill({ json: { workflow: 'close-out', issueId: ISSUE_ID, success: true, steps: [], duration: 1 } });
   });
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
+  await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', route => route.fulfill({ json: { primary: 'github', configured: [] } }));
   await page.route('**/api/cliproxy/status', route => route.fulfill({ json: { running: true, pid: 1234, checkedAt: new Date().toISOString() } }));
-  await page.route('**/api/confirmations', route => route.fulfill({ json: [] }));
   await page.route('**/api/settings/available-models', route => route.fulfill({ json: {} }));
   await page.route('**/api/settings', route => route.fulfill({ json: { tts: { enabled: false, mutedIssues: [] } } }));
   await page.route('**/api/conversations', route => route.fulfill({ json: [] }));

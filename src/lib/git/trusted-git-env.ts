@@ -26,10 +26,8 @@
  * `GIT_NO_LAZY_FETCH=1` (git 2.39.4, 2.43.4, 2.44.1, 2.45.0 and later) also turns such fetches off, except
  * when the registered checkout is itself a partial clone: its diffs need them.
  */
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
 
 import {
   computeWorkspaceRepoRoots,
@@ -37,11 +35,12 @@ import {
   type ResolvedProjectRepo,
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
+import { originMatchesRepository } from '../workspace-manager/issue-members.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { trustedGitDir } from '../work/branch-push.js';
 import { pinnedGitEnv } from './host-git-dir.js';
 import { assertNoUntrustedNestedRepository, NestedRepositoryError, type NestedRepoGit } from './nested-repositories.js';
 
-const execFileAsync = promisify(execFile);
 /** A listing of every index entry outgrows the 1 MiB default in a large repository. */
 const INDEX_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
@@ -69,7 +68,7 @@ export async function trustedGitEnv(
 ): Promise<NodeJS.ProcessEnv> {
   const gitDir = await resolveGitDir(dir, sourceRepoPath);
   const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
-    (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
+    (await execFileRead('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
   const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
   const commonDir = await real((await sourceGit(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
   const env = await pinnedGitEnv({ gitDir, commonDir, workTree: resolve(dir) });
@@ -83,9 +82,24 @@ export interface TrustedWorkspaceRepoRoot extends WorkspaceRepoRoot {
   gitEnv: NodeJS.ProcessEnv;
 }
 
-/** The registered checkout of `repoKey`'s repository (the first repository when no key matches). */
-function registeredCheckout(repos: readonly ResolvedProjectRepo[], repoKey: string): string {
-  return (repos.find((repo) => repo.repoKey === repoKey) ?? repos[0]!).repoPath;
+/**
+ * The registered repository of `repoKey` (the first repository when no key matches). PAN-6944: a
+ * member project must match its key exactly; there is no fallback to another project's clone.
+ */
+export function registeredCheckout(repos: readonly ResolvedProjectRepo[], repoKey: string): ResolvedProjectRepo {
+  const exact = repos.find((repo) => repo.repoKey === repoKey);
+  if (exact) return exact;
+  if (repos[0]?.layout === 'members') throw new Error(`${repoKey} is not a member project of this issue`);
+  return repos[0]!;
+}
+
+/** PAN-6944: a member's registered checkout must still point at the repository its membership recorded. */
+async function assertMemberOrigin(repo: ResolvedProjectRepo): Promise<void> {
+  if (repo.layout !== 'members' || !repo.repository) return;
+  const url = (await execFileRead('git', ['remote', 'get-url', 'origin'], { cwd: repo.repoPath, encoding: 'utf8' })).stdout.trim();
+  if (!originMatchesRepository(url, repo.repository)) {
+    throw new Error(`member ${repo.repoKey}'s registered checkout points at ${url}, not the recorded ${repo.repository}`);
+  }
 }
 
 /**
@@ -101,7 +115,10 @@ export async function workspaceRootGitEnv(
   const repos = resolveProjectReposForIssue(issueId);
   try {
     if (!repos || repos.length === 0) throw new Error(`no registered project for ${issueId}`);
-    return await trustedGitEnv(root.dir, registeredCheckout(repos, root.repoKey), resolveGitDir);
+    const repo = registeredCheckout(repos, root.repoKey);
+    const env = await trustedGitEnv(root.dir, repo.repoPath, resolveGitDir);
+    await assertMemberOrigin(repo);
+    return env;
   } catch (error) {
     throw new Error(`Refused to run git in ${root.dir}: ${(error as Error).message}. Overdeck runs host git in a workspace only through the git dir the project's registered checkout records for it.`);
   }

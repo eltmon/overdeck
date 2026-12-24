@@ -152,6 +152,8 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
 }));
 
 vi.mock('../../../../../lib/merge-set.js', () => ({
+  // PAN-6944: these tests have no membership record, so only the umbrella half of the merge-set predicate applies.
+  requiresMergeSet: (_issueId: string, config?: { workspace?: { type?: string; repos?: unknown } } | null) => config?.workspace?.type === 'polyrepo' && !!config.workspace.repos,
   ensureMergeSetForIssue: vi.fn(() => mocks.mergeSet),
   getMergeSet: vi.fn(() => mocks.mergeSet),
   upsertMergeSet: (mergeSet: any) => {

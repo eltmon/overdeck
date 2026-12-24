@@ -295,7 +295,6 @@ export async function deliverCodeRabbitThreads(
   const { issueId } = event;
   const log = deps.log ?? console.log;
   const details = { ...reviewDetails(event, threads), stage };
-  const surface = deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou;
   // Writing the file and resolving a live target can both span a new dispatch.
   const read = deps.readJournal ?? tryReadPipelineJournal;
   const before = stage === 'rework' ? read(workspacePath)?.length : undefined;
@@ -306,14 +305,10 @@ export async function deliverCodeRabbitThreads(
   };
   const undelivered = async (reason: string, feedbackPath?: string): Promise<CodeRabbitRelayOutcome> => {
     (deps.recordUndelivered ?? recordFeedbackUndelivered)(workspacePath, {
-      issueId, kind: 'coderabbit', dedupKey, reason, source: SOURCE, details,
+      issueId, kind: 'coderabbit', dedupKey, reason, source: SOURCE, details: { ...details, ...(feedbackPath && stage !== 'approved' ? { feedbackPath } : {}) },
     });
     if (stage === 'approved') return { kind: 'undelivered', reason, threads: threads.length };
-    try {
-      await surface(issueId, reason, { specialist: 'coderabbit', prNumber: event.prNumber, ...(feedbackPath ? { feedbackPath } : {}) });
-    } catch (err) {
-      log(`[${SOURCE}] ${issueId}: could not raise Needs-you: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    // PAN-7274: the entry is what raises Needs-you (undelivered-feedback-patrol.ts).
     return { kind: 'needs-you', reason, threads: threads.length, ...(feedbackPath ? { feedbackPath } : {}) };
   };
 

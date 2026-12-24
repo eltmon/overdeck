@@ -5,21 +5,10 @@
  * root viewer polls, because both routes refuse every other credential.
  */
 import { dashboardMutationJsonHeaders } from './wsTransport';
+import type { BudgetHoldReason, BudgetHoldRow } from '@overdeck/contracts';
 import { formatCost } from './displayCurrency';
 
-export type BudgetHoldScope = 'run' | 'project' | 'book';
-export type BudgetHoldReason = 'spend-exhausted' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
-
-export interface BudgetHoldRow {
-  id: string;
-  issueId: string;
-  projectKey: string;
-  scope: BudgetHoldScope;
-  scopeKey: string;
-  reason: BudgetHoldReason;
-  detail: { metric?: 'usd' | 'minutes' | 'retries'; settled?: number; inFlight?: number; limit?: number; estimate?: number; used?: number; field?: string; model?: string };
-  createdAt: string;
-}
+export type { BudgetHoldReason, BudgetHoldRow, BudgetHoldScope } from '@overdeck/contracts';
 
 export const BUDGET_HOLDS_QUERY_KEY = ['budget-holds'] as const;
 

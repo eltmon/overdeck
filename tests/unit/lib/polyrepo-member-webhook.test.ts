@@ -77,13 +77,13 @@ import { invalidateRepoPullRequests, readOpenRepoPullRequests } from '../../../s
 import { setWebhookHealthProvider } from '../../../src/lib/overdeck/pr-freshness.js';
 import { resetPrWebhookCoalescerForTests } from '../../../src/dashboard/server/services/pr-webhook-freshness.js';
 
-const OPENED = [{ number: 4, state: 'OPEN', mergeable: 'MERGEABLE', headRefName: 'feature/bot-9' }];
+const OPENED = [{ number: 4, state: 'OPEN', mergeable: 'MERGEABLE', headRefName: 'feature/bot-9', isCrossRepository: false }];
 
 function pullRequest(repo: string, overrides: Record<string, unknown> = {}) {
   return {
     action: 'opened',
     repository: { full_name: repo },
-    pull_request: { number: 4, head: { ref: 'feature/bot-9', sha: 'abc' }, state: 'open', draft: false },
+    pull_request: { number: 4, head: { ref: 'feature/bot-9', sha: 'abc', repo: { full_name: repo } }, state: 'open', draft: false },
     ...overrides,
   };
 }

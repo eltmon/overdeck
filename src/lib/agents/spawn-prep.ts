@@ -10,6 +10,8 @@ import { createTrackerFromConfig, createTracker } from '../tracker/factory.js';
 import type { IssueState } from '../tracker/interface.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
@@ -578,6 +580,15 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
     return;
   }
 
+  // PAN-7108/PAN-6979: one rule (trackerOwnsStatus) covers both a per-project
+  // status_owner: tracker setting and a ticket gathered from existing PRs on
+  // Jira, Linear or Rally. Checked before the project-config requirement below,
+  // because a gathered ticket's own check needs no project to be registered.
+  if (trackerOwnsStatus(issueId)) {
+    console.log(`[agents] ${ticketStatusKeptReason(issueId)} (wanted ${state})`);
+    return;
+  }
+
   // Resolve the project from workspacePath — its configured tracker is authoritative.
   // Every issue MUST belong to a registered project with a tracker configured.
   const projectConfig = workspacePath ? findProjectByPath(workspacePath) : null;
@@ -596,6 +607,11 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
   // Checked BEFORE issue_prefix because github_repo projects (e.g. overdeck)
   // set issue_prefix for their GitHub Issue prefix (PAN-), not for Linear.
   if (projectConfig.github_repo) {
+    const refusal = await githubIssueWriteRefusal(issueId);
+    if (refusal) {
+      console.warn(`[agents] ${refusal}`);
+      return;
+    }
     const [owner, repo] = projectConfig.github_repo.split('/');
     const tracker = createTracker({ type: 'github', owner, repo });
     await Effect.runPromise(tracker.transitionIssue(issueId, state));

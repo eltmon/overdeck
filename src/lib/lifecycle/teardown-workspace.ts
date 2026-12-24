@@ -27,10 +27,15 @@ import { getContainersReferencingWorkspacePath } from '../workspace-manager.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
+import { commitsLostByBranchRemoval, reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
+import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
@@ -432,7 +437,11 @@ async function deleteBranchesImpl(
 
   // Delete local branch (PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file)
   const deleted = (branch: string) => deleteLocalBranch(projectPath, branch, { force: true }).then((outcome) => outcome === 'deleted', () => false);
-  if (await deleted(branchName)) {
+  // PAN-6983: an adopted PR's branch belongs to its author; Overdeck deletes it neither locally nor on origin.
+  const adopted = isAdoptedBranch(issueLower, branchName);
+  if (adopted) {
+    details.push(`Kept adopted branch ${branchName}, locally and on origin`);
+  } else if (await deleted(branchName)) {
     details.push(`Deleted local branch ${branchName}`);
   } else {
     details.push(`Local branch ${branchName} not found (already deleted)`);
@@ -443,12 +452,16 @@ async function deleteBranchesImpl(
     else details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`);
   }
 
-  // Delete remote branch
-  try {
-    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
-    details.push(`Deleted remote branch ${branchName}`);
-  } catch {
-    details.push(`Remote branch ${branchName} not found (already deleted)`);
+  // Delete remote branch. PAN-7128: the operator owns an operator-push issue's remote branch.
+  const operatorPush = operatorPushRefusal(issueLower.toUpperCase()) !== null;
+  if (operatorPush && !adopted) details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+  if (!adopted && !operatorPush) {
+    try {
+      await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
+      details.push(`Deleted remote branch ${branchName}`);
+    } catch {
+      details.push(`Remote branch ${branchName} not found (already deleted)`);
+    }
   }
 
   for (const slotBranch of remoteSlots) {
@@ -544,7 +557,9 @@ async function deleteStrikeBranchImpl(
       } catch {
         remoteMerged = false;
       }
-      if (remoteMerged) {
+      if (remoteMerged && operatorPushRefusal(issueLower.toUpperCase())) {
+        details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+      } else if (remoteMerged) {
         await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
         details.push(`Deleted remote branch ${branchName}`);
       } else {
@@ -575,9 +590,10 @@ async function deleteStrikeBranchImpl(
 function removeStrikeWorktrees(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Effect.Effect<StepResult> {
   return Effect.tryPromise({
-    try: () => removeStrikeWorktreesImpl(projectPath, issueLower),
+    try: () => removeStrikeWorktreesImpl(projectPath, issueLower, discardWork),
     catch: (err) => err,
   }).pipe(
     Effect.catch((err) =>
@@ -589,6 +605,7 @@ function removeStrikeWorktrees(
 async function removeStrikeWorktreesImpl(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Promise<StepResult> {
   const step = 'teardown:strike-worktree';
   const strikePaths = findAllWorkspacePaths(projectPath, issueLower).filter(p => p.endsWith('-strike'));
@@ -603,6 +620,11 @@ async function removeStrikeWorktreesImpl(
 
   const details: string[] = [];
   for (const p of strikePaths) {
+    const lost = discardWork ? null : await workLostByRemoval(p, issueLower.toUpperCase(), 'judged');
+    if (lost) {
+      details.push(`Kept ${p}: ${lost}`);
+      continue;
+    }
     const result = await removeWorktreeImpl(projectPath, p);
     details.push(...(result.details ?? [result.error ?? result.step]));
     if (!result.success && !result.skipped) {
@@ -733,6 +755,18 @@ function removeHumeEviConfig(
 }
 
 /**
+ * PAN-7130: archive the issue's registry row once its folder is gone.
+ */
+function retireWorkspaceRow(issueId: string): Effect.Effect<StepResult> {
+  return Effect.promise(async () => {
+    const name = await retireIssueWorkspaceRow(issueId);
+    return name
+      ? stepOk('teardown:workspace-row', [`Archived workspace row ${name}`])
+      : stepSkipped('teardown:workspace-row', ['No workspace row to archive']);
+  });
+}
+
+/**
  * Full workspace teardown.
  */
 export function teardownWorkspace(
@@ -742,7 +776,8 @@ export function teardownWorkspace(
   return Effect.gen(function* () {
     const issueLower = ctx.issueId.toLowerCase();
     const workspacePath = findWorkspacePath(ctx.projectPath, issueLower);
-    const shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
+    let shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
+    let membersKept = false;
     const results: StepResult[] = [];
 
     // 1. Kill tmux sessions
@@ -756,6 +791,33 @@ export function teardownWorkspace(
 
     // 5-9: Workspace-specific cleanup
     if (workspacePath && existsSync(workspacePath)) {
+      // 4. PAN-6944: a spanning issue deletes nothing (workspace, workers, members,
+      // volumes) unless every member is merged and clean.
+      let members: IssueMemberRoot[] = [];
+      if (shouldDeleteWorkspace) {
+        const gate = yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).checkSpanningTeardown(ctx.issueId, workspacePath));
+        if (gate.kind === 'refused') {
+          results.push(stepFailed('teardown:members', `Kept the workspace and every member worktree: ${gate.reason}`));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+        } else if (gate.kind === 'ready') {
+          members = gate.members;
+        }
+      }
+
+      // 4b. PAN-7304: a folder with unsaved work is never deleted by itself, whatever the ticket says.
+      if (shouldDeleteWorkspace && !opts.discardWork) {
+        for (const path of findAllWorkspacePaths(ctx.projectPath, issueLower)) {
+          const lost = yield* Effect.promise(() => workLostByRemoval(path, ctx.issueId.toUpperCase(), path.endsWith('-strike') ? 'judged' : { projectPath: ctx.projectPath }));
+          if (!lost) continue;
+          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, path, lost));
+          results.push(stepSkipped('teardown:work-kept', [`Kept ${path}: ${lost}`]));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+          break;
+        }
+      }
+
       // 5. Stop Docker containers (only if deleting workspace)
       if (shouldDeleteWorkspace && !opts.skipDocker) {
         results.push(yield* stopDocker(workspacePath, issueLower));
@@ -792,7 +854,17 @@ export function teardownWorkspace(
             // Never holds the teardown.
           }
         });
-        const allPaths = findAllWorkspacePaths(ctx.projectPath, issueLower);
+        // PAN-6944: member worktrees first, each through its own clone; a failure keeps the home.
+        const removal = members.length > 0
+          ? yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).removeMemberWorktrees(members))
+          : null;
+        if (removal) {
+          results.push(removal.failure
+            ? stepFailed('teardown:members', `Kept the home workspace: ${removal.failure}`)
+            : stepOk('teardown:members', removal.actions));
+          if (removal.failure) membersKept = true;
+        }
+        const allPaths = removal?.failure ? [] : findAllWorkspacePaths(ctx.projectPath, issueLower);
         for (const p of allPaths) {
           results.push(yield* removeWorktree(ctx.projectPath, p));
         }
@@ -811,8 +883,12 @@ export function teardownWorkspace(
     // shouldDeleteWorkspace is true the loop above already removed them via
     // findAllWorkspacePaths.
     if (!shouldDeleteWorkspace) {
-      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower));
+      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower, opts.discardWork === true));
     }
+
+    // 9c. PAN-7130: archive the registry row once its folder is gone, whether
+    // that happened just above or earlier out of band.
+    results.push(yield* retireWorkspaceRow(ctx.issueId));
 
     // 10. Remove agent state
     results.push(yield* removeAgentState(issueLower));
@@ -820,8 +896,12 @@ export function teardownWorkspace(
     // 11. Delete branches. Feature branches only if explicitly requested;
     // the strike branch is always a candidate once merged to main (PAN-1721).
     results.push(yield* deleteStrikeBranch(ctx.projectPath, issueLower));
-    if (opts.deleteBranches) {
-      results.push(yield* deleteBranches(ctx.projectPath, issueLower));
+    // PAN-6944: a kept spanning workspace keeps its branches too.
+    if (opts.deleteBranches && !membersKept) {
+      const lost = opts.discardWork ? null : yield* Effect.promise(() => commitsLostByBranchRemoval(ctx.issueId.toUpperCase(), ctx.projectPath));
+      results.push(lost
+        ? stepSkipped('teardown:branches', [`Kept the branches of ${ctx.issueId}: ${lost}`])
+        : yield* deleteBranches(ctx.projectPath, issueLower));
     }
 
     // 12. Prune checkpoint refs for this issue's agents.

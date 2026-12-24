@@ -53,7 +53,7 @@ vi.mock('../../../../src/dashboard/server/services/pr-tab-cache.js', () => ({
 }));
 vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: vi.fn(() => mocks.workspace.path),
+  getReviewWorkspacePath: vi.fn(() => mocks.workspace.path),
 }));
 vi.mock('../../../../src/lib/projects.js', () => ({ resolveProjectFromIssueSync: vi.fn(() => null) }));
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({ writeFeedbackFile: mocks.writeFeedbackFile }));
@@ -131,7 +131,7 @@ describe('PAN-4030: UAT failure feedback reaches the work agent', () => {
     expect(mocks.deliveredKeys.size).toBe(2);
   });
 
-  it('escalates to needs-you when no work agent is alive', async () => {
+  it('journals the undelivered notes when no work agent is alive', async () => {
     mocks.resolveIssueFeedbackTarget.mockResolvedValue({
       needsYou: true,
       reason: 'No live work agent for PAN-4030',
@@ -140,11 +140,12 @@ describe('PAN-4030: UAT failure feedback reaches the work agent', () => {
     await reportUat('failed', 'criterion 1 unmet');
 
     expect(mocks.messageAgent).not.toHaveBeenCalled();
-    expect(mocks.surfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-4030',
-      'No live work agent for PAN-4030',
-      { specialist: 'uat-agent', feedbackPath: FEEDBACK_PATH },
-    );
+    // PAN-7274: the undelivered-feedback patrol raises the row from this entry.
+    expect(mocks.surfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(mocks.workspace.path).at(-1)).toMatchObject({
+      type: 'feedback.undelivered',
+      data: { kind: 'uat', reason: 'No live work agent for PAN-4030', feedbackPath: FEEDBACK_PATH },
+    });
   });
 
   it('anchors on the tested commit: a push during a run does not swallow the next failure', async () => {

@@ -17,7 +17,8 @@ const B = 'https://beta.atlassian.net';
 const LINK = 'https://overdeck.ai/i/jira/install?state=x';
 const grant = (id: string, over: Partial<IntegrationInstallRow> = {}, site = A): IntegrationInstallRow => ({
   provider: 'jira', workspaceId: id, workspaceName: site, environmentId: 'env', status: 'active', installedAt: 1,
-  installer: { id: `hash-${id}`, name: `Person ${id}` }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' }, ...over,
+  installer: { id, name: 'Jira user' }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' },
+  jiraPerson: `Person ${id}`, ...over,
 });
 
 let server: IntegrationsResponse;
@@ -268,5 +269,28 @@ describe('JiraConnection (PAN-6924 WI-6)', () => {
     renderPanel();
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     expect(document.querySelector('[data-component="jira-connection"]')).toBeNull();
+  });
+
+  it('asks and lists without a name when Jira does not say who signed in', async () => {
+    server = { ...server, installs: [grant('bo', { jiraPerson: undefined, status: 'reconnect' })] };
+    renderPanel({ hasToken: true, tokenSite: A });
+
+    const dead = within((await screen.findByText(/no longer works/)).closest('li') as HTMLElement);
+    expect(dead.getByText(/^Sign-in from .* on acme\.atlassian\.net/)).toBeInTheDocument();
+    expect(dead.queryByText(/Jira user/)).toBeNull();
+
+    await connect();
+    approve(grant('ada', { jiraPerson: undefined }));
+    await comeBack();
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.getByText('Use this sign-in for acme.atlassian.net?')).toBeInTheDocument();
+    expect(dialog.getByText(/as the Atlassian account you just approved instead of with your Jira API token/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Use this account' }));
+    expect(await screen.findByText('acme.atlassian.net is connected.')).toBeInTheDocument();
+    const site = await row(A);
+    expect(site.queryByText(/Signed in as/)).toBeNull();
+
+    expect(screen.queryByText(/Jira user/)).toBeNull();
+    expect(screen.queryByText(/undefined/)).toBeNull();
   });
 });

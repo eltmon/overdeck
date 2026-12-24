@@ -46,6 +46,7 @@ vi.mock('../CommandDeck/ProjectOverview', async (importOriginal) => {
   }
 })
 vi.mock('../merge-train/train/MergeTrain', () => ({ MergeTrain: () => <div data-testid="merge-train" /> }))
+vi.mock('../merge-train/train/MergeTrainLine', () => ({ MergeTrainLine: () => <div data-testid="merge-train-line" /> }))
 
 function agents(count = 0): AgentsWorking {
   return {
@@ -63,12 +64,21 @@ function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: 
     if (url === '/api/registered-projects') {
       return Response.json([
         { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'] },
-        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app' },
+        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app', trackerConflict: 'myn names Linear: set `tracker: github`, or `status_owner: tracker`.' },
       ])
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
     if (url.endsWith('/changes?since=7d')) return Response.json({ projectKey: 'overdeck', branch: 'main', commits: [] })
     if (url.startsWith('/api/costs/summary')) return Response.json(costsSummary)
+    // PAN-6397: the Pipeline card's backlog area.
+    if (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?')) {
+      return Response.json({ nodes: [{
+        issueId: 'PAN-90', title: 'A backlog issue', rank: 1, size: 'S', importance: 'medium', score: 0, condition: '',
+        dependsOn: [], why: '', gate: 'auto', planning: '', inPipeline: false,
+        state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto' },
+      }], edges: [] })
+    }
+    if (url === '/api/orders') return Response.json({ books: [] })
     return new Response('not found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -388,6 +398,16 @@ describe('ProjectHome', () => {
     expect(await screen.findByRole('link', { name: 'myn/app' })).toHaveAttribute('href', 'https://gitlab.com/myn/app')
   })
 
+  it('names an unclear tracker setting with both ways out, and only then (PAN-7293)', async () => {
+    const { unmount } = render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
+    const note = await screen.findByRole('note', { name: 'Tracker setting' })
+    expect([...note.querySelectorAll('code')].map((setting) => setting.textContent)).toEqual(['tracker: github', 'status_owner: tracker'])
+    unmount()
+    render(<ProjectHome projectName="overdeck" projectKey="overdeck" api={api()} />)
+    await screen.findByRole('link', { name: 'eltmon/overdeck' })
+    expect(screen.queryByRole('note', { name: 'Tracker setting' })).toBeNull()
+  })
+
   it('renders only the title and the core actions on the no-project deck', () => {
     render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
 
@@ -421,13 +441,37 @@ describe('ProjectHome', () => {
     expect(screen.queryByRole('region', { name: 'Browser' })).toBeNull()
   })
 
-  it('shows facts and recent changes but no Pipeline for a registered project with no issues', () => {
+  it('renders the Pipeline card with the empty line for a registered project with no issues', async () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api()} />)
 
     expect(screen.getByRole('group', { name: 'Project facts' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Recent changes on main' })).toBeInTheDocument()
+    const pipeline = screen.getByRole('region', { name: 'Pipeline' })
+    expect(pipeline).toHaveTextContent('No issues in flight.')
+    expect(await within(pipeline).findByTestId('backlog-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('merge-train-line')).toBeInTheDocument()
+    expect(screen.queryByTestId('merge-train')).toBeNull()
+  })
+
+  it('renders no Pipeline card and keeps the merge train while features are loading', () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onSelectFeature={vi.fn()} api={api()} />)
     expect(screen.queryByRole('region', { name: 'Pipeline' })).toBeNull()
     expect(screen.getByTestId('merge-train')).toBeInTheDocument()
+  })
+
+  it('a backlog row click opens the issue drawer', async () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api()} />)
+    const row = await screen.findByTestId('backlog-row')
+    fireEvent.click(row)
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-90')
+    act(() => useDashboardStore.getState().closeIssue())
+  })
+
+  it('a backlog row click calls onOpenPipelineIssue when it is set', async () => {
+    const onOpenPipelineIssue = vi.fn()
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} onOpenPipelineIssue={onOpenPipelineIssue} api={api()} />)
+    fireEvent.click(await screen.findByTestId('backlog-row'))
+    expect(onOpenPipelineIssue).toHaveBeenCalledWith('PAN-90')
   })
 
   it('renders the Pipeline with needs-you tags from the shared list when issues are loaded', () => {
@@ -501,6 +545,20 @@ describe('ProjectHome', () => {
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1')
     expect(onSelectFeature).not.toHaveBeenCalled()
     act(() => useDashboardStore.getState().closeIssue())
+  })
+
+  it('with agentDataPending no Home text reads stalled or no agent (PAN-6397 FR-15)', () => {
+    const stalled = feature('PAN-1', { resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'] })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[stalled]} onSelectFeature={vi.fn()} agentDataPending api={api()} />)
+    const pipeline = screen.getByRole('region', { name: 'Pipeline' })
+    expect(pipeline.textContent).not.toMatch(/stalled|no agent/i)
+    expect(document.querySelector('[data-phase-group="stalled"]')).toBeNull()
+  })
+
+  it('without agentDataPending the same issue sits in the Stalled lane', () => {
+    const stalled = feature('PAN-1', { resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'] })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[stalled]} onSelectFeature={vi.fn()} api={api()} />)
+    expect(document.querySelector('[data-phase-group="stalled"]')).not.toBeNull()
   })
 
   it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {

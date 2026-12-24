@@ -201,7 +201,9 @@ describe('Workspaces section memory-phase badge (PAN-3286 FR-12)', () => {
     renderSidebar();
     const rail = await workspacesRail();
 
+    // PAN-7144: a favorited one-project issue is a rail row again, with no memory phase.
     await waitFor(() => expect(within(rail).getByTestId('sidebar-workspace-ws-fav')).toBeTruthy());
     expect(within(rail).queryByTestId('sidebar-workspace-memory-phase-ws-fav')).toBeNull();
+    expect(within(rail).getByTestId('sidebar-workspace-ws-fav')).not.toHaveTextContent('building');
   });
 });

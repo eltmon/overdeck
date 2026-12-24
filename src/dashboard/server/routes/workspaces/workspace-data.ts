@@ -41,14 +41,14 @@ import { getActiveSessionModel } from '../../../../lib/cost-parsers/jsonl-parser
 import type { AgentState } from '../../../../lib/agents/agent-state.js';
 import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.js';
 import { VcsError } from '../../../../lib/errors.js';
-import { findPlan, isPlanningComplete, mergeContinueItemStatuses, readPlan, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
+import { findPlan, isPlanningComplete, parseXBriefDocument, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
 import { getCostsForIssue } from '../../../../lib/costs/index.js';
 import { resolveIssueHeadlineCost } from '../../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../../services/running-agents-cache.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { criticalPath, actionableDoc } from '../../../../lib/xbrief/dag.js';
-import { findXBriefByIssue, readXBriefDocument } from '../../../../lib/xbrief/xbrief-index.js';
+import { readIssuePlan } from '../../../../lib/overdeck/issue-documents.js';
 import { subItemsOf, XBRIEF_INSPECTION_POLICIES } from '../../../../lib/xbrief/types.js';
 import type { XBriefDocument, XBriefInspectionPolicy } from '../../../../lib/xbrief/types.js';
 import { getChangedFiles, getDiffBase, getDiffStat } from '../../../../lib/cloister/review-context.js';
@@ -175,33 +175,15 @@ export async function getPersistedBranchFallbackAsync(issueId: string): Promise<
   const issueAgents = cachedAgents.filter((a) => a.issueId.toUpperCase() === issueId.toUpperCase());
   return getPersistedBranchFallback(issueAgents);
 }
-function resolvePlanLocation(projectPath: string, issueId: string): Effect.Effect<{ path: string; lifecycleDir: string; doc: XBriefDocument } | null, unknown> {
-  return Effect.gen(function* () {
-    // PAN-2401: every doc this route returns gets the per-issue record's
-    // continue-file item statuses applied — merged tasks must read 'completed', not the
-    // spec's immutable 'pending'.
-    const issueLower = issueId.toLowerCase();
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-
-    const found = yield* findXBriefByIssue(projectPath, issueId);
-    if (found) {
-      const doc = yield* readXBriefDocument(found.path);
-      return {
-        path: found.path,
-        lifecycleDir: found.lifecycleDir,
-        doc: mergeContinueItemStatuses(doc, workspacePath),
-      };
+/** PAN-7198: the status of every item and sub-item of a plan, by ID. */
+export function planStatuses(doc: XBriefDocument): Record<string, string> {
+  const statuses: Record<string, string> = {};
+  for (const item of doc.plan.items ?? []) {
+    for (const entry of [item, ...subItemsOf(item)]) {
+      if (entry.id) statuses[entry.id] = entry.status;
     }
-
-    const planPath = yield* findPlan(workspacePath);
-    if (!planPath) return null;
-    const doc = yield* readPlan(planPath);
-    return {
-      path: planPath,
-      lifecycleDir: 'workspace',
-      doc: mergeContinueItemStatuses(doc, workspacePath),
-    };
-  });
+  }
+  return statuses;
 }
 
 export interface UatContextAcceptanceCriterion {
@@ -785,16 +767,23 @@ const getWorkspacePlanRoute = HttpRouter.add(
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
     const projectPath = getProjectPath(undefined, issuePrefix);
 
-    const location = yield* resolvePlanLocation(projectPath, issueId);
-    if (!location) {
+    const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
+    if (!plan) {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }
       );
     }
 
-    const cp = criticalPath(actionableDoc(location.doc));
-    return jsonResponse({ ...location.doc, criticalPath: cp, lifecycleDir: location.lifecycleDir });
+    const cp = criticalPath(actionableDoc(plan.doc));
+    // The plan viewer takes the file's own text, and the live statuses beside it (PAN-7198).
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (new URL(request.url, 'http://localhost').searchParams.get('source') === 'file') {
+      const source = yield* Effect.tryPromise(plan.readText);
+      return jsonResponse({ source, statuses: planStatuses(plan.doc), criticalPath: cp, readFrom: plan.readFrom });
+    }
+
+    return jsonResponse({ ...plan.doc, criticalPath: cp, readFrom: plan.readFrom });
   }))
 );
 const getWorkspaceUatContextRoute = HttpRouter.add(
@@ -812,10 +801,8 @@ const getWorkspaceUatContextRoute = HttpRouter.add(
     const projectPath = getProjectPath(undefined, issuePrefix);
     const { parsedIssueId, workspacePath } = getWorkspacePathForIssue(projectPath, issueId);
 
-    const location = yield* Effect.promise(() =>
-      Effect.runPromise(resolvePlanLocation(projectPath, parsedIssueId)).catch(() => null)
-    );
-    const planFields = assembleUatContextPlanFields(location?.doc ?? null);
+    const plan = yield* Effect.promise(() => readIssuePlan(projectPath, parsedIssueId).catch(() => null));
+    const planFields = assembleUatContextPlanFields(plan?.doc ?? null);
     const gitFields = yield* Effect.promise(() => readWorkspaceUatChangedFiles(workspacePath));
 
     return jsonResponse({
@@ -826,7 +813,8 @@ const getWorkspaceUatContextRoute = HttpRouter.add(
       changedFilesOmitted: gitFields.changedFilesOmitted,
       diffStat: gitFields.diffStat,
       source: {
-        plan: location ? 'vbrief' : 'none',
+        plan: plan ? 'vbrief' : 'none',
+        ...(plan ? { planReadFrom: plan.readFrom } : {}),
         files: gitFields.source.files,
       },
     });
@@ -854,8 +842,9 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
 
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
     const projectPath = getProjectPath(undefined, issuePrefix);
-    const location = yield* resolvePlanLocation(projectPath, issueId);
-    if (!location) {
+    const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
+    // A plan that is only on the remote default branch cannot be written.
+    if (!plan || plan.readFrom === 'origin') {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }
@@ -863,22 +852,21 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
     }
 
     const now = new Date().toISOString();
-    const updated: XBriefDocument = {
-      ...location.doc,
-      xBRIEFInfo: {
-        ...location.doc.xBRIEFInfo,
-        inspectionPolicy: policy as XBriefInspectionPolicy,
-        updated: now,
-      },
-      plan: {
-        ...location.doc.plan,
-        updated: now,
-      },
-    };
+    const withPolicy = (doc: XBriefDocument): XBriefDocument => ({
+      ...doc,
+      xBRIEFInfo: { ...doc.xBRIEFInfo, inspectionPolicy: policy as XBriefInspectionPolicy, updated: now },
+      plan: { ...doc.plan, updated: now },
+    });
 
-    yield* Effect.promise(() => writeFile(location.path, `${serializeXBriefDocument(updated)}\n`, 'utf-8'));
+    // PAN-7198: write the file's own document. `plan.doc` carries live statuses, which
+    // do not belong in a spec, and `in_progress` makes the file an invalid plan.
+    yield* Effect.promise(async () => {
+      const saved = parseXBriefDocument(await readFile(plan.path, 'utf8'), plan.path);
+      await writeFile(plan.path, `${serializeXBriefDocument(withPolicy(saved))}\n`, 'utf-8');
+    });
+    const updated = withPolicy(plan.doc);
     const cp = criticalPath(updated);
-    return jsonResponse({ ...updated, criticalPath: cp, lifecycleDir: location.lifecycleDir });
+    return jsonResponse({ ...updated, criticalPath: cp, readFrom: plan.readFrom });
   }))
 );
 // PAN-3917: `PATCH /api/workspaces/:issueId/tiered-execution` is deleted. The

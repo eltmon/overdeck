@@ -24,25 +24,24 @@
  *   remotes is left to glab, which may pick another one. A slug read needs the
  *   host from the MR's own URL. Repo targets are re-read every 5 minutes.
  * - 401 drops the cached config (glab refreshes an expired OAuth token when it
- *   runs) and falls back. A transport failure (connecting, or reading the body)
+ *   runs) and falls back. A transport failure (connecting, reading the body, or no
+ *   complete answer within 20 s)
  *   falls back and skips direct reads to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
  *   without the response body, so a token or body never reaches a log.
  * - Every request goes through the rate-limit gate (PAN-5824): a 429, or an active
  *   pause, throws `GitLabRateLimitedError` and never falls back to `glab`.
  */
-import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { parse } from 'yaml';
 
 import { gitLabCall, GitLabRateLimitedError, recordGitLabBudget, recordGitLabRefusal } from '../gitlab-quota/gate.js';
+import { execFileRead } from '../spawn-helper/client.js';
+import { withRequestLimit } from '../time-limit.js';
 
-const execFileAsync = promisify(execFile);
-
-const REQUEST_TIMEOUT_MS = 20_000;
+export const REQUEST_TIMEOUT_MS = 20_000;
 const TRANSPORT_BACKOFF_MS = 60_000;
 const REPO_TARGET_FAILURE_TTL_MS = 60_000;
 const REPO_TARGET_TTL_MS = 5 * 60_000;
@@ -199,16 +198,18 @@ export async function resolveGitLabRepoTarget(repoDir: string): Promise<GitLabTa
   const cached = repoTargets.get(repoDir);
   if (cached && cached.expiresAt > Date.now()) return cached.target;
   let target: GitLabTarget | null = null;
+  let answered = true;
   try {
-    const { stdout } = await execFileAsync('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
+    const { stdout } = await execFileRead('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
       cwd: repoDir, encoding: 'utf-8', timeout: 5_000,
     });
     const urls = stdout.split('\n').map((line) => line.trim().split(/\s+/)[1]).filter((url): url is string => Boolean(url));
     target = urls.length === 1 ? parseGitLabRemoteUrl(urls[0]!) : null;
-  } catch {
-    target = null;
+  } catch (error) {
+    // git exits 1 when no remote is configured; anything else is no answer.
+    answered = (error as { code?: unknown }).code === 1;
   }
-  repoTargets.set(repoDir, { target, expiresAt: Date.now() + (target ? REPO_TARGET_TTL_MS : REPO_TARGET_FAILURE_TTL_MS) });
+  repoTargets.set(repoDir, { target, expiresAt: Date.now() + (answered ? REPO_TARGET_TTL_MS : REPO_TARGET_FAILURE_TTL_MS) });
   return target;
 }
 
@@ -232,18 +233,21 @@ async function requestDirect<T>(
   if (url.protocol !== 'https:' || url.host.toLowerCase() !== boundHost) return { used: false };
 
   let res: Response;
+  let body = { read: false } as { read: true; data: T } | { read: false };
   try {
     const op = `GET ${url.pathname.replace(/^\/api\/v4\/projects\/[^/]+\//, '').replace(/\/\d+/g, '/:iid')}`;
-    res = await gitLabCall({ op, host: boundHost }, async () => {
+    res = await gitLabCall({ op, host: boundHost }, () => withRequestLimit(`GitLab ${op}`, REQUEST_TIMEOUT_MS, async (signal) => {
       const response = await fetch(url, {
         headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
         redirect: 'manual',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal,
       });
       if (response.status === 429) throw recordGitLabRefusal(boundHost, response.headers);
       recordGitLabBudget(boundHost, response.headers);
+      // PAN-7164: the body belongs under the same limit; read outside it, a lost answer never settled.
+      if (response.ok) body = { read: true, data: await response.json() as T };
       return response;
-    });
+    }));
   } catch (error) {
     // PAN-5824: asking again through glab would spend the same exhausted budget.
     if (error instanceof GitLabRateLimitedError) throw error;
@@ -257,13 +261,7 @@ async function requestDirect<T>(
   // A redirect (a moved project) is left to glab rather than followed with the token.
   if (res.status >= 300 && res.status < 400) return { used: false };
   if (!res.ok) throw new Error(`GitLab API ${res.status} ${res.statusText}`);
-  try {
-    return { used: true, data: await res.json() as T };
-  } catch {
-    // The connection failed (or the body was cut short) after the headers: same as a transport failure.
-    transportBackoffUntil.set(boundHost, Date.now() + TRANSPORT_BACKOFF_MS);
-    return { used: false };
-  }
+  return body.read ? { used: true, data: body.data } : { used: false };
 }
 
 /** A read on `repoDir`'s project (MR listings). */

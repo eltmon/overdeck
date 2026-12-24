@@ -40,6 +40,7 @@ import {
   type Role,
 } from './agent-state.js';
 import { deliverAgentMessage, deliverInitialPromptWithRetry, resilientDeliveryMethod } from './delivery.js';
+import { runWithMessageOrigin } from './message-origin.js';
 import { clearReadySignal, normalizeAgentId } from './identity.js';
 import { isAlive, isConfirmedDead, type LivenessAsyncDeps } from './liveness.js';
 import {
@@ -67,6 +68,7 @@ import { stopAgent } from './termination.js';
 import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { createFreshSessionIdentity } from '../session-history.js';
 import { kimiHomeDefault } from '../runtimes/storage/kimi-code.js';
+import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
 /**
  * The model a fresh spawn of `role` for `issueId` is staffed with when no
@@ -225,6 +227,9 @@ export async function restartAgent(
     logLifecycle(normalizedId, `restartAgent BLOCKED: ${reason}`);
     return { success: false, error: reason };
   }
+  // PAN-6983: no agent works on an adopted PR's own branch.
+  const adopted = adoptedRelaunchRefusal(agentState);
+  if (adopted) return { success: false, error: adopted };
   const checkPendingDecision = async (): Promise<RestartAgentResult | null> => {
     if (force) return null;
     const pendingDecision = await detectPendingDecision(normalizedId);
@@ -299,7 +304,9 @@ export async function restartAgent(
   if (graceful && await restartSessionExists(normalizedId)) {
     const warningPendingDecision = await checkPendingDecision();
     if (warningPendingDecision) return warningPendingDecision;
-    await sendRestartWarning(normalizedId, agentState.harness, agentState.workspace, deliverAgentMessage);
+    // PAN-7204: the warning is Overdeck's own text; only the prompt after the restart has the caller's origin.
+    await runWithMessageOrigin({ origin: 'system', senderId: null }, () =>
+      sendRestartWarning(normalizedId, agentState.harness, agentState.workspace, deliverAgentMessage));
   }
 
   const stopPendingDecision = await checkPendingDecision();

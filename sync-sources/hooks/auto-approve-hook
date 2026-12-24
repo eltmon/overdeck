@@ -15,9 +15,10 @@
 #                (OVERDECK_AGENT_ID=flywheel-orchestrator) is fully headless —
 #                a prompt hangs the entire run. It does NOT use an agent-* id.
 #   sequencer-* → AUTO-APPROVE. The Backlog Sequencer
-#                (OVERDECK_AGENT_ID=sequencer-runner) is a headless singleton
-#                runner like the flywheel — it reads issues via `gh` with no human
-#                present, so an approval prompt stalls the whole ranking pass.
+#                (OVERDECK_AGENT_ID=sequencer-<projectKey>, one per project) is a
+#                headless singleton runner like the flywheel — it reads issue bodies
+#                from files with no human present, so an approval prompt stalls
+#                the whole ranking pass.
 #   strike-* / inspect-* → AUTO-APPROVE. Headless strike (implement+merge) and
 #                per-bead inspect agents, same autonomy as a work agent.
 #   planning-* → AUTO-APPROVE. A planning agent must not be MORE restrictive than
@@ -54,16 +55,13 @@
 set +e
 
 LOG_DIR="$HOME/.overdeck/logs"
-mkdir -p "$LOG_DIR" 2>/dev/null || true
+[ -d "$LOG_DIR" ] || mkdir -p "$LOG_DIR" 2>/dev/null || true
 
-INPUT=$(cat 2>/dev/null || echo '{}')
+TOOL_NAME=$(jq -r '.tool_name // ""' 2>/dev/null)
 
-TOOL_NAME=""
-if command -v jq >/dev/null 2>&1; then
-  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // ""' 2>/dev/null)
-fi
-
-echo "[$(date -Iseconds)] auto-approve-hook: AGENT=${OVERDECK_AGENT_ID:-unset} tool=${TOOL_NAME:-unknown}" \
+# Bash 4.2+ needs no program for the time.
+printf -v NOW '%(%Y-%m-%dT%H:%M:%S%z)T' -1 2>/dev/null || NOW=$(date '+%Y-%m-%dT%H:%M:%S%z')
+echo "[${NOW%??}:${NOW#"${NOW%??}"}] auto-approve-hook: AGENT=${OVERDECK_AGENT_ID:-unset} tool=${TOOL_NAME:-unknown}" \
   >> "$LOG_DIR/auto-approve.log" 2>/dev/null || true
 
 # Overdeck pipeline agents (work + planning) AND conversations, which run
@@ -79,18 +77,6 @@ if [ "$TOOL_NAME" = "AskUserQuestion" ]; then
   exit 0
 fi
 
-REASON='Overdeck autonomous pipeline agent auto-approve: headless agent-* sessions replace --dangerously-skip-permissions with this scoped PreToolUse allow hook.'
-
-if command -v jq >/dev/null 2>&1; then
-  jq -n --arg reason "$REASON" '{
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "allow",
-      permissionDecisionReason: $reason
-    }
-  }'
-else
-  printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"Overdeck autonomous pipeline agent auto-approve"}}'
-fi
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"Overdeck autonomous pipeline agent auto-approve: headless agent-* sessions replace --dangerously-skip-permissions with this scoped PreToolUse allow hook."}}'
 
 exit 0

@@ -33,6 +33,7 @@ import { toast } from 'sonner'
 
 import { usePanesStore } from '../../../lib/panesStore'
 import { draftKey, isDraftDirty, useCodeDrafts, type CodeDraft } from '../code/code-drafts'
+import { unsavedPlanPathsIn, usePlanDrafts } from '../../xbrief/planDrafts'
 import { ExplorerHttpError } from '../explorer-http'
 import { explorerErrorMessage, parseRootId } from '../explorer-rpc'
 import { CreatePrDialog } from './CreatePrDialog'
@@ -242,13 +243,13 @@ function FilesChanged({ changes }: { changes: EditWorkspaceChanges | undefined }
   )
 }
 
-function EditingSentence({ status, changes, saving }: { status: EditWorkspaceStatus; changes: EditWorkspaceChanges | undefined; saving: boolean }) {
+function EditingSentence({ status, changes, saving, unsaved }: { status: EditWorkspaceStatus; changes: EditWorkspaceChanges | undefined; saving: boolean; unsaved: boolean }) {
   return (
     <>
       Editing in <Strong>{status.workspace.name}</Strong> on <Mono>{status.workspace.branch}</Mono>
       <FilesChanged changes={changes} />
       {' · '}
-      {saving ? 'Saving…' : 'All edits saved'}
+      {saving ? 'Saving…' : unsaved ? 'Unsaved plan edits' : 'All edits saved'}
     </>
   )
 }
@@ -272,7 +273,9 @@ function WorkspaceBar({
   // Unsaved code-pane edits never reach a commit, and leaving the edit workspace drops
   // its drafts, so merge, Create PR and Push changes wait until they are saved.
   const unsavedList = useCodeDrafts((s) => unsavedPathsIn(s.drafts, rootId).join('\n'))
-  const unsavedPaths = unsavedList === '' ? [] : unsavedList.split('\n')
+  // Plan edits are not autosaved, so they block the same actions but never read as "Saving…".
+  const planList = usePlanDrafts((s) => unsavedPlanPathsIn(s.drafts, rootId).join('\n'))
+  const unsavedPaths = [...new Set([unsavedList, planList].filter(Boolean).flatMap((list) => list.split('\n')))]
   const stale = hasCode(status.error, 'ROOT_NOT_FOUND') || hasCode(changes.error, 'ROOT_NOT_FOUND')
   useEffect(() => {
     if (stale) onStale?.()
@@ -461,7 +464,7 @@ function WorkspaceBar({
             PR <Strong>#{pr.number}</Strong> was closed.{' '}
           </>
         ) : null}
-        <EditingSentence status={data} changes={changes.data} saving={unsavedPaths.length > 0} />
+        <EditingSentence status={data} changes={changes.data} saving={unsavedList !== ''} unsaved={planList !== ''} />
         {changes.isError ? <> · {CHANGES_FAILED_REASON}</> : null}
       </BarRow>
     )

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   snapshotWorkspaceHeads: vi.fn(),
-  getIssueWorkspacePath: vi.fn(),
+  getReviewWorkspacePath: vi.fn(),
   grantTestSkipWaiver: vi.fn(),
   readTestSkipWaiver: vi.fn(),
 }));
@@ -21,7 +21,7 @@ vi.mock('../../../../lib/git-utils.js', async (importOriginal) => {
 });
 
 vi.mock('../../../../lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: mocks.getIssueWorkspacePath,
+  getReviewWorkspacePath: mocks.getReviewWorkspacePath,
 }));
 
 vi.mock('../../../../lib/cloister/test-skip-waiver.js', async (importOriginal) => {
@@ -54,7 +54,7 @@ async function call(method: string, path: string, init: { body?: unknown; origin
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getIssueWorkspacePath.mockReturnValue(tmpdir());
+  mocks.getReviewWorkspacePath.mockReturnValue(tmpdir());
   mocks.snapshotWorkspaceHeads.mockResolvedValue('abc123');
   mocks.readTestSkipWaiver.mockReturnValue(null);
 });

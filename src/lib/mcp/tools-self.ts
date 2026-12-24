@@ -12,7 +12,8 @@
  * through a dashboard card and wait for the linked machine's label: no
  * pairing code or link ever reaches the agent. `memory_add` and
  * `memory_search` (PAN-4940 W-MEM1) run `pan memory add` and `pan memory
- * search --facts` as jobs.
+ * search --facts` as jobs. `ask_operator` and `resolve_question` (PAN-7201)
+ * ask the operator a question without stopping, and close it.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -64,7 +65,7 @@ const taskDone: OverdeckTool = {
   name: 'task_done',
   title: 'Mark checklist items done',
   description:
-    'Mark checklist items done after their commit is pushed (runs pan task done). Each id needs a body line "Item: <id>" on a pushed commit; put the item and its acceptance-criterion ids (<item>.ac1, <item>.ac2, ...) on the item\'s commit and close them all with one call through itemIds. If any id lacks its line, nothing is recorded and stderr names each one. Answers status "done" with exitCode and stdout, or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
+    'Mark checklist items done (runs pan task done). An item closes in one of three ways: a pushed commit with the body line "Item: <id>"; that commit while still local, when the project sets push_policy: operator (only the operator pushes); or, for a research or decision item, evidence (a document path) or result (a written decision) with no commit, never both. Put the item and its acceptance-criterion ids (<item>.ac1, <item>.ac2, ...) on the item\'s commit and close them all with one call through itemIds. If any id fails, nothing is recorded and stderr names each one. Answers status "done" with exitCode and stdout, or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -72,20 +73,30 @@ const taskDone: OverdeckTool = {
     properties: {
       itemId: { type: 'string', description: 'One checklist item id to mark done.' },
       itemIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500, description: 'Several checklist item ids to mark done in one call, for example an item and its <item>.acN ids.' },
+      evidence: { type: 'string', description: 'Research or decision items only: the path of the document that closes them (an existing, non-empty file).' },
+      result: { type: 'string', description: 'Research or decision items only: the written result that closes them (1 to 4000 characters).' },
     },
   },
   async run(args, ctx) {
+    if (args['evidence'] !== undefined && args['result'] !== undefined) return errorResult('pass evidence or result, not both');
+    const closing: Record<string, string> = {};
+    for (const field of ['evidence', 'result'] as const) {
+      const value = args[field];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || !value.trim()) return errorResult(`${field} must be a non-empty string`);
+      closing[field] = value;
+    }
     const itemIds = args['itemIds'];
     if (itemIds !== undefined) {
       if (args['itemId'] !== undefined) return errorResult('pass itemId or itemIds, not both');
       if (!Array.isArray(itemIds) || itemIds.length === 0 || itemIds.some((value) => typeof value !== 'string')) {
         return errorResult('itemIds must be a non-empty list of strings');
       }
-      return postSelf(ctx, '/api/self/tasks/done', { itemIds });
+      return postSelf(ctx, '/api/self/tasks/done', { itemIds, ...closing });
     }
     const itemId = requiredString(args, 'itemId');
     if (!itemId.ok) return itemId.error;
-    return postSelf(ctx, '/api/self/tasks/done', { itemId: itemId.value });
+    return postSelf(ctx, '/api/self/tasks/done', { itemId: itemId.value, ...closing });
   },
 };
 
@@ -268,7 +279,7 @@ const memoryAdd: OverdeckTool = {
   name: 'memory_add',
   title: 'Add memory fact',
   description:
-    'Record a durable fact in Overdeck memory (runs pan memory add in your checkout). type: feedback (a correction or working agreement), project (a non-obvious project truth), reference (a pointer to something outside the repo) or user (about the operator). description is the one-line index entry, at most 200 characters; body holds the fact, then **Why:** and **How to apply:** lines. store: project (default; your checkout\'s .overdeck/memory/), user (the operator\'s store, default for type user) or machine (this machine only). A project fact is written uncommitted: commit .overdeck/memory/<id>.md with your work, or pan done refuses. Answers status "done" with exitCode and stdout ({ file }), or status "running" with next: call next. A non-zero exitCode means pan refused (an existing id, secret-like text, a home-directory path); stderr says why.',
+    'Record a durable fact in Overdeck memory (runs pan memory add in your checkout). type: feedback (a correction or working agreement), project (a non-obvious project truth), reference (a pointer to something outside the repo) or user (about the operator). description is the one-line index entry, at most 200 characters; body holds the fact, then **Why:** and **How to apply:** lines. store: project (default; your checkout\'s .overdeck/memory/), user (the operator\'s store, default for type user) or machine (this machine only). A project fact is written uncommitted: commit .overdeck/memory/<id>.md with your work, or pan done refuses. Answers status "done" with exitCode and stdout ({ file }), or status "running" with next: call next. A non-zero exitCode means pan refused and nothing was saved (a git-ignored project store, an existing id, secret-like text, a home-directory path); stderr says why.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -340,7 +351,63 @@ const memorySearch: OverdeckTool = {
   },
 };
 
+const QUESTION_ID = { type: 'string', description: 'The id ask_operator returned, for example q-1a2b3c4d.' } as const;
+
+const askOperator: OverdeckTool = {
+  name: 'ask_operator',
+  title: 'Ask the operator',
+  description:
+    'Ask the operator a question without stopping: it shows as a card with your choices under Needs you, this call returns its id at once, and you carry on. The choice arrives later as a normal message. Set recommended when you have a view, and careful when the question is about deleting, publishing or money. If it is answered another way, call resolve_question.',
+  scope: 'tell',
+  audience: 'agent',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', maxLength: 120, description: 'The question, short and complete on its own.' },
+      context: { type: 'string', maxLength: 600, description: 'One or two sentences of background for someone who has not read this conversation.' },
+      choices: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 4,
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string', maxLength: 80 },
+            effect: { type: 'string', maxLength: 240, description: 'What happens when it is picked.' },
+          },
+          required: ['label', 'effect'],
+        },
+      },
+      recommended: { type: 'integer', minimum: 0, maximum: 3, description: 'Index of the choice you recommend, from 0.' },
+      careful: { type: 'boolean', description: 'About deleting, publishing or money: always answered on its own.' },
+      link: { type: 'string', description: 'An http or https page that helps to decide.' },
+      allowFreeAnswer: { type: 'boolean', description: 'Whether the operator may type another answer; default true.' },
+    },
+    required: ['title', 'context', 'choices'],
+  },
+  async run(args, ctx) {
+    const { title, context, choices, recommended, careful, link, allowFreeAnswer } = args;
+    return postSelf(ctx, '/api/questions', { title, context, choices, recommended, careful, link, allowFreeAnswer });
+  },
+};
+
+const resolveQuestion: OverdeckTool = {
+  name: 'resolve_question',
+  title: 'Close a question',
+  description: 'Close a question you asked with ask_operator, because it was answered in the chat or no longer matters. Its card disappears.',
+  scope: 'tell',
+  audience: 'agent',
+  inputSchema: { type: 'object', properties: { questionId: QUESTION_ID }, required: ['questionId'] },
+  async run(args, ctx) {
+    const questionId = requiredString(args, 'questionId');
+    if (!questionId.ok) return questionId.error;
+    return postSelf(ctx, `/api/questions/${encodeURIComponent(questionId.value)}/resolve`, {});
+  },
+};
+
 export const SELF_TOOLS: readonly OverdeckTool[] = [
+  askOperator,
+  resolveQuestion,
   waitJob,
   taskClaim,
   taskDone,

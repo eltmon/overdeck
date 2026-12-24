@@ -1,0 +1,120 @@
+{
+  "version": "1",
+  "issueId": "PAN-7239",
+  "created": "2026-12-24T06:44:25.258Z",
+  "updated": "2026-12-24T07:16:32.164Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:16Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T07:16:27.228Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T07:16Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-24T07:16:32.164Z"
+    }
+  ],
+  "items": {
+    "generate-telemetry-lists": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:44:25.258Z",
+      "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "generate-telemetry-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "generate-telemetry-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "generate-telemetry-lists.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "generate-telemetry-lists.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "gate-hints-name-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:46:51.574Z",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "gate-hints-name-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:47:40.837Z"
+    },
+    "contributor-note": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:47:41.557Z",
+      "doneAt": "2026-12-24T06:48:14.727Z"
+    },
+    "contributor-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:48:14.727Z"
+    },
+    "contributor-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:48:14.727Z"
+    },
+    "contributor-note.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:48:14.727Z"
+    },
+    "regenerate-after-7219": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:53:20.879Z",
+      "doneAt": "2026-12-24T06:56:03.752Z"
+    },
+    "regenerate-after-7219.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:56:03.752Z"
+    },
+    "regenerate-after-7219.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:56:03.752Z"
+    },
+    "regenerate-after-7219.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T06:56:03.752Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T07:16:27Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7239\n\n# Review — PAN-7239\n## Verdict: CHANGES REQUESTED — the docs check no longer notices when a long event's row is missing from, or repeated in, the event table (FR-3; main catches it)\n\n## Context\n- Run ID: agent-pan-7239-review-df6be379\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7239/.pan/review/agent-pan-7239-review-df6be379/context.json\n- Branch / workspace: feature/pan-7239, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7239 (PR #7248)\n- HEAD reviewed: df6be3790fc6a3f76d2ade545b99843787907c90\n- Base / prior cycle SHA: 963fdb17af429802ca98b1e4aad1b6ab6d75f610 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] Long events are not checked in the event table — `tests/unit/telemetry-docs.test.ts:50`\n- Severity: !\n- Classification / requirement scope: specification defect and validation gap; in_pr_scope. The author applied the WI-1 test diff as the PRD gives it. That diff does not meet the PRD's own FR-3.\n- Requirement: FR-3 says the docs check fails \"when an event or domain is missing, extra or documented twice\". The issue says \"The check that compares it with the code stays.\"\n- Trigger and changed-code connection: `documentedCatalog()` now starts from the generated `#### ... properties` lists, then reads only event rows whose cell holds inline `property=domain` text. This PR changed the `github_quota_sample` cell to a link, so no code reads that row any more. The generated list alone satisfies the check. `withTelemetryLists(markdown) === markdown` covers only the text between the markers, and the event table is above them.\n- Expected: removing or repeating a hand-written event row fails the check.\n- Observed at HEAD, with the real test file run on mutated copies of `docs/TELEMETRY.md`:\n\n  | Mutation | HEAD | main's test and docs |\n  | --- | --- | --- |\n  | `github_quota_sample` row deleted | 9 passed | 2 failed |\n  | `github_quota_sample` row repeated | 9 passed | not run |\n  | Link in that row broken | 9 passed | no link on main |\n  | `server_boot` row deleted (control) | 2 failed | not run |\n\n- Impact: the event table is the only place that says what an event means and when it is sent, and it is the part people still edit by hand. A bad merge can drop this row with a green gate. It also affects new work: when an event has, or grows to, more than 20 properties and its row is missing or already a link, the script writes its list and nothing asks for the row. The gate hint says to add the row by hand, but the gate cannot see that it is missing. Today one event of 31 is affected.\n- The plan knew about this: the PRD lists \"Long event rows are not checked\" under \"Unresolved after two critic rounds\", and `.pan/drafts/PAN-7239-critique-2.md` describes it.\n- Evidence limit: the runs used a scratch export of HEAD with the workspace's `node_modules` linked in. The unmutated baseline passed there (9 tests).\n- Fix, in `tests/unit/telemetry-docs.test.ts`:\n  1. Read the event table's rows separately, by event name, whatever the Properties cell holds. Skip `$pageview`, as today.\n  2. Require exactly one row for each name in `TELEMETRY_EVENT_NAMES`, and no other row.\n  3. For an event with more than 20 properties, require the cell to link to `#<event>-properties`.\n  4. Add a mutation test that deletes the `github_quota_sample` row and one that repeats it. Assert that each mutation changed the text.\n  5. Remove \"Long event rows are not checked\" from the PRD's unresolved list.\n\n## Non-blocking Findings\n\n### [requirements] The contributor note says to commit before it says to check for markers - `CONTRIBUTING.md:302`\n- Severity: ~ (CodeRabbit, confirmed by reading). Kind: specification defect; the text is copied from the PRD.\n- The sentence says to run the script \"and commit the result\", and only the next sentence says to resolve `telemetry.ts` first and to look for conflict markers outside the generated part. The script keeps outside text as it is, so a reader who follows the order can commit markers. The recipe on issue #7239 has the right order.\n- Fix: put the steps in order: resolve `telemetry.ts`, run the script, check for markers, commit.\n\n### [requirements] The merge claim is too strong - `docs/TELEMETRY.md:154`\n- Severity: ~ (CodeRabbit, confirmed against the PRD). Kind: specification defect; the text is copied from the PRD.\n- \"two pull requests that each add an entry merge without a conflict\" is not true for entries that sort next to each other. The PRD measured 10 such conflicts in 48 merges, and `CONTRIBUTING.md` section 6 says so.\n- Fix: say that most additions merge cleanly and that neighbouring entries can still conflict.\n\n### Other sources\n- CodeRabbit's third finding, on `tests/unit/telemetry-docs.test.ts:51`, is the blocking finding above. I had reproduced it before CodeRabbit posted.\n- Semgrep: absent.\n\n## Coverage\n\n### Changed files (14 of 14)\n| File | Result |\n| --- | --- |\n| `scripts/generate-telemetry-docs.ts` | Reviewed. Deterministic and idempotent. Missing or reversed markers throw before the write. The entry guard keeps the test import free of side effects |\n| `packages/contracts/src/telemetry.ts` | Reviewed. One comment line; no value or order change |\n| `docs/TELEMETRY.md` | Reviewed. Generated part equals script output; 357 routes, none missing; no conflict markers; no line over 600 characters |\n| `tests/unit/telemetry-docs.test.ts` | Reviewed. Blocking finding above |\n| `scripts/contract-gates.json` | Reviewed. New trigger path and both hints are correct |\n| `tests/unit/contract-gates-table.test.ts` | Reviewed. Covers the new trigger path and hint |\n| `docs/PIPELINE-GATES.md` | Reviewed. Both rows match the JSON |\n| `CONTRIBUTING.md` | Reviewed. Section 6 matches the PRD |\n| `.overdeck/context/codebase/conventions.md` | Reviewed. New-route bullet names the script |\n| `.pan/drafts/PAN-7239.md` | Reviewed. FR-3 and the WI-1 test diff disagree (finding above) |\n| `.pan/drafts/PAN-7239-critique.md` | Reviewed. Its four points are answered in the PRD |\n| `.pan/drafts/PAN-7239-critique-2.md` | Reviewed. Its one point is still open |\n| `.pan/specs/2026-12-24-PAN-7239-...xbrief.json` | Reviewed. Items, criteria and non-goals |\n| `.pan/continues/PAN-7239.xbrief.json` | Reviewed. Checklist state only |\n\n### Dimensions\n- Correctness: one blocking finding. Sorting, `other` placement, marker handling and the merge test are sound.\n- Security: no finding. The script takes no input and writes one fixed path. The test runs `git` with an argument array in a fresh temporary folder that it removes.\n- Performance: not applicable to runtime. This is a build script and a unit test.\n- Requirements / UX: FR-3 is partly unmet; the rest are met. No non-goal is broken. There is no UI.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 Long sets are sorted lists, `other` last | Met | 6 domains and 1 event over 20 entries; contract test passes with its own comparator |\n| 2 Second run is byte-identical | Met | `withTelemetryLists(file) === file` in a probe and in the test |\n| 3 Missing, repeated or reordered value fails | Met as worded | Route deleted: 2 failed. Route repeated: 2 failed. Script drops a value: 1 failed. Reordering a long list: by code reading only (arrays are compared in order). FR-3's event clause is not met |\n| 4 Two routes in different areas merge | Met | `git merge-file` test passes |\n| 5 `telemetry-docs` hint | Met | JSON and test |\n| 6 `http-route-lists` hint | Met | JSON; existing test for the three names passes |\n| 7 Script-only change matches `telemetry-docs` | Met | `contract-gates-table.test.ts` |\n| 8 PIPELINE-GATES rows | Met | Word diff read |\n| 9 CONTRIBUTING section 6 | Met | Text read |\n| 10 Same section shows the command | Met | Text read |\n| 11 conventions bullet and `lint:last-verified` | Met | Text read; lint exits 0 |\n| 12 #7219 is an ancestor | Met | `504796ac482` is an ancestor of HEAD |\n| 13 Every route present, check passes at HEAD | Met | 357 routes, 0 missing; 9 tests pass |\n| 14 Issue comment with table and steps | Met | Comment read on issue #7239 |\n\n## Verification\n- `npx vitest run tests/unit/telemetry-docs.test.ts tests/unit/contract-gates-table.test.ts` at HEAD: 17 passed.\n- Mutation runs in a scratch copy: listed above. No workspace file was changed.\n- `npm run lint:last-verified`: exit 0.\n- `npm run lint:effect-diagnostics`: exit 0 at HEAD (223 known findings, none new).\n- `overdeck/test` on this HEAD: success (install and typecheck only).\n- CI on this HEAD: the four `test-shard` jobs and the `lint-group` jobs were queued, and `build` and the frontend tests were running, when last read. `test-browser` passed. Unverified, not green.\n- `git merge-tree` with `origin/main`: clean; the branch was not behind main.\n\n## Scope Note\nThe required work is one test file and one PRD line. The two advisory text fixes are one sentence each. The script, the generated lists and the hints need no change.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7239/.pan/review/agent-pan-7239-review-df6be379/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7239 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-24T07:16:32Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7239 (PR #7248)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5043349382 · CONTRIBUTING.md:302 [Minor]: Reorder the telemetry steps so the marker check runs before the commit.\n  https://github.com/eltmon/overdeck/pull/7248#discussion_r5043349382\n- Thread 5043349389 · docs/TELEMETRY.md:154 [Minor]: Correct the merge claim for generated lists.\n  https://github.com/eltmon/overdeck/pull/7248#discussion_r5043349389\n- Thread 5043349394 · tests/unit/telemetry-docs.test.ts:51 [Minor]: Assert each event-table row and its list link separately.\n  https://github.com/eltmon/overdeck/pull/7248#discussion_r5043349394\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7248/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7239 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7248 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

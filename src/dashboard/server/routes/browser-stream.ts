@@ -19,13 +19,10 @@
  * desktop tab's own pane, PAN-6050 WI-10). Close codes: `BROWSER_STREAM_CLOSE`.
  *
  * `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` (WI-10, t3code `receiveUpload`) answers
- * the page's file chooser with a multipart upload: at most 20 files and 100 MiB. Parts stream to
- * `~/.overdeck/tmp/browser-uploads/<random>/` (never `/tmp`), are read into the page, and the
- * directory is removed. 204 answered (an empty form cancels), 409 `chooser_gone`, 404
- * `tab_not_found`, 413 `upload_too_large`.
+ * the page's file chooser with a multipart upload: at most 20 files and 100 MiB. Parts stream
+ * into memory (never to disk; PAN-6257) and are given to the page as buffers. 204 answered (an
+ * empty form cancels), 409 `chooser_gone`, 404 `tab_not_found`, 413 `upload_too_large`.
  */
-import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import * as NodeHttpServerRequest from '@effect/platform-node/NodeHttpServerRequest';
@@ -52,8 +49,8 @@ import {
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
+import { createStagedFile } from '../../../lib/browser/upload-staging.js';
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
-import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -317,9 +314,6 @@ const streamRoute = HttpRouter.add(
   }),
 );
 
-/** Where an upload waits while it is read into the page: under Overdeck's own tmp, never `/tmp`. */
-export const browserUploadsDir = () => join(getOverdeckHome(), 'tmp', 'browser-uploads');
-
 /** Multipart failures that mean "too many or too large" (413); PAN-6039's drop route shares them. */
 export const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
 
@@ -339,37 +333,50 @@ export interface ReceivedFile {
   readonly path: string;
 }
 
+/** Where one file part's bytes go while it streams in. */
+interface PartReceiver<A> {
+  readonly write: (chunk: Uint8Array) => Promise<void>;
+  /** After the last chunk: the part's entry in the result. */
+  readonly finish: () => Promise<A>;
+  /** Always called last, whether or not `finish` ran. */
+  readonly close: () => Promise<void>;
+}
+
 /**
- * Streams every file part of a multipart request to `dir/<n>` (bounded memory), enforcing the
- * limits while parts arrive. Shared by the file chooser upload and the PAN-6039 drop route.
+ * Streams every file part of a multipart request through `openPart` (bounded memory), enforcing
+ * the limits while parts arrive. Shared by the file chooser upload and the PAN-6039 drop route.
  */
-export const streamFilesToDir = (
+const streamFileParts = <A>(
   request: HttpServerRequest.HttpServerRequest,
-  dir: string,
   limits: { readonly maxFiles: number; readonly maxFileBytes: number; readonly maxTotalBytes: number },
+  openPart: (index: number, name: string, mimeType: string) => Promise<PartReceiver<A>>,
 ) =>
   Effect.gen(function* () {
-    const written: ReceivedFile[] = [];
+    const received: A[] = [];
+    let count = 0;
     let totalBytes = 0;
     yield* request.multipartStream.pipe(
       Stream.runForEach((part) => {
         if (!Multipart.isFile(part)) return Effect.void;
         // Counted here: the parser's limits are not applied to file parts reliably (PAN-6038 UAT).
-        if (written.length >= limits.maxFiles) return Effect.fail(Multipart.MultipartError.fromReason('TooManyParts'));
-        const path = join(dir, String(written.length));
-        written.push({ name: part.name.split(/[\\/]/u).at(-1) || 'upload', mimeType: part.contentType, path });
+        if (count >= limits.maxFiles) return Effect.fail(Multipart.MultipartError.fromReason('TooManyParts'));
+        const index = count++;
+        const name = part.name.split(/[\\/]/u).at(-1) || 'upload';
         let fileBytes = 0;
         return Effect.acquireUseRelease(
-          Effect.promise(() => open(path, 'w')),
-          (handle) =>
+          Effect.promise(() => openPart(index, name, part.contentType)),
+          (receiver) =>
             Stream.runForEach(part.content, (chunk) => {
               fileBytes += chunk.byteLength;
               totalBytes += chunk.byteLength;
               if (fileBytes > limits.maxFileBytes) return Effect.fail(Multipart.MultipartError.fromReason('FileTooLarge'));
               if (totalBytes > limits.maxTotalBytes) return Effect.fail(Multipart.MultipartError.fromReason('BodyTooLarge'));
-              return Effect.promise(() => handle.write(chunk));
-            }),
-          (handle) => Effect.promise(() => handle.close()),
+              return Effect.promise(() => receiver.write(chunk));
+            }).pipe(
+              Effect.andThen(Effect.promise(() => receiver.finish())),
+              Effect.map((entry) => void received.push(entry)),
+            ),
+          (receiver) => Effect.promise(() => receiver.close()),
         );
       }),
       Effect.provideContext(
@@ -381,18 +388,31 @@ export const streamFilesToDir = (
         }),
       ),
     );
-    return written;
+    return received;
   });
 
-/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
-const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
-  Effect.gen(function* () {
-    const written = yield* streamFilesToDir(request, dir, { ...browserUploadLimits });
-    return yield* Effect.promise(() =>
-      Promise.all(
-        written.map(async (file): Promise<BrowserUploadFile> => ({ name: file.name, mimeType: file.mimeType, buffer: await readFile(file.path) })),
-      ),
-    );
+/** Drop: streams every file part to `dir/<n>`, each created exclusively (upload-staging.ts). */
+export const streamFilesToDir = (
+  request: HttpServerRequest.HttpServerRequest,
+  dir: string,
+  limits: { readonly maxFiles: number; readonly maxFileBytes: number; readonly maxTotalBytes: number },
+) =>
+  streamFileParts(request, limits, async (index, name, mimeType): Promise<PartReceiver<ReceivedFile>> => {
+    const path = join(dir, String(index));
+    const handle = await createStagedFile(path);
+    return { write: async (chunk) => void (await handle.write(chunk)), finish: async () => ({ name, mimeType, path }), close: () => handle.close() };
+  });
+
+/** File chooser: the parts in memory, never on disk (PAN-6257). */
+const receiveFiles = (request: HttpServerRequest.HttpServerRequest) =>
+  streamFileParts(request, { ...browserUploadLimits }, async (_index, name, mimeType): Promise<PartReceiver<BrowserUploadFile>> => {
+    const chunks: Buffer[] = [];
+    return {
+      // A copy: the parser's chunk may share memory it reuses.
+      write: async (chunk) => void chunks.push(Buffer.from(chunk)),
+      finish: async () => ({ name, mimeType, buffer: Buffer.concat(chunks) }),
+      close: async () => undefined,
+    };
   });
 
 const uploadRoute = HttpRouter.add(
@@ -406,31 +426,25 @@ const uploadRoute = HttpRouter.add(
     const tabId = params['tabId'] ?? '';
     const chooserId = params['chooserId'] ?? '';
     const browser = yield* ServerBrowser;
-    const dir = join(browserUploadsDir(), randomUUID());
-    return yield* Effect.acquireUseRelease(
-      Effect.promise(() => mkdir(dir, { recursive: true })),
-      () =>
-        receiveFiles(request, dir).pipe(
-          Effect.flatMap((files) => browser.answerFileChooser(tabId, chooserId, files)),
-          Effect.map((answered) =>
-            answered ? HttpServerResponse.empty({ status: 204 }) : jsonResponse({ error: 'chooser_gone' }, { status: 409 }),
-          ),
-          Effect.catch((error) => {
-            if (error instanceof BrowserTabNotFoundError) return Effect.succeed(jsonResponse({ error: 'tab_not_found', tabId }, { status: 404 }));
-            if (error instanceof Multipart.MultipartError) {
-              return Effect.succeed(
-                TOO_LARGE.has(error.reason._tag)
-                  ? jsonResponse(
-                      { error: 'upload_too_large', maxFiles: browserUploadLimits.maxFiles, maxBytes: browserUploadLimits.maxFileBytes },
-                      { status: 413 },
-                    )
-                  : jsonResponse({ error: 'bad_request', message: 'The upload is not a valid multipart form.' }, { status: 400 }),
-              );
-            }
-            return Effect.succeed(jsonResponse({ error: 'browser_error', message: error.message }, { status: 500 }));
-          }),
-        ),
-      () => Effect.promise(() => rm(dir, { recursive: true, force: true })),
+    return yield* receiveFiles(request).pipe(
+      Effect.flatMap((files) => browser.answerFileChooser(tabId, chooserId, files)),
+      Effect.map((answered) =>
+        answered ? HttpServerResponse.empty({ status: 204 }) : jsonResponse({ error: 'chooser_gone' }, { status: 409 }),
+      ),
+      Effect.catch((error) => {
+        if (error instanceof BrowserTabNotFoundError) return Effect.succeed(jsonResponse({ error: 'tab_not_found', tabId }, { status: 404 }));
+        if (error instanceof Multipart.MultipartError) {
+          return Effect.succeed(
+            TOO_LARGE.has(error.reason._tag)
+              ? jsonResponse(
+                  { error: 'upload_too_large', maxFiles: browserUploadLimits.maxFiles, maxBytes: browserUploadLimits.maxFileBytes },
+                  { status: 413 },
+                )
+              : jsonResponse({ error: 'bad_request', message: 'The upload is not a valid multipart form.' }, { status: 400 }),
+          );
+        }
+        return Effect.succeed(jsonResponse({ error: 'browser_error', message: error.message }, { status: 500 }));
+      }),
     );
   }),
 );

@@ -78,6 +78,8 @@ export const DirectoryEntry = Schema.Struct({
   /** Where `effort` came from (an EffortSource), native agents only. */
   effortSource: Schema.optional(Schema.String),
   state: DirectoryEntryState,
+  /** PAN-7057: a tool call has waited for permission since then; blocked entries only. */
+  approvalWaitingSince: Schema.optional(Schema.String),
   startedAt: Schema.NullOr(Schema.String),
   lastActivityAt: Schema.NullOr(Schema.String),
   costUsd: Schema.NullOr(Schema.Number),

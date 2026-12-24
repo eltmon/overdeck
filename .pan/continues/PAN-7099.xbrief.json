@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-7099",
+  "created": "2026-12-23T14:45:38.852Z",
+  "updated": "2026-12-23T15:24:40.336Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "silent-reader-under-vitest": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T14:45:38.851Z",
+      "doneAt": "2026-12-23T14:58:18.109Z"
+    },
+    "silent-reader-under-vitest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:58:18.109Z"
+    },
+    "silent-reader-under-vitest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:58:18.109Z"
+    },
+    "silent-reader-under-vitest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T14:58:18.109Z"
+    },
+    "orders-start-95-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T14:58:42.951Z",
+      "doneAt": "2026-12-23T15:13:51.611Z"
+    },
+    "orders-start-95-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:13:51.611Z"
+    },
+    "orders-start-95-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:13:51.611Z"
+    },
+    "orders-start-95-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:13:51.611Z"
+    },
+    "orders-test-fixed-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T15:13:57.721Z",
+      "doneAt": "2026-12-23T15:19:53.367Z"
+    },
+    "orders-test-fixed-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:19:53.367Z"
+    },
+    "orders-test-fixed-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:19:53.367Z"
+    },
+    "testing-doc-plan-usage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7099",
+      "claimedAt": "2026-12-23T15:19:58.297Z",
+      "doneAt": "2026-12-23T15:24:40.335Z"
+    },
+    "testing-doc-plan-usage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:24:40.335Z"
+    },
+    "testing-doc-plan-usage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T15:24:40.335Z"
+    }
+  }
+}

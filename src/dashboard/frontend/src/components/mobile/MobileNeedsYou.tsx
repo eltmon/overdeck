@@ -1,8 +1,10 @@
 /**
  * MobileNeedsYou — the phone Needs-you list and question card (PAN-2355 FR-4, D-13).
  *
- * Rows come from `useDecisions()`, blocking first. The `?subject=` row, or else
- * the first answerable question, opens as a card. A card answers through
+ * Rows come from the one Needs-you list (PAN-7283), blocking first, one entry per
+ * item. What waits on a linked machine is listed apart, under its own heading, so
+ * the number above this machine's rows is the one the Live Activity shows. The
+ * `?subject=` row, or else the first answerable question, opens as a card. A card answers through
  * `pendingInputAnswer.ts`, the same transports the desktop dialog uses, so an
  * agent, a pi conversation, any other conversation and a Codex approval each
  * reach their own endpoint. Every other kind is read-only here: a conversation
@@ -14,10 +16,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harnessUpdateRetryText } from '../../lib/harnessAutoUpdate';
-import { useDecisions, useDecisionsFreshness, type Decision } from '../../lib/useDecisions';
+import { countNeedsYou, blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision, type IssueTitles } from '@overdeck/contracts';
+import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { selectIssues, useDashboardStore } from '../../lib/store';
+import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { AgentRequestAnswer } from '../AgentRequestCard';
-import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -69,6 +76,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under Settings → Anywhere → Bots.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
+  // PAN-7128 — an operator-push wait: the phone shows what pan done printed.
+  if (decision.operatorPush) return <p className="px-4 pb-3 text-xs text-muted-foreground whitespace-pre-line">{decision.operatorPush.fix}</p>;
   // PAN-6517 — a budget hold is resumed with a logged adjustment on the desktop card or with pan cost resume.
   if (decision.budgetHold) return <p className="px-4 pb-3 text-xs text-muted-foreground">Resume on the desktop dashboard.</p>;
   // PAN-5686 — a bot's access request is approved or denied on the desktop card, after comparing its code.
@@ -91,6 +100,25 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
     );
   }
   return <p className="px-4 pb-3 text-xs text-muted-foreground">Answer on the desktop</p>;
+}
+
+/** Everyone who waits at an item, or its decision; empty for a Flywheel request, an issue or a system row. */
+function decisionsOf(item: NeedsYouItem, titles: IssueTitles): Decision[] {
+  return item.subjects?.map((subject) => subjectDecision(subject, titles)) ?? (item.decision ? [item.decision] : []);
+}
+
+/** A Flywheel request, an issue that needs a person or a condition of the machine: what it says. It is acted on at the desktop. */
+function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={MOBILE_ROW_TITLE_CLASS}>{item.title}</span>
+        {item.since && <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(item.since, now)}</span>}
+      </div>
+      {item.ask !== item.title && <p className="mt-1 text-sm text-foreground">{item.ask}</p>}
+      <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>
+    </div>
+  );
 }
 
 /** PAN-6220 FR-4: one row-height placeholder for a subject whose row has not arrived yet. */
@@ -116,13 +144,17 @@ function MobileNeedsYouSkeleton() {
 }
 
 export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
-  const decisions = useDecisions();
+  const items = blockingFirst(useNeedsYouItems());
+  const ownSubjects = usePendingInputSubjects();
+  const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds);
+  const issues = useDashboardStore(selectIssues);
+  const titles = new Map((issues as Array<{ id?: string; title?: string }>).flatMap(({ id, title }) => (id && title ? [[id, title] as const] : [])));
+  const gaps = useNeedsYouGaps();
   const freshness = useDecisionsFreshness();
   const { refresh } = freshness;
-  const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds);
   // undefined: follow the default (subject or first question); null: the operator collapsed every card.
   const [expandedId, setExpandedId] = useState<string | null | undefined>(undefined);
-  const expandedRef = useRef<HTMLLIElement | null>(null);
+  const expandedRef = useRef<HTMLDivElement | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const setError = useCallback((toolUseId: string, message: string | undefined) => {
     setErrors((prev) => {
@@ -134,10 +166,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
     });
   }, []);
 
-  const rows = decisions.filter((d) => {
-    const toolUseId = d.pendingAskUserQuestion?.toolUseId;
-    return !(toolUseId && answeredToolUseIds.has(toolUseId));
-  });
+  const rows = items.flatMap((item) => decisionsOf(item, titles));
   // PAN-6220 D-1: when this subject first rendered; reset when the subject changes.
   const [opened, setOpened] = useState(() => ({ id: subjectId, at: Date.now() }));
   if (opened.id !== subjectId) setOpened(() => ({ id: subjectId, at: Date.now() }));
@@ -146,8 +175,10 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const subjectRow = subjectId === null ? undefined : rows.find((d) => d.id === subjectId);
   const subjectChecked = freshness.loaded && freshness.live && freshness.conversationsAt >= subjectOpenedAt;
   const subjectMissing = subjectId !== null && subjectRow === undefined;
-  const subjectGone = subjectMissing && subjectChecked;
-  const subjectPending = subjectMissing && !subjectChecked;
+  // Its own feed can know a question before the list does; then it is on its way, not answered.
+  const stillAsked = ownSubjects.some((subject) => subject.agentId === subjectId && !answeredToolUseIds.has(subject.pendingAskUserQuestion?.toolUseId ?? ''));
+  const subjectGone = subjectMissing && subjectChecked && !stillAsked;
+  const subjectPending = subjectMissing && !subjectGone;
   const refreshedFor = useRef<number | null>(null);
   useEffect(() => {
     // FR-4: one refetch per opened subject, so a stale cache is not trusted.
@@ -170,61 +201,93 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   }, [subjectRow]);
 
   const now = new Date();
+  const decisionRow = (decision: Decision) => {
+    // PAN-7201: a question the agent asked without stopping, with its choices.
+    if (decision.agentQuestion) {
+      return <div key={decision.id} data-subject-id={decision.id}><AgentQuestionCard question={decision.agentQuestion} className="rounded-none border-0 px-4 py-3" /></div>;
+    }
+    const pending = answerableQuestion(decision);
+    const open = pending !== null && decision.id === openId;
+    return (
+      <div
+        key={decision.id}
+        ref={decision.id === subjectRow?.id ? expandedRef : undefined}
+        data-subject-id={decision.id}
+        data-expanded={open ? 'true' : 'false'}
+      >
+        <button
+          type="button"
+          aria-expanded={pending ? open : undefined}
+          onClick={() => pending && setExpandedId(open ? null : decision.id)}
+          className={MOBILE_ROW_CLASS}
+        >
+          <span className="min-w-0">
+            <span className="flex min-w-0 items-center gap-2">
+              {decision.blocking ? (
+                <>
+                  {/* PAN-5208 D-16: the row's one colored signal. */}
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
+                  <span className="sr-only">Blocking</span>
+                </>
+              ) : null}
+              <span className={MOBILE_ROW_TITLE_CLASS}>
+                {decision.issueId && !decision.label.startsWith(decision.issueId) ? `${decision.issueId} · ${decision.label}` : decision.label}
+              </span>
+            </span>
+            <span className={MOBILE_ROW_META_CLASS}>
+              {describePendingInput(decision.kinds, decision.turnEndAssessment)}
+              {/* An unreachable-machine row already names the machine in its title. */}
+              {decision.machineLabel && !decision.unreachableMachine ? ` · on ${decision.machineLabel}` : ''}
+            </span>
+          </span>
+          <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(decision.since, now)}</span>
+        </button>
+        {pending ? (open ? <PendingQuestionForm key={pending.toolUseId} target={{ kind: decision.source === 'agent' ? 'agent' : 'conv', id: decision.id, harness: decision.harness }} pending={pending} error={errors[pending.toolUseId]} onError={setError} density="phone" /> : null) : <ReadOnlyAction decision={decision} />}
+      </div>
+    );
+  };
+  const list = (entries: readonly NeedsYouItem[]) => (
+    <ul className="divide-y divide-border">
+      {entries.map((item) => {
+        const several = severalWaiting(item.subjects);
+        const decisions = decisionsOf(item, titles);
+        return (
+          <li key={item.key} data-needs-you-key={item.key}>
+            {several && <p className="px-4 pt-3 text-xs text-muted-foreground">{several} about {item.issueId}</p>}
+            {decisions.length > 0 ? decisions.map(decisionRow) : <TextRow item={item} now={now} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const here = items.filter((item) => !isOnOtherMachine(item));
+  const elsewhere = items.filter(isOnOtherMachine);
+  const gapLine = needsYouGapLine(gaps);
   return (
     <section aria-label="Needs you">
       <MobileNotificationsPaused />
       {subjectGone ? (
         <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">This question was already answered.</p>
       ) : null}
-      {subjectPending && rows.length > 0 ? <MobileNeedsYouSubjectSkeleton /> : null}
-      {rows.length === 0 && (!freshness.loaded || subjectPending) ? (
+      {subjectPending && items.length > 0 ? <MobileNeedsYouSubjectSkeleton /> : null}
+      <AcceptRecommendations className="m-4" questions={rows.flatMap((d) => (d.agentQuestion ? [d.agentQuestion] : []))} />
+      {items.length === 0 && (!freshness.loaded || subjectPending) ? (
         <MobileNeedsYouSkeleton />
-      ) : rows.length === 0 ? (
-        <MobileEmptyState title="Nothing needs you." detail="Agent questions and approvals show up here." />
+      ) : items.length === 0 ? (
+        <MobileEmptyState title={gapLine ? 'Nothing known needs you.' : 'Nothing needs you.'} detail={gapLine ?? 'Agent questions and approvals show up here.'} />
       ) : (
-        <ul className="divide-y divide-border">
-          {rows.map((decision) => {
-            const pending = answerableQuestion(decision);
-            const open = pending !== null && decision.id === openId;
-            return (
-              <li
-                key={decision.id}
-                ref={decision.id === subjectRow?.id ? expandedRef : undefined}
-                data-subject-id={decision.id}
-                data-expanded={open ? 'true' : 'false'}
-              >
-                <button
-                  type="button"
-                  aria-expanded={pending ? open : undefined}
-                  onClick={() => pending && setExpandedId(open ? null : decision.id)}
-                  className={MOBILE_ROW_CLASS}
-                >
-                  <span className="min-w-0">
-                    <span className="flex min-w-0 items-center gap-2">
-                      {decision.blocking ? (
-                        <>
-                          {/* PAN-5208 D-16: the row's one colored signal. */}
-                          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
-                          <span className="sr-only">Blocking</span>
-                        </>
-                      ) : null}
-                      <span className={MOBILE_ROW_TITLE_CLASS}>
-                        {decision.issueId && decision.issueId !== decision.label ? `${decision.issueId} · ${decision.label}` : decision.label}
-                      </span>
-                    </span>
-                    <span className={MOBILE_ROW_META_CLASS}>
-                      {describePendingInput(decision.kinds, decision.turnEndAssessment)}
-                      {/* An unreachable-machine row already names the machine in its title. */}
-                      {decision.machineLabel && !decision.unreachableMachine ? ` · on ${decision.machineLabel}` : ''}
-                    </span>
-                  </span>
-                  <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(decision.since, now)}</span>
-                </button>
-                {pending ? (open ? <PendingQuestionForm key={pending.toolUseId} target={{ kind: decision.source === 'agent' ? 'agent' : 'conv', id: decision.id, harness: decision.harness }} pending={pending} error={errors[pending.toolUseId]} onError={setError} density="phone" /> : null) : <ReadOnlyAction decision={decision} />}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <p data-testid="mobile-needs-you-count" className="px-4 pb-1 pt-3 text-xs text-muted-foreground">
+            {needsYouCount(countNeedsYou(here), gaps)} on this machine{gapLine ? `. ${gapLine}` : ''}
+          </p>
+          {here.length > 0 && list(here)}
+          {elsewhere.length > 0 && (
+            <>
+              <h2 className="border-t border-border px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">On other machines · {countNeedsYou(elsewhere)}</h2>
+              {list(elsewhere)}
+            </>
+          )}
+        </>
       )}
     </section>
   );

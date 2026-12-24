@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../lib/agents.js', () => ({
-  spawnRun: vi.fn().mockResolvedValue({ id: 'sequencer-runner', role: 'sequencer' }),
+  spawnRun: vi.fn().mockResolvedValue({ id: 'sequencer-overdeck', role: 'sequencer' }),
   determineModel: vi.fn().mockReturnValue('claude-opus-4-8'),
   getAgentState: vi.fn().mockReturnValue(null),
   getAgentRuntimeStateSync: vi.fn().mockReturnValue(null),
@@ -30,6 +30,23 @@ vi.mock('../backlog-input.js', () => ({
 
 vi.mock('node:fs', () => ({ existsSync: vi.fn(), statSync: vi.fn() }));
 
+// PAN-1999: a fake registry. PAN -> overdeck, MIN -> mind-your-now; every root
+// is inside overdeck unless a test says otherwise; no root is a polyrepo.
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  const keys: Record<string, string> = { PAN: 'overdeck', MIN: 'mind-your-now' };
+  return {
+    ...actual,
+    findProjectByPath: () => null,
+    resolveProjectKeyForCwdAsync: vi.fn(async () => 'overdeck'),
+    getProjectSync: vi.fn((key: string) => (Object.values(keys).includes(key) ? { name: key, path: `/srv/${key}` } : null)),
+    resolveProjectFromIssueSync: vi.fn((ref: string) => {
+      const key = keys[ref.split('-')[0]!.toUpperCase()];
+      return key ? { projectKey: key, projectName: key, projectPath: `/srv/${key}` } : null;
+    }),
+  };
+});
+
 // #4169: the transcript turn-complete reader for panes Herdr does not track.
 vi.mock('../../agents/warm-idle-reap.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agents/warm-idle-reap.js')>()),
@@ -37,15 +54,20 @@ vi.mock('../../agents/warm-idle-reap.js', async (importOriginal) => ({
 }));
 
 import { existsSync, statSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   clearFinishedSequencerRun,
   getSequencerRunStatus,
+  getSequencerStartFailure,
   spawnSequencerAgent,
-  SEQUENCER_AGENT_ID,
+  EmptyBacklogError,
+  LEGACY_SEQUENCER_AGENT_ID,
+  SEQUENCER_START_STALL_MS,
 } from '../sequencer-agent.js';
+import { getProjectSync, resolveProjectKeyForCwdAsync } from '../../projects.js';
+import { examinedManifestPathFor } from '../sequence-io.js';
 import {
   spawnRun,
   determineModel,
@@ -60,11 +82,13 @@ import {
 } from '../../agents/warm-idle-reap.js';
 
 const livePane = () => vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true });
+const AGENT = 'sequencer-overdeck';
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(isAlive).mockResolvedValue({ alive: false, reason: 'no-session' });
   vi.mocked(idleAgeMs).mockReturnValue(null);
+  vi.mocked(getAgentState).mockReset().mockReturnValue(null);
 });
 
 const STALE_WORK_MS = FINISHED_IDLE_MIN_AGE_MS + 1_000;
@@ -79,7 +103,9 @@ describe('spawnSequencerAgent', () => {
   });
 
   it('honors a pause applied while preparing a pass', async () => {
-    vi.mocked(getAgentState).mockReturnValueOnce(null).mockReturnValueOnce({ paused: true } as never);
+    let projectReads = 0;
+    vi.mocked(getAgentState).mockImplementation(((id: string) =>
+      id === AGENT && ++projectReads > 1 ? { paused: true } : null) as never);
     await expect(spawnSequencerAgent('review', { projectRoot: '/tmp/proj', issues: [] })).rejects.toThrow('Sequencer is paused');
     expect(spawnRun).not.toHaveBeenCalled();
   });
@@ -88,9 +114,9 @@ describe('spawnSequencerAgent', () => {
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
     await spawnSequencerAgent('auto', { projectRoot: '/tmp/proj', projectKey: 'overdeck' });
     expect(spawnRun).toHaveBeenCalledWith(
-      SEQUENCER_AGENT_ID,
+      AGENT,
       'sequencer',
-      expect.objectContaining({ agentId: SEQUENCER_AGENT_ID }),
+      expect.objectContaining({ agentId: AGENT }),
     );
     const prompt = (spawnRun as ReturnType<typeof vi.fn>).mock.calls[0][2].prompt as string;
     expect(prompt).toContain('CREATION pass');
@@ -120,7 +146,7 @@ describe('spawnSequencerAgent', () => {
     });
     await expect(
       spawnSequencerAgent('creation', { projectRoot: '/tmp/proj', projectKey: 'overdeck', issues: [] }),
-    ).rejects.toThrow(/refusing to spawn: backlog manifest is empty/);
+    ).rejects.toBeInstanceOf(EmptyBacklogError);
     expect(spawnRun).not.toHaveBeenCalled();
   });
 
@@ -134,7 +160,7 @@ describe('spawnSequencerAgent', () => {
   it('resolves model from roles.sequencer.model via determineModel', async () => {
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
     await spawnSequencerAgent('creation', { projectRoot: '/tmp/proj', projectKey: 'overdeck' });
-    expect(determineModel).toHaveBeenCalledWith(expect.objectContaining({ role: 'sequencer' }));
+    expect(determineModel).toHaveBeenCalledWith(expect.objectContaining({ role: 'sequencer', spawnKey: 'sequencer:overdeck' }));
   });
 
   it('spawns with allowHost=true and registerConversation=true', async () => {
@@ -154,10 +180,11 @@ describe('spawnSequencerAgent', () => {
     expect(collectOpenBacklog).toHaveBeenCalled();
     const prompt = (spawnRun as ReturnType<typeof vi.fn>).mock.calls[0][2].prompt as string;
     // PAN-1866: the backlog is written to .pan/backlog/manifest.json and the
-    // prompt references it by count + instructs reading bodies via `gh issue view`,
-    // rather than inlining issue IDs/titles into the prompt.
+    // prompt references it by count, rather than inlining issue IDs/titles.
+    // PAN-1999: bodies come from bodies/<ID>.md files, never `gh issue view`.
     expect(prompt).toContain('Backlog manifest (1 open issue');
-    expect(prompt).toContain('gh issue view');
+    expect(prompt).toContain('/tmp/proj/.pan/backlog/bodies/');
+    expect(prompt).not.toContain('gh issue view');
   });
 
   it('passes provided issues to collectOpenBacklog instead of an empty array', async () => {
@@ -179,7 +206,7 @@ describe('spawnSequencerAgent', () => {
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(true);
     (statSync as ReturnType<typeof vi.fn>).mockReturnValue({ mtimeMs: new Date('2026-01-01T00:00:01.000Z').getTime() });
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({
       alive: true,
       running: false,
       done: true,
@@ -200,7 +227,7 @@ describe('spawnSequencerAgent', () => {
         : new Date('2026-01-01T00:00:05.000Z').getTime(),
     }));
 
-    const status = await getSequencerRunStatus('/tmp/proj');
+    const status = await getSequencerRunStatus('/tmp/proj', AGENT);
     expect(status.done).toBe(false);
     expect(status.doneReason).not.toBe('fresh-sequence');
   });
@@ -215,7 +242,7 @@ describe('spawnSequencerAgent', () => {
         : new Date('2025-12-31T00:00:00.000Z').getTime(),
     }));
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ done: true, doneReason: 'fresh-sequence' });
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ done: true, doneReason: 'fresh-sequence' });
   });
 
   it('clears a finished lingering sequencer before a retry', async () => {
@@ -226,7 +253,7 @@ describe('spawnSequencerAgent', () => {
 
     const stop = vi.fn().mockResolvedValue(undefined);
 
-    await clearFinishedSequencerRun('/tmp/proj', stop);
+    await clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
 
     expect(stop).toHaveBeenCalledOnce();
   });
@@ -240,7 +267,7 @@ describe('spawnSequencerAgent', () => {
 
     const stop = vi.fn().mockResolvedValue(undefined);
 
-    await clearFinishedSequencerRun('/tmp/proj', stop);
+    await clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
 
     expect(stop).not.toHaveBeenCalled();
   });
@@ -254,7 +281,7 @@ describe('spawnSequencerAgent', () => {
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue({ state: 'idle' });
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({
       alive: true,
       running: true,
       done: false,
@@ -269,7 +296,7 @@ describe('spawnSequencerAgent', () => {
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue({ state: 'idle' });
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({
       alive: true,
       running: false,
       done: true,
@@ -284,7 +311,7 @@ describe('spawnSequencerAgent', () => {
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue({ state: 'idle' });
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ running: true, done: false, doneReason: null });
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false, doneReason: null });
   });
 
   it('treats a pane whose harness exited as present and done', async () => {
@@ -292,7 +319,7 @@ describe('spawnSequencerAgent', () => {
     (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ startedAt: '2026-01-01T00:00:01.000Z' });
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({
       alive: true,
       running: false,
       done: true,
@@ -310,7 +337,7 @@ describe('spawnSequencerAgent', () => {
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue(null);
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
 
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({
       alive: true,
       running: false,
       done: true,
@@ -329,15 +356,15 @@ describe('spawnSequencerAgent', () => {
 
     vi.mocked(idleAgeMs).mockReturnValue(STALE_WORK_MS);
     vi.mocked(roleRunTurnFinished).mockResolvedValueOnce(true);
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ done: true, doneReason: 'pane-finished' });
-    expect(roleRunTurnFinished).toHaveBeenCalledWith(SEQUENCER_AGENT_ID, run);
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ done: true, doneReason: 'pane-finished' });
+    expect(roleRunTurnFinished).toHaveBeenCalledWith(AGENT, run);
 
     vi.mocked(roleRunTurnFinished).mockResolvedValueOnce(false);
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ running: true, done: false, doneReason: null });
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false, doneReason: null });
 
     vi.mocked(idleAgeMs).mockReturnValue(5_000);
     vi.mocked(roleRunTurnFinished).mockResolvedValueOnce(true);
-    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ running: true, done: false, doneReason: null });
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false, doneReason: null });
   });
 
   it('keeps a Herdr pane running while it works, before its prompt is delivered, or while its work activity is fresh', async () => {
@@ -354,7 +381,7 @@ describe('spawnSequencerAgent', () => {
       vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true, backendState });
       vi.mocked(idleAgeMs).mockReturnValue(idleAge);
       (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ role: 'sequencer', status, startedAt: '2026-01-01T00:00:01.000Z' });
-      expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ alive: true, running: true, done: false, doneReason: null });
+      expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ alive: true, running: true, done: false, doneReason: null });
     }
   });
 
@@ -374,7 +401,7 @@ describe('spawnSequencerAgent', () => {
       vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true, backendState: 'idle' });
       const stop = vi.fn().mockResolvedValue(undefined);
 
-      const pending = clearFinishedSequencerRun('/tmp/proj', stop);
+      const pending = clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
       await vi.advanceTimersByTimeAsync(FINISHED_REPROBE_DELAY_MS - 1);
       expect(stop).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
@@ -390,7 +417,7 @@ describe('spawnSequencerAgent', () => {
         .mockResolvedValueOnce({ alive: true, paneAlive: true, backendState: 'working' });
       const stop = vi.fn().mockResolvedValue(undefined);
 
-      const pending = clearFinishedSequencerRun('/tmp/proj', stop);
+      const pending = clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
       await vi.advanceTimersByTimeAsync(FINISHED_REPROBE_DELAY_MS);
       const status = await pending;
 
@@ -415,7 +442,7 @@ describe('spawnSequencerAgent', () => {
       vi.mocked(idleAgeMs).mockReturnValue(STALE_WORK_MS);
       const stop = vi.fn().mockResolvedValue(undefined);
 
-      const pending = clearFinishedSequencerRun('/tmp/proj', stop);
+      const pending = clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
       await vi.advanceTimersByTimeAsync(FINISHED_REPROBE_DELAY_MS - 1);
       expect(stop).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
@@ -429,7 +456,7 @@ describe('spawnSequencerAgent', () => {
       vi.mocked(idleAgeMs).mockReturnValueOnce(STALE_WORK_MS).mockReturnValueOnce(5_000);
       const stop = vi.fn().mockResolvedValue(undefined);
 
-      const pending = clearFinishedSequencerRun('/tmp/proj', stop);
+      const pending = clearFinishedSequencerRun('/tmp/proj', { agentId: AGENT, stop });
       await vi.advanceTimersByTimeAsync(FINISHED_REPROBE_DELAY_MS);
       const status = await pending;
 
@@ -449,24 +476,206 @@ describe('spawnSequencerAgent', () => {
 
     const order: string[] = [];
     const stop = vi.fn(async () => { order.push('stop'); });
-    vi.mocked(spawnRun).mockImplementationOnce(async () => { order.push('spawn'); return { id: SEQUENCER_AGENT_ID, role: 'sequencer' } as never; });
+    vi.mocked(spawnRun).mockImplementationOnce(async () => { order.push('spawn'); return { id: AGENT, role: 'sequencer' } as never; });
 
     await spawnSequencerAgent('incremental', { projectRoot: '/tmp/proj', issues: [], stopFinishedRun: stop });
 
     expect(order).toEqual(['stop', 'spawn']);
   });
 
-  it('does not reap an active pass before spawning', async () => {
+  it('refuses a second pass while the project\'s pass runs, without reaping it or writing a manifest (FR-6)', async () => {
     livePane();
     (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ startedAt: '2026-01-01T00:00:01.000Z' });
     (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue({ state: 'active' });
     (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(true);
     (statSync as ReturnType<typeof vi.fn>).mockReturnValue({ mtimeMs: new Date('2026-01-01T00:00:00.000Z').getTime() });
+    const dir = await mkdtemp(join(tmpdir(), 'seq-running-'));
 
     const stop = vi.fn().mockResolvedValue(undefined);
-    await spawnSequencerAgent('incremental', { projectRoot: '/tmp/proj', issues: [], stopFinishedRun: stop });
+    await expect(
+      spawnSequencerAgent('incremental', { projectRoot: dir, issues: [], stopFinishedRun: stop }),
+    ).rejects.toThrow(/sequencer-overdeck is already running/);
 
     expect(stop).not.toHaveBeenCalled();
+    expect(spawnRun).not.toHaveBeenCalled();
+    await expect(readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8')).rejects.toThrow();
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('a start that never reaches running (PAN-6982)', () => {
+  const NOW_MS = Date.parse('2026-12-21T12:00:00.000Z');
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW_MS));
+    (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue(null);
+    vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true, backendState: 'idle' });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startedMinutesAgo = (minutes: number) =>
+    ({ role: 'sequencer', status: 'starting', startedAt: new Date(NOW_MS - minutes * 60_000).toISOString() });
+
+  it('reads a run stuck in starting past the stall limit, with no work activity, as a failed start', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(SEQUENCER_START_STALL_MS / 60_000 + 1));
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: false, done: true, doneReason: 'start-stalled' });
+  });
+
+  it('keeps a recent start running', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(2));
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false, doneReason: null });
+  });
+
+  it('keeps an old start running while it shows recent work activity', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(60));
+    vi.mocked(idleAgeMs).mockReturnValue(30_000);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false });
+  });
+
+  it('reaps a stalled start and spawns the retry', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockImplementation(((id: string) =>
+      id === AGENT ? startedMinutesAgo(33 * 60) : null) as never);
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const order: string[] = [];
+    const stop = vi.fn(async () => { order.push('stop'); });
+    vi.mocked(spawnRun).mockImplementationOnce(async () => { order.push('spawn'); return { id: AGENT, role: 'sequencer' } as never; });
+
+    await spawnSequencerAgent('incremental', { projectRoot: '/tmp/proj', issues: [], stopFinishedRun: stop });
+
+    expect(order).toEqual(['stop', 'spawn']);
+    expect(warn.mock.calls.flat().join(' ')).toContain("never left 'starting'");
+    warn.mockRestore();
+  });
+});
+
+describe('getSequencerStartFailure (PAN-6982)', () => {
+  const FAILED_AT = '2026-12-20T04:52:00.000Z';
+  const failed = { role: 'sequencer', status: 'stopped', lastFailureAt: FAILED_AT, lastFailureReason: 'launch abandoned: its harness never took a turn' };
+  let root: string;
+  beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'pan-6982-seq-')); });
+  afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+
+  const submitAt = async (iso: string) => {
+    const path = examinedManifestPathFor(root);
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, '[]');
+    await utimes(path, new Date(iso), new Date(iso));
+  };
+
+  it('reports the recorded reason of a stopped run when no pass has submitted since', async () => {
+    vi.mocked(getAgentState).mockReturnValue(failed as never);
+    await submitAt('2026-12-20T04:05:00.000Z');
+
+    expect(await getSequencerStartFailure(root, AGENT)).toEqual({ reason: failed.lastFailureReason, at: FAILED_AT });
+  });
+
+  it('reports nothing once a later pass submitted, while a pass runs, or with no recorded failure', async () => {
+    vi.mocked(getAgentState).mockReturnValue(failed as never);
+    await submitAt('2026-12-20T05:30:00.000Z');
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
+
+    vi.mocked(getAgentState).mockReturnValue({ ...failed, status: 'starting' } as never);
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
+
+    vi.mocked(getAgentState).mockReturnValue({ role: 'sequencer', status: 'stopped' } as never);
+    expect(await getSequencerStartFailure(root, AGENT)).toBeNull();
+  });
+});
+
+describe('one sequencer per project (PAN-1999)', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'seq-project-'));
+    (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('ranks only the project\'s own issues under sequencer-<projectKey>', async () => {
+    const { collectOpenBacklog } = await import('../backlog-input.js');
+    vi.mocked(collectOpenBacklog).mockImplementationOnce(async (_root, issues) => ({
+      manifest: issues.map((i) => ({ id: i.ref, title: i.title, labels: [], ageMs: 0, inPipeline: false, hasPrd: false, ready: false, updatedAt: '' })),
+      bodies: { count: issues.length, getBatch: () => [] },
+      priorSequence: null,
+    }));
+    const issues = [
+      { id: '1', ref: 'PAN-1', title: 'One', description: '', state: 'open', labels: [], tracker: 'github', url: '' },
+      { id: '2', ref: 'MIN-2', title: 'Two', description: '', state: 'open', labels: [], tracker: 'linear', url: '' },
+    ] as Parameters<typeof spawnSequencerAgent>[1]['issues'];
+
+    await spawnSequencerAgent('creation', { projectKey: 'mind-your-now', projectRoot: dir, issues });
+
+    expect(spawnRun).toHaveBeenCalledWith('sequencer-mind-your-now', 'sequencer', expect.objectContaining({ agentId: 'sequencer-mind-your-now', workspace: dir }));
+    expect(determineModel).toHaveBeenCalledWith(expect.objectContaining({ spawnKey: 'sequencer:mind-your-now' }));
+    const manifest = JSON.parse(await readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8')) as Array<{ id: string }>;
+    expect(manifest.map((e) => e.id)).toEqual(['MIN-2']);
+  });
+
+  it('writes a body file per manifest issue and the backlog .gitignore before spawning (WI-5)', async () => {
+    const { collectOpenBacklog } = await import('../backlog-input.js');
+    vi.mocked(collectOpenBacklog).mockResolvedValueOnce({
+      manifest: [{ id: 'PAN-1', title: 'One', labels: [], ageMs: 0, inPipeline: false, hasPrd: false, ready: false, updatedAt: '' }],
+      bodies: { count: 1, getBatch: (_i: number, size: number) => (size >= 1 ? [{ id: 'PAN-1', body: 'enveloped body' }] : []) },
+      priorSequence: null,
+    });
+
+    await spawnSequencerAgent('creation', { projectRoot: dir, issues: [] });
+
+    expect(await readFile(join(dir, '.pan', 'backlog', 'bodies', 'PAN-1.md'), 'utf-8')).toBe('enveloped body');
+    expect(await readFile(join(dir, '.pan', 'backlog', '.gitignore'), 'utf-8')).toContain('bodies/');
+  });
+
+  it('resolves the project root from the registry when only a key is given', async () => {
+    vi.mocked(getProjectSync).mockReturnValueOnce({ name: 'Mind Your Now', path: dir } as never);
+    await spawnSequencerAgent('creation', { projectKey: 'mind-your-now', issues: [] });
+    const { collectOpenBacklog } = await import('../backlog-input.js');
+    expect(collectOpenBacklog).toHaveBeenCalledWith(dir, []);
+    expect(spawnRun).toHaveBeenCalledWith('sequencer-mind-your-now', 'sequencer', expect.objectContaining({ workspace: dir }));
+  });
+
+  it('throws for a key that is not registered', async () => {
+    await expect(spawnSequencerAgent('creation', { projectKey: 'nope', issues: [] })).rejects.toThrow('Project nope is not registered.');
+  });
+
+  it('throws when neither a key nor a registered root is given', async () => {
+    vi.mocked(resolveProjectKeyForCwdAsync).mockResolvedValueOnce(null);
+    await expect(spawnSequencerAgent('creation', { projectRoot: dir, issues: [] })).rejects.toThrow('is not inside a registered project');
+    expect(spawnRun).not.toHaveBeenCalled();
+  });
+
+  it('getSequencerRunStatus probes the given agent id', async () => {
+    await getSequencerRunStatus(dir, 'sequencer-a');
+    expect(isAlive).toHaveBeenCalledWith('sequencer-a');
+  });
+
+  it('getSequencerRunStatus defaults to the root\'s project sequencer', async () => {
+    await getSequencerRunStatus(dir);
+    expect(isAlive).toHaveBeenCalledWith('sequencer-overdeck');
+  });
+
+  it('reaps a finished legacy sequencer-runner against its own recorded workspace', async () => {
+    vi.mocked(getAgentState).mockImplementation(((id: string) =>
+      id === LEGACY_SEQUENCER_AGENT_ID ? { workspace: '/legacy/root', startedAt: '2026-01-01T00:00:00.000Z' } : null) as never);
+
+    await spawnSequencerAgent('creation', { projectRoot: dir, issues: [] });
+
+    expect(isAlive).toHaveBeenCalledWith(LEGACY_SEQUENCER_AGENT_ID);
+    expect(spawnRun).toHaveBeenCalledWith(AGENT, 'sequencer', expect.anything());
+  });
+
+  it('skips the legacy reap when the legacy run recorded no workspace', async () => {
+    await spawnSequencerAgent('creation', { projectRoot: dir, issues: [] });
+    expect(isAlive).not.toHaveBeenCalledWith(LEGACY_SEQUENCER_AGENT_ID);
   });
 });
 

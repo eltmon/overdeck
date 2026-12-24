@@ -1,0 +1,392 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:27:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6951: Browser: a visible pane stays read-only after the controlling viewer disconnects",
+    "updated": "2026-12-23T02:33:57.528Z"
+  },
+  "plan": {
+    "id": "pan-6951",
+    "title": "Browser: a visible pane stays read-only after the controlling viewer disconnects",
+    "status": "running",
+    "uid": "adf41ccb-bee8-459c-8dd7-9f604e3fd000",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T02:27:44Z",
+    "updated": "2026-12-23T02:33:57.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6951",
+        "label": "PAN-6951",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "control",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "When the viewer that controls a browser tab disconnects, the tab becomes unclaimed and the remaining pane shows live frames but drops every click until someone presses Take control. A pane whose new stream attaches before its old one closes ends in the same state.",
+      "Proposal": "disconnectViewer starts a 5 s timer. When it ends, the sole operating viewer still attached gets control through takeControl, provided no agent is assigned and no take, release or claim changed the generation since the disconnect. A reconnecting controller wins during the delay through the existing auto-take on attach. Explicit release never starts a restore.",
+      "NonGoals": "- No restore when an agent's claim ends\n- No choice among several operating viewers by focus, recency or device\n- No viewer identity that survives a reconnect, and no /ws/browser protocol change\n- No setting, environment variable or flag for the delay or the policy\n- No click-to-take-control, and no change to the control strip's wording or buttons\n- No replay of input sent while the tab was unclaimed\n- No change to the Design Mode grace period"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Restore control to the sole remaining operating viewer after an involuntary disconnect",
+        "rationale": "It is the example the issue names, and it needs no guess about which pane the person is using."
+      },
+      {
+        "summary": "Wait 5000 ms before restoring, as a code constant",
+        "rationale": "Panes reconnect when enlarged, on close code 1012, after dropped links and after a dashboard reload. An immediate restore would take control from the pane that is reconnecting."
+      },
+      {
+        "summary": "Leave the tab unclaimed while two or more operating viewers remain; retry when departures leave one",
+        "rationale": "The server has no signal for the active pane. Take control still works at once."
+      },
+      {
+        "summary": "The restored viewer resumes Design Mode if its grace is still running",
+        "rationale": "It matches what Take control already does during the grace."
+      },
+      {
+        "summary": "Do not restore control when an agent's claim ends",
+        "rationale": "The issue covers viewer disconnects, and a restore would make the agent's next action fail as busy."
+      }
+    ],
+    "items": [
+      {
+        "id": "restore-after-disconnect",
+        "title": "Restore control to the sole operating viewer after the controller disconnects",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T02:27:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/__tests__/tab-control.test.ts",
+            "src/lib/browser/__tests__/design-lifecycle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-control.test.ts src/lib/browser/__tests__/design-lifecycle.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tab-control.test.ts and design-lifecycle.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1: in src/lib/browser/tab-control.ts add CONTROL_RESTORE_DELAY_MS (5000), the vacatedTabs WeakMap and restoreControlLater exactly as the PRD gives them, and call them from disconnectViewer before it awaits the drain. Update the module comments in tab-control.ts and viewer.ts. Add the nine named tab-control tests with fake timers, change design-lifecycle.test.ts as WI-1 step 4 says, and follow the WI-1 delay-length checkpoint."
+        },
+        "items": [
+          {
+            "id": "restore-after-disconnect.ac1",
+            "title": "Given two operating viewers, when the controller disconnects, the other receives controller 'you' with a higher generation at CONTROL_RESTORE_DELAY_MS and still sees 'unclaimed' 1 ms earlier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-after-disconnect.ac2",
+            "title": "Given an explicit releaseControl, a read-only remaining viewer, or two remaining operating viewers, then the tab stays unclaimed 60 seconds after the disconnect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-after-disconnect.ac3",
+            "title": "Given an agent assigned before the disconnect or claiming during the delay, then the remaining viewer still receives controller 'agent' after 60 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-after-disconnect.ac4",
+            "title": "Given the controller reattaches during the delay, then it receives 'you' and the watching viewer receives 'another-viewer'; given its new stream attached before the old one closed, then it receives 'you' after the delay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-after-disconnect.ac5",
+            "title": "Given Design Mode was on when the controller disconnected, then the viewer that control is restored to receives one active designState with the selection kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inherited-input-tests",
+        "title": "Prove held input is lifted and clicks are never replayed across the restore",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:27:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/viewer-input.test.ts",
+            "src/lib/browser/__tests__/page-dialogs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/viewer-input.test.ts src/lib/browser/__tests__/page-dialogs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "viewer-input.test.ts and page-dialogs.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: add the two named PAN-6951 tests to viewer-input.test.ts and the one to page-dialogs.test.ts, using fake timers for setTimeout and clearTimeout and the CONTROL_RESTORE_DELAY_MS export. Tests only; no product code changes."
+        },
+        "items": [
+          {
+            "id": "inherited-input-tests.ac1",
+            "title": "Given a click sent while the tab was unclaimed, then the restored viewer's CDP session receives no mouse event for it; a click after the restore sends exactly one mousePressed and one mouseReleased under the generation in its last control message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inherited-input-tests.ac2",
+            "title": "Given the disconnected controller held a button and Shift, then its mouseReleased and Shift keyUp resolve before the restored viewer's mousePressed is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inherited-input-tests.ac3",
+            "title": "Given the disconnected controller's click is blocked on a confirm dialog, then the restored viewer receives 'you' with that dialog, and its answer closes the dialog once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-restored-control-test",
+        "title": "Prove the browser pane sends no stale press when control is restored",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:27:44Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserStreamView.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowserStreamView.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: extend the control and mount helpers in BrowserStreamView.test.tsx with 'unclaimed' and add the named PAN-6951 test. No product code changes unless the test exposes a replayed press in BrowserStreamView.tsx."
+        },
+        "items": [
+          {
+            "id": "pane-restored-control-test.ac1",
+            "title": "Given a pointer press while unclaimed and its release after control becomes 'you', then the pane sends no mouse input for that press",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-restored-control-test.ac2",
+            "title": "Given control became 'you', when the person clicks once, the pane sends exactly one 'down' and one 'up' mouse input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-chromium-click-test",
+        "title": "Prove the restored click reaches a real page exactly once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:27:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/tab-control-restore.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/tab-control-restore.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tab-control-restore.slow.test.ts passes, or the PR body states why Chromium could not start"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: create tab-control-restore.slow.test.ts with the isolated host setup of dashboard-handoff.slow.test.ts (temporary home, own lock, profiles and Chromium) and a page whose button reports each click to a local server. Follow the WI-4 checkpoint if the engine cannot start."
+        },
+        "items": [
+          {
+            "id": "real-chromium-click-test.ac1",
+            "title": "Given a click sent before the restore, then the fixture server records 0 hits when the remaining viewer receives 'you'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-click-test.ac2",
+            "title": "Given one click after the restore, then the fixture server records exactly 1 hit and still 1 hit 500 ms later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-click-test.ac3",
+            "title": "The test opens its own Chromium with a temporary OVERDECK_HOME and deletes that home when it ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-restore-policy",
+        "title": "Document when control comes back after a disconnect",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:27:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "features/browser.mdx",
+            "changelog.d/pan-6951.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5: apply the given text to the Control and lanes and Design Mode sections of docs/BROWSER-ARCHITECTURE.md and to the Control and Agents in the browser sections of features/browser.mdx, and create changelog.d/pan-6951.md."
+        },
+        "items": [
+          {
+            "id": "document-restore-policy.ac1",
+            "title": "The Control and lanes section of docs/BROWSER-ARCHITECTURE.md contains the 5 s delay, the sole-operating-viewer rule, the agent and releaseControl exceptions, and why the restore does not wait for the drain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-restore-policy.ac2",
+            "title": "The Control section of features/browser.mdx shows a reader that the one remaining pane gets control after five seconds and that Release control never gives it back by itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-restore-policy.ac3",
+            "title": "changelog.d/pan-6951.md contains one Fixed bullet linking issue 6951, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "restore-after-disconnect",
+        "to": "inherited-input-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "restore-after-disconnect",
+        "to": "real-chromium-click-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-6951-browser-a-visible-pane-stays-read-only-after-the-controlling-viewer-disconnects.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

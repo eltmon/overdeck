@@ -22,6 +22,7 @@ import { getAgentState } from '../agents/agent-state-read.js';
 import { snapshotWorkspaceHeads } from '../git-utils.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import {
   appendReviewRunRecordsIfNone,
   legacyReviewImportDone,
@@ -55,7 +56,8 @@ export async function importLegacyReviewRecords(deps: LegacyReviewImportDeps = d
   const imported: string[] = [];
   for (const { issueId, path } of deps.issueWorkspaces()) {
     try {
-      if (!deps.isPolyrepo(issueId, path) || listReviewRunRecords(issueId).length > 0) continue;
+      // PAN-6944: a spanning issue never had legacy records to import; its reviews are recorded per member.
+      if (hasRegisteredMembers(issueId) || !deps.isPolyrepo(issueId, path) || listReviewRunRecords(issueId).length > 0) continue;
       const proven = await deps.journalHeads(path, issueId);
       // Both rows land together or not at all, and only if no dispatch was
       // recorded for the issue while the journal was being read.

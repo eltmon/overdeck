@@ -1,10 +1,11 @@
 /**
  * PAN-6038 (WI-10): `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` against a real Effect
  * server with the browser host faked: 204 for the current chooser, 409 for a stale one, 413 over
- * 20 files, and the temporary upload directory under ~/.overdeck/tmp is always removed.
+ * 20 files. Parts stream into memory and never touch disk (PAN-6257): neither the old
+ * `~/.overdeck/tmp/browser-uploads` nor the staging root `~/.overdeck/browser/staging` exists.
  */
 import { createServer } from 'node:http';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,19 +17,24 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { BrowserTabNotFoundError, ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
-import { browserStreamRouteLayer, browserUploadLimits, browserUploadsDir } from '../routes/browser-stream.js';
+import { browserStreamRouteLayer, browserUploadLimits } from '../routes/browser-stream.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 
 const CURRENT = 'chooser-current';
-let received: Array<{ tabId: string; chooserId: string; files: ReadonlyArray<BrowserUploadFile>; dirDuringCall: string[] }>;
+let received: Array<{ tabId: string; chooserId: string; files: ReadonlyArray<BrowserUploadFile>; onDiskDuringCall: boolean }>;
+
+const pathExists = (path: string) => access(path).then(() => true, () => false);
+
+/** Whether either the old tmp uploads dir or the new staging root exists. */
+const onDisk = async () => (await pathExists(join(home, 'tmp', 'browser-uploads'))) || (await pathExists(join(home, 'browser', 'staging')));
 
 const fakeBrowser = {
   answerFileChooser: (tabId: string, chooserId: string, files: ReadonlyArray<BrowserUploadFile>) =>
     Effect.gen(function* () {
       if (tabId === 'missing') return yield* Effect.fail(new BrowserTabNotFoundError({ tabId }));
-      const dirDuringCall = yield* Effect.promise(() => readdir(browserUploadsDir()));
-      received.push({ tabId, chooserId, files, dirDuringCall });
+      const onDiskDuringCall = yield* Effect.promise(() => onDisk());
+      received.push({ tabId, chooserId, files, onDiskDuringCall });
       return chooserId === CURRENT;
     }),
 } as unknown as ServerBrowser['Service'];
@@ -84,10 +90,8 @@ const upload = (tabId: string, chooserId: string, files: ReadonlyArray<{ name: s
   });
 };
 
-const uploadsLeft = async () => readdir(browserUploadsDir()).catch(() => []);
-
 describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
-  it('answers the current chooser with the uploaded files, then removes the upload directory', async () => {
+  it('answers the current chooser with the uploaded files, never touching disk', async () => {
     const response = await upload('tab-1', CURRENT, [
       { name: 'report.pdf', type: 'application/pdf', body: 'pdf bytes' },
       { name: 'photo.png', type: 'image/png', body: 'png bytes' },
@@ -100,9 +104,8 @@ describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
       { name: 'report.pdf', mimeType: 'application/pdf', text: 'pdf bytes' },
       { name: 'photo.png', mimeType: 'image/png', text: 'png bytes' },
     ]);
-    // The parts sat under ~/.overdeck/tmp/browser-uploads while the page read them.
-    expect(call.dirDuringCall).toHaveLength(1);
-    expect(await uploadsLeft()).toEqual([]);
+    expect(call.onDiskDuringCall).toBe(false);
+    expect(await onDisk()).toBe(false);
   });
 
   it('cancels with an empty form', async () => {
@@ -115,7 +118,7 @@ describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
     const response = await upload('tab-1', 'chooser-stale', [{ name: 'a.txt', type: 'text/plain', body: 'a' }]);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: 'chooser_gone' });
-    expect(await uploadsLeft()).toEqual([]);
+    expect(await onDisk()).toBe(false);
   });
 
   it('answers 404 for an unknown tab', async () => {
@@ -130,7 +133,7 @@ describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
     expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({ error: 'upload_too_large', maxFiles: 20 });
     expect(received).toEqual([]);
-    expect(await uploadsLeft()).toEqual([]);
+    expect(await onDisk()).toBe(false);
   });
 
   it('answers 413 for a file over the per-file limit and for a body over the total limit', async () => {
@@ -148,10 +151,26 @@ describe('POST /api/browser/tabs/:tabId/file-chooser/:chooserId', () => {
       const fits = await upload('tab-1', CURRENT, [{ name: 'ok.txt', type: 'text/plain', body: 'x'.repeat(8) }])
       expect(fits.status).toBe(204)
       expect(received).toHaveLength(1)
-      expect(await uploadsLeft()).toEqual([])
+      expect(await onDisk()).toBe(false)
     } finally {
       Object.assign(browserUploadLimits, saved)
     }
+  });
+
+  it('delivers a 2 MiB file byte-for-byte', async () => {
+    const original = Buffer.alloc(2 * 1024 * 1024);
+    for (let index = 0; index < original.length; index++) original[index] = index % 256;
+    const form = new FormData();
+    form.append('file', new Blob([original], { type: 'application/octet-stream' }), 'big.bin');
+    const response = await fetch(`http://127.0.0.1:${port}/api/browser/tabs/tab-1/file-chooser/${CURRENT}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+    });
+    expect(response.status).toBe(204);
+    const [file] = received[0]!.files;
+    expect(file!.buffer.length).toBe(original.length);
+    expect(Buffer.from(file!.buffer).equals(original)).toBe(true);
   });
 
   it('rejects a request without a credential', async () => {

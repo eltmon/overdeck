@@ -33,13 +33,13 @@ vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mo
 vi.mock('../components/CloisterStatusBar', () => ({ CloisterStatusBar: marker('mock-cloister') }));
 vi.mock('../components/tts/TtsControl', () => ({ TtsControl: marker('mock-tts-control') }));
 vi.mock('../components/SystemHealthPill', () => ({
-  SystemHealthPill: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
   HealthSection: ({ title, children }: { title: string; children: ReactNode }) => (
     <section aria-label={title}>{children}</section>
   ),
 }));
+
 vi.mock('../components/project/new/AddProjectDialog', () => ({ AddProjectDialogHost: () => null }));
-// PAN-5342: the banner and the System-controls entry are markers; HiddenWhenShutDown stays real.
+// PAN-5342: the banner and the System-controls entry are markers.
 vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/ShutdownBanner')>()),
   ShutdownBanner: marker('mock-shutdown-banner'),
@@ -47,15 +47,15 @@ vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
 vi.mock('../components/ShutdownDialog', () => ({ ShutdownSystemControl: marker('mock-shutdown-control') }));
 // PAN-6445: the health/status leaves own their polls; AppHealthHosts.render-count.test.tsx covers them.
 vi.mock('./AppHealthHosts', () => ({
-  DegradedModeHost: marker('mock-degraded'),
+  TopBarHealth: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
   MissingTrackerKeysBanner: marker('mock-tracker-banner'),
   CliproxyDownBanner: marker('mock-cliproxy-banner'),
 }));
 // The system-notices row and banners above the bar are unchanged by this child.
 for (const [path, name] of [
-  ['../components/NewBuildBanner', 'NewBuildBanner'],
   ['../components/CodexAuthBanner', 'CodexAuthBanner'],
   ['../components/ConversationSearchBanner', 'ConversationSearchBanner'],
+  ['../components/HttpsAddressBanner', 'HttpsAddressBanner'],
   ['../components/InotifyPressureBanner', 'InotifyPressureBanner'],
   ['../components/LinearMcpAuthBanner', 'LinearMcpAuthBanner'],
   ['../components/RestartApprovalBanner', 'RestartApprovalBanner'],
@@ -189,21 +189,37 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(banner.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('mounts the degraded-mode host, the new-build banner and the tracker and CLIProxy banners above the bar (PAN-6445)', () => {
+  it('mounts the tracker and CLIProxy banners above the bar (PAN-6445)', () => {
     renderChrome();
-    const order = domOrder('mock-degraded', 'mock-tracker-banner', 'mock-cliproxy-banner', 'topbar');
+    const order = domOrder('mock-tracker-banner', 'mock-cliproxy-banner', 'topbar');
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('compacts the brand and search box below sm (PAN-5585)', () => {
+  it('compacts the brand and search box before the crumb gives way (PAN-5585, PAN-6977)', () => {
     renderChrome();
     expect(screen.getByTestId('topbar')).toBeInTheDocument();
     const brand = screen.getByTestId('topbar-brand');
-    expect(within(brand).getByText('Overdeck')).toHaveClass('max-sm:hidden');
+    expect(within(brand).getByText('Overdeck')).toHaveClass('max-lg:hidden');
     const search = screen.getByTestId('topbar-search');
-    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-sm:hidden');
-    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-sm:hidden');
+    expect(search).toHaveClass('flex-1', 'basis-0');
+    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-[899px]:hidden');
+    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-lg:hidden');
+  });
+
+  it('reads the header tokens on the bar and its controls, and never on an element that holds a menu (PAN-7134 D-3)', () => {
+    renderChrome();
+    const bar = screen.getByTestId('topbar');
+    expect(bar).toHaveClass('bg-chrome', 'border-chrome-border');
+    for (const testId of ['topbar-open-navigation', 'topbar-brand', 'topbar-search', 'topbar-theme', 'topbar-activity-feed']) {
+      expect(screen.getByTestId(testId)).toHaveClass('chrome-control');
+    }
+    expect(screen.getByTestId('topbar-search')).toHaveClass('bg-chrome-field');
+    // Each marker stands for a component that renders its menu beside its trigger, so header
+    // colors on anything around it would put white text on a white menu.
+    const components = bar.querySelectorAll('[data-testid^="mock-"]');
+    expect(components.length).toBeGreaterThan(10);
+    for (const component of components) expect(component.closest('.chrome-control'), component.getAttribute('data-testid')!).toBeNull();
   });
 
   it('hosts the quota, auto-resume, stopped-agents, old-account and system-controls sections in the health dot', () => {

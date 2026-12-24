@@ -33,7 +33,7 @@ import { formatUatMarker } from '../../../lib/cloister/uat-verdict-marker.js';
 import { bumpIssuePrTabCacheGeneration } from '../../../dashboard/server/services/pr-tab-cache.js';
 import { postReviewVerdict } from '../../../lib/cloister/pr-review-verdict.js';
 import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verdictCallerFromEnv } from '../../../lib/cloister/verdict-caller.js';
-import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
+import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
@@ -240,8 +240,9 @@ async function recordVerdict(
   }
 
   // PAN-4753 WI-5: a review reads the feature workspace, else the strike
-  // workspace (`feature-<id>-strike` on `strike/<id>`).
-  const featureWorkspace = getIssueWorkspacePath(normalizedIssueId);
+  // workspace (`feature-<id>-strike` on `strike/<id>`). PAN-7003: a worktree recorded with
+  // `pan review request --workspace` stands in for the feature workspace.
+  const featureWorkspace = getReviewWorkspacePath(normalizedIssueId);
   const reviewTarget = role === 'review' && !(featureWorkspace && existsSync(featureWorkspace))
     ? resolveReviewTarget(normalizedIssueId)
     : null;
@@ -607,6 +608,8 @@ async function recordVerdict(
         kind: 'review',
         reason,
         source: 'pan-specialists-done',
+        // PAN-7274: the row below asks for something else, so the undelivered-feedback patrol leaves this entry alone.
+        details: { ownRow: true },
       });
       // This runs in the reviewer's CLI process, which has no activity store,
       // so the needs-you entry goes to the dashboard over HTTP.
@@ -636,31 +639,22 @@ async function recordVerdict(
       await withFeedbackDeadline(deliverReviewVerdictFeedback({
         issueId: normalizedIssueId,
         verdict: options.status,
+        // PAN-7003: the report, the feedback file and the journal are in the reviewed folder.
+        workspacePath,
         notes: options.notes,
         prUrl: artifact.url,
         ...(options.runId ? { runId: options.runId } : {}),
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (err instanceof FeedbackDeliveryTimeoutError) {
-        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
-        await surfaceIssueFeedbackNeedsYou(
-          normalizedIssueId,
-          `Review feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline before the keyed retry contract settled; the verdict is on ${artifact.url} and retry remains required.`,
-          {
-            specialist: 'review-agent',
-            retryable: true,
-            source: 'specialists-done-timeout',
-            ...(options.runId ? { runId: options.runId } : {}),
-          },
-          options.runId ? { id: `review-feedback-timeout:${normalizedIssueId}:${options.runId}` } : {},
-        );
-      }
-      recordFeedbackUndelivered(workspacePath, {
+      // PAN-7274: the entry is what raises Needs-you, once nobody has reacted.
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
+      await reportUndeliveredFeedback(workspacePath, {
         issueId: normalizedIssueId,
         kind: 'review',
-        reason: `Review feedback delivery did not finish: ${message}`,
+        reason: `Review feedback delivery did not finish: ${message}. The verdict is on ${artifact.url}`,
         source: 'pan-specialists-done',
+        ...(options.runId ? { details: { runId: options.runId } } : {}),
       });
       console.warn(chalk.yellow(`Could not deliver review feedback: ${message}`));
     }
@@ -704,15 +698,13 @@ async function recordVerdict(
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (err instanceof FeedbackDeliveryTimeoutError) {
-        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
-        await surfaceIssueFeedbackNeedsYou(
-          normalizedIssueId,
-          `UAT failure feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline; the verdict is on ${artifact.url} and the work agent may not have been told.`,
-          { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
-          uatAnchor ? { id: `uat-feedback-timeout:${normalizedIssueId}:${uatAnchor}` } : {},
-        );
-      }
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
+      await reportUndeliveredFeedback(workspacePath, {
+        issueId: normalizedIssueId,
+        kind: 'uat',
+        reason: `UAT feedback delivery did not finish: ${message}. The verdict is on ${artifact.url}`,
+        source: 'pan-specialists-done',
+      });
       console.warn(chalk.yellow(`Could not deliver UAT failure feedback: ${message}`));
     }
   }

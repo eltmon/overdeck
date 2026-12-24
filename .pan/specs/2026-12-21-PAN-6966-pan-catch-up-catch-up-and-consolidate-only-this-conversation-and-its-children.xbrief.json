@@ -1,0 +1,663 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T06:12:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6966: /pan-catch-up: catch up and consolidate only this conversation and its children",
+    "updated": "2026-12-21T06:18:34.036Z"
+  },
+  "plan": {
+    "id": "pan-6966",
+    "title": "/pan-catch-up: catch up and consolidate only this conversation and its children",
+    "status": "running",
+    "uid": "e5b16ca7-8150-4151-8aa9-1c90240ec06f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T06:12:19Z",
+    "updated": "2026-12-21T06:18:34.036Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6966",
+        "label": "PAN-6966",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "cli",
+      "skills",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "pan-consolidate-conversations takes over every conversation in a project, which is too wide when the operator wants to tidy one work stream. There is no skill for 'this conversation and everything it started' and no deterministic way to list that set.",
+      "Proposal": "Add a read-only verb, pan conv tree [<conv>] [--json], that treats the root's /clear chain as self (never archived), walks five recorded child edges (/clear, handoff target, critic, parent or original parent, starter) from the root over all local rows including archived ones, excludes ancestors and siblings, and attaches workers, linked-machine entries, issues (row, worker and transcript-launched) and PR links. Add the /pan-catch-up workflow skill on top of it: running checks, digest and live verification, DROP or CONTINUE per work stream with strict close rules, archive through pan conversations archive, and a ledger plus four-line summaries. Update the pan-conversations wrapper skill, the composer manifest, the synced-skills fixture, the CLI and feature docs, the consolidate skill and the changelog.",
+      "NonGoals": "- No new HTTP route, MCP tool or dashboard UI.\n- No conversation liveness or mid-turn probe inside pan conv tree; the skill decides 'running' (worker and issue-agent isAlive is in scope).\n- No reading or archiving of linked-machine conversations or stand-in workers.\n- No transcript scanning for harnesses other than Claude Code (they report not-scanned).\n- No behavior change to pan-consolidate-conversations beyond the cross-link.\n- The skill never merges, deep-wipes, rebases or force-pushes, and never closes a PR or issue the tree did not open.\n- No edits to src/lib/overdeck/conversations.ts.\n- pan conv tree writes no database row, file or tracker state."
+    },
+    "autoDecisions": [
+      {
+        "summary": "pan conv tree reads the local database and files, not GET /api/conversations",
+        "rationale": "The API list excludes archived rows (a walk through an archived handoff would stop), caps at 1000 rows and needs the dashboard; show and jsonl already read locally, and no new route or scope row is needed."
+      },
+      {
+        "summary": "Follow started_by_conversation_id as a child edge only when the child has no parent and no original parent",
+        "rationale": "pan handoff --fresh and agent-started conversations write no parent link (PAN-6840); the existing close-out rule says a parent link wins over the starter."
+      },
+      {
+        "summary": "Follow original_parent_conversation_id when parent_conversation_id is null",
+        "rationale": "'Move to main list' (conversation-detach.ts) clears the parent but keeps operational ancestry there."
+      },
+      {
+        "summary": "A node from which the root is reachable is an ancestor and never in the tree, even inside a cycle; the cycle is reported in warnings",
+        "rationale": "The skill must never archive an ancestor; excluding is the safe resolution of an ambiguous cycle."
+      },
+      {
+        "summary": "Exclude non-root agent-/planning-/specialist- rows from conversation nodes; show pipeline agents under their issue",
+        "rationale": "Matches listConversations; archiving a pipeline agent row from the skill would stop a pipeline agent."
+      },
+      {
+        "summary": "The composer manifest gains pan-conversations-tree; /pan-catch-up is verified through synced-skills.txt",
+        "rationale": "The generated manifest comes from the CLI registry only; skills reach the composer through the Skills group, like pan-consolidate-conversations."
+      },
+      {
+        "summary": "Document the skill in features/skills.mdx and features/conversations.mdx instead of configuration/skills.mdx",
+        "rationale": "configuration/skills.mdx documents skill settings and has no skill list; the bundled-skill table and the consolidation docs live in the features pages."
+      },
+      {
+        "summary": "Verify the skill set through tests/fixtures/synced-skills.txt rather than pan skills list",
+        "rationale": "pan skills list shows installed skills after pan sync from the deployed build, which a workspace branch cannot change."
+      },
+      {
+        "summary": "Scan only Claude Code transcripts for launched issues; other harnesses report transcript.status not-scanned",
+        "rationale": "Each harness has its own transcript format; reporting not-scanned avoids presenting 'nothing launched' as a fact."
+      },
+      {
+        "summary": "The skill closes only PRs/issues the tree demonstrably opened and never drops a pipeline issue with an open PR",
+        "rationale": "The issue forbids closing what the tree did not open; issueId and sweep-inferred branch links do not prove authorship, and cancelling live pipeline work is an operator decision."
+      },
+      {
+        "summary": "Credit tstack with a header line in the skill; no upstream-ports.json record",
+        "rationale": "upstream-ports.json tracks file ports with provenance headers; the skill restates ideas and copies no text."
+      },
+      {
+        "summary": "Archive through pan conversations archive <name>",
+        "rationale": "Same dashboard route as the menu, with credentials handled by the CLI; no raw curl with an Origin header."
+      },
+      {
+        "summary": "The root's /clear chain (cleared_to forward and backward) is 'self': walked, marked self: true, never archived",
+        "rationale": "pan conv current resolves a cleared session to its original row, so the live post-/clear row would otherwise be a child the skill could archive while running in it."
+      },
+      {
+        "summary": "Stop workers with the MCP tool task_cancel, never pan kill",
+        "rationale": "pan kill appends a pause intervention to the issue and may tear down the workspace Docker stack (src/cli/commands/kill.ts)."
+      },
+      {
+        "summary": "Close an issue only when the tree opened it and it has no workspace",
+        "rationale": "The close-out reaper deletes a closed issue's workspace including untracked files (project memory closed-issue-reaper-deletes-workspace)."
+      },
+      {
+        "summary": "Skill triggers avoid bare 'catch up'/'catch me up'",
+        "rationale": "tstack's catch-up pack (PAN-6964) answers those; two skills on one phrase would collide."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "19 files across 9 directories, but only three code subsystems (src/lib/conversations, src/lib/overdeck, src/cli). The rest are surfaces the issue's acceptance requires in the same change: the generated composer manifest (packages/contracts, contract-gated with the new verb), the pan-conversations wrapper skill (lint requires it with the CLI change), the new skill plus its synced-skills fixture (tests/fixtures), and the CLI, feature and changelog docs. A sibling issue for the skill alone would ship a skill that names a verb that does not exist yet; the docs items are leaves with no shared files.",
+      "canonicalFilename": "2026-12-21-PAN-6966-pan-catch-up-catch-up-and-consolidate-only-this-conversation-and-its-children.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "tree-builder",
+        "title": "Pure conversation scope-tree module (edges, ancestors, workers, issues)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6966",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/conversation-scope-tree.ts",
+            "src/lib/conversations/__tests__/conversation-scope-tree.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/conversation-scope-tree.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-scope-tree.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "tree-rows",
+            "conv-tree-cli"
+          ],
+          "acJustification": "Six criteria: the clear-chain rule was added after review because pan conv current resolves to the pre-/clear row; each criterion is one scope rule."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6966.md WI-1 and sections 4.2-4.3. Create src/lib/conversations/conversation-scope-tree.ts (pure, no I/O) exporting ScopeTreeRow, ScopeRelation, ScopeTreeConversation, ScopeTreeResult, collectTreeConversations(rootUuid, rows), collectTreeWorkers(keys, workers), conversationParentKeys(conv) and collectTreeIssues(input) with the exact signatures in WI-1. Edge priority: 1 cleared_to (clear-continuation), 2 handoff_target (handoff), 3 critic_of (critic), 4 parent or original parent when parent is null (lane if laneKey else successor), 5 starter only when the child has no parent and no original parent (started). First compute the root's clear chain (cleared_to followed forward and backward); chain members are self nodes at depth 0 with relation 'clear-chain' (root keeps 'root') and self: true. Compute the ancestor set from all chain members (inverse edges) minus the chain; BFS from every chain member, children sorted by (edge priority, createdAt, number); a child in the ancestor set is skipped and reported as { kind: 'cycle', name, via }; dangling cleared_to/handoff_target UUIDs go to missing. Drop non-root rows named agent-*, planning-*, specialist-*. Workers match lower-cased parentId against conversationParentKeys output or already-collected worker ids until stable. Write the WI-1 test cases with plain row literals."
+        },
+        "items": [
+          {
+            "id": "tree-builder.ac1",
+            "title": "Given root P with a handoff child H, H's /clear continuation C, a critic lane K and a started child F, when collectTreeConversations runs, then it returns P, H, K, F, C with relations root, handoff, critic, started, clear-continuation and depths 0, 1, 1, 1, 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-builder.ac2",
+            "title": "Given rows for P's sibling, parent and grandparent, when the tree is collected from P, then none of them is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-builder.ac3",
+            "title": "Given P0 cleared to root P and P cleared to P1, when the tree is collected from P, then P0, P and P1 are returned with self true at depth 0 and a handoff child of P0 is returned at depth 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-builder.ac4",
+            "title": "Given a cycle where A is P's child and P's parent, when the tree is collected from P, then A is absent, warnings contains { kind: 'cycle', name: 'A' } and the call returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-builder.ac5",
+            "title": "Given a cleared_to pointer to a UUID with no row, when the tree is collected, then missing contains one entry with field clearedToConvId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-builder.ac6",
+            "title": "Given a worker whose parentId is CONV-<P name> in upper case and a second worker whose parentId is the first worker's id, when collectTreeWorkers runs, then it returns both and excludes an unrelated worker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-rows",
+        "title": "Lean database read of conversation link columns, archived rows included",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-tree-rows.ts",
+            "src/lib/overdeck/__tests__/conversation-tree-rows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-tree-rows.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-tree-rows.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/overdeck/conversation-tree-rows.ts exporting listScopeTreeRows(): ScopeTreeRow[] (type imported from src/lib/conversations/conversation-scope-tree.ts). One SELECT over conversations with WHERE c.origin <> 'vault' ORDER BY c.created_at, c.rowid returning rowid, id and the link columns listed in WI-2; map integer ms timestamps to ISO with toIso from conversations.ts. Do not edit src/lib/overdeck/conversations.ts. Test with setupOverdeckTestDb and the real doors createConversation, setClearedToConvId and recordConversationHandoff (pattern: conversation-detach.test.ts)."
+        },
+        "items": [
+          {
+            "id": "tree-rows.ac1",
+            "title": "Given an archived conversation row, when listScopeTreeRows runs, then it returns that row with an ISO archivedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-rows.ac2",
+            "title": "Given a row whose origin is vault, when listScopeTreeRows runs, then that row is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-rows.ac3",
+            "title": "Given H cleared to C via setClearedToConvId and P handed off to H via recordConversationHandoff, when listScopeTreeRows runs, then H.clearedToUuid equals C's id and P.handoffTargetUuid equals H's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-rows.ac4",
+            "title": "Given a critic lane created with criticOfName P, when listScopeTreeRows runs, then its criticOfUuid equals P's id and its parentUuid is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-launches",
+        "title": "Claude Code transcript scanner for issues a conversation launched",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/transcript-launches.ts",
+            "src/lib/conversations/__tests__/transcript-launches.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/transcript-launches.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "transcript-launches.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and section 4.4. Create src/lib/conversations/transcript-launches.ts with launchesInTranscriptLine(line): string[] (never throws) and async readTranscriptLaunches(path): Promise<string[]> streaming with node:readline over createReadStream, de-duplicating and upper-casing in first-seen order, returning [] when unreadable. Only assistant records' tool_use blocks count: Bash commands split into segments on &&, ||, ;, |, newline, $( and (, leading NAME=value assignments dropped; a segment starting 'pan start ' yields its first issue-shaped token; a segment starting 'pan handoff ' yields the --issue value; a tool named /(^|__)start_issue$/ yields input.issueId. Issue shape: /^[A-Za-z][A-Za-z0-9]*-\\d+$/."
+        },
+        "items": [
+          {
+            "id": "transcript-launches.ac1",
+            "title": "Given assistant Bash tool_use lines running 'pan start PAN-12', 'cd x && pan start --plan auto pan-13' and 'FOO=1 pan start MIN-4', when launchesInTranscriptLine runs, then it returns PAN-12, PAN-13 and MIN-4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-launches.ac2",
+            "title": "Given 'pan handoff self \"focus\" --issue PAN-14', '--issue=PAN-15' and an mcp__overdeck__start_issue call with issueId PAN-16, when scanned, then each yields its issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-launches.ac3",
+            "title": "Given 'pan tell x \"run pan start PAN-2\"', a user record and a tool_result mentioning pan start, and a malformed line, when scanned, then each returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-launches.ac4",
+            "title": "Given a temp transcript file that launches one issue twice, when readTranscriptLaunches runs, then it returns that id once, and a missing path returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conv-tree-cli",
+        "title": "pan conv tree verb with wrapper-skill lines and regenerated composer manifest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6966",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/conversations/tree.ts",
+            "src/cli/commands/conversations/index.ts",
+            "src/cli/commands/worker.ts",
+            "src/cli/commands/conversations/__tests__/tree.test.ts",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/tree.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tree.test.ts passes",
+            "lint-slash-commands reports no drift",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "catch-up-skill",
+            "docs-cli"
+          ],
+          "parallelSafeReason": "Its files (tree.ts, conversations/index.ts, worker.ts export, pan-conversations SKILL.md, the generated manifest, tree.test.ts) overlap no other item; it runs after its three blockers finish."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and sections 4.5-4.7. Create src/cli/commands/conversations/tree.ts with TreeCliDeps, buildTreeOutput(target, deps) and treeAction(target, opts, overrides) as specified; assemble the exact JSON contract of section 4.5 (top-level keys root, conversations, workers, linked, issues, pullRequests, missing, warnings) and the human output of 4.6. Root resolution and exit codes per 4.7 (no arg/self/current/. -> resolveCurrentConversation, null -> exit 1; digits -> number; else exact name; not found -> exit 2). Conversation state = archived|active|ended from the row; transcript scanned only for claude-code or null harness, else status not-scanned. Export livenessLabel from src/cli/commands/worker.ts (add 'export' only) and use it for worker and issue-agent state. Register the 'tree [conv]' subcommand after the current block in conversations/index.ts with the exact description in WI-4. Update sync-sources/skills/pan-conversations/SKILL.md (Commands line, description verb list, trigger 'conv tree', Notes bullet). Regenerate the manifest with node scripts/generate-slash-commands.mjs --from-source and commit it. Write tree.test.ts with the acceptance fixture built through createConversation, recordConversationHandoff and setClearedToConvId on setupOverdeckTestDb, injecting workers, stand-ins, remote lanes, PR links and liveness. Every conversation node carries self (true for the root and its clear chain)."
+        },
+        "items": [
+          {
+            "id": "conv-tree-cli.ac1",
+            "title": "Given G -> P -> handoff H -> /clear C, critic K of P, sibling S under G and a worker with parentId conv-P, when buildTreeOutput runs for P, then the JSON conversations names are exactly P, H, K, C, the worker is present, and G, S and an unrelated worker are absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-tree-cli.ac2",
+            "title": "Given any tree, when buildTreeOutput returns JSON, then it has exactly the top-level keys root, conversations, workers, linked, issues, pullRequests, missing, warnings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-tree-cli.ac3",
+            "title": "Given an unknown target, when the verb runs, then it exits 2; given no target and no current conversation, then it exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-tree-cli.ac4",
+            "title": "Given a codex-harness tree member and a dismissed PR link, when the tree is built, then the member has transcript.status not-scanned with launchedIssues [] and the dismissed link is absent while an open created link appears with state open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-tree-cli.ac5",
+            "title": "Given the regenerated manifest, when bash scripts/lint-slash-commands.sh --from-source runs, then it reports no drift and composer-commands.generated.ts contains the id pan-conversations-tree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "catch-up-skill",
+        "title": "The /pan-catch-up workflow skill and synced-skills fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-catch-up/SKILL.md",
+            "tests/fixtures/synced-skills.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/fixtures/synced-skills.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "synced-skills.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and section 6. Write sync-sources/skills/pan-catch-up/SKILL.md with the exact frontmatter of section 6 and a body following the outline: credit line 'Adapted from t3dotgg/tstack skills/catch-up (MIT). Ideas restated, not copied.', a Rules section, seven Steps (map with pan conv tree --json, running checks citing pan-consolidate-conversations step 3, digest citing step 4, live verification, work streams, DROP/CONTINUE with the close rule and the pipeline-issue exception, archive with pan conversations archive <name>). Rules: never archive a self node, an ancestor or a system conversation; stop workers only with the MCP tool task_cancel after a done/failed report, never pan kill; close an issue only when the tree opened it and it has no workspace; read PR state with pan show <issue> --json or one gh pr view <url> --json state,mergedAt,closedAt, never pan pr wait. Triggers exclude bare 'catch up'/'catch me up' (tstack pack PAN-6964 owns them)., a Report section with the ledger columns and four-line summaries, and See also. Write every sentence fresh; do not fetch or copy tstack. Add pan-catch-up to tests/fixtures/synced-skills.txt between pan-browser and pan-close (UPDATE_FIXTURES=1 npx vitest run tests/fixtures/synced-skills.test.ts)."
+        },
+        "items": [
+          {
+            "id": "catch-up-skill.ac1",
+            "title": "Given the new SKILL.md, when grepped, then it contains 'Adapted from t3dotgg/tstack skills/catch-up (MIT)', 'pan conv tree --json', 'Never merge' and 'Never close a PR or issue the tree did not open'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catch-up-skill.ac2",
+            "title": "Given the new SKILL.md, when grepped, then it contains 'When in doubt, CONTINUE', the ledger header '| Node | What it owned | State now | What this conversation owns now |' and 'pan unarchive-conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catch-up-skill.ac3",
+            "title": "Given the skill text, when grepped, then it contains 'task_cancel' and 'Never use `pan kill` here', names pan conversations archive <name> for archiving, and states that a pipeline issue with an open PR is carried to the operator as a question instead of dropped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catch-up-skill.ac4",
+            "title": "Given tests/fixtures/synced-skills.txt with pan-catch-up added, when npx vitest run tests/fixtures/synced-skills.test.ts runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cli",
+        "title": "CLI reference for pan conv tree",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/conversation-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In cli/conversation-commands.mdx add the pan conv tree [conv] table row after the pan conv current row and a '### pan conv tree' section before '### pan conv pull' describing the five links followed, archived rows walked and shown, siblings and ancestors never included, linked-machine entries listed and not read, the --json option table, state values active|ended|archived and the JSON top-level keys."
+        },
+        "items": [
+          {
+            "id": "docs-cli.ac1",
+            "title": "Given cli/conversation-commands.mdx, when read, then it has a table row for 'pan conv tree [conv]' and a '### pan conv tree' heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cli.ac2",
+            "title": "Given the new section, when read, then it lists the JSON top-level keys root, conversations, workers, linked, issues, pullRequests, missing, warnings and the state values active, ended and archived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cli.ac3",
+            "title": "Given the edited page, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skill",
+        "title": "Skill docs, consolidate cross-link and changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T06:12:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skills.mdx",
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-consolidate-conversations/SKILL.md",
+            "changelog.d/pan-6966.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add the pan-catch-up row to the Overdeck Operations table in features/skills.mdx after pan-docs; add '## Catching up one conversation tree' to features/conversations.mdx between '### Undoing it' and '## Resuming a stopped conversation' with the four subsections listed, plus the one-sentence pointer in the Consolidating conversations intro; add the cross-link sentence and See also bullet to sync-sources/skills/pan-consolidate-conversations/SKILL.md; create changelog.d/pan-6966.md with the exact #### New entry in WI-7."
+        },
+        "items": [
+          {
+            "id": "docs-skill.ac1",
+            "title": "Given features/skills.mdx, when read, then the Overdeck Operations table has a pan-catch-up row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac2",
+            "title": "Given features/conversations.mdx, when read, then it has a '## Catching up one conversation tree' section and the Consolidating conversations intro links to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac3",
+            "title": "Given the consolidate skill, when grepped, then it contains '/pan-catch-up' and a See also bullet for pan-catch-up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac4",
+            "title": "Given changelog.d/pan-6966.md, when npm run lint:docs runs, then it exits 0 and the file has one '#### New' heading with one bullet linking #6966",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tree-builder",
+        "to": "tree-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-builder",
+        "to": "conv-tree-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-rows",
+        "to": "conv-tree-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-launches",
+        "to": "conv-tree-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "conv-tree-cli",
+        "to": "catch-up-skill",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

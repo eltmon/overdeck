@@ -17,6 +17,8 @@ import { pickViewer } from '../viewers/viewer-router'
 import styles from '../../Stage/stage.module.css'
 import type { PaneWrapperProps } from '../../Stage/types'
 import { EditorBar } from '../edit/EditorBar'
+import { popoutDeckKey } from '../../Stage/paneWindows/messages'
+import { openPaneWindow } from '../../Stage/paneWindows/openPaneWindow'
 import { useStageDeck } from '../../Stage/StageDeckContext'
 import { useWorkDockStore } from '../../dock/workDockStore'
 import { useRootLabel } from '../rootForConversation'
@@ -39,16 +41,21 @@ import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
 import { CodeAtRefPane } from './CodeAtRefPane'
+import { usePlanVerdict } from '../../xbrief/usePlanVerdict'
+import { usePlanDrafts } from '../../xbrief/planDrafts'
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; missing?: boolean }
   | { status: 'stale' }
   | { status: 'ready'; result: ExplorerReadFileResult }
 
 // PAN-5188's viewer host: images, PDFs, audio, fonts, tables, archives and
 // large text. Its viewers lazy-load in turn (PAN-5188 D-1, the §6.7 seam).
 const FileViewer = lazy(() => import('../viewers/FileViewer'))
+// PAN-7058: an xBRIEF plan opens in the plan viewer; its JSON is the other view.
+const PlanPane = lazy(() => import('../../xbrief/PlanPane'))
+const PLAN_VIEW_LABELS = { edit: 'JSON', preview: 'Plan' }
 
 function Placeholder({ title, hint, testId }: { title: string; hint?: string; testId: string }) {
   return (
@@ -80,6 +87,7 @@ function CodePaneForFile({
 }) {
   const key = draftKey(rootId, path)
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
+  const [reload, setReload] = useState(0)
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on')
   // The pane spec holds the view (PAN-6389 D1); local state covers a pane that is not in the store.
   const [localView, setLocalView] = useState<CodePaneView | null>(null)
@@ -127,14 +135,13 @@ function CodePaneForFile({
           setLoad({ status: 'stale' })
           return
         }
-        const message =
-          explorerErrorCode(error) === 'NOT_FOUND' ? 'This file no longer exists.' : explorerErrorMessage(error)
-        setLoad({ status: 'error', message })
+        const missing = explorerErrorCode(error) === 'NOT_FOUND'
+        setLoad({ status: 'error', message: missing ? 'This file no longer exists.' : explorerErrorMessage(error), missing })
       })
     return () => {
       cancelled = true
     }
-  }, [rootId, path, key, setExternal])
+  }, [rootId, path, key, setExternal, reload])
 
   // Reveal the line content search asked for (D-C23): once on mount and once
   // per new nonce, not again when the editor remounts after the diff closes.
@@ -199,6 +206,9 @@ function CodePaneForFile({
     editor.revealPositionInCenter(position)
     editor.focus()
   }, [editor, diff])
+
+  const planDraft = usePlanDrafts((s) => s.drafts[key])
+  const verdict = usePlanVerdict(path, load.status === 'ready' && load.result.kind === 'text' ? (text ?? load.result.text) : undefined)
 
   const rootRef = parseRootId(rootId)
   const isProjectRoot = rootRef?.kind === 'project'
@@ -330,10 +340,41 @@ function CodePaneForFile({
     onForward: () => stepPreviewHistory(selfRef, 'forward'),
   }
 
-  if (load.status === 'stale' || statusStale) {
+  // PAN-7058: a tab can hold plan edits for a file its root does not have, or for a root that is gone. Keep them in view.
+  const stale = load.status === 'stale' || statusStale
+  const missing = load.status === 'error' && load.missing === true
+  if (planDraft && (stale || missing)) {
+    const where = stale ? 'This file’s workspace no longer exists.' : `${rootLabel} doesn’t have this file.`
+    const what = planDraft.copy
+      ? `Your edits to the copy ${planDraft.copy.name} are here. Export them to keep them.`
+      : stale
+        ? 'Your unsaved plan edits are here. Export a copy to keep them.'
+        : 'Your unsaved plan edits are here, and Save to file creates it.'
+    return (
+      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip" data-testid="code-pane-plan-missing">
+        <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-warning-foreground">
+          {where} {what}
+        </p>
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
+            <PlanPane
+              rootId={rootId}
+              path={path}
+              plan={planDraft.base}
+              text={planDraft.text}
+              writable
+              exportOnly={stale}
+              onCreated={stale ? undefined : () => setReload((n) => n + 1)}
+            />
+          </Suspense>
+        </div>
+      </div>
+    )
+  }
+  if (stale) {
     return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
   }
-  if (load.status === 'loading') return <Placeholder title="Loading…" testId="code-pane-loading" />
+  if (load.status === 'loading' || verdict === 'checking') return <Placeholder title="Loading…" testId="code-pane-loading" />
   if (load.status === 'error') return <Placeholder title="Couldn’t open file" hint={load.message} testId="code-pane-error" />
   const { result } = load
   const viewer = pickViewer(path, result)
@@ -349,8 +390,11 @@ function CodePaneForFile({
     )
   }
   const viewerPreview = viewer.kind !== 'text' && viewer.textEditable
-  const previewable = viewerPreview || isMarkdownPath(path)
-  const view = chosenView ?? (viewerPreview ? 'preview' : 'edit')
+  // Unsaved plan edits stay reachable when the file on disk stops being a valid plan.
+  const plan = verdict?.plan !== undefined ? verdict : planDraft ? { plan: planDraft.base, text: planDraft.text } : null
+  const isPlan = plan !== null
+  const previewable = viewerPreview || isPlan || isMarkdownPath(path)
+  const view = chosenView ?? (viewerPreview || isPlan ? 'preview' : 'edit')
   const showPreview = previewable && view === 'preview'
   // Compare shows the disk text only while the banner reports it.
   const diskDiff = diff === 'disk' && externalState.kind === 'changed' ? externalState.diskText : undefined
@@ -367,6 +411,7 @@ function CodePaneForFile({
         onReveal={onReveal}
         previewable={previewable}
         view={view}
+        viewLabels={isPlan ? PLAN_VIEW_LABELS : undefined}
         onView={setView}
         wordWrap={wordWrap}
         onToggleWrap={toggleWrap}
@@ -388,6 +433,11 @@ function CodePaneForFile({
         onOverwrite={onOverwrite}
         onOpen={onOpenRenamed}
       />
+      {verdict?.notice !== undefined ? (
+        <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-warning-foreground" data-testid="code-pane-invalid-plan">
+          {showPreview && plan ? 'The file on disk is no longer a valid plan. Your unsaved edits are here. Export a copy to keep them.' : verdict.notice}
+        </p>
+      ) : null}
       {/* PAN-5290 C-D9: the editor bar on project and edit-workspace roots only. */}
       {isProjectRoot || rootRef?.kind === 'workspace' ? (
         <EditorBar rootId={rootId} deckKey={workspaceId} path={path} paneId={pane.paneId} onStale={markStale} />
@@ -408,6 +458,24 @@ function CodePaneForFile({
             onSaveShortcut={save.saveNow}
             onMount={onDiffMount}
           />
+        </div>
+      ) : showPreview && plan ? (
+        <div className="min-h-0 flex-1" data-testid="code-pane-plan">
+          <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
+            <PlanPane
+              rootId={rootId}
+              path={path}
+              plan={plan.plan}
+              text={plan.text}
+              writable={writable}
+              // A tab in its own window is already there.
+              onOpenWindow={
+                workspaceId.startsWith(popoutDeckKey(''))
+                  ? undefined
+                  : (place) => void openPaneWindow(workspaceId, pane, { kind: 'pane' }, place)
+              }
+            />
+          </Suspense>
         </div>
       ) : showPreview && viewerPreview ? (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="code-pane-viewer">

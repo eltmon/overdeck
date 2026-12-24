@@ -29,9 +29,14 @@ import { loadCloisterConfig } from '../cloister/config.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { recordFeatureRegistryLifecycle } from '../registry/feature-registry-population.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
+import { isTrackerIssueClosed, readLiveTrackerIssueState } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { githubIssueWrite, githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
+import { overdeckClosedOut } from './ticket-close-out.js';
+import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
+import { appendPipelineEntry, readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
@@ -42,6 +47,7 @@ import {
 } from '../telemetry/pipeline.js';
 import { acceptFlagFor, buildAbandonedDodGate, buildResidueDodGate, describeTeardownObserved, DOD_ROWS, type DodGateResult, type DodRowId, type DodRowResult } from './dod.js';
 import { verifyBranchMergedImpl } from './verify-merged.js';
+import { removeLocalPlan } from '../xbrief/local-plan-store.js';
 import { runGh } from '../github-quota/run-gh.js';
 
 function trackerName(ctx: LifecycleContext, fallback: string): string {
@@ -163,6 +169,12 @@ export function closeOut(
     const start = Date.now();
     const allSteps: StepResult[] = [];
 
+    // 1. Collect residue evidence BEFORE building the gate (if residue disposition)
+    const abandon = opts.abandonDisposition;
+    const residue = opts.residueDisposition;
+    let residueEvidence: string[] = [];
+    let trackerClosedEvidence: string[] = [];
+
     // PAN-3025: idempotent short-circuit for already-completed close-out ceremony.
     // Fail closed: on any error, proceed to the gate (null = not-confirmed-complete).
     const closedOutAt = yield* Effect.promise(() =>
@@ -177,12 +189,27 @@ export function closeOut(
       return buildResult('close-out', ctx.issueId, allSteps, start);
     }
 
+    // PAN-7293: asked before anything is cleaned up. An issue that cannot be checked now keeps its workspace, and
+    // close-out can run again; one whose GitHub number is something else is closed out in Overdeck only.
+    const write = ctx.github ? yield* Effect.promise(() => githubIssueWrite(ctx.issueId)) : null;
+    if (write && !write.may && write.kind === 'unknown') {
+      allSteps.push(stepFailed('close-out:github-issue', `Stopped before any cleanup. ${write.reason}`));
+      return buildResult('close-out', ctx.issueId, allSteps, start);
+    }
+    const leftOpen = write && !write.may && write.kind === 'other' ? write.reason : null;
 
-    // 1. Collect residue evidence BEFORE building the gate (if residue disposition)
-    const abandon = opts.abandonDisposition;
-    const residue = opts.residueDisposition;
-    let residueEvidence: string[] = [];
-    let trackerClosedEvidence: string[] = [];
+    // PAN-7108: a kept ticket's close-out artifact (the workspace) went with it on a
+    // prior run. Without this, a second run fails the gate instead of repeating success.
+    // A missing or unreadable merge falls through to the gate below, which refuses as
+    // it does today.
+    if (!abandon && !residue && (leftOpen !== null || trackerOwnsStatus(ctx.issueId)) && overdeckClosedOut(ctx.projectPath, ctx.issueId)) {
+      const verdict = yield* Effect.promise(() => readForgeMergeVerdict(() => readRepoLandingEvidence(ctx.issueId)));
+      if (verdict.kind === 'complete') {
+        allSteps.push(stepSkipped('close-out:idempotent', [`No workspace left to clean up. ${leftOpen ?? 'The tracker owns this ticket\'s status.'}`]));
+        allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
+        return buildResult('close-out', ctx.issueId, allSteps, start);
+      }
+    }
 
     if (residue) {
       // Pre-verify tracker is closed for residue disposition
@@ -319,6 +346,15 @@ export function closeOut(
       }
     }
 
+    // PAN-7304: right before anything is deleted, the tracker that holds the ticket must answer for exactly this one.
+    if (!opts.tracker) {
+      const noAnswer = yield* Effect.promise(() => readLiveTrackerIssueState(ctx.issueId).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0]));
+      if (noAnswer !== null) {
+        allSteps.push(stepFailed('close-out:ticket', `Stopped before any cleanup: the tracker gave no clear answer about ${ctx.issueId}: ${noAnswer}`));
+        return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+      }
+    }
+
     // 3. Move PRD + archive workspace artifacts
     // (Note: step numbering adjusted due to upfront residue cleanup)
 
@@ -384,6 +420,7 @@ export function closeOut(
     // would be the state layer by another name.
     const closeReason = abandon
       ? `Closed without landing evidence — disposition recorded: ${abandon.reason}`
+      : ctx.closedBy !== undefined ? `Closed via automatic close-out ceremony: #${ctx.closedBy} closes this issue, and its merge is live`
       : ctx.auto ? 'Closed via automatic close-out ceremony' : 'Closed via close-out ceremony';
     const closeSteps = yield* closeIssue(ctx, {
       tracker: opts.tracker,
@@ -396,10 +433,34 @@ export function closeOut(
       return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
     }
 
+    // PAN-7108: close_out.remove_workspace: false keeps the workspace, so the
+    // journal entry — not its absence — is what the next run (and overdeckClosedOut) read.
+    const kept = leftOpen !== null || trackerOwnsStatus(ctx.issueId);
+    // CodeRabbit (thread 5039870502): appendPipelineEntry never throws and
+    // never reports its own write failure, so a kept close-out must read the
+    // journal back and fail the step rather than claim a completion that was
+    // never persisted — the next run would otherwise find nothing and repeat
+    // the whole ceremony.
+    let completionPersisted = true;
+    if (kept) {
+      const workspace = findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase());
+      if (workspace) {
+        const stamped = appendPipelineEntry(workspace, { type: 'close-out.completed', issueId: ctx.issueId, source: 'close-out' });
+        completionPersisted = readPipelineJournal(workspace).some((entry) => entry.type === 'close-out.completed' && entry.at === stamped.at);
+      }
+    }
+
     // 8. The tracker close IS the terminal marker; the audit went out with it.
-    const markTerminal = stepOk('close-out:mark-pipeline-terminal', [
-      'Tracker issue closed and labelled — the tracker owns terminal state',
-    ]);
+    // One rule (kept, from trackerOwnsStatus) covers both a per-project
+    // status_owner: tracker setting and a ticket gathered from existing PRs
+    // (PAN-6979), so this never re-derives it from the step list.
+    const markTerminal = kept && !completionPersisted
+      ? stepFailed('close-out:mark-pipeline-terminal', 'The close-out.completed journal entry did not persist; run close-out again')
+      : stepOk('close-out:mark-pipeline-terminal', [
+          kept
+            ? leftOpen ? `Closed out in Overdeck only. ${leftOpen}` : 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
+            : 'Tracker issue closed and labelled — the tracker owns terminal state',
+        ]);
     allSteps.push(markTerminal);
     {
       // PAN-3727: clear operator-gate residue (stoppedByUser/paused/troubled)
@@ -520,12 +581,24 @@ function destructiveResetWorkflow(
     const teardownSteps = yield* teardownWorkspace(ctx, {
       deleteWorkspace,
       deleteBranches,
+      discardWork: true,
       workspaceConfig: opts.workspaceConfig,
       projectName: opts.projectName,
     });
     allSteps.push(...teardownSteps);
     const teardownFailed = teardownSteps.some(s => !s.success && !s.skipped);
     progress('Tearing down workspace', teardownFailed ? 'Some steps failed' : 'Workspace torn down', teardownFailed ? 'error' : 'complete');
+    // PAN-7128: a new plan may reuse the item ids, so a wipe with its branches drops the local plan store.
+    if (deleteBranches) {
+      try {
+        removeLocalPlan(ctx.issueId);
+      } catch (error) {
+        // An id that is not an issue id has no store; anything else is worth a line, since old statuses could survive.
+        if (!(error instanceof Error && error.message.includes('is not an issue id'))) {
+          console.warn(`[workflows] could not remove the local plan store of ${ctx.issueId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
 
     stepNum = 2;
     progress('Deleting git branches', `feature/${ctx.issueId.toLowerCase()}`);
@@ -629,7 +702,13 @@ function resetIssueToTodo(ctx: LifecycleContext): Effect.Effect<StepResult> {
 async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'reset:reset-issue';
   try {
+    if (trackerOwnsStatus(ctx.issueId)) {
+      return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
+    }
+
     if (ctx.github) {
+      const refusal = await githubIssueWriteRefusal(ctx.issueId);
+      if (refusal) return stepSkipped(step, [refusal]);
       const { owner, repo, number } = ctx.github;
       // Reopen the issue
       await runGh(
@@ -737,7 +816,13 @@ function resetIssueToCanceled(ctx: LifecycleContext): Effect.Effect<StepResult> 
 async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'cancel:reset-issue';
   try {
+    if (trackerOwnsStatus(ctx.issueId)) {
+      return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
+    }
+
     if (ctx.github) {
+      const refusal = await githubIssueWriteRefusal(ctx.issueId);
+      if (refusal) return stepSkipped(step, [refusal]);
       const { owner, repo, number } = ctx.github;
       await runGh(
         ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', 'wontfix'],

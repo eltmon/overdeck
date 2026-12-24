@@ -13,7 +13,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '../../CommandDeck/ConversationList';
-import { fetchWithTimeout } from '../../../lib/apiFetch';
+import { fetchConversations } from '../../../lib/conversationListFetch';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import {
   filterSpecOnlyPlanned,
@@ -31,11 +31,6 @@ import {
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
 import { useDeckProjects } from './useDeckProjects';
 
-export async function fetchConversations(): Promise<Conversation[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error('Failed to fetch conversations');
-  return res.json();
-}
 
 export interface ProjectMembership {
   /** The project list or the registry has not loaded yet. */
@@ -57,12 +52,14 @@ export interface ProjectScope {
   selectedRegisteredProject: RegisteredProject | undefined;
   resolveConversationProjectName: (conv: Conversation | null | undefined) => string | null;
   membership: ProjectMembership;
+  /** PAN-6397 FR-15: the session trees have answered, so features carry their agents. */
+  sessionTreesLoaded: boolean;
 }
 
 const NO_CONVERSATIONS: Conversation[] = [];
 
 export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
-  const { projectsWithSessions, isFetched: projectsFetched } = useDeckProjects();
+  const { projectsWithSessions, isFetched: projectsFetched, sessionTreesLoaded } = useDeckProjects();
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
   const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError } = useQuery({
     queryKey: ['registered-projects'],
@@ -176,5 +173,6 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
     selectedRegisteredProject,
     resolveConversationProjectName,
     membership,
+    sessionTreesLoaded,
   };
 }

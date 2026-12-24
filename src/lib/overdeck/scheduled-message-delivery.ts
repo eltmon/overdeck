@@ -81,6 +81,7 @@ async function defaultDeliver(name: string, text: string): Promise<DoorResponse>
   return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {
     resolveSessionFile,
     generateAiTitle: async () => {},
+    origin: 'typed', // PAN-7204: the operator's message, held for a usage limit
   }));
 }
 

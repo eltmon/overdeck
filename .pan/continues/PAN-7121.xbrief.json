@@ -1,0 +1,160 @@
+{
+  "version": "1",
+  "issueId": "PAN-7121",
+  "created": "2026-12-23T20:42:26.366Z",
+  "updated": "2026-12-23T22:38:54.236Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-23T22:24:56.655Z"
+    }
+  ],
+  "items": {
+    "author-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T20:42:26.366Z",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "author-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "author-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "author-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "author-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "author-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:06:30.538Z"
+    },
+    "cli-author-output": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T21:06:38.744Z",
+      "doneAt": "2026-12-23T21:20:32.911Z"
+    },
+    "cli-author-output.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:20:32.911Z"
+    },
+    "cli-author-output.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:20:32.911Z"
+    },
+    "cli-author-output.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:20:32.911Z"
+    },
+    "cli-author-output.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:20:32.911Z"
+    },
+    "discard-failed-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T21:20:44.753Z",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "discard-failed-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "discard-failed-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "discard-failed-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "discard-failed-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "discard-failed-handoff.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:29:51.544Z"
+    },
+    "dialog-author-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T21:30:01.754Z",
+      "doneAt": "2026-12-23T21:44:25.214Z"
+    },
+    "dialog-author-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:44:25.214Z"
+    },
+    "dialog-author-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:44:25.214Z"
+    },
+    "dialog-author-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:44:25.214Z"
+    },
+    "dialog-author-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:44:25.214Z"
+    },
+    "dashboard-failed-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T21:44:36.453Z",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "dashboard-failed-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:32:22.925Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7121",
+      "claimedAt": "2026-12-23T22:32:29.845Z",
+      "doneAt": "2026-12-23T22:38:54.235Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:54.235Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:54.235Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:54.235Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:54.235Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5"
+}

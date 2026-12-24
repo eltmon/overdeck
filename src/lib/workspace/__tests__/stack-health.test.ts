@@ -2,13 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Cause, Effect } from 'effect';
+
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({ execFile: vi.fn() }));
 vi.mock('node:child_process', () => ({ execFile: mocks.execFile }));
 
 import {
+  getCachedDockerContainerLifecycleSnapshot,
   recordDockerContainerLifecycleSnapshot,
   resetCachedDockerContainerLifecycleSnapshotForTests,
 } from '../../docker-stats.js';
@@ -403,5 +406,130 @@ describe('collectDockerContainerLifecycleSnapshot host-tools gate (PAN-5168)', (
     expect(containers).toEqual([{ id: 'abc123', name: 'web', status: 'Up 2 hours', state: undefined, createdAt: undefined, composeProject: undefined }]);
     expect(mocks.execFile).toHaveBeenCalledTimes(1);
     expect(mocks.execFile.mock.calls[0]?.[0]).toBe('/fake/bin/docker');
+  });
+});
+
+describe('health after a stack change requires a listing that began after it (PAN-7059)', () => {
+  const T0 = Date.parse('2026-12-23T02:28:00.000Z');
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const ISSUES = ['PAN-6948', 'PAN-7012', 'PAN-7048'];
+  type Reply = (err: Error | null, out?: { stdout: string; stderr: string }) => void;
+
+  let projectRoot: string;
+  /** Each `docker ps` waits here until the test answers it. */
+  let listings: Reply[];
+
+  const listingsStarted = (count: number) =>
+    eventually(() => expect(listings).toHaveLength(count), { advanceFakeTimers: false });
+  const psOutput = (issues: readonly string[], status = 'Up 1 second') => ({
+    stdout: issues.map((issue) => `${JSON.stringify({ ID: issue, Names: `overdeck-feature-${issue.toLowerCase()}-dev-1`, Status: status })}\n`).join(''),
+    stderr: '',
+  });
+  const health = (issue: string, listedSince?: number) => getWorkspaceStackHealth(issue, {
+    projectConfig: { ...dockerProject, path: projectRoot },
+    listedSince,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    projectRoot = mkdtempSync(join(tmpdir(), 'pan-7059-'));
+    for (const issue of ISSUES) {
+      mkdirSync(join(projectRoot, 'workspaces', `feature-${issue.toLowerCase()}`, '.devcontainer'), { recursive: true });
+    }
+    listings = [];
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    mocks.execFile.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Reply) => { listings.push(cb); });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it('does not use a cached snapshot from before the rebuild', async () => {
+    recordDockerContainerLifecycleSnapshot([], iso(T0 - 5_000));
+
+    const read = health('PAN-6948', T0);
+    await listingsStarted(1);
+    listings[0]!(null, psOutput(ISSUES));
+
+    await expect(read).resolves.toMatchObject({ healthy: true, lastObserved: iso(T0) });
+  });
+
+  it('a display read keeps the cached snapshot and runs no docker ps', async () => {
+    recordDockerContainerLifecycleSnapshot([], iso(T0 - 5_000));
+    await expect(health('PAN-6948')).resolves.toMatchObject({ healthy: false, lastObserved: iso(T0 - 5_000) });
+    expect(mocks.execFile).not.toHaveBeenCalled();
+  });
+
+  it('three concurrent starts share one docker ps', async () => {
+    recordDockerContainerLifecycleSnapshot([], iso(T0 - 5_000));
+
+    const reads = ISSUES.map((issue) => health(issue, T0));
+    await listingsStarted(1);
+    listings[0]!(null, psOutput(ISSUES));
+
+    expect((await Promise.all(reads)).map((read) => read.healthy)).toEqual([true, true, true]);
+    expect(mocks.execFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts that find an older docker ps running wait for it, then share one new listing', async () => {
+    const early = health('PAN-6948');
+    await listingsStarted(1);
+
+    vi.setSystemTime(T0 + 1_000);
+    const reads = ISSUES.map((issue) => health(issue, T0 + 1_000));
+    listings[0]!(null, psOutput([]));
+    await expect(early).resolves.toMatchObject({ healthy: false });
+    await listingsStarted(2);
+    listings[1]!(null, psOutput(ISSUES));
+
+    expect((await Promise.all(reads)).map((read) => read.healthy)).toEqual([true, true, true]);
+    expect(mocks.execFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('still reports a stack that is really unhealthy after the rebuild', async () => {
+    const read = health('PAN-6948', T0);
+    await listingsStarted(1);
+    listings[0]!(null, psOutput(['PAN-6948'], 'Exited (1) 1 second ago'));
+    await expect(read).resolves.toMatchObject({
+      healthy: false,
+      reasons: ['overdeck-feature-pan-6948-dev-1 service exited (1)'],
+    });
+
+    vi.setSystemTime(T0 + 1_000);
+    const gone = health('PAN-6948', T0 + 1_000);
+    await listingsStarted(2);
+    listings[1]!(null, psOutput([]));
+    await expect(gone).resolves.toMatchObject({
+      healthy: false,
+      reasons: ['No Docker containers found for workspace stack pan-6948'],
+    });
+  });
+
+  it('reports a failed docker ps as a failed listing, never as no containers, and caches nothing', async () => {
+    recordDockerContainerLifecycleSnapshot([container({ name: 'kept' })], iso(T0 - 5_000));
+
+    const read = health('PAN-6948', T0);
+    await listingsStarted(1);
+    listings[0]!(new Error('Command failed: docker ps -a\nCannot connect to the Docker daemon\n'));
+
+    await expect(read).resolves.toMatchObject({
+      healthy: false,
+      reasons: ['Could not list Docker containers for workspace stack pan-6948: Cannot connect to the Docker daemon'],
+    });
+    expect(getCachedDockerContainerLifecycleSnapshot().map(({ name }) => name)).toEqual(['kept']);
+
+    const slow = health('PAN-6948', T0);
+    await listingsStarted(2);
+    listings[1]!(Object.assign(new Error('Command failed: docker ps -a\n'), { killed: true, signal: 'SIGTERM' }));
+    await expect(slow).resolves.toMatchObject({
+      reasons: ['Could not list Docker containers for workspace stack pan-6948: docker ps did not answer in time'],
+    });
+
+    const retry = health('PAN-6948', T0);
+    await listingsStarted(3);
+    listings[2]!(null, psOutput(ISSUES));
+    await expect(retry).resolves.toMatchObject({ healthy: true });
   });
 });

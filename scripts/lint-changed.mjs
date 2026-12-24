@@ -35,7 +35,8 @@ const FULL_ONLY_STEPS = {
 const TRIGGER_FILES = ['.eslintrc.cjs', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json'];
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const lintScript = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts.lint;
+const packageScripts = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts;
+const lintScript = packageScripts.lint;
 const steps = lintScript
   .split('&&')
   .map((step) => step.trim())
@@ -126,6 +127,16 @@ if (listOnly) {
 const binDir = join(repoRoot, 'node_modules', '.bin');
 const env = { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}` };
 
+/** Runs a package.json command. One without shell syntax needs no shell process around it. */
+function runCommand(command) {
+  if (!/^[\w@%+=:,./ -]+$/.test(command)) return spawnSync(command, { shell: true, stdio: 'inherit', env });
+  const words = command.split(' ').filter(Boolean);
+  const programAt = words.findIndex((word) => !/^\w+=/.test(word));
+  const assigned = Object.fromEntries(words.slice(0, programAt).map((word) => word.split(/=(.*)/s).slice(0, 2)));
+  const [program, ...args] = words.slice(programAt);
+  return spawnSync(program, args, { stdio: 'inherit', env: { ...env, ...assigned } });
+}
+
 if (eslintArgs) {
   console.log(`\n$ ${eslintDisplay}`);
   const result = spawnSync('eslint', eslintArgs, { stdio: 'inherit', env });
@@ -140,6 +151,12 @@ for (const step of restSteps) {
     continue;
   }
   console.log(`\n$ ${step}`);
-  const result = spawnSync(step, { shell: true, stdio: 'inherit', env });
+  // `npm run <name>` starts npm only to look the command up in package.json;
+  // run the command itself (PAN-7178).
+  const name = /^npm run (\S+)$/.exec(step)?.[1];
+  const hasHook = `pre${name}` in packageScripts || `post${name}` in packageScripts;
+  const command = (!hasHook && packageScripts[name]) || step;
+  const result = runCommand(command);
+  if (result.error) console.error(`lint-changed: cannot start "${command}": ${result.error.message}`);
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

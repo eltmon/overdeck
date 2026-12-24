@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { useConfirm } from '../../DialogProvider';
+import { formatRelativeTime } from '../../../lib/dashboard-utils';
 import { SignInArea } from '../anywhere/AccountCard';
 import { ACCOUNT_QUERY_KEY, loadAccount } from '../anywhere/accountApi';
 import { apiError, isOk, type ApiResult } from '../anywhere/anywhereApi';
@@ -145,12 +146,14 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     const previousId = bound?.workspaceId ?? null;
     const replacesAccount = previousId !== null && previousId !== grant.workspaceId;
     const replacesToken = bound === undefined && cloudToken;
+    const name = grant.jiraPerson;
+    const who = name ?? (isNew ? 'the Atlassian account you just approved' : 'the account of this sign-in');
     if (replacesAccount || replacesToken) {
       const confirmed = await confirm({
-        title: `Use ${grant.installer.name} for ${hostOf(site)}?`,
+        title: name === undefined ? `Use this sign-in for ${hostOf(site)}?` : `Use ${name} for ${hostOf(site)}?`,
         message: replacesAccount
-          ? `Overdeck will read and change issues on ${hostOf(site)} as ${grant.installer.name} instead of the account it uses now.`
-          : `Overdeck will read and change issues on ${hostOf(site)} as ${grant.installer.name} instead of with your Jira API token. The token stays saved.`,
+          ? `Overdeck will read and change issues on ${hostOf(site)} as ${who} instead of the account it uses now.`
+          : `Overdeck will read and change issues on ${hostOf(site)} as ${who} instead of with your Jira API token. The token stays saved.`,
         confirmLabel: 'Use this account',
       });
       if (!confirmed) {
@@ -169,7 +172,7 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
       return;
     }
     update({ jiraBindings: activated.jiraBindings });
-    setNote(`${hostOf(site)} is connected as ${grant.installer.name}.`);
+    setNote(name === undefined ? `${hostOf(site)} is connected.` : `${hostOf(site)} is connected as ${name}.`);
   };
 
   /** One look at the list for the sign-in in `started`. */
@@ -396,7 +399,7 @@ function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: S
             {label}
           </span>
         </div>
-        {grant && <p className="mt-0.5 break-words text-xs text-muted-foreground">Signed in as {grant.installer.name}</p>}
+        {grant?.jiraPerson !== undefined && <p className="mt-0.5 break-words text-xs text-muted-foreground">Signed in as {grant.jiraPerson}</p>}
         {unknown && <p className="mt-0.5 text-xs text-muted-foreground">{data.installsError?.message ?? 'overdeck.ai could not be reached.'}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -436,7 +439,9 @@ function GrantList({ title, grants, busy, onUse, onRemove }: GrantListProps) {
         {grants.map((grant) => (
           <li key={grant.workspaceId} className="flex flex-wrap items-center justify-between gap-2 py-1">
             <span className="min-w-0 break-words text-xs text-foreground">
-              {grant.installer.name} on {hostOf(siteOf(grant))}
+              {grant.jiraPerson === undefined
+                ? `Sign-in from ${formatRelativeTime(new Date(grant.installedAt).toISOString())} on ${hostOf(siteOf(grant))}`
+                : `${grant.jiraPerson} on ${hostOf(siteOf(grant))}`}
               {grant.status !== 'active' && <span className="text-muted-foreground"> · no longer works</span>}
             </span>
             <span className="flex gap-2">

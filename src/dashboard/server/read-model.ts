@@ -20,6 +20,7 @@ import {
   MAX_ACTIVITY_ENTRIES,
   MAX_DIAGNOSTIC_ENTRIES,
   createIssueDelta,
+  getIssueKey,
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
 } from '@overdeck/contracts';
@@ -27,7 +28,7 @@ import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSna
 import { AgentsResolver, type Agent as OverdeckAgent } from '../../lib/overdeck/agents.js';
 import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES } from './services/runtime-seed.js';
 import { projectIssueForList } from './services/issue-list-projection.js';
-import { setAgentSnapshotsSource } from './services/agent-snapshots-access.js';
+import { setAgentSnapshotsSource, setAgentWaitFactsSource } from './services/agent-snapshots-access.js';
 
 // ─── Exported async helpers (used by bootstrap Effect + tests) ───────────────
 
@@ -764,9 +765,10 @@ export const ReadModelServiceLive = Layer.effect(
             }
           } catch { /* event store not ready yet */ }
 
-          // PAN-1866: debounced incremental sequencer pass on every backlog delta
-          import('../../lib/backlog/backlog-auto-trigger.js').then(({ triggerDebouncedIncrementalPass }) => {
-            triggerDebouncedIncrementalPass(process.cwd());
+          // PAN-1866: debounced incremental sequencer pass on every backlog delta; PAN-1999: per project.
+          const changedIds = [...delta.removed, ...delta.upserts.map(getIssueKey).filter((id): id is string => id !== null)];
+          import('../../lib/backlog/backlog-auto-trigger.js').then(({ triggerIncrementalPassesForIssues }) => {
+            triggerIncrementalPassesForIssues(changedIds);
           }).catch(() => {});
         });
 
@@ -826,6 +828,7 @@ export const ReadModelServiceLive = Layer.effect(
     });
 
     setAgentSnapshotsSource(() => Effect.runPromise(getAgentSnapshots)); // PAN-4651 fleet Needs-You; PAN-6439 in-memory
+    setAgentWaitFactsSource(() => ({ agents: readServedAgents(), permissions: Object.values(state.channelPermissionRequestsById ?? {}) }));
     return {
       getSnapshot,
       getChannelPermissionRequest,

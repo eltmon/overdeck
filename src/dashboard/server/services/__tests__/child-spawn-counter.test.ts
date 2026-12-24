@@ -7,11 +7,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BACKGROUND_STARTS_PER_TURN, backgroundExecFile } from '../../../../lib/background-exec.js';
+import { startSpawnHelper, stopSpawnHelper } from '../../../../lib/spawn-helper/client.js';
 import {
   _recordChildSpawnCallerForTests,
   _resetChildSpawnCounterForTests,
   attributeSpawnCaller,
   classifyChildSpawn,
+  formatChildSpawnCallers,
   formatChildSpawnCounts,
   spawnCommandName,
   spawnSubcommand,
@@ -19,6 +22,7 @@ import {
   stopChildSpawnCounter,
   takeChildSpawnCallers,
   takeChildSpawnCounts,
+  takeHelperStarts,
 } from '../child-spawn-counter.js';
 
 const execFileAsync = promisify(execFile);
@@ -47,6 +51,26 @@ describe('classifyChildSpawn (ac1)', () => {
 });
 
 describe('the spawn counter (ac2)', () => {
+  it('counts what the spawn helper starts, with its caller, and once more by itself (PAN-7253)', async () => {
+    startSpawnHelper();
+    startChildSpawnCounter();
+    try {
+      await (async function readerOne() { await backgroundExecFile('git', ['--version']); })();
+      await (async function readerTwo() { await backgroundExecFile('git', ['--version']); })();
+      await spawnNode();
+      expect(takeChildSpawnCounts()).toEqual({ git: 2, gh: 0, glab: 0, other: 1 });
+      expect(takeHelperStarts()).toBe(2);
+      expect(takeHelperStarts()).toBe(0);
+      await (async function readerOne() { await execFileAsync('git', ['--version']); })();
+      expect(takeChildSpawnCallers().filter(({ caller }) => caller.startsWith('git'))).toEqual([
+        { caller: 'git readerOne', count: 2, viaHelper: 1 },
+        { caller: 'git readerTwo', count: 1, viaHelper: 1 },
+      ]);
+    } finally {
+      stopSpawnHelper();
+    }
+  });
+
   it('counts a spawn, hands the counts over once, then counts nothing after stop', async () => {
     startChildSpawnCounter();
     await spawnNode();
@@ -154,6 +178,27 @@ describe('recordCaller cap and ranking (PAN-6174, ac4)', () => {
     const taken = takeChildSpawnCallers(500);
     expect(taken.find((entry) => entry.caller === 'caller-200')).toBeUndefined();
     expect(taken.find((entry) => entry.caller === '(other callers)')).toEqual({ caller: '(other callers)', count: 1 });
+  });
+
+  it('names the caller of a background child that waited for its turn (PAN-6176)', async () => {
+    startChildSpawnCounter();
+    async function readBranches(): Promise<void> {
+      await backgroundExecFile(process.execPath, ['-e', '']);
+    }
+    async function refreshAll(): Promise<void> {
+      await Promise.all(Array.from({ length: BACKGROUND_STARTS_PER_TURN + 2 }, async function refreshOne() { await readBranches(); }));
+    }
+    await refreshAll();
+    const [taken, ...others] = takeChildSpawnCallers();
+    expect(others).toEqual([]);
+    expect(taken).toMatchObject({ caller: expect.stringMatching(/readBranches<refreshOne$/), count: BACKGROUND_STARTS_PER_TURN + 2 });
+  });
+
+  it('names 60 callers for the metrics and 8 in the warning (PAN-5972)', () => {
+    for (let i = 0; i < 70; i += 1) _recordChildSpawnCallerForTests(`git log caller${i}`);
+    const taken = takeChildSpawnCallers();
+    expect(taken).toHaveLength(60);
+    expect(formatChildSpawnCallers(taken).split(', ')).toHaveLength(8);
   });
 
   it('ranks by count descending, then caller name ascending', () => {

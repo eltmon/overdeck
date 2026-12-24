@@ -30,10 +30,12 @@ import { getOverdeckHome } from './paths.js';
 import { loadConfigSync, type TmuxConfigMode } from './config-yaml.js';
 import { buildPaneServerEnv, redactEnvValues } from './child-env.js';
 import { MessageDeliveryFailed, TmuxError } from './errors.js';
+import { execFileRead, type ReadOptions } from './spawn-helper/client.js';
 
 export { MessageDeliveryFailed } from './errors.js';
 import { resolveTerminalBackground } from './color-themes/terminal-background.js';
 import { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
+import { parsePermissionPrompt } from './agents/permission-prompt.js';
 import { paneHasBlockingChoiceMenu } from './pane-choice-menu.js';
 import { deliveryVerifyLine, type PaneViewport } from './pane-composer.js';
 import { tmuxSubmitKeys, type SubmitMode } from './terminal-backends/steer-keys.js';
@@ -218,10 +220,14 @@ export function getTmuxCommand(args: string[]): { command: string; args: string[
   return { command: 'tmux', args: buildTmuxArgs(args) };
 }
 
-export async function tmuxExecAsync(args: string[], options?: Parameters<typeof execFileAsync>[2]) {
+/** The subcommands that only read: they start in the spawn helper (PAN-7253). */
+const TMUX_READS = new Set(['capture-pane', 'display-message', 'has-session', 'list-panes', 'list-sessions', 'show-option', 'show-options']);
+
+export async function tmuxExecAsync(args: string[], options?: ReadOptions) {
   const mode = getTmuxConfigMode();
   await ensureTmuxContextPreparedAsync(mode);
-  return execFileAsync('tmux', [...getTmuxContextArgsForMode(mode), ...args], options);
+  const reads = TMUX_READS.has(args.find((arg) => !arg.startsWith('-')) ?? '');
+  return (reads ? execFileRead : execFileAsync)('tmux', [...getTmuxContextArgsForMode(mode), ...args], options);
 }
 
 function tmuxExecSync(args: string[], options?: Parameters<typeof execFileSync>[2]) {
@@ -758,15 +764,19 @@ export const sendKeys = (
         await tmuxExecAsync(['load-buffer', '-b', bufferName, tmpFile], { encoding: 'utf-8' });
 
         const verifyLine = deliveryVerifyLine(keys);
-        // PAN-3261: sample the choice-menu detector BEFORE our own paste lands.
-        // paneHasBlockingChoiceMenu() only recognises a menu that is still the
-        // bottom-of-pane surface, and pasted text renders below it — so every
-        // snapshot taken after we paste can report a live gate as absent, and
-        // the fail-open Enter further down then answers it. This pre-paste
-        // observation is the only uncontaminated one the tier gets. Skipped for
-        // short key sequences, which never reach that guard.
-        const menuBeforePaste = verifyLine.length >= 3
-          && paneHasBlockingChoiceMenu(await capturePane(sessionName, 90).catch(() => ''));
+        // PAN-3261: look for a menu BEFORE our own paste lands. Pasted text
+        // renders below a menu, so a later snapshot can report a live one as
+        // absent. PAN-7057: refuse here, for every text: a pasted digit can
+        // pick a row, and an earlier copy of the text on screen makes the paste
+        // look verified, which would lead straight to Enter.
+        const before = await capturePane(sessionName, 90).catch(() => '');
+        if (paneHasBlockingChoiceMenu(before)) {
+          throw new MessageDeliveryFailed(
+            `Delivery to ${sessionName} aborted: a menu or permission prompt is on screen, and the message or its Enter would answer it. Nothing was typed`,
+            sessionName,
+            before,
+          );
+        }
 
         await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', sessionName], { encoding: 'utf-8' });
         // 1.5s per attempt × 2 attempts = 3s worst case. The previous 8s × 2 = 16s
@@ -815,17 +825,14 @@ export const sendKeys = (
           pasteVerified = true;
         }
 
-        await tmuxExecAsync(['delete-buffer', '-b', bufferName], { encoding: 'utf-8' }).catch(() => {});
-
         if (!pasteVerified) {
           const snapshot = await capturePane(sessionName, 90);
           // A blocking menu swallowed the paste, and Enter would confirm ITS
           // highlighted row — at the resume gate, "Resume from summary" over
           // the operator's "as-is" (PAN-3212). Never answer a menu we did not
-          // open; see the delivery-cascade section in CLAUDE.md. The pre-paste
-          // observation carries the verdict whenever our own paste has since
-          // pushed the menu off the bottom of the pane (PAN-3261).
-          if (menuBeforePaste || paneHasBlockingChoiceMenu(snapshot)) {
+          // open; see the delivery-cascade section in CLAUDE.md. This one came
+          // up after the pre-paste look.
+          if (paneHasBlockingChoiceMenu(snapshot)) {
             throw new MessageDeliveryFailed(
               `Delivery to ${sessionName} aborted: the pane is blocked on a choice menu, so the paste never reached the composer and Enter would answer that menu`,
               sessionName,
@@ -835,6 +842,15 @@ export const sendKeys = (
           console.warn(`[tmux] Paste verification failed for ${sessionName} after ${PASTE_MAX_ATTEMPTS} attempts × ${VERIFY_TIMEOUT_MS}ms. Sending Enter anyway to avoid orphaned input. Snapshot:\n${snapshot.slice(0, 500)}`);
         }
 
+        // PAN-7057: a working agent can ask for permission while the paste settles.
+        const beforeSubmit = await capturePane(sessionName, 90).catch(() => '');
+        if (parsePermissionPrompt(beforeSubmit)) {
+          throw new MessageDeliveryFailed(
+            `Delivery to ${sessionName} aborted: a permission prompt came up after the paste, and ${submitLabel} would answer it`,
+            sessionName,
+            beforeSubmit,
+          );
+        }
         await tmuxExecAsync(['send-keys', '-t', sessionName, ...submitKeys], { encoding: 'utf-8' });
         logSendKeys(sessionName, pasteVerified ? `[${submitLabel} sent]` : `[${submitLabel} sent (unverified paste)]`, caller);
 
@@ -850,7 +866,9 @@ export const sendKeys = (
             }
             await new Promise(r => setTimeout(r, VERIFY_INTERVAL_MS));
           }
-          if (stillPendingSubmit) {
+          if (stillPendingSubmit && parsePermissionPrompt(await capturePane(sessionName, 90).catch(() => ''))) {
+            console.warn(`[tmux] A permission prompt is on ${sessionName}; not sending ${submitLabel} again.`);
+          } else if (stillPendingSubmit) {
             console.warn(`[tmux] Submitted text still visible on ${sessionName} after ${SUBMIT_TIMEOUT_MS}ms; sending ${submitLabel} once more.`);
             await tmuxExecAsync(['send-keys', '-t', sessionName, ...submitKeys], { encoding: 'utf-8' });
             logSendKeys(sessionName, `[${submitLabel} resent after submit verification timeout]`, caller);
@@ -858,6 +876,7 @@ export const sendKeys = (
         }
       } finally {
         await unlink(tmpFile).catch(() => {});
+        await tmuxExecAsync(['delete-buffer', '-b', bufferName], { encoding: 'utf-8' }).catch(() => {});
       }
     },
     catch: (cause) => cause instanceof MessageDeliveryFailed ? cause : toTmuxError('send-keys', cause),

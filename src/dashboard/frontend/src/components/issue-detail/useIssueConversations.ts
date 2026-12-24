@@ -2,38 +2,182 @@
  * PAN-6824: the conversations linked to an issue, such as the supervised
  * `pan handoff` that owns its PR. They have no agent record, so the issue
  * view's `agents` list never holds them; their issue link is on the
- * conversations list, which this hook shares with every other reader. A plain
- * chat that went on to work on the issue has no link, so the issue's cost
- * record names it (PAN-6829).
+ * conversations list, which this hook shares with every other reader.
+ *
+ * PAN-7324: a conversation that worked on the issue is often linked to another
+ * issue, to none, or archived. `GET /api/issues/:id/conversations` names each
+ * one with the reason (its commits, its pull request, its cost, a review) and
+ * brings the rows that the conversations list does not have.
+ *
+ * PAN-6979: a ticket that spans several repositories also owns the
+ * conversations that ran inside its member worktrees, linked or not, and the
+ * linked machines' conversations that name the ticket. `ticketConversations`
+ * gathers them; linked-machine rows are read-only and never matched by cwd,
+ * because their cwd is a path on another machine.
  */
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
-import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import type { Conversation } from '../CommandDeck/ConversationList';
+import { agentDisplayName } from '../../lib/agentConversation';
+import { fetchConversations } from '../../lib/conversationListFetch';
+import { useIssueMembers } from './AddMemberRepository';
+
+/** Why a conversation is on the issue: `src/lib/overdeck/issue-conversations.ts`. */
+export interface IssueWork {
+  reasons: Array<'issue' | 'review' | 'commits' | 'pull-request' | 'cost'>;
+  pullRequests: number[];
+  alsoWorkedOn: string[];
+}
+
+export type IssueConversation = Conversation & { issueWork?: IssueWork };
+
+/** The list's rows with what the server knows about their work, then the rows only the server has. */
+function withWork(conversations: readonly Conversation[], worked: readonly IssueConversation[]): IssueConversation[] {
+  const byName = new Map(worked.map((row) => [row.name, row]));
+  const listed = conversations.map((row): IssueConversation => {
+    const work = row.origin === 'linked' ? undefined : byName.get(row.name)?.issueWork;
+    return work ? { ...row, issueWork: work } : row;
+  });
+  const names = new Set(conversations.filter((row) => row.origin !== 'linked').map((row) => row.name));
+  return [...listed, ...worked.filter((row) => !names.has(row.name))];
+}
+
+/** Whether the conversation wrote the issue's change, as its commits say. */
+export function wroteIssue(conversation: IssueConversation): boolean {
+  return conversation.issueWork?.reasons.includes('commits') === true;
+}
 
 /**
- * The issue's conversations: live first, then linked, then newest. The order ignores
- * activity on purpose: the first row is the default selection, and it must not
+ * The issue's conversations: live first, then linked, then the ones that wrote it, then newest. The order
+ * ignores activity on purpose: the first row is the default selection, and it must not
  * change under the reader when a conversation starts or ends a turn. Lanes are
- * left out, as on the server (`listIssueConversations`): their parent
- * conversation owns the work.
+ * left out, as on the server: their parent conversation owns the work, unless the
+ * server names the lane itself.
  */
-export function linkedIssueConversations(conversations: readonly Conversation[], issueId: string, costSessions: readonly string[] = []): Conversation[] {
+export function linkedIssueConversations(conversations: readonly Conversation[], issueId: string, worked: readonly IssueConversation[] = []): IssueConversation[] {
   const wanted = issueId.toUpperCase();
   const linked = (conversation: Conversation) => conversation.issueId?.toUpperCase() === wanted;
-  return conversations
-    .filter((conversation) => (linked(conversation) || costSessions.includes(conversation.tmuxSession)) && !conversation.laneRole)
+  return withWork(conversations, worked)
+    .filter((conversation) => conversation.issueWork || (linked(conversation) && !conversation.laneRole))
     .sort((left, right) => Number(right.sessionAlive) - Number(left.sessionAlive)
       || Number(linked(right)) - Number(linked(left))
+      || Number(wroteIssue(right)) - Number(wroteIssue(left))
       || right.createdAt.localeCompare(left.createdAt));
 }
 
-export function useIssueConversations(issueId: string): Conversation[] {
+function useConversationRows(): Conversation[] {
   const { data } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
     refetchInterval: 10_000,
   });
-  const costs = useIssueCostsQuery(issueId);
-  return linkedIssueConversations(Array.isArray(data) ? data : [], issueId, costs.data?.conversations);
+  return Array.isArray(data) ? data : [];
+}
+
+/** The conversations that worked on the issue, as the server found them. */
+export function useWorkedConversations(issueId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['issue-conversations', issueId],
+    queryFn: async () => {
+      const response = await fetch(`/api/issues/${issueId}/conversations`);
+      if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      return ((await response.json()) as { conversations: IssueConversation[] }).conversations;
+    },
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Whether the list is complete. Before it is, "no agent has run" would be a guess. */
+export type IssueConversationsState = 'loading' | 'failed' | 'ready';
+
+export function useIssueConversations(issueId: string): { conversations: IssueConversation[]; state: IssueConversationsState } {
+  const rows = useConversationRows();
+  const worked = useWorkedConversations(issueId);
+  return {
+    conversations: linkedIssueConversations(rows, issueId, worked.data),
+    state: worked.data ? 'ready' : worked.isError ? 'failed' : 'loading',
+  };
+}
+
+/** The title, or for the row of a finished agent what the agent was: "Work agent", "Review". */
+export function issueConversationName({ name, title }: Pick<Conversation, 'name' | 'title'>): string {
+  if (title) return title;
+  const role = /^planning-/.test(name) ? 'plan' : /^agent-.+-review(?:-|$)/.test(name) ? 'review' : /^agent-/.test(name) ? 'work' : null;
+  return role ? agentDisplayName({ id: name, role, status: 'stopped' }) : name;
+}
+
+const MORE_AFTER = 3;
+
+/** What the conversation did for the issue, in one line. Empty when only the issue link is known. */
+export function issueWorkText({ reasons, pullRequests, alsoWorkedOn }: IssueWork): string {
+  const numbers = pullRequests.map((number) => `#${number}`).join(', ');
+  const work = reasons.includes('commits') ? (numbers ? `Wrote ${numbers}` : 'Wrote commits')
+    : reasons.includes('review') ? (numbers ? `Reviewed ${numbers}` : 'Reviewer')
+      : reasons.includes('pull-request') ? `Linked to ${numbers}`
+        : reasons.includes('cost') && !reasons.includes('issue') ? 'Has cost on this issue' : '';
+  const others = alsoWorkedOn.slice(0, MORE_AFTER).join(', ');
+  const more = alsoWorkedOn.length - MORE_AFTER;
+  return [work, others && `also worked on ${others}${more > 0 ? ` and ${more} more` : ''}`].filter(Boolean).join(' · ');
+}
+
+/** Why a conversation belongs to the ticket: its issue link, a cwd inside a member worktree, or its work on the issue. */
+export type TicketConversationMatch = 'issue' | 'member-cwd' | 'work';
+
+export interface TicketConversation extends IssueConversation {
+  /** True for a linked machine's row: the page shows it but never writes to it. */
+  readOnly: boolean;
+  matchedBy: TicketConversationMatch;
+}
+
+function insidePath(cwd: string, path: string): boolean {
+  return cwd === path || cwd.startsWith(`${path}/`);
+}
+
+/**
+ * The ticket's conversations, one row each, first matching rule wins:
+ * the issue link in any letter case and from any origin; then a local or vault
+ * row whose cwd is a member worktree path or inside one; then a row the
+ * server names for its work on the issue. Lanes are left out. Order: live first, then
+ * issue-linked, then newest, the same stable order as `linkedIssueConversations`.
+ */
+export function ticketConversations(
+  conversations: readonly Conversation[],
+  issueId: string,
+  memberPaths: readonly string[],
+  worked: readonly IssueConversation[] = [],
+): TicketConversation[] {
+  const wanted = issueId.toUpperCase();
+  const paths = memberPaths.filter((path) => path.length > 0).map((path) => path.replace(/\/+$/, ''));
+  const matchOf = (conversation: IssueConversation): TicketConversationMatch | null => {
+    if (conversation.issueId?.toUpperCase() === wanted) return 'issue';
+    if (conversation.origin !== 'linked' && paths.some((path) => insidePath(conversation.cwd, path))) return 'member-cwd';
+    if (conversation.issueWork) return 'work';
+    return null;
+  };
+  const seen = new Set<string>();
+  const rows: TicketConversation[] = [];
+  for (const conversation of withWork(conversations, worked)) {
+    if (conversation.laneRole && !conversation.issueWork) continue;
+    const matchedBy = matchOf(conversation);
+    if (!matchedBy) continue;
+    const key = `${conversation.origin ?? 'local'}:${conversation.tmuxSession}:${conversation.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ ...conversation, readOnly: conversation.origin === 'linked', matchedBy });
+  }
+  return rows.sort((left, right) => Number(right.sessionAlive) - Number(left.sessionAlive)
+    || Number(right.matchedBy === 'issue') - Number(left.matchedBy === 'issue')
+    || right.createdAt.localeCompare(left.createdAt));
+}
+
+/** The ticket's conversations for the workspace page: issue links, member-worktree cwds and work on the issue. */
+export function useTicketConversations(issueId: string, homeWorkspacePath?: string): TicketConversation[] {
+  const rows = useConversationRows();
+  const worked = useWorkedConversations(issueId);
+  const members = useIssueMembers(issueId);
+  const listed = (members.data?.members ?? []).flatMap((member) => (member.path ? [member.path] : []));
+  // An ordinary ticket has no membership record: its own workspace is the one checkout to match.
+  const memberPaths = listed.length > 0 ? listed : homeWorkspacePath ? [homeWorkspacePath] : [];
+  return ticketConversations(rows, issueId, memberPaths, worked.data);
 }

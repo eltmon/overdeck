@@ -12,6 +12,7 @@ const {
   mockListSessionNames,
   mockListOverdeckAgentStatesSync,
   mockListIssueConversations,
+  mockFindCommitAuthor,
 } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockResolveProjectFromIssueSync: vi.fn(),
@@ -23,7 +24,10 @@ const {
   mockListSessionNames: vi.fn(),
   mockListOverdeckAgentStatesSync: vi.fn(),
   mockListIssueConversations: vi.fn(),
+  mockFindCommitAuthor: vi.fn(async (): Promise<string | null> => null),
 }));
+
+vi.mock('../../../../src/lib/cloister/feedback-commit-author.js', () => ({ findCommitAuthorConversation: mockFindCommitAuthor }));
 
 vi.mock('../../../../src/lib/projects.js', () => ({
   getProjectSync: mockGetProjectSync,
@@ -291,6 +295,29 @@ describe('resolveIssueFeedbackTarget', () => {
       });
 
       expect(target).toMatchObject({ needsYou: true });
+    });
+  });
+
+  // PAN-7222: the pull request came from a conversation of another issue, and its verdicts reached nobody.
+  describe('PAN-7222: the conversation that wrote the commits', () => {
+    const noRevive = { revivePipelinePausedAgent: async () => false };
+
+    it('gets the feedback when the issue has no agent and no live conversation', async () => {
+      mockListIssueConversations.mockReturnValue([]);
+      mockFindCommitAuthor.mockResolvedValueOnce('conv-20261224-41cb');
+      await expect(resolveIssueFeedbackTarget('PAN-2214', noRevive)).resolves.toEqual({ agentId: 'conv-20261224-41cb' });
+      expect(mockFindCommitAuthor).toHaveBeenCalledWith('PAN-2214');
+    });
+
+    it('is not asked while the issue has a work agent to bring back', async () => {
+      mockListOverdeckAgentStatesSync.mockReturnValue([{ id: 'agent-pan-2214', issueId: 'PAN-2214', role: 'work' }]);
+      await expect(resolveIssueFeedbackTarget('PAN-2214', { revivePipelinePausedAgent: async () => true })).resolves.toEqual({ agentId: 'agent-pan-2214' });
+      expect(mockFindCommitAuthor).not.toHaveBeenCalled();
+    });
+
+    it('raises needs-you when nobody who wrote or started the work is left', async () => {
+      mockListIssueConversations.mockReturnValue([]);
+      await expect(resolveIssueFeedbackTarget('PAN-2214', noRevive)).resolves.toMatchObject({ needsYou: true });
     });
   });
 

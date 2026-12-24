@@ -1,5 +1,5 @@
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
-import type { ConfirmationRequest } from '../components/ConfirmationDialog';
+import { postPermissionAnswer } from '../lib/latePermission';
 import type { ConversationPaletteOpenRequest } from '../components/palette-conversation-hits';
 
 export interface TrackerStatusItem {
@@ -27,7 +27,7 @@ export interface TrackerStatus {
 
 interface ConversationMessageLocator {
   messageId: string;
-  messageIndex: number;
+  messageIndex?: number;
   sequence: number;
   byteOffset: number;
 }
@@ -115,31 +115,12 @@ export async function fetchTrackerStatus(): Promise<TrackerStatus> {
   return res.json();
 }
 
-export async function fetchConfirmations(): Promise<ConfirmationRequest[]> {
-  const res = await fetch('/api/confirmations');
-  if (!res.ok) throw new Error('Failed to fetch confirmations');
-  return res.json();
-}
-
-export async function respondToConfirmation(id: string, confirmed: boolean): Promise<void> {
-  const res = await fetch(`/api/confirmations/${id}/respond`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirmed }),
-  });
-  if (!res.ok) throw new Error('Failed to respond to confirmation');
-}
-
 export async function respondToChannelPermission(
   agentId: string,
   requestId: string,
   behavior: ClaudeChannelPermissionBehavior,
 ): Promise<void> {
-  const res = await fetch(`/api/agents/${encodeURIComponent(agentId)}/permissions/${encodeURIComponent(requestId)}/respond`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ behavior }),
-  });
+  const res = await postPermissionAnswer(`/api/agents/${encodeURIComponent(agentId)}/permissions/${encodeURIComponent(requestId)}/respond`, { behavior });
   if (res.ok) return;
   let message = `Failed to respond to permission request (${res.status})`;
   try {

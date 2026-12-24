@@ -10,6 +10,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
@@ -55,9 +56,10 @@ async function installFixtures(page: Page, mode: Mode, open?: 'true'): Promise<v
   await page.route('**/api/settings/available-models', (route) => route.fulfill({ json: { anthropic: [FABLE_MODEL] } }));
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registry/features', (route) => route.fulfill({ json: { entries: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 

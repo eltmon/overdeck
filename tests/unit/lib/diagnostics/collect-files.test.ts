@@ -71,6 +71,24 @@ describe('collectFiles', () => {
     expect(resultLines[resultLines.length - 1]).toBe(lastLine);
   });
 
+  it('continues a log that was just rotated with the end of its .1 copy (PAN-7193)', async () => {
+    await makeDirs();
+    const old = Array.from({ length: 5000 }, (_, i) => `old ${i} ${'x'.repeat(40)}`);
+    await writeFile(join(logsDir, 'dashboard.log.1'), `${old.join('\n')}\n`);
+    await writeFile(join(logsDir, 'dashboard.log'), 'new 1\nnew 2\n');
+    await writeFile(join(logsDir, 'deacon.log.1'), 'old deacon line\n');
+    await writeFile(join(logsDir, 'deacon.log'), Array.from({ length: 500 }, (_, i) => `deacon ${i}\n`).join(''));
+
+    const outcome = await collectFiles({ overdeckHome, logsDir, skillPath: join(skillDir, 'missing.md') });
+    const linesOf = (path: string) => outcome.entries.find((e) => e.path === path)!.content.trimEnd().split('\n');
+
+    const dashboard = linesOf('logs/dashboard.log');
+    expect(dashboard).toHaveLength(200);
+    expect(dashboard.slice(-3)).toEqual([old.at(-1), 'new 1', 'new 2']);
+    // A log with enough lines of its own does not reach back.
+    expect(linesOf('logs/deacon.log')).toEqual(Array.from({ length: 200 }, (_, i) => `deacon ${i + 300}`));
+  });
+
   it('includes present core logs and only the 3 newest other logs', async () => {
     await makeDirs();
     await writeFile(join(logsDir, 'dashboard.log'), 'dashboard\n');

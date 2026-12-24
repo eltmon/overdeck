@@ -481,7 +481,7 @@ describe('operator.intervention dashboard routes', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-1', 'please continue', 'dashboard:user-message');
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-1', 'please continue', 'dashboard:user-message', { sender: { id: expect.stringMatching(/^conv-operator-/) } });
   });
 
   it('passes deliverAs steer to messageAgent as steer: true (PAN-4292)', async () => {
@@ -491,7 +491,7 @@ describe('operator.intervention dashboard routes', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-1', 'change course', 'dashboard:user-message', { steer: true });
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-1', 'change course', 'dashboard:user-message', { steer: true, sender: { id: expect.stringMatching(/^conv-operator-/) } });
   });
 
   it('emits deep_wipe from the successful dashboard deep-wipe route', async () => {

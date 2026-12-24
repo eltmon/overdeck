@@ -38,8 +38,17 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5219: the phone issue sheet's cost and checks sections.
   { method: 'GET', path: '/api/issues/:id/check-runs', scope: 'read:state' },
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
+  // PAN-7324: the same rows as `/api/conversations`, for the conversations that worked on one issue.
+  { method: 'GET', path: '/api/issues/:id/conversations', scope: 'read:conversations' },
   // PAN-6709 D5: the issue's workspace registry row, for the phone's timelapse link.
   { method: 'GET', path: '/api/issues/:id/workspace', scope: 'read:state' },
+  // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
+  { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
+  { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
+  // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
+  { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
+  // PAN-7137: an epic's tickets with their state and pull requests; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/epics/:key', scope: 'read:state' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
@@ -118,8 +127,14 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/conversations/:name/send-now', scope: 'tell' },
   { method: 'POST', path: '/api/agents/:id/send-now', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/kickoff', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/archived-children', scope: 'read:conversations' }, // PAN-7110
+  // PAN-7135: only a person reads. A pipeline agent's read must not clear the operator's mark.
+  { method: 'POST', path: '/api/conversations/:name/read-state', scope: 'approve' },
   { method: 'POST', path: '/api/conversations/:name/kickoff', scope: 'tell' },
+  // PAN-6985: link a conversation to a ticket; the handler refuses every isolated agent token.
+  { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },
@@ -192,6 +207,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/fleet/needs-you', scope: 'read:conversations' },
   // PAN-4944 (PAN-4927 W-APPR1): this machine's Needs-You for list_pending_input.
   { method: 'GET', path: '/api/needs-you', scope: 'read:conversations' },
+  // PAN-7177: the feeds behind Needs you in one read; the route leaves out what the caller may not read.
+  { method: 'GET', path: '/api/needs-you/feeds', scope: 'read:conversations' },
+  // PAN-7177: the small status answers in one read; each follows its own route's row here.
+  { method: 'GET', path: '/api/page-status', scope: 'read:state' },
   // PAN-5111: the last 50 pushes sent, for Settings and paired phones.
   { method: 'GET', path: '/api/push/history', scope: 'read:conversations' },
   // PAN-4651 WI-21: palette search across linked machines.
@@ -217,6 +236,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/github/pull-requests/by-issue/:issueId', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/discussions/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },
@@ -259,6 +279,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
@@ -271,6 +292,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/memory/facts', scope: 'tell' },
   { method: 'POST', path: '/api/self/memory/search', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-requests', scope: 'read:conversations' },
+  // PAN-7201: questions an agent asks without stopping. Answering and dismissing are the operator's:
+  // a conversation's agent token holds `approve`, so the handler refuses it as well.
+  { method: 'GET', path: '/api/questions', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/questions', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/resolve', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/answer', scope: 'approve' },
+  { method: 'POST', path: '/api/questions/:id/dismiss', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },
@@ -404,6 +432,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/orders/:id/preview-brief', scope: 'read:state' },
   { method: 'POST', path: '/api/orders/:id/start', scope: 'operate' },
   { method: 'POST', path: '/api/orders/:id/items', scope: 'operate' },
+  { method: 'POST', path: '/api/orders/from-epic', scope: 'operate' },
   { method: 'PATCH', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   { method: 'DELETE', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   // PAN-5683: skill packs for agent tokens (MCP list/preview/add/set_skill_pack). The listing is read:state
@@ -575,6 +604,10 @@ export const RPC_METHOD_SCOPES: Readonly<Record<string, AccessTokenScope>> = {
   'pan.subscribeConversationMessages': 'read:conversations',
   'pan.subscribeDomainEvents': 'read:events',
   'pan.subscribeUiCommands': 'read:events',
+  // PAN-7208: every client that can open the event stream can call this; a refused call would end all its streams.
+  'pan.subscribeTokenRate': 'read:events',
+  // PAN-7177: the scope of `GET /api/page-status`, which a page reads before it calls this.
+  'pan.subscribePageStatus': 'read:state',
 };
 export const WS_RPC_UPGRADE_SCOPES: ReadonlyArray<AccessTokenScope> = ['read:events', 'read:conversations'];
 

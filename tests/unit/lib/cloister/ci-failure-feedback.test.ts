@@ -67,6 +67,7 @@ vi.mock('../../../../src/lib/cloister/verification-escalation.js', () => ({
   liftVerificationStuckPause: (...args: unknown[]) => mockLiftStuckPause(...(args as [])),
 }));
 
+vi.mock('../../../../src/lib/cloister/feedback-target.js', () => ({ surfaceIssueFeedbackNeedsYou: vi.fn() }));
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({
   writeFeedbackFile: (...args: Parameters<typeof mockWriteFeedbackFile>) => mockWriteFeedbackFile(...args),
 }));
@@ -175,7 +176,7 @@ function makeGhMocks(logExcerpt = 'FAIL: assertion failed') {
 describe('relayCiFailureFeedback', () => {
   it('writes feedback and messages the work agent', async () => {
     makeGhMocks();
-    const surfaceNeedsYou = vi.fn(async () => undefined);
+    const reportUndelivered = vi.fn(async () => undefined);
 
     const result = await relayCiFailureFeedback({
       issueId: 'PAN-1801',
@@ -185,7 +186,7 @@ describe('relayCiFailureFeedback', () => {
       headRef: 'feature/pan-1801',
       prUrl: 'https://github.com/test-owner/test-repo/pull/42',
       source: 'check_run:test',
-    }, { surfaceNeedsYou });
+    }, { reportUndelivered });
 
     expect(result.agentMessageSent).toBe(true);
     expect(result.feedbackPath).toBe('/tmp/overdeck/workspaces/feature-pan-1801/.pan/feedback/001-ci-monitor-failed.md');
@@ -200,7 +201,7 @@ describe('relayCiFailureFeedback', () => {
       specialist: 'ci-monitor',
       outcome: 'failed',
     }));
-    expect(surfaceNeedsYou).not.toHaveBeenCalled();
+    expect(reportUndelivered).not.toHaveBeenCalled();
     // PAN-6698: the workflow-run reads go through the door as ci-feedback, with
     // the timeout and buffer each had before.
     expect(execFile).toHaveBeenCalledWith(
@@ -220,7 +221,7 @@ describe('relayCiFailureFeedback', () => {
   it('surfaces needs-you when the CI FAILED message is not delivered (PAN-4432)', async () => {
     makeGhMocks();
     mockMessageAgent.mockResolvedValue({ delivered: false, queuedToMail: false, reason: 'pane gone' });
-    const surfaceNeedsYou = vi.fn(async () => undefined);
+    const reportUndelivered = vi.fn(async () => undefined);
 
     const result = await relayCiFailureFeedback({
       issueId: 'PAN-1801',
@@ -230,11 +231,11 @@ describe('relayCiFailureFeedback', () => {
       headRef: 'feature/pan-1801',
       prUrl: 'https://github.com/test-owner/test-repo/pull/42',
       source: 'check_run:test',
-    }, { surfaceNeedsYou });
+    }, { reportUndelivered });
 
     expect(result.agentMessageSent).toBe(false);
-    expect(surfaceNeedsYou).toHaveBeenCalledTimes(1);
-    expect(surfaceNeedsYou).toHaveBeenCalledWith(
+    expect(reportUndelivered).toHaveBeenCalledTimes(1);
+    expect(reportUndelivered).toHaveBeenCalledWith(
       'PAN-1801',
       expect.stringContaining('pane gone'),
       expect.objectContaining({ specialist: 'ci-monitor' }),
@@ -244,7 +245,7 @@ describe('relayCiFailureFeedback', () => {
   it('surfaces needs-you when messaging the agent throws (PAN-4432)', async () => {
     makeGhMocks();
     mockMessageAgent.mockRejectedValue(new Error('x'));
-    const surfaceNeedsYou = vi.fn(async () => undefined);
+    const reportUndelivered = vi.fn(async () => undefined);
 
     await relayCiFailureFeedback({
       issueId: 'PAN-1801',
@@ -254,10 +255,10 @@ describe('relayCiFailureFeedback', () => {
       headRef: 'feature/pan-1801',
       prUrl: 'https://github.com/test-owner/test-repo/pull/42',
       source: 'check_run:test',
-    }, { surfaceNeedsYou });
+    }, { reportUndelivered });
 
-    expect(surfaceNeedsYou).toHaveBeenCalledTimes(1);
-    expect(surfaceNeedsYou).toHaveBeenCalledWith(
+    expect(reportUndelivered).toHaveBeenCalledTimes(1);
+    expect(reportUndelivered).toHaveBeenCalledWith(
       'PAN-1801',
       expect.stringContaining('x'),
       expect.objectContaining({ specialist: 'ci-monitor' }),
@@ -562,7 +563,14 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       expect.stringContaining('Failed check: test'),
       expect.objectContaining({ failedCheck: 'test', via: 'ci' }),
       'ci-failure-feedback',
+      expect.any(Function),
     );
+    // PAN-7274: a failure that reaches nobody is journaled with the head it is about.
+    const report = mockDeliverVerificationFeedback.mock.calls[0]!.at(4) as unknown as (issueId: string, reason: string) => Promise<void>;
+    await report('PAN-1801', 'pane is gone');
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'feedback.undelivered', data: { kind: 'ci', reason: 'pane is gone', head: 'abc123de', prNumber: 42 },
+    });
     expect(mockMessageAgent).not.toHaveBeenCalled();
     expect(mockWriteFeedbackFile).toHaveBeenCalledWith(expect.objectContaining({
       markdownBody: expect.stringContaining('the CI test job is the verification test gate'),
@@ -727,7 +735,7 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
   describe('a stuck failure whose notice is not delivered (PAN-5766, CodeRabbit 4747876236)', () => {
     /** Two counted red heads, then the third (the stuck one) with `armDelivery` set for it. */
-    async function stuckRedHead(surfaceNeedsYou: () => Promise<void>, armDelivery: () => void) {
+    async function stuckRedHead(reportUndelivered: () => Promise<void>, armDelivery: () => void) {
       await redHead('aaaaaaaa1111');
       await redHead('bbbbbbbb2222');
       mockAnnounce.mockClear();
@@ -735,12 +743,12 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       tick();
       makeGhMocksForHead('cccccccc3333');
       const readPrFacts = vi.fn(async () => facts({ headSha: 'cccccccc3333', checks: 'red', testChecks: 'red' }));
-      return relayCiFailureFeedback({ ...relayOpts, headSha: 'cccccccc3333' }, { readPrFacts, surfaceNeedsYou });
+      return relayCiFailureFeedback({ ...relayOpts, headSha: 'cccccccc3333' }, { readPrFacts, reportUndelivered });
     }
 
     it('folds a refused delivery into the one announcement', async () => {
-      const surfaceNeedsYou = vi.fn(async () => undefined);
-      const third = await stuckRedHead(surfaceNeedsYou, () => {
+      const reportUndelivered = vi.fn(async () => undefined);
+      const third = await stuckRedHead(reportUndelivered, () => {
         mockDeliverVerificationFeedback.mockImplementationOnce((async (...args: unknown[]) => {
           const surface = args[4] as (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
           await surface('PAN-1801', 'Verification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail', {});
@@ -749,7 +757,7 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       });
 
       expect(third).toMatchObject({ escalated: true, agentMessageSent: false });
-      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(reportUndelivered).not.toHaveBeenCalled();
       expect(mockAnnounce).toHaveBeenCalledTimes(1);
       expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringMatching(
         /^needs-you: verification stuck[^\n]*\n\nVerification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail\n\nCI test job failed/,
@@ -757,12 +765,12 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     });
 
     it('folds a delivery that throws into the one announcement', async () => {
-      const surfaceNeedsYou = vi.fn(async () => undefined);
-      await stuckRedHead(surfaceNeedsYou, () => {
+      const reportUndelivered = vi.fn(async () => undefined);
+      await stuckRedHead(reportUndelivered, () => {
         mockDeliverVerificationFeedback.mockRejectedValueOnce(new Error('forge unreachable'));
       });
 
-      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(reportUndelivered).not.toHaveBeenCalled();
       expect(mockAnnounce).toHaveBeenCalledTimes(1);
       expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringContaining('was not delivered: forge unreachable'));
     });
@@ -1131,23 +1139,23 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
   });
 
   it('a feedback-file write failure records nothing, surfaces needs-you, and the next report retries (review of #4017)', async () => {
-    const surfaceNeedsYou = vi.fn(async () => undefined);
+    const reportUndelivered = vi.fn(async () => undefined);
     mockWriteFeedbackFile.mockResolvedValueOnce({ success: false, error: 'EACCES' });
     tick();
     makeGhMocksForHead('abc123def456');
     const readPrFacts = vi.fn(async () => facts({ checks: 'red', testChecks: 'red' }));
 
-    const failed = await relayCiFailureFeedback(relayOpts, { readPrFacts, surfaceNeedsYou });
+    const failed = await relayCiFailureFeedback(relayOpts, { readPrFacts, reportUndelivered });
 
     expect(failed).toEqual({ agentMessageSent: false });
-    expect(surfaceNeedsYou).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('could not write the feedback file (EACCES)'), expect.objectContaining({ failedCheck: 'test' }));
+    expect(reportUndelivered).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('could not write the feedback file (EACCES)'), expect.objectContaining({ failedCheck: 'test' }));
     expect(failedEntries()).toEqual([]);
     expect(runArtifacts()).toEqual([]);
     expect(mockDeliverVerificationFeedback).not.toHaveBeenCalled();
 
     // A restart in between changes nothing: there is no record to replay.
     resetCiFailureFeedbackStateForTests();
-    const retried = await relayCiFailureFeedback({ ...relayOpts, source: 'check_suite' }, { readPrFacts, surfaceNeedsYou });
+    const retried = await relayCiFailureFeedback({ ...relayOpts, source: 'check_suite' }, { readPrFacts, reportUndelivered });
 
     expect(retried).toMatchObject({ testGateFailed: true, cycleCount: 1, agentMessageSent: true });
     expect(failedEntries()).toHaveLength(1);
@@ -1156,16 +1164,16 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
   });
 
   it('surfaces needs-you when the feedback door throws after the head was recorded (review of #4017)', async () => {
-    const surfaceNeedsYou = vi.fn(async () => undefined);
+    const reportUndelivered = vi.fn(async () => undefined);
     mockDeliverVerificationFeedback.mockRejectedValueOnce(new Error('forge unreachable'));
     tick();
     makeGhMocksForHead('abc123def456');
     const readPrFacts = vi.fn(async () => facts({ checks: 'red', testChecks: 'red' }));
 
-    const result = await relayCiFailureFeedback(relayOpts, { readPrFacts, surfaceNeedsYou });
+    const result = await relayCiFailureFeedback(relayOpts, { readPrFacts, reportUndelivered });
 
     expect(result).toMatchObject({ testGateFailed: true, agentMessageSent: false });
-    expect(surfaceNeedsYou).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('was not delivered: forge unreachable'), expect.anything());
+    expect(reportUndelivered).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('was not delivered: forge unreachable'), expect.anything());
     // Not stuck: the needs-you is its own entry, and the failure is still announced once.
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
   });

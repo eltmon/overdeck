@@ -24,7 +24,8 @@ export interface CodeRabbitFinding {
   url?: string;
 }
 
-async function resolveOwnerRepo(workspace: string): Promise<{ owner: string; repo: string } | null> {
+/** The GitHub repository of a workspace, or null. */
+export async function resolveOwnerRepo(workspace: string): Promise<{ owner: string; repo: string } | null> {
   try {
     const { stdout } = await runGh(['repo', 'view', '--json', 'owner,name'], {
       caller: 'review',

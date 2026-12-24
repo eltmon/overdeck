@@ -5,7 +5,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent as HttpAgent, request as httpRequest, createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
@@ -19,7 +19,7 @@ const home = mkdtempSync(join(tmpdir(), 'pan-5754-peer-'));
 process.env.OVERDECK_HOME = home;
 
 const { procStartTime, readLiveRoots } = await import('../../../lib/agent-isolation/roots.js');
-const { findConnectionInode, isSocketMarkedIsolated, markIsolatedPeer, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
+const { canonicalIp, findConnectionInode, isSocketMarkedIsolated, markIsolatedPeer, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
 
 /** A fake /proc and roots dir held in a map; records every read. */
 function fakeFs(files: Record<string, string>, links: Record<string, string> = {}): ProcFs & { reads: string[]; unlinked: string[] } {
@@ -98,6 +98,43 @@ describe('peer rule (fake /proc)', () => {
     expect(await findConnectionInode({ ...CONN, remoteAddress: '::ffff:127.0.0.1' }, procTree(300))).toBe('777');
   });
 
+  it('gives each IPv6 address one spelling (PAN-7048 F1)', () => {
+    expect(canonicalIp('fd00:0:0:0:0:0:0:1')).toBe('fd00::1');
+    expect(canonicalIp('fd00::1')).toBe('fd00::1');
+    expect(canonicalIp('fe80::1%eth0')).toBe('fe80::1');
+    expect(canonicalIp('::ffff:7f00:1')).toBe('127.0.0.1');
+    expect(canonicalIp('::ffff:127.0.0.1')).toBe('127.0.0.1');
+    expect(canonicalIp('127.0.0.1')).toBe('127.0.0.1');
+    expect(canonicalIp('not-an-ip')).toBe('not-an-ip');
+  });
+
+  it('finds the client-side inode of an IPv6 connection whatever spelling Node and /proc use (PAN-7048 F1)', async () => {
+    // Client port 40000 (9C40) -> server port 3011 (0BC3), the same address on both ends. This fails
+    // on the old code: its canonicalIp and parseProcAddress disagree on the spelling of every row here.
+    const row = (ipHex: string, inode: string) => `   0: ${ipHex}:9C40 ${ipHex}:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 ${inode} 1 0`;
+    const tcp6 = [
+      TCP.split('\n')[0]!,
+      row('000000FD000000000000000001000000', '811'), // fd00::1
+      row('B80D0120010000000000000001000000', '813'), // 2001:db8:0:1::1
+      row('000080FE00000000AD7BD29485637238', '815'), // fe80::94d2:7bad:3872:6385
+    ].join('\n');
+    const fs = fakeFs({ '/proc/net/tcp6': tcp6 });
+    const conn = (address: string) => ({ remoteAddress: address, remotePort: 40000, localAddress: address, localPort: 3011 });
+    expect(await findConnectionInode(conn('fd00::1'), fs)).toBe('811');
+    expect(await findConnectionInode(conn('2001:db8:0:1::1'), fs)).toBe('813');
+    expect(await findConnectionInode(conn('fe80::94d2:7bad:3872:6385%enp5s0'), fs)).toBe('815');
+  });
+
+  it('finds the owner when address translation rewrote the source address, and prefers an exact match (PAN-7023)', async () => {
+    // 172.21.0.1:40000 -> 172.21.0.1:3011 in the client's table; the server sees 192.168.1.64:40000.
+    const translated = `${TCP}\n   2: 010015AC:9C40 010015AC:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 779 1 0`;
+    const seen = { remoteAddress: '192.168.1.64', remotePort: 40000, localAddress: '172.21.0.1', localPort: 3011 };
+    expect(await findConnectionInode(seen, fakeFs({ '/proc/net/tcp': translated }))).toBe('779');
+    expect(await findConnectionInode({ ...seen, remotePort: 40001 }, fakeFs({ '/proc/net/tcp': translated }))).toBeNull();
+    const exact = `${translated}\n   3: 4001A8C0:9C40 010015AC:0BC3 01 00000000:00000000 00:00000000 00000000  1000        0 780 1 0`;
+    expect(await findConnectionInode(seen, fakeFs({ '/proc/net/tcp': exact }))).toBe('780');
+  });
+
   it('marks a connection owned by a descendant of a live root', async () => {
     expect(await resolveIsolatedPeer(CONN, procTree(300))).toBe(true);
   });
@@ -151,9 +188,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     });
   }
 
-  function get(path: string, agent: HttpAgent | false = false, targetPort = port): Promise<{ status: number; body: string }> {
+  function get(path: string, agent: HttpAgent | false = false, targetPort = port, headers: Record<string, string> = {}, host = '127.0.0.1', localAddress?: string): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method: 'GET', agent }, (res) => {
+      const req = httpRequest({ host, port: targetPort, path, method: 'GET', agent, headers, localAddress }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (chunk: string) => { body += chunk; });
@@ -181,8 +218,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       dashboardSessionRouteLayer,
       HttpRouter.add('POST', '/api/agents/:id/lifecycle', Effect.succeed(jsonResponse({ reached: true }))),
       HttpRouter.add('GET', '/api/health', Effect.succeed(jsonResponse({ status: 'ok' }))),
+      HttpRouter.add('GET', '/events/stream', Effect.succeed(jsonResponse({ stream: true }))),
     );
-    const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '127.0.0.1', port: 0 });
+    const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '0.0.0.0', port: 0 });
     scope = await Effect.runPromise(Scope.make());
     const context = await Effect.runPromise(Layer.build(HttpRouter.serve(routes, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer))).pipe(Effect.provideService(Scope.Scope, scope)));
     const address = Context.get(context, HttpServer.HttpServer).address;
@@ -221,6 +259,32 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       setIsolationEnabled(true);
     }
     expect(await post('/api/dashboard/session')).toBe(401);
+  });
+
+  it('fences the event stream for a registered isolated tree that presents the shared events token (PAN-7023)', async () => {
+    const before = process.env.OVERDECK_EVENTS_TOKEN;
+    const shared = ['shared', 'events', 'token'].join('-');
+    process.env.OVERDECK_EVENTS_TOKEN = shared;
+    // Loopback, and this machine's own addresses: an isolated agent can connect to either.
+    const own = Object.values(networkInterfaces()).flatMap((entries) => entries ?? []).filter((entry) => entry.family === 'IPv4').map((entry) => entry.address);
+    expect(own).toContain('127.0.0.1');
+    const stream = (host = '127.0.0.1') => get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, host);
+    try {
+      const refused = await stream();
+      expect(refused.status).toBe(403);
+      expect(JSON.parse(refused.body)).toMatchObject({ code: 'isolated-fenced' });
+      for (const host of own) expect((await stream(host)).status, host).toBe(403);
+      // PAN-7048: 127.0.0.2 is also this machine's own address, not just the literal 127.0.0.1.
+      const fromOtherLoopback = await get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, '127.0.0.1', '127.0.0.2');
+      expect(fromOtherLoopback.status).toBe(403);
+      setIsolationEnabled(false);
+      for (const host of own) expect((await stream(host)).status, host).toBe(200);
+      expect((await get('/events/stream', false, port, { authorization: `Bearer ${shared}` }, '127.0.0.1', '127.0.0.2')).status).toBe(200);
+    } finally {
+      setIsolationEnabled(true);
+      if (before === undefined) delete process.env.OVERDECK_EVENTS_TOKEN;
+      else process.env.OVERDECK_EVENTS_TOKEN = before;
+    }
   });
 
   it('refuses the mint on a keep-alive connection that first called the health probe', async () => {

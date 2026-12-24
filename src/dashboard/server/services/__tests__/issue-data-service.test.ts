@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { computeTaskCounts, IssueDataService, shouldRefreshPlanningStateForIssue } from '../issue-data-service.js';
+import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
 import { mergeConfigs } from '../../../../lib/config-yaml.js';
+
+// PAN-7108 (WI-10): patchIssue and getTrackerIssue never show a status the tracker did not report.
+const mockTrackerOwnsStatus = vi.hoisted(() => vi.fn(() => false));
+vi.mock('../../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: mockTrackerOwnsStatus,
+}));
 
 // PAN-3917 W6: W3 deletes the record plane; config-yaml still reaches it
 // transitively (config-yaml/defaults → agents/tier-table → pan-dir/record).
@@ -534,6 +542,7 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
 
     expect(svc.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ identifier: 'PAN-2925' })]),
+      false, // No tracker list is loaded, so this is no full read (PAN-7255).
     );
   });
 
@@ -547,6 +556,7 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
 
     expect(svc.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ identifier: 'PAN-2925' })]),
+      false, // No tracker list is loaded, so this is no full read (PAN-7255).
     );
   });
 
@@ -556,6 +566,102 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
     await svc.backfillIssue('PAN-2925');
 
     expect(svc.getCachedTrackerIssues().some((issue: any) => issue.identifier === 'PAN-2925')).toBe(false);
+  });
+
+  it('a project is known only after its states went out, and a failing one is listed as failed until a retry works (PAN-7255)', async () => {
+    resetIssueStatesKnownForTests();
+    const projects = ['a', 'b'].map((key) => ({ key, config: { path: `/repos/${key}` } }));
+    const gaps = () => {
+      const { waiting, failed } = issueStateGaps(projects);
+      return { waiting: waiting.map(({ key }) => key), failed: failed.map(({ key }) => key) };
+    };
+    mockResolveProjectFromIssueSync.mockImplementation(((id: string) => id.startsWith('A-')
+      ? { projectKey: 'a', projectPath: '/repos/a' } : { projectKey: 'b', projectPath: '/repos/b' }) as never);
+    const svc = new IssueDataService({ get: () => null, set: () => undefined } as never);
+    const sent: Array<{ ids: string[]; gaps: ReturnType<typeof gaps> }> = [];
+    svc.onDerivedStatesChanged((changed) => { sent.push({ ids: changed.map((state) => state.issueId), gaps: gaps() }); });
+    const states = (id: string) => new Map([[id, { issueId: id, state: 'working' }]]);
+    try {
+      mockLoadIssueStatesForProject.mockReset();
+      mockLoadIssueStatesForProject.mockResolvedValueOnce(states('A-1')).mockRejectedValueOnce(new Error('forge down'));
+      await (svc as any).refreshDerivedStates(['A-1', 'B-1'], true);
+      // Each project's states go out as soon as they are derived, before the project counts as known.
+      expect(sent).toEqual([{ ids: ['A-1'], gaps: { waiting: ['a', 'b'], failed: [] } }]);
+      expect(gaps()).toEqual({ waiting: [], failed: ['b'] });
+
+      mockLoadIssueStatesForProject.mockResolvedValueOnce(states('B-1'));
+      await (svc as any).refreshDerivedStates(['B-1'], true);
+      expect(sent.at(-1)).toEqual({ ids: ['B-1'], gaps: { waiting: [], failed: ['b'] } });
+      expect(gaps()).toEqual({ waiting: [], failed: [] });
+    } finally {
+      resetIssueStatesKnownForTests();
+      mockResolveProjectFromIssueSync.mockImplementation(() => ({ projectKey: 'overdeck', projectPath: '/repos/overdeck' }));
+    }
+  });
+
+  it('a refresh of one issue does not count its project as known, during the first full read or after a failure (PAN-7255)', async () => {
+    resetIssueStatesKnownForTests();
+    const projects = [{ key: 'own', config: { name: 'own' } }];
+    const gaps = () => {
+      const { waiting, failed } = issueStateGaps(projects);
+      return { waiting: waiting.length, failed: failed.length };
+    };
+    const tick = () => new Promise<void>((resolve) => { setImmediate(resolve); });
+    const svc = new IssueDataService({ get: () => null, set: () => undefined } as never);
+    const states = (id: string) => new Map([[id, { issueId: id, state: 'working' }]]);
+    // Its own project: a service of an earlier test may still be reading `overdeck`.
+    mockResolveProjectFromIssueSync.mockImplementation(((id: string) => id.startsWith('OWN-')
+      ? { projectKey: 'own', projectPath: '/repos/own' } : { projectKey: 'overdeck', projectPath: '/repos/overdeck' }) as never);
+    let endFullRead: (value: unknown) => void = () => {};
+    let failFullRead: (error: Error) => void = () => {};
+    try {
+      // By what is asked for, not by call order: the full read stays open, one issue answers at once.
+      mockLoadIssueStatesForProject.mockReset();
+      mockLoadIssueStatesForProject.mockImplementation((_path: string, ids: string[]) => (ids.length > 1
+        ? new Promise((resolve, reject) => { endFullRead = resolve; failFullRead = reject; })
+        : Promise.resolve(states(ids[0]!))));
+      svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'OWN-1' }, { identifier: 'OWN-2' }], true);
+      await tick(); await tick();
+      expect(gaps()).toEqual({ waiting: 1, failed: 0 });
+
+      // A webhook refreshes PAN-1 while the full read is still open.
+      svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'OWN-1' }]);
+      await tick(); await tick();
+      expect(svc.getDerivedState('OWN-1')?.state).toBe('working');
+      expect(gaps()).toEqual({ waiting: 1, failed: 0 });
+
+      endFullRead(states('OWN-2'));
+      await tick(); await tick();
+      expect(gaps()).toEqual({ waiting: 0, failed: 0 });
+
+      // The same after a full read that failed.
+      resetIssueStatesKnownForTests();
+      svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'OWN-1' }, { identifier: 'OWN-2' }], true);
+      await tick(); await tick();
+      failFullRead(new Error('forge down'));
+      await tick(); await tick();
+      expect(gaps()).toEqual({ waiting: 0, failed: 1 });
+      svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'OWN-1' }]);
+      await tick(); await tick();
+      expect(gaps()).toEqual({ waiting: 0, failed: 1 });
+    } finally {
+      mockLoadIssueStatesForProject.mockReset();
+      mockResolveProjectFromIssueSync.mockImplementation(() => ({ projectKey: 'overdeck', projectPath: '/repos/overdeck' }));
+      resetIssueStatesKnownForTests();
+    }
+  });
+
+  it('one issue queued with every cached issue still makes a full read (PAN-7255)', async () => {
+    const svc = new IssueDataService({ get: () => null, set: () => undefined } as never);
+    const refresh = vi.spyOn(svc as any, 'refreshDerivedStates').mockResolvedValue(undefined);
+    const tick = () => new Promise<void>((resolve) => { setImmediate(resolve); });
+    svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'PAN-1' }]);
+    svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'PAN-1' }, { identifier: 'PAN-2' }], true);
+    svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'PAN-2' }]);
+    await tick();
+    svc.scheduleDerivedStateRefreshForIssues([{ identifier: 'PAN-2' }]);
+    await tick();
+    expect(refresh.mock.calls).toEqual([[['PAN-1', 'PAN-2'], true], [['PAN-2'], false]]);
   });
 
   it('refreshDerivedStates uses the backfilled tracker row', async () => {
@@ -848,5 +954,126 @@ describe('IssueDataService.getCachedTrackerIssues (PAN-5261)', () => {
     svc.patchIssue('PAN-7', { labels: ['bug', 'closed-out'] });
     const patched = svc.getCachedTrackerIssues().find((issue: any) => issue.identifier === 'PAN-7');
     expect(patched).toMatchObject({ labels: ['bug', 'closed-out'] });
+  });
+});
+
+describe('IssueDataService.patchIssue and getTrackerIssue for a kept ticket (PAN-7108)', () => {
+  function makeService() {
+    const svc = new IssueDataService({ getBackoffMs: () => 0 } as any);
+    vi.spyOn(svc as any, 'schedulePlanningRefreshForIssues').mockImplementation(() => {});
+    vi.spyOn(svc as any, 'scheduleDerivedStateRefreshForIssues').mockImplementation(() => {});
+    return svc;
+  }
+
+  beforeEach(() => {
+    mockTrackerOwnsStatus.mockReturnValue(false);
+  });
+
+  it('patchIssue drops status fields and keeps the tracker row unchanged for a kept ticket', () => {
+    mockTrackerOwnsStatus.mockReturnValue(true);
+    const svc = makeService();
+    (svc as any).trackers.jira.lastFetchedIssues = [{
+      identifier: 'PAN-7', status: 'QA', canonicalStatus: 'in_review', state: 'in_review',
+      stateType: 'started', targetCanonicalState: 'in_review', completedAt: undefined, labels: ['bug'],
+    }];
+
+    svc.patchIssue('PAN-7', { status: 'Done', canonicalStatus: 'done', state: 'done', labels: ['bug', 'closed-out'] });
+
+    const row = svc.getCachedTrackerIssues().find((issue: any) => issue.identifier === 'PAN-7');
+    expect(row).toMatchObject({ status: 'QA', canonicalStatus: 'in_review', state: 'in_review', labels: ['bug'] });
+  });
+
+  // CodeRabbit (thread 5039870480): close-out's cache patch for a kept ticket
+  // strips every field it sent, but ticket.closedOut still needs a refresh.
+  it('schedules a derived-state refresh even when the filtered patch is empty', () => {
+    mockTrackerOwnsStatus.mockReturnValue(true);
+    const svc = makeService();
+    (svc as any).trackers.jira.lastFetchedIssues = [{ identifier: 'PAN-7', status: 'QA' }];
+
+    svc.patchIssue('PAN-7', { status: 'Done', canonicalStatus: 'done' });
+
+    expect(svc.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'PAN-7' }]);
+  });
+
+  it('patchIssue still applies a non-status field for a kept ticket', () => {
+    mockTrackerOwnsStatus.mockReturnValue(true);
+    const svc = makeService();
+    (svc as any).trackers.jira.lastFetchedIssues = [{ identifier: 'PAN-7', status: 'QA', title: 'Old title' }];
+
+    svc.patchIssue('PAN-7', { status: 'Done', title: 'New title' });
+
+    const row = svc.getCachedTrackerIssues().find((issue: any) => issue.identifier === 'PAN-7');
+    expect(row).toMatchObject({ status: 'QA', title: 'New title' });
+  });
+
+  it('getTrackerIssue returns the tracker\'s own rawTrackerState as status for Jira/Rally', () => {
+    const svc = makeService();
+    (svc as any).trackers.jira.lastFetchedIssues = [{
+      identifier: 'PAN-7', status: 'in_review', rawTrackerState: 'QA', state: 'in_review', labels: [],
+    }];
+
+    expect(svc.getTrackerIssue('PAN-7')).toMatchObject({ status: 'QA' });
+  });
+
+  it('getTrackerIssue returns the Linear state name as status when there is no rawTrackerState', () => {
+    const svc = makeService();
+    (svc as any).trackers.linear.lastFetchedIssues = [{
+      identifier: 'PAN-8', status: 'In Review', state: 'in_review', labels: [],
+    }];
+
+    expect(svc.getTrackerIssue('PAN-8')).toMatchObject({ status: 'In Review' });
+  });
+
+  // honest-tracker-rows blocker 1: a backfilled (unpolled) row must carry
+  // rawTrackerState too, or getTrackerIssue falls back to Overdeck's own
+  // synthesized label instead of the tracker's real one.
+  it('a backfilled Jira row exposes the tracker\'s own status, not Overdeck\'s synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'JIR-7', ref: 'JIR-7', title: 't', description: '', state: 'in_progress',
+      rawState: 'QA', labels: [], tracker: 'jira', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('JIR-7');
+
+    expect(svc.getTrackerIssue('JIR-7')).toMatchObject({ status: 'QA' });
+  });
+
+  it('a backfilled Linear row with a tracker state name exposes it, not Overdeck\'s synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'lin-1', ref: 'LIN-9', title: 't', description: '', state: 'in_progress',
+      rawState: 'QA', labels: [], tracker: 'linear', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('LIN-9');
+
+    expect(svc.getTrackerIssue('LIN-9')).toMatchObject({ status: 'QA' });
+  });
+
+  // CodeRabbit (thread 5039870488): a backfilled row with no reported name must
+  // not expose Overdeck's own synthesized label as if the tracker had reported it.
+  it('a backfilled row with no tracker state name at all reports no status, not Overdeck\'s synthesized label', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'lin-2', ref: 'LIN-10', title: 't', description: '', state: 'in_progress',
+      labels: [], tracker: 'linear', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('LIN-10');
+
+    expect(svc.getTrackerIssue('LIN-10')).not.toHaveProperty('status');
+  });
+
+  it('a backfilled row with an empty tracker state name reports no status either', async () => {
+    const svc = makeService();
+    mockResolveMissingIssue.mockResolvedValueOnce({
+      id: 'jir-2', ref: 'JIR-11', title: 't', description: '', state: 'in_progress',
+      rawState: '', labels: [], tracker: 'jira', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    } as any);
+
+    await svc.backfillIssue('JIR-11');
+
+    expect(svc.getTrackerIssue('JIR-11')).not.toHaveProperty('status');
   });
 });

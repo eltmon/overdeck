@@ -1,4 +1,5 @@
 import type { ComposerCommandResult } from '@overdeck/contracts';
+import { requestMessage, type MessageAnswer } from './messageRequest';
 
 export function isComposerCommandResult(value: unknown): value is ComposerCommandResult {
   if (!value || typeof value !== 'object') return false;
@@ -147,9 +148,11 @@ export async function sendConversationMessage(
     retry?: boolean;
     /** PAN-4292: told when the server delivered a requested steer as a normal submit (`steerDegraded`). */
     onSteerDegraded?: (reason: string) => void;
+    /** PAN-7275: a server has the message and will deliver it. Comes only over the open socket. */
+    onReceived?: () => void;
   },
 ): Promise<ComposerCommandResult | null> {
-  const { onSteerDegraded, ...bodyOptions } = options ?? {};
+  const { onSteerDegraded, onReceived, ...bodyOptions } = options ?? {};
   const endpoint = agentId
     ? `/api/agents/${encodeURIComponent(agentId)}/message`
     : `/api/conversations/${encodeURIComponent(conversationName)}/message`;
@@ -167,14 +170,9 @@ export async function sendConversationMessage(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120_000);
   try {
-    let res: Response;
+    let answer: MessageAnswer;
     try {
-      res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify(payload),
-      });
+      answer = await requestMessage(endpoint, agentId ? null : conversationName, payload, controller.signal, { onReceived });
     } catch (err) {
       // A connection failure cannot prove whether delivery happened. Retry is
       // safe only when the conversation endpoint has a stable receipt identity.
@@ -183,14 +181,7 @@ export async function sendConversationMessage(
         { retryable: !agentId && !!options?.clientMessageId },
       );
     }
-    let body: string;
-    try {
-      body = await res.text();
-    } catch {
-      throw new MessageSendError('Delivery not confirmed: the response was interrupted.', {
-        retryable: !agentId && !!options?.clientMessageId,
-      });
-    }
+    const { status, body } = answer;
     let responseBody: unknown = null;
     if (body) {
       try {
@@ -200,17 +191,17 @@ export async function sendConversationMessage(
       }
     }
     if (isComposerCommandResult(responseBody)) return responseBody;
-    if (!res.ok) {
+    if (status < 200 || status > 299) {
       const error = responseBody && typeof responseBody === 'object' &&
         'error' in responseBody && typeof responseBody.error === 'string'
         ? responseBody.error
         : body;
       const details = responseBody && typeof responseBody === 'object' ? responseBody as Record<string, unknown> : {};
       const deliveryUnknown = typeof details.deliveryUnknown === 'boolean' ? details.deliveryUnknown
-        : res.status >= 500 || res.status === 408;
+        : status >= 500 || status === 408;
       throw new MessageSendError(
-        `${deliveryUnknown ? 'Delivery not confirmed' : 'Failed to send message'} (${res.status})${error ? `: ${error}` : ''}`,
-        { status: res.status, reason: error || undefined, deliveryUnknown,
+        `${deliveryUnknown ? 'Delivery not confirmed' : 'Failed to send message'} (${status})${error ? `: ${error}` : ''}`,
+        { status, reason: error || undefined, deliveryUnknown,
           ...(typeof details.code === 'string' ? { code: details.code } : {}),
           ...(deliveryUnknown && (agentId || !options?.clientMessageId) ? { retryable: false }
             : typeof details.retryable === 'boolean' ? { retryable: details.retryable } : {}),

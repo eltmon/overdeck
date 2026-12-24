@@ -5,7 +5,9 @@ import type { CreateConversationResult } from '../frame/deck/useCreateConversati
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
+import { useProjectNeedsYouGap } from '../../lib/needsYouPush'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
+import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import { useDashboardStore } from '../../lib/store'
@@ -66,6 +68,12 @@ export interface ProjectHomeProps {
   onOpenNeedsYou?: (item: NeedsYouItem) => void
   /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */
   onOpenWiki?: (wiki: WikiRef) => void
+  /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
+  agentDataPending?: boolean
+  /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
+  scan?: 'waiting' | 'failed'
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string
   api: StageApi
 }
 
@@ -74,6 +82,8 @@ type RegisteredProjectRow = RegisteredProject & {
   linearTeam?: string | null
   githubRepo?: string | null
   gitlabRepo?: string | null
+  /** PAN-7293: the project names Linear or Rally, but its issues are read from GitHub. */
+  trackerConflict?: string
 }
 
 /** GitLab repositories open on gitlab.com, the host `src/lib/anywhere/project-origin.ts` assumes. */
@@ -93,7 +103,8 @@ function derivedForFeature(byId: Record<string, DerivedIssueState>, issueId: str
 }
 
 function singlePrefix(features: readonly ProjectFeature[] | undefined): string | null {
-  const prefixes = new Set((features ?? []).map((f) => f.issueId.split('-')[0]?.toUpperCase()).filter(Boolean))
+  // The prefix is the text before the last '-' (PAN-6397 FR-12), as issuePrefixOf reads it.
+  const prefixes = new Set((features ?? []).map((f) => issuePrefixOf(f.issueId)).filter(Boolean))
   return prefixes.size === 1 ? [...prefixes][0]! : null
 }
 
@@ -117,6 +128,9 @@ export function ProjectHome({
   onNewConversation,
   onOpenNeedsYou,
   onOpenWiki,
+  agentDataPending = false,
+  scan,
+  keptAt,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -132,6 +146,7 @@ export function ProjectHome({
   const agentsWorking = useAgentsWorking({ projectKey })
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
+  const needsYouGap = useProjectNeedsYouGap(projectKey)
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -151,11 +166,20 @@ export function ProjectHome({
       const derived = derivedForFeature(derivedByIssueId, feature.issueId)
       return { feature, derived, phase: bucketFeaturePhase(feature, derived) }
     })
-    return groupPipelineEntries(entries).find((group) => group.key === 'review')?.entries ?? []
-  }, [features, derivedByIssueId])
+    return groupPipelineEntries(entries, { agentsPending: agentDataPending }).find((group) => group.key === 'review')?.entries ?? []
+  }, [features, derivedByIssueId, agentDataPending])
 
   const title = registered?.name ?? projectName
-  const showPipeline = Boolean(projectKey && features && features.length > 0 && onSelectFeature)
+  // PAN-6397 D-11: the Pipeline card renders once features have loaded, even
+  // when none is in flight, so the empty line and the backlog show.
+  const showPipeline = Boolean(projectKey && features && onSelectFeature)
+  // FR-12: the registered prefixes, else the features' single prefix; null while the registration loads.
+  const featurePrefix = singlePrefix(features)
+  const issuePrefixes: readonly string[] | null = registered?.issuePrefixes && registered.issuePrefixes.length > 0
+    ? registered.issuePrefixes
+    : featurePrefix
+      ? [featurePrefix]
+      : registeredProjects === undefined ? null : []
 
   // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
   const openNeedsYou = () => {
@@ -209,9 +233,12 @@ export function ProjectHome({
             <HomeFacts
               agents={agentsWorking}
               needsYou={needsYouSplit}
+              needsYouGap={needsYouGap}
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+                scan,
+                keptAt,
               }}
               changes={changes}
               spend={spend.data ?? null}
@@ -238,6 +265,12 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {registered?.trackerConflict && (
+            <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
+              {/* Text between backticks is a setting. */}
+              {registered.trackerConflict.split('`').map((part, i) => (i % 2 ? <code key={i} className="font-mono text-[12px]">{part}</code> : part))}
+            </p>
+          )}
           {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
           {showPipeline && (
@@ -247,9 +280,14 @@ export function ProjectHome({
               features={features!}
               issueCosts={issueCosts ?? {}}
               issueCostDetails={issueCostDetails}
-              onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
+              onOpenIssue={(id) => (onOpenPipelineIssue ?? openIssueDrawer)(id)}
               needsYouIssueIds={needsYouIssueIds}
               inReviewRef={inReviewRef}
+              issuePrefixes={issuePrefixes}
+              agentsPending={agentDataPending}
+              scan={scan}
+              keptAt={keptAt}
+              onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}
 

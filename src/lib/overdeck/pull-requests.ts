@@ -2,6 +2,7 @@
 import { githubPrLookupSource, lookupPullRequestForBranch } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import {
   getCachedIssuePrTabResponse,
   getIssuePrTabCacheGeneration,
@@ -190,6 +191,11 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   if (!githubCheck) {
     return { issueId: upper, repoArg: null, prNumber: null };
   }
+  const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
+
+  // PAN-7123: an adopted home IS one PR, on its own branch. A PR on feature/<id> never stands in for it.
+  const adopted = adoptedHomePullRequest(issueId);
+  if (adopted !== null) return { issueId: upper, repoArg, prNumber: String(adopted) };
 
   // A strike lands from strike/<id>, a normal work item from feature/<id>.
   // Probe feature/ first and strike/ second, then rank OPEN above MERGED above
@@ -200,14 +206,15 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   // first, so an open feature PR cannot stand in for the strike PR.
   // PAN-6442: an OPEN first candidate ends the probe (nothing outranks it);
   // otherwise the remaining candidates are probed in parallel and ranked.
-  const defaultCandidates = [
+  // PAN-7003: an issue reviewed from an external worktree has its PR on that worktree's branch.
+  const defaultCandidates = [...new Set([
+    reviewBranchFor(issueId),
     `feature/${issueId.toLowerCase()}`,
     `strike/${issueId.toLowerCase()}`,
-  ];
+  ])];
   const branchCandidates = preferBranch
     ? [preferBranch, ...defaultCandidates.filter((branch) => branch !== preferBranch)]
     : defaultCandidates;
-  const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
 
   try {
     const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!);

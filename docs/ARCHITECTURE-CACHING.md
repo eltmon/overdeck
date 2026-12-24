@@ -258,7 +258,6 @@ names the term that set the delay:
 |-----------|-------|----------|---------|--------|
 | Default (main.tsx) | all queries | 5s | 60s | Socket handles real-time |
 | App.tsx | issues | 5s | 60s (default) | Socket handles real-time |
-| App.tsx | confirmations | 2s | 2s | Local data, no external API |
 | App.tsx | agents | 5s | 5s | Local data, no external API |
 | KanbanBoard | issues | 5s | 60s (default) | Socket handles real-time |
 | KanbanBoard | specialists | 5s | 5s | Local data |

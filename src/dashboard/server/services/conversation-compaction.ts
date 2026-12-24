@@ -1,4 +1,4 @@
-import { writeFile, readFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import { generateFallbackSummary } from '../../../lib/conversations/summary-fork
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { getAgentRuntimeBaseCommand, getProviderExportsForModel } from '../../../lib/agents.js';
 import { getEventStore } from '../event-store.js';
+import { findLastRecord } from '../../../lib/transcript-last-record.js';
 import { isBackgroundFeatureEnabled } from '../../../lib/background-ai/features.js';
 
 const activeCompactions = new Set<string>();
@@ -46,27 +47,24 @@ export function shouldInterceptManualCompact(message: string): boolean {
   return getConversationCompactionSettings().manualCompactMode === 'overdeck-native';
 }
 
+interface Usage {
+  input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+}
+
 export async function estimateContextTokens(sessionFile: string | null | undefined): Promise<number> {
   if (!sessionFile || !existsSync(sessionFile)) return 0;
   try {
-    const content = await readFile(sessionFile, 'utf-8');
-    const lines = content.split('\n');
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const line = lines[i].trim();
-      if (!line) continue;
-      try {
-        const entry = JSON.parse(line);
-        const usage = entry?.message?.usage ?? entry?.usage;
-        if (usage && typeof usage.input_tokens === 'number') {
-          const total = (usage.input_tokens ?? 0)
-            + (usage.cache_creation_input_tokens ?? 0)
-            + (usage.cache_read_input_tokens ?? 0);
-          if (total > 0) return total;
-        }
-      } catch {
-        // Skip malformed line
-      }
-    }
+    // PAN-7161: read back from the end to the last turn that reported its usage.
+    const last = await findLastRecord(sessionFile, '"input_tokens"', (record) => {
+      const message = record['message'] as { usage?: Usage } | undefined;
+      const usage = message?.usage ?? (record['usage'] as Usage | undefined);
+      if (typeof usage?.input_tokens !== 'number') return null;
+      const total = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+      return total > 0 ? total : null;
+    });
+    return last?.value ?? 0;
   } catch (err) {
     console.warn(`[conversation-compaction] estimateContextTokens failed for ${sessionFile}:`, err);
   }

@@ -5,9 +5,6 @@
  *   POST /api/review/:issueId/trigger
  *   POST /api/review/:issueId/request
  *
- * Release read endpoint:
- *   GET  /api/workspaces/:issueId/release
- *
  * `startRequestReviewPipeline` is the door behind the request route, registered
  * on `cloister/request-review-pipeline.ts` so the GitHub webhook can start the
  * same pipeline for a PR opened or readied by hand (PAN-3917 W12).
@@ -29,15 +26,14 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import type { DerivedIssueState } from '@overdeck/contracts';
 
-import { parseIssueId, extractPrefix, resolveIssueId } from '../../../../lib/issue-id.js';
+import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
-import { getReleaseSet } from '../../../../lib/release-set.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
 import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js';
 import { refuseMergedReview } from '../../../../lib/cloister/merged-review-refusal.js';
@@ -54,6 +50,7 @@ import {
   type RequestReviewStartOptions,
   type StartRequestReviewOutcome,
 } from '../../../../lib/cloister/request-review-pipeline.js';
+import { autoRequeueCount, MAX_AUTO_REQUEUE, setAutoRequeueCount, withWebhookBreaker } from '../../../../lib/cloister/review-request-breaker.js';
 import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verification-worker-supervisor.js';
 import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
@@ -65,6 +62,7 @@ import {
   TREE_STATUS_CMD,
   type TreeStatusReader,
 } from './review-dirty-check.js';
+import { automaticReviewHold } from '../../../../lib/cloister/automatic-review-hold.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
@@ -74,10 +72,16 @@ import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { hasInternalToken, type HeaderMap } from '../origin-validation.js';
 import { httpHandler } from '../http-handler.js';
 import { postReviewVerdictRecordRoute } from './review-verdict-record.js';
+import { applyExternalWorktreeRequest, externalWorkspaceInfo, externalWorktreeRefusal } from './review-external-worktree.js';
+import { settleOperatorPush } from '../../../../lib/cloister/operator-push-observe.js';
+import { issuePushPolicy } from '../../../../lib/projects/push-policy.js';
+import { getReleaseSetRoute } from './release-read.js';
+import { guardedReviewResponse } from './review-guarded-response.js';
+import { requeueTestsForApprovedPr } from './review-requeue-tests.js';
 import {
   getProjectPath,
-  readJsonBody,
   getWorkspaceInfoForIssue,
+  readJsonBody,
   setPendingOperation,
   completePendingOperation,
   clearPendingOperation,
@@ -86,12 +90,16 @@ import {
 } from '../workspaces.js';
 
 const execAsync = promisify(exec);
-const MAX_AUTO_REQUEUE = 25;
 
 const pushRemoteReviewBranch = async (vmName: string, workspacePath: string, branchName: string): Promise<void> => {
   const command = `cd ${workspacePath} && GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git push origin ${branchName}`;
   await execAsync(flyExecCmd(vmName, command), { encoding: 'utf-8', timeout: 30_000 });
 };
+
+/** The workspace a review of the issue reads, and its branch when that is not `feature/<id>` (PAN-7003). */
+function reviewWorkspaceInfo(issueId: string): WorkspaceInfo & { externalBranch?: string } {
+  return externalWorkspaceInfo(issueId) ?? getWorkspaceInfoForIssue(issueId);
+}
 
 /** Push the verified branch, wherever the workspace lives. */
 async function pushReviewBranch(
@@ -107,18 +115,6 @@ async function pushReviewBranch(
   await pushLocalReviewBranches(issueId, workspacePath);
 }
 
-/**
- * How many times an agent has automatically re-requested review this process.
- * A circuit breaker against a work agent looping on `/request`; it is a
- * counter of requests to THIS server, not a status, so it lives in memory and
- * resets with the process (PAN-3917 — nothing derivable is stored).
- */
-const autoRequeueCounts = new Map<string, number>();
-
-/** Test seam: forget every re-request count. */
-export function _resetAutoRequeueCountsForTests(): void {
-  autoRequeueCounts.clear();
-}
 /** Safe `.message` read for caught values of unknown shape. */
 const errorMessage = (e: unknown): string | undefined => e instanceof Error ? e.message : undefined;
 
@@ -196,9 +192,9 @@ export async function reReviewGuardError(
  *
  * It resolves the workspace, refuses a dirty tree (a boot-adoption `resume`
  * checks it at dispatch instead, PAN-4622), and hands the verification
- * continuation to the host-side pipeline; the circuit breaker and the
- * already-approved branches stay with the HTTP route, which owns agent
- * re-request semantics.
+ * continuation to the host-side pipeline; the already-approved branches stay
+ * with the HTTP route, which owns agent re-request semantics. Both callers
+ * apply the circuit breaker first (`review-request-breaker.ts`).
  */
 export async function startRequestReviewPipeline(
   issueId: string,
@@ -208,15 +204,26 @@ export async function startRequestReviewPipeline(
   const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
   const projectPath = getProjectPath(undefined, issuePrefix);
   const issueLower = canonicalIssueId.toLowerCase();
-  const branchName = `feature/${issueLower}`;
-
-  const workspaceInfo = getWorkspaceInfoForIssue(issueId);
+  const workspaceInfo = reviewWorkspaceInfo(issueId);
+  const branchName = workspaceInfo.externalBranch ?? `feature/${issueLower}`;
   const workspacePath = workspaceInfo.isRemote
     ? workspaceInfo.remotePath!
     : workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${issueLower}`);
 
+  const externalRefusal = await externalWorktreeRefusal(issueId);
+  if (externalRefusal) return { started: false, reason: 'external-worktree', error: String(externalRefusal.body.error) };
+
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
+
+  const notConverging = automaticReviewHold(canonicalIssueId, workspacePath, options.source);
+  if (notConverging) return { started: false, reason: 'not-converging', error: notConverging };
+
+  // PAN-7128: an operator-push issue is reviewed only after the operator's push lands; this aligns the workspace with it.
+  if (issuePushPolicy(canonicalIssueId) === 'operator') {
+    const push = await settleOperatorPush(canonicalIssueId, workspacePath);
+    if (push.kind === 'waiting') return { started: false, reason: 'awaiting-push', error: push.message };
+  }
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
   // PAN-5925: Overdeck's own request skips only the issue's continue file.
@@ -283,6 +290,14 @@ export async function startRequestReviewPipeline(
       console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
     },
     dispatchReview: async () => {
+      if (workspaceInfo.externalBranch) {
+        // PAN-7003: nobody ran `pan done` here, so the PR the verdict is posted on may not exist yet.
+        const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
+        const { artifacts } = await createReviewArtifactsForIssue(issueId, workspacePath);
+        if (!artifacts.some((artifact) => artifact.url)) {
+          throw new Error(`${branchName} has no pull request and Overdeck could not open one, so a verdict would have nowhere to go. Commit work that differs from the target branch, or open the pull request, then run pan review request ${canonicalIssueId}.`);
+        }
+      }
       const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
       const result = await Effect.runPromise(spawnReviewRoleForIssue({
         issueId,
@@ -332,7 +347,7 @@ export async function startRequestReviewPipeline(
 
 // The webhook path reaches this door through the registry, never by importing
 // a dashboard route from `src/lib/`.
-registerRequestReviewStarter(startRequestReviewPipeline);
+registerRequestReviewStarter(withWebhookBreaker(startRequestReviewPipeline));
 
 // ─── Route: POST /api/review/:issueId/trigger ─────────────────────────────
 const postWorkspaceReviewRoute = HttpRouter.add(
@@ -365,9 +380,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
     const issueLower = issueId.toLowerCase();
     const numericSuffix = issueLower.replace(/^[a-z]+-/, '');
     // Use numeric-suffix form (feature/1034) as canonical branch name
-    const branchName = `feature/${numericSuffix}`;
-
-    const workspaceInfo = getWorkspaceInfoForIssue(issueId);
+    const workspaceInfo = reviewWorkspaceInfo(issueId);
+    const branchName = workspaceInfo.externalBranch ?? `feature/${numericSuffix}`;
     // Review runs against the local worktree only. Remote (fly.io) workspaces
     // exist for the work phase; the reap flow retires them and materializes
     // the local worktree before review (PAN-1676).
@@ -412,6 +426,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       });
     }
 
+    const externalRefusal = yield* Effect.promise(() => externalWorktreeRefusal(issueId));
+    if (externalRefusal) return jsonResponse(externalRefusal.body, { status: externalRefusal.status });
     // PAN-5932: a metadata-only dir is no workspace (git there reads the primary checkout); adopt as /request does.
     if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) {
       const { answerMissingWorkspace } = yield* Effect.promise(() => import('../../../../lib/cloister/pr-adoption-review.js'));
@@ -458,6 +474,10 @@ const postWorkspaceReviewRoute = HttpRouter.add(
         pipeline: 'deferred',
       }, { status: 409 });
     }
+
+    // PAN-7309: a person asked for this round. Without the entry a retry of its
+    // deferred verification met the hold for a repeated blocker and was dropped.
+    appendPipelineEntry(workspacePath, { type: 'review.requested', issueId: issueId.toUpperCase(), source: 'api' });
 
     // Respond immediately
     // Run pipeline in background
@@ -636,48 +656,7 @@ export async function requestReviewGuarded(
         `[request-review] ${issueId}: PR approved but checks ${pr.checks ?? 'unknown'} — dispatching test role`
       );
 
-      try {
-        const resolved = resolveProjectFromIssueSync(issueId);
-        if (!resolved) {
-          console.error(
-            `[request-review] No project configured for ${issueId} — cannot spawn test role`
-          );
-        } else {
-          const workspacePath = join(
-            resolved.projectPath,
-            'workspaces',
-            `feature-${issueId.toLowerCase()}`
-          );
-          // PAN-1048 R1: spawn the test role via the role primitive. Reactive
-          // Cloister normally drives this on lifecycle transitions; this path
-          // is a manual re-dispatch for an already-approved PR.
-          const { spawnRun } = await import('../../../../lib/agents.js');
-          const { resolveEffort } = await import('../../../../lib/agents/resolve-effort.js');
-          const testEffort = resolveEffort({ role: 'test', issueId });
-          if (testEffort.warning) console.warn(`[request-review] ${testEffort.warning}`);
-          try {
-            const testRun = await spawnRun(issueId, 'test', {
-              workspace: workspacePath,
-              startedBy: 'dashboard:review-pipeline',
-              effort: testEffort.effort,
-              effortSource: testEffort.source,
-            });
-            console.log(
-              `[request-review] Test role spawned for ${issueId} as ${testRun.id}`
-            );
-          } catch (testErr) {
-            const msg = testErr instanceof Error ? testErr.message : String(testErr);
-            console.error(
-              `[request-review] Test role spawn failed for ${issueId}: ${msg}`
-            );
-            completePendingOperation(issueId, `Test dispatch failed: ${msg}`);
-          }
-        }
-      } catch (err: unknown) {
-        console.warn(
-          `[request-review] Failed to queue test role for ${issueId}: ${errorMessage(err)}`
-        );
-      }
+      await requeueTestsForApprovedPr(issueId, (reason) => completePendingOperation(issueId, reason));
       return { kind: 'tests-requeued' };
     }
     console.log(
@@ -686,7 +665,7 @@ export async function requestReviewGuarded(
     return { kind: 'already-passed' };
   }
 
-  const currentCount = autoRequeueCounts.get(canonicalIssueId) ?? 0;
+  const currentCount = autoRequeueCount(canonicalIssueId);
 
   if (currentCount >= MAX_AUTO_REQUEUE) {
     console.log(
@@ -703,12 +682,15 @@ export async function requestReviewGuarded(
   const outcome = await startRequestReviewPipeline(issueId, {
     note: requestNote,
     source: options.source,
-    onReviewSpawned: () => autoRequeueCounts.set(canonicalIssueId, newCount),
+    onReviewSpawned: () => setAutoRequeueCount(canonicalIssueId, newCount),
     ...(options.overdeckInitiated ? { overdeckInitiated: true } : {}),
   });
 
   if (!outcome.started) {
+    if (outcome.reason === 'external-worktree') return { kind: 'external-worktree', error: outcome.error };
     if (outcome.reason === 'dirty-workspace') return { kind: 'dirty-workspace', error: outcome.error };
+    if (outcome.reason === 'awaiting-push') return { kind: 'awaiting-push', error: outcome.error };
+    if (outcome.reason === 'not-converging') return { kind: 'not-converging', error: outcome.error };
     if (outcome.reason === 'no-project') return { kind: 'no-project', autoRequeueCount: currentCount };
     return { kind: outcome.reason };
   }
@@ -756,6 +738,10 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       (Option.isSome(urlOpt) && urlOpt.value.searchParams.get('nudge') === 'true') ||
       (body as { nudge?: unknown })?.nudge === true;
 
+    // PAN-7003: before the derived state, which reads the pull request on the recorded branch.
+    const external = yield* Effect.promise(() => applyExternalWorktreeRequest(request, canonicalIssueId, body));
+    if (external) return HttpServerResponse.isHttpServerResponse(external) ? external : jsonResponse(external.body, { status: external.status });
+
     const derived = yield* Effect.promise(() => getDerivedIssueState(canonicalIssueId));
 
     // PAN-4753 WI-5: a strike-only issue gets its expedited review, not the feature pipeline.
@@ -768,7 +754,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (adopting) return jsonResponse(adopting.body, { status: adopting.status });
     // PAN-4605: no workspace ⇒ adopt the open pipeline-branch PR before the
     // approved-head, nudge and circuit-breaker shortcuts below can answer.
-    const requestedWorkspace = getWorkspaceInfoForIssue(canonicalIssueId);
+    const requestedWorkspace = reviewWorkspaceInfo(canonicalIssueId);
     const missingWorkspace = yield* Effect.promise(() => answerMissingWorkspace(canonicalIssueId, requestSource, {
       derivedState: derived.state,
       workspaceExists: requestedWorkspace.exists && !isMetadataOnlyWorkspaceDir(requestedWorkspace.localPath),
@@ -810,7 +796,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
         const issueLowerRerun = canonicalIssueId.toLowerCase();
         const issuePrefixRerun = extractPrefix(canonicalIssueId) ?? canonicalIssueId.split('-')[0];
         const projectPathRerun = getProjectPath(undefined, issuePrefixRerun);
-        const wsInfoRerun = getWorkspaceInfoForIssue(canonicalIssueId);
+        const wsInfoRerun = reviewWorkspaceInfo(canonicalIssueId);
         // Review runs against the local worktree only (PAN-1676) — see the
         // matching guard in /api/review/:issueId/trigger.
         if (wsInfoRerun.isRemote) {
@@ -846,7 +832,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
           try {
             // Resolve workspace info locally — outer scope vars (workspacePath, branchName)
             // are declared after the early return below and must not be relied on here.
-            const branchNameRerun = `feature/${issueLowerRerun}`;
+            const branchNameRerun = wsInfoRerun.externalBranch ?? `feature/${issueLowerRerun}`;
 
             transitionIssueToInReview(issueId, workspacePathRerun).catch((err: unknown) => {
               console.warn(`[request-review] Could not transition ${issueId} to in_review: ${errorMessage(err)}`);
@@ -904,87 +890,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       ...(overdeckInitiated ? { overdeckInitiated: true } : {}),
     }));
 
-    switch (guarded.kind) {
-      case 'already-merged':
-        return jsonResponse({ success: false, alreadyMerged: true, message: guarded.message });
-      case 'follow-up-unreadable':
-        return jsonResponse({ success: false, error: guarded.error, hint: 'Request review again once the forge answers.' }, { status: 503 });
-      case 'tests-requeued':
-        return jsonResponse({
-          success: true,
-          requeued: true,
-          message: `Tests re-queued for ${issueId} (PR already approved)`,
-        });
-      case 'already-passed':
-        return jsonResponse({
-          success: true,
-          alreadyPassed: true,
-          message: `Review already passed for ${issueId}`,
-        });
-      case 'circuit-breaker':
-        return jsonResponse(
-          {
-            success: false,
-            error: 'Circuit breaker triggered',
-            message: `Maximum automatic re-review requests (${MAX_AUTO_REQUEUE}) exceeded. Human intervention required.`,
-            autoRequeueCount: guarded.autoRequeueCount,
-            hint: 'A human must click the Review button to continue.',
-          },
-          { status: 429 }
-        );
-      case 'no-workspace':
-        return jsonResponse({ success: false, error: 'Workspace does not exist' }, { status: 400 });
-      case 'dirty-workspace':
-        return jsonResponse({ success: false, error: guarded.error }, { status: 400 });
-      case 'no-project':
-        return jsonResponse(
-          {
-            success: false,
-            error: `No project configured for ${issueId}. Add it to projects.yaml.`,
-            autoRequeueCount: guarded.autoRequeueCount,
-          },
-          { status: 500 }
-        );
-      case 'deft-pipeline':
-        return jsonResponse({ success: false, error: `${canonicalIssueId} runs on Deft; Overdeck review is off` }, { status: 409 });
-      case 'already-running':
-        return jsonResponse({
-          success: true,
-          queued: true,
-          alreadyRunning: true,
-          message: `Verification already running for ${canonicalIssueId}; review will start automatically when it passes`,
-        }, { status: 202 });
-      case 'started':
-        return jsonResponse({
-          success: true,
-          queued: true,
-          message: `Verification started for ${canonicalIssueId}; review will start automatically when it passes`,
-          autoRequeueCount: guarded.autoRequeueCount,
-          remainingRequeues: MAX_AUTO_REQUEUE - guarded.autoRequeueCount,
-        }, { status: 202 });
-    }
-  }))
-);
-
-// ─── Route: GET /api/workspaces/:issueId/release ────────────────────────────
-
-const getReleaseSetRoute = HttpRouter.add(
-  'GET',
-  '/api/workspaces/:issueId/release',
-  httpHandler(Effect.gen(function* () {
-    const params = yield* HttpRouter.params;
-    const rawIssueId = params['issueId'] ?? '';
-    if (!parseIssueId(rawIssueId)) {
-      return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
-    }
-    const issueId = resolveIssueId(rawIssueId);
-
-    const releaseSet = getReleaseSet(issueId);
-    if (!releaseSet) {
-      return jsonResponse({ error: 'Release set not found' }, { status: 404 });
-    }
-
-    return jsonResponse(releaseSet);
+    return guardedReviewResponse(issueId, guarded);
   }))
 );
 

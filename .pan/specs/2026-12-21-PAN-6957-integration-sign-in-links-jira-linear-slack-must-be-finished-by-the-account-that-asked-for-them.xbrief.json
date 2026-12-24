@@ -1,0 +1,1019 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T04:35:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6957: Integration sign-in links (Jira, Linear, Slack) must be finished by the account that asked for them",
+    "updated": "2026-12-21T04:38:50.209Z"
+  },
+  "plan": {
+    "id": "pan-6957",
+    "title": "Integration sign-in links (Jira, Linear, Slack) must be finished by the account that asked for them",
+    "status": "running",
+    "uid": "b2880e43-fd8b-4996-a9d2-d190aaa4a07a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T04:35:41Z",
+    "updated": "2026-12-21T04:38:50.209Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6957",
+        "label": "PAN-6957",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6928",
+        "label": "PAN-6928",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "security",
+      "connect-service",
+      "account-service",
+      "integrations",
+      "jira",
+      "linear",
+      "slack"
+    ],
+    "narratives": {
+      "Problem": "An integration install link (/i/<provider>/install?state=<accountDoId>.<nonce>) can be finished by anyone who opens it. An overdeck.ai account holder can send their own link to someone else; if that person approves at Atlassian, Linear or Slack, the sender's machine gets that person's access. A cookie alone does not help, and an identity check at /install alone does not help either, because the owner can pass it and forward the provider's authorize URL.",
+      "Proposal": "Option (1) of the issue. connect cannot read the host-only __Host-od_account session, so /i/<provider>/install sends the browser through a new identity-only sign-in on account.overdeck.ai (GET /auth/connect-install, GitHub leg, odci_ code, like the mcp.overdeck.ai gateway sign-in). connect redeems the code over its ACCOUNT service binding (AccountRpc.redeemConnectCode), compares DIRECTORY.idFromName(userId) with the state's account DO, and binds the rest of the flow to that browser: a __Host-od_install_<provider> cookie holds the PKCE verifier, and the account DO stores its hash and refuses (and spends) any later state op from another browser. One shared helper (install-owner.ts) serves Linear, Slack and Jira. Full design: .pan/drafts/PAN-6957.md.",
+      "NonGoals": "- Reusing the account-page session __Host-od_account to skip the GitHub leg\n- Changing device tokens, the device flow, PKCE loopback sign-in or the mcp.overdeck.ai gateway\n- Changing pan integrations install, the Settings panels or their texts\n- A Slack user-facing install page (PAN-6603 owns it)\n- Running wrangler deploy or applying the D1 migration remotely (operator only, with the Jira rollout)\n- The fallback confirmation page (option 2)\n- Protecting against someone using the owner's own unlocked browser\n- Changing token custody, refresh, allowlists, webhooks or uninstall\n- Calling resolveSignIn (creating accounts or pending attempts) during the owner check"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Chose the issue's preferred option (1): an account.overdeck.ai identity round trip per link, redeemed over the ACCOUNT RPC binding.",
+        "rationale": "The issue names (1) as preferred and allows the fallback only if (1) needs a new cross-service session. The round trip creates no session: one single-use code per link, the same pattern as the PAN-6242 gateway sign-in."
+      },
+      {
+        "summary": "The GitHub leg always runs; the __Host-od_account session is not reused.",
+        "rationale": "GitHub passes an already-authorized app without a click, and a second path through the account-page session adds code without adding security."
+      },
+      {
+        "summary": "The owner check is a users-table lookup, never resolveSignIn.",
+        "rationale": "A stranger who opens someone else's link must not get a free account or a pending-attempt row."
+      },
+      {
+        "summary": "Browser binding uses a per-provider __Host- cookie holding the PKCE verifier, enforced inside the account DO state ops via a new integration_state_owners side table.",
+        "rationale": "Enforcing in the DO means no route can skip it; a side table avoids altering integration_states, which has no migration path in live Durable Objects."
+      },
+      {
+        "summary": "A transient account RPC failure keeps the state; every refusal spends it.",
+        "rationale": "The issue requires a different account's attempt to spend the state; a 502 is not an attempt, and keeping the state lets the owner retry within 15 minutes."
+      },
+      {
+        "summary": "One issue with a size justification instead of sibling issues.",
+        "rationale": "The account half is inert without the connect half and the connect half cannot run without the account half; they ship and deploy together with the Jira rollout."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The fix is one handshake split across two Workers: the account route and RPC do nothing until connect calls them, and connect's owner check cannot run without them. All three providers must change together because the account DO enforces the binding for every provider's state, and every existing route and Miniflare test that expects /install to redirect to the provider must change with it. Splitting would ship a half-handshake.",
+      "canonicalFilename": "2026-12-21-PAN-6957-integration-sign-in-links-jira-linear-slack-must-be-finished-by-the-account-that-asked-for-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "account-connect-install-route",
+        "title": "account: GET /auth/connect-install and the connect-install GitHub purpose",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/migrations/0014_connect_codes.sql",
+            "services/account/src/connect-install.ts",
+            "services/account/src/sign-in.ts",
+            "services/account/src/github-callback.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/env.ts",
+            "services/account/src/maintenance.ts",
+            "services/account/src/deletion.ts",
+            "services/account/wrangler.jsonc",
+            "tests/unit/services/account/connect-install.test.ts",
+            "tests/unit/services/account/schema.test.ts",
+            "tests/unit/services/account/maintenance.test.ts",
+            "tests/unit/services/account/deletion.test.ts",
+            "tests/unit/services/account/github-callback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/connect-install.test.ts tests/unit/services/account/schema.test.ts tests/unit/services/account/maintenance.test.ts tests/unit/services/account/deletion.test.ts tests/unit/services/account/github-callback.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "connect-install.test.ts, schema.test.ts and maintenance.test.ts pass",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add migration 0014_connect_codes.sql (connect_codes table plus the auth_requests rebuild whose CHECK adds 'connect-install', modelled on 0011, no semicolons in comments). Add 'connect-install' to Purpose (sign-in.ts), CONNECT_BASE_URL to Env (env.ts), a new connect-install.ts with parseConnectInstallConfig, start (GET /auth/connect-install), onGitHubIdentity (lookup-only, D-3: never resolveSignIn) and onGitHubDenied, register it in github-callback.ts defaultHandlers and in routes.ts (bucket 'auth-start'), purge connect_codes hourly in maintenance.ts and delete the user's connect_codes in the requestDeletion batch in deletion.ts (next to gateway_codes), add the CONNECT_BASE_URL var to wrangler.jsonc, and add connect-install to recordingHandlers in github-callback.test.ts. Codes are odci_ + 64 hex, 5 minutes, stored as SHA-256 with user id, GitHub login, client state, challenge and redirect URI."
+        },
+        "items": [
+          {
+            "id": "account-connect-install-route.ac1",
+            "title": "Given CONNECT_BASE_URL=https://connect.test, when GET /auth/connect-install arrives with redirect_uri https://connect.test/i/jira/owner, a valid state and S256 challenge, then it redirects to GitHub and persists one auth_requests row with purpose 'connect-install'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-connect-install-route.ac2",
+            "title": "Given an allowed user completes GitHub, the callback redirects to https://connect.test/i/jira/owner with an odci_ code and the same state, and persists exactly one hashed connect_codes row and no device or grant row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-connect-install-route.ac3",
+            "title": "Given a GitHub id with no users row (invite and open sign-up modes), the callback redirects with error=access_denied&error_description=no_account and creates no users or pending_attempts row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-connect-install-route.ac4",
+            "title": "A redirect_uri outside the three /i/<p>/owner URLs, a malformed state or a bad challenge returns a 400 page with no auth_requests row; an unset CONNECT_BASE_URL returns 503.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-connect-install-route.ac5",
+            "title": "schema.test.ts applies 0014_connect_codes.sql, maintenance.test.ts shows expired connect_codes rows purged, and deletion.test.ts shows requestDeletion deletes only the deleted user's connect_codes rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-redeem-connect-code",
+        "title": "account: AccountRpc.redeemConnectCode",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/connect-install.ts",
+            "services/account/src/contract.ts",
+            "services/account/src/index.ts",
+            "tests/unit/services/account/connect-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/connect-install.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "connect-install.test.ts passes including the redeem cases",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add RedeemConnectCodeInput/RedeemConnectCodeResult to contract.ts, redeemConnectCode(rc, input) to connect-install.ts (delete the row first, then check expiry, redirect URI, client state, S256 verifier and that the user is still allowed), and the AccountRpc.redeemConnectCode method in index.ts."
+        },
+        "items": [
+          {
+            "id": "account-redeem-connect-code.ac1",
+            "title": "Given a minted code, redeemConnectCode with the matching verifier, state and redirect URI returns { ok: true, userId, githubLogin } and deletes the row, so a second redeem returns invalid_grant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-redeem-connect-code.ac2",
+            "title": "A wrong verifier, wrong state, wrong redirect URI or expired row returns invalid_grant and the row no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-redeem-connect-code.ac3",
+            "title": "A user whose grant was revoked returns access_denied; a redirect URI outside the configured callbacks returns invalid_request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-state-owner-binding",
+        "title": "connect account DO: owner binding enforced in the integration state ops",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "services/connect/src/account-view.ts",
+            "tests/unit/services/connect/integration-account.test.ts",
+            "tests/unit/services/connect/account-view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/account-view.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts passes",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "connect-owner-helper",
+            "jira-owner-check",
+            "slack-owner-check",
+            "linear-owner-check"
+          ],
+          "parallelSafeReason": "Only account-store.ts and its test change; the refactor item lands first and connect-owner-config waits on it through a blocks edge.",
+          "acJustification": "This item is the security enforcement point for every provider: each of the six refusal and cleanup rules is a separate observable guarantee that later items rely on."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Runs after connect-integration-route-refactor. Add the integration_state_owners side table to INTEGRATION_SCHEMA (never alter integration_states, D-7). Add store methods beginOwner, verifyOwner, spendState and a private ownerCheck; make peekState, identifyState and consumeState take a required browserHash and refuse (spend + not_owner) a state whose owner row is missing, unverified or has another hash; purge owner rows with their state; add 'integration_state_owners' to ACCOUNT_TABLES in account-view.ts so /delete-account empties it. In stateOp add ops owner-begin, owner-verify and spend, require browserHash on every op except create and spend, and answer 403 { error: 'not_owner' }. The provider route tests are expected to fail until items jira-owner-check, slack-owner-check and linear-owner-check land; do not run them here."
+        },
+        "items": [
+          {
+            "id": "connect-state-owner-binding.ac1",
+            "title": "Given a state begun and verified with hash H, consume with H returns the stored state and deletes both the state and its owner row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-state-owner-binding.ac2",
+            "title": "Given a verified state, consume or peek with another hash returns 403 not_owner and a following consume returns 404 unknown_state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-state-owner-binding.ac3",
+            "title": "A peek, identify or consume before owner-verify returns 403 not_owner and spends the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-state-owner-binding.ac4",
+            "title": "A state op without browserHash (other than create and spend) returns 400.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-state-owner-binding.ac5",
+            "title": "A second owner-begin replaces the hash, so the first browser's hash then returns not_owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-state-owner-binding.ac6",
+            "title": "ACCOUNT_TABLES contains integration_state_owners, account-view.test.ts passes, and the /delete-account test shows integration_state_owners empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-integration-route-refactor",
+        "title": "connect: move shared install-state and page helpers into leaf modules (no behavior change)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/install-state.ts",
+            "services/connect/src/integrations/pages.ts",
+            "services/connect/src/integrations/linear-routes.ts",
+            "services/connect/src/integrations/linear-api.ts",
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/src/integrations/slack-api.ts",
+            "services/connect/src/integrations/jira-routes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts tests/unit/services/connect/integration-slack-routes.test.ts tests/unit/services/connect/integration-jira-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three route test files pass unchanged",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Must land before connect-state-owner-binding, while the route tests are green. Move htmlPage/escapeHtml from linear-routes.ts to a new leaf pages.ts (re-exported by linear-routes.ts). Move STATE_RE, InstallState, stateOf and redirect from slack-routes.ts to a new leaf install-state.ts (re-exported by slack-routes.ts) and add integrationStateOp(state, provider, body) returning { status, body }. Delete the private stateOp in jira-routes.ts, slack-routes.ts and linear-routes.ts and Linear's private stateOf/InstallState/STATE_RE/redirect; every call site uses integrationStateOp with the provider named explicitly and tests status === 200. Move Linear's authorizeUrl to linear-api.ts as linearAuthorizeUrl; add slackAuthorizeUrl to slack-api.ts and use it in slackInstall. No test file changes."
+        },
+        "items": [
+          {
+            "id": "connect-integration-route-refactor.ac1",
+            "title": "integration-routes.test.ts, integration-slack-routes.test.ts and integration-jira-routes.test.ts pass with no edits to any test file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-integration-route-refactor.ac2",
+            "title": "jira-routes.ts, slack-routes.ts and linear-routes.ts define no function named stateOp, and each state call passes its provider explicitly to integrationStateOp.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-integration-route-refactor.ac3",
+            "title": "pages.ts and install-state.ts import no *-routes.ts module, and jira-routes.ts still imports htmlPage, stateOf and redirect through the re-exports.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-owner-config",
+        "title": "connect: ACCOUNT_BASE_URL config, redeemConnectCode binding type and install-start gate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/env.ts",
+            "services/connect/src/account-types.ts",
+            "services/connect/wrangler.jsonc",
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-jira-config.test.ts",
+            "tests/unit/services/connect/integration-account.test.ts",
+            "tests/unit/services/connect/routes.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-config.test.ts tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add ACCOUNT_BASE_URL to Env and parseOwnerCheckConfig (https origin only, else null) in env.ts; make jiraInstallsOpen require it; add the optional redeemConnectCode method to AccountBinding in account-types.ts; make the integration-install-start frame throw integration_not_configured without it (do not change providerConfigured); add the var to services/connect/wrangler.jsonc; add ACCOUNT_BASE_URL to test fixtures that expect a working install start or jira: true."
+        },
+        "items": [
+          {
+            "id": "connect-owner-config.ac1",
+            "title": "Given ACCOUNT_BASE_URL is unset, integration-install-start returns error integration_not_configured while integration-list still returns the installs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-config.ac2",
+            "title": "Given ACCOUNT_BASE_URL is unset, http: or carries a path, jiraInstallsOpen returns false and /healthz reports jira: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-config.ac3",
+            "title": "Given ACCOUNT_BASE_URL=https://account.test and the provider secrets, integration-install-start returns an integration-install-url frame as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-owner-helper",
+        "title": "connect: shared owner-check helper and GET /i/<provider>/owner",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/install-owner.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/install-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/install-owner.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "install-owner.test.ts passes for linear, slack and jira",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "jira-owner-check",
+            "slack-owner-check",
+            "linear-owner-check"
+          ],
+          "parallelSafeReason": "It adds a new module and three route rows; every item that edits a provider route file waits on it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In the new install-owner.ts implement OWNER_PATHS, ownerCookieName, OWNER_PAGE_TEXT, startOwnerCheck (503 page without the owner-check config, null for an unknown state, else owner-begin + cookie + 302 to account), ownerBrowserHash, clearOwnerCookie, refuseOtherBrowser and ownerReturn(provider) with exactly the outcome table D-8 of the PRD, using integrationStateOp from install-state.ts; register the three /i/<p>/owner rows in routes.ts. The helper must not import any *-routes.ts file. The ownership test is rc.env.DIRECTORY.idFromName(userId).toString() === state.accountDoId."
+        },
+        "items": [
+          {
+            "id": "connect-owner-helper.ac1",
+            "title": "Given a begun state, its owner cookie and an ACCOUNT stub answering the owner's user id, GET /i/<p>/owner returns 302 to that provider's authorize URL carrying the same state, for each of linear, slack and jira.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-helper.ac2",
+            "title": "Given the ACCOUNT stub answers another user id with login 'Eve <b>', the route returns 403 whose body contains the escaped login and the state is spent (a later owner-verify returns unknown).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-helper.ac3",
+            "title": "Given no owner cookie, or error_description=no_account, the route returns 403 and spends the state; github_denied returns 200 cancelled and spends it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-helper.ac4",
+            "title": "Given redeemConnectCode throws, the route returns 502 and the state can still be begun and verified again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-owner-helper.ac5",
+            "title": "Every response page carries Content-Security-Policy default-src 'none'; style-src 'unsafe-inline' and no body contains the code, the verifier or the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-owner-check",
+        "title": "connect: Jira install and callback require the owner check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-routes.ts",
+            "tests/unit/services/connect/integration-jira-routes.test.ts",
+            "tests/integration/services/connect/miniflare-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-routes.test.ts tests/integration/services/connect/miniflare-jira.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-jira-routes.test.ts and miniflare-jira.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. jiraInstall calls startOwnerCheck instead of redirecting to Atlassian (keep the jiraInstallsOpen check first). jiraCallback reads the owner cookie before consuming (none: spend and 403 other-browser page, no Atlassian request), passes browserHash in consume, maps 403 not_owner to the other-browser page, and clears the owner cookie on every final page. Update the module header (/install now goes to account.overdeck.ai's owner check; the raw state travels there). Update the unit and Miniflare tests: the ACCOUNT stub gains redeemConnectCode, the env gains ACCOUNT_BASE_URL, and the test client carries the owner cookie."
+        },
+        "items": [
+          {
+            "id": "jira-owner-check.ac1",
+            "title": "GET /i/jira/install returns 302 to https://account.test/auth/connect-install with the same state and redirect_uri https://connect.test/i/jira/owner, plus a __Host-od_install_jira Set-Cookie.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-owner-check.ac2",
+            "title": "Given the owner cookie, the flow install -> owner -> callback returns the connected page, stores the install, and the final response contains a Set-Cookie that clears __Host-od_install_jira.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-owner-check.ac3",
+            "title": "A callback without the cookie returns 403, sends no request to JIRA_TOKEN_URL and spends the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-owner-check.ac4",
+            "title": "A different account at /i/jira/owner returns 403 and a following callback returns the expired page with no Atlassian request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-owner-check",
+        "title": "connect: Slack install and callback require the owner check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-routes.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts",
+            "tests/integration/services/connect/miniflare-slack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts tests/integration/services/connect/miniflare-slack.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-routes.test.ts and miniflare-slack.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. slackInstall calls startOwnerCheck instead of redirecting to Slack. slackCallback reads the owner cookie before the error branch (none: spend and 403), passes browserHash on both consume calls, maps 403 to the other-browser page and clears the cookie on every final page. Update the module header (no longer 'only the nonce's SHA-256 leaves this module'). Update the unit and Miniflare tests as for Jira."
+        },
+        "items": [
+          {
+            "id": "slack-owner-check.ac1",
+            "title": "GET /i/slack/install returns 302 to the account owner check with the same state and redirect_uri https://connect.test/i/slack/owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-owner-check.ac2",
+            "title": "Given the owner cookie, the flow install -> owner -> callback returns the installed page, stores the install, and the final response contains a Set-Cookie that clears __Host-od_install_slack.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-owner-check.ac3",
+            "title": "A callback without the cookie returns 403, sends no request to Slack's oauth.v2.access and spends the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-owner-check",
+        "title": "connect: Linear install, identify and callback require the owner check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/linear-routes.ts",
+            "tests/unit/services/connect/integration-routes.test.ts",
+            "tests/integration/services/connect/miniflare-linear.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts tests/integration/services/connect/miniflare-linear.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-routes.test.ts and miniflare-linear.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. linearInstall calls startOwnerCheck. linearIdentify and linearCallback read the owner cookie first (none: refuseOtherBrowser), send browserHash on peek, identify and consume through integrationStateOp, map status 403 to the other-browser page, and /callback clears the cookie on every final page. Update the module header. Update the unit and Miniflare tests as for Jira. Do not change scripts/anywhere/: a stateless /i/linear/install must still answer 400."
+        },
+        "items": [
+          {
+            "id": "linear-owner-check.ac1",
+            "title": "GET /i/linear/install returns 302 to the account owner check with the same state and redirect_uri https://connect.test/i/linear/owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-owner-check.ac2",
+            "title": "Given the owner cookie, the flow install -> owner -> identify -> callback returns the installed page and stores the install as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-owner-check.ac3",
+            "title": "An /identify or /callback request without the cookie returns 403, exchanges no Linear code and spends the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-connect-service",
+        "title": "docs: describe the owner check in docs/CONNECT-SERVICE.md",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Owner check (PAN-6957)' docs/CONNECT-SERVICE.md",
+            "grep -c '/i/linear/owner\\|/i/slack/owner\\|/i/jira/owner' docs/CONNECT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "the heading is found",
+            "the owner routes appear in the endpoint table"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add the 'Owner check (PAN-6957)' subsection under Integration intake (flow, cookie, DO enforcement, D-8/D-9 outcomes, D-10), update the Linear, Slack and Jira install-flow paragraphs so /install redirects to account.overdeck.ai, add the three GET /i/<p>/owner endpoint rows and change the /install rows, add ACCOUNT_BASE_URL to Configuration, integration_state_owners to storage, and the deploy order (migration, account, then connect) to Deploy."
+        },
+        "items": [
+          {
+            "id": "docs-connect-service.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains the heading 'Owner check (PAN-6957)' and states that a different overdeck.ai account gets a refusal page and the state is spent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-service.ac2",
+            "title": "The Endpoints table contains rows for GET /i/linear/owner, /i/slack/owner and /i/jira/owner, and the three /install rows say they return 302 to account.overdeck.ai's owner check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-service.ac3",
+            "title": "The Deploy section contains the order: apply D1 migration 0014, deploy account, then deploy connect.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-account-service",
+        "title": "docs: describe the connect-install sign-in in docs/ACCOUNT-SERVICE.md and the codebase map",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'connect-install\\|redeemConnectCode\\|connect_codes\\|CONNECT_BASE_URL' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "all four names are found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Add the 'Connect install owner check (PAN-6957)' paragraph to Sign-in flows (purpose, lookup-only rule, code, RPC, and that the raw state is stored in auth_requests.payload and connect_codes.client_state), the GET /auth/connect-install endpoint row, AccountRpc.redeemConnectCode, connect_codes in What it stores and the hourly purge, CONNECT_BASE_URL in configuration and Deploy. In the codebase map's services/account/ row mention src/connect-install.ts (PAN-6957); leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-account-service.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md contains GET /auth/connect-install, AccountRpc.redeemConnectCode, the connect_codes table and the CONNECT_BASE_URL var.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-account-service.ac2",
+            "title": "The doc states that the connect-install sign-in creates no device, grant, users row or pending attempt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-account-service.ac3",
+            "title": ".overdeck/context/codebase/architecture.md's services/account/ row contains src/connect-install.ts, and the file still contains exactly one last-verified line, at its end.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user-pages",
+        "title": "docs: Jira and Linear user pages describe the owner check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/linear-agent.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Approve only a sign-in that you started yourself' configuration/issue-trackers.mdx || echo none",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the grep prints none",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In configuration/issue-trackers.mdx 'Connect Jira' step 2, replace the 'Approve only a sign-in that you started yourself' workaround with what the person sees (overdeck.ai and GitHub check, choose the site at Atlassian, finish in the same browser, another account sees 'This sign-in link belongs to a different overdeck.ai account'). In configuration/linear-agent.mdx 'Install', add the same check and the same-browser rule."
+        },
+        "items": [
+          {
+            "id": "docs-user-pages.ac1",
+            "title": "configuration/issue-trackers.mdx no longer contains 'Approve only a sign-in that you started yourself' and its Connect Jira steps say the browser passes through overdeck.ai and GitHub and must finish in the same browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-pages.ac2",
+            "title": "configuration/linear-agent.mdx's Install section contains the owner check: the link checks that the browser belongs to the machine's overdeck.ai account and must finish in that browser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "changelog.d entry for the owner check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:35:41Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6957.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "acJustification": "A one-file changelog entry has one observable outcome."
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add changelog.d/pan-6957.md with a '#### Fixed' heading and the bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "changelog.d/pan-6957.md exists with exactly one '#### Fixed' heading and one bullet linking #6957, and npm run lint:docs accepts it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "connect-integration-route-refactor",
+        "to": "jira-owner-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-integration-route-refactor",
+        "to": "slack-owner-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-integration-route-refactor",
+        "to": "linear-owner-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-integration-route-refactor",
+        "to": "connect-state-owner-binding",
+        "type": "blocks"
+      },
+      {
+        "from": "account-connect-install-route",
+        "to": "account-redeem-connect-code",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-state-owner-binding",
+        "to": "connect-owner-config",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-state-owner-binding",
+        "to": "connect-owner-helper",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-owner-config",
+        "to": "connect-owner-helper",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-owner-helper",
+        "to": "jira-owner-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-owner-helper",
+        "to": "slack-owner-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-owner-helper",
+        "to": "linear-owner-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@overdeck/xbrief",
+  "version": "0.101.0",
+  "description": "Read or edit a local xBRIEF plan in your browser",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eltmon/overdeck.git",
+    "directory": "packages/xbrief"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "xbrief": "bin/xbrief.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "model.mjs",
+    "names.mjs",
+    "fields.json",
+    "server.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun build.mjs",
+    "build:publish": "node scripts/build-for-publish.mjs",
+    "prepublishOnly": "node scripts/build-for-publish.mjs",
+    "test": "cd ../.. && vitest run --configLoader runner tests/unit/xbrief/model.test.ts tests/unit/xbrief/server.test.ts",
+    "smoke": "node test/smoke.mjs"
+  }
+}

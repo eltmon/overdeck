@@ -674,6 +674,19 @@ describe('Definition-of-Done post-merge row', () => {
   const clearAgents = () => [];
   const aliveAgent = async () => ({ alive: true as const, paneAlive: true });
 
+  it.each([
+    ['pass', []],
+    ['miss', [{ id: 'agent-pan-1', issueId: ctx.issueId, role: 'work' as const, status: 'running' as const }]],
+  ])('gives row 5 a %s for an issue that another issue\'s pull request closed (PAN-7265)', async (status, agents) => {
+    const deps = { readCanonicalState: async () => 'todo' as const, readMergedAt: async () => undefined, listAgents: () => agents, isAlive: async () => ({ alive: true }) as never };
+    const merged = { status: 'pass' as const };
+    const row = await checkPostMergeRow(ctx, merged, deps, { closing: { pr: { number: 7230 } } });
+    expect(row.status).toBe(status);
+    expect(row.observed).toContain('landed through PR #7230 of another issue');
+    // Without a proven merge the closing pull request says nothing.
+    expect((await checkPostMergeRow(ctx, { status: 'miss' }, deps, { closing: { pr: { number: 7230 } } })).status).toBe('miss');
+  });
+
   it('passes when the issue is verifying on main and issue agents are stopped', async () => {
     const row = await checkPostMergeRow(ctx, undefined, {
       readCanonicalState: async () => 'verifying_on_main',

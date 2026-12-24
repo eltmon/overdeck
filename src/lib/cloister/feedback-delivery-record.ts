@@ -23,6 +23,7 @@
  * A missing or unreadable journal reads as "not delivered": delivery wins
  * over deduplication.
  */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import {
@@ -31,8 +32,14 @@ import {
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
 
-/** PAN-4773: `coderabbit` findings are keyed per review and have no passing verdict. */
-export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit';
+/**
+ * PAN-4773: `coderabbit` findings are keyed per review and have no passing verdict. PAN-7274: `ci`
+ * is only ever recorded as undelivered; its deliveries are not journaled.
+ */
+export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit' | 'ci';
+
+/** How the reason of a review started that PAN-3151 held back. Journals from before PAN-7298 still have it. */
+export const REVIEW_NOT_CONVERGING_PREFIX = 'Review loop not converging';
 
 function isPassingVerdict(entry: PipelineJournalEntry, kind: VerdictFeedbackKind): boolean {
   if (kind === 'review') return entry.type === 'review.verdict' && entry.data?.verdict === 'APPROVED';
@@ -52,6 +59,32 @@ export function passingVerdictCount(workspacePath: string | undefined, kind: Ver
  */
 export function verdictEpisodeIdentity(identity: string, passCount: number): string {
   return passCount > 0 ? `${identity}|after-pass:${passCount}` : identity;
+}
+
+/** The key a review verdict's feedback is delivered under; `identity` is `run:<runId>`, or the head without one. */
+export function reviewFeedbackKey(issueId: string, identity: string): string {
+  return `review-feedback:${issueId.toLowerCase()}:${createHash('sha256').update(identity).digest('hex').slice(0, 16)}`;
+}
+
+/**
+ * The key of the verdict a review run just gave (PAN-7298). A run id names the commit, so a second review
+ * of the same commit, which an author asks for who disagrees, has the id of the first one. Its verdict is
+ * another one: each time the commit was verified and judged again after a delivery, the key changes.
+ */
+export function reviewRunFeedbackKey(workspacePath: string | undefined, issueId: string, runId: string): string {
+  const first = reviewFeedbackKey(issueId, `run:${runId}`);
+  const entries = workspacePath ? readPipelineJournal(workspacePath) : [];
+  const deliveredAt = entries.findIndex((entry) => entry.type === 'feedback.delivered' && entry.data?.['dedupKey'] === first);
+  if (deliveredAt === -1) return first;
+  // Only passes before the run's newest verdict count, so a retry of an old one keeps its key.
+  const verdictAt = entries.findLastIndex((entry) => entry.type === 'review.verdict' && entry.data?.['runId'] === runId);
+  const suffix = /-review-([0-9a-f]{8})$/.exec(runId)?.[1];
+  const isPass = (entry: PipelineJournalEntry) => entry.type === 'verification.passed';
+  const ofThisCommit = (entry: PipelineJournalEntry) => isPass(entry) && suffix !== undefined
+    && typeof entry.data?.['head'] === 'string' && entry.data['head'].startsWith(suffix);
+  // With several repositories the run id holds a digest of all heads, which no verification names.
+  const again = entries.slice(deliveredAt + 1, verdictAt + 1).filter(entries.some(ofThisCommit) ? ofThisCommit : isPass).length;
+  return again === 0 ? first : reviewFeedbackKey(issueId, `run:${runId}|again:${again}`);
 }
 
 /** True when the journal already records a delivery under this key. */
@@ -81,8 +114,9 @@ export function recordFeedbackDelivered(
 }
 
 /**
- * PAN-5218: record that feedback reached no agent and Needs-you was raised
- * instead, so a post-merge follow-up can still be filed for it. PAN-6190: the
+ * PAN-5218: record that feedback reached no agent, so a post-merge follow-up
+ * can still be filed for it. PAN-7274: the entry is also what raises Needs-you
+ * (undelivered-feedback-patrol.ts). PAN-6190: the
  * review relay records it too, so a verdict the work agent never heard about
  * shows on the Flywheel board; a relay with no delivery key omits `dedupKey`.
  */

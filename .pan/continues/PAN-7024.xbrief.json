@@ -1,0 +1,144 @@
+{
+  "version": "1",
+  "issueId": "PAN-7024",
+  "created": "2026-12-22T04:51:17.774Z",
+  "updated": "2026-12-22T05:49:16.273Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-22T05:49Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-22T05:49:10.678Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-22T05:49Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-22T05:49:16.273Z"
+    }
+  ],
+  "items": {
+    "admission-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T04:51:17.774Z",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "admission-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "admission-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "admission-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "admission-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "admission-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T04:58:03.806Z"
+    },
+    "hold-limit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T04:58:09.270Z",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "hold-limit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "hold-limit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "hold-limit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "hold-limit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "hold-limit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:02:49.167Z"
+    },
+    "config-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T05:02:53.056Z",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "config-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "config-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "config-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "config-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "config-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:15:45.286Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7024",
+      "claimedAt": "2026-12-22T05:15:50.145Z",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-22T05:21:14.573Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-22T05:49:10Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7024\n\n# Review — PAN-7024\n## Verdict: CHANGES REQUESTED — when the process list cannot be read, the forced stop releases the slot but leaves the run's processes alive, which criterion 7, FR-5 and the new docs say cannot happen\n\n## Context\n- Run ID: agent-pan-7024-review-43a5c92b\n- Manifest: `.pan/review/agent-pan-7024-review-43a5c92b/context.json`\n- Branch / workspace: `feature/pan-7024` / `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7024` (PR #7040)\n- HEAD reviewed: 43a5c92ba11569ea6c07b12de5020125fdfce9e9\n- Base / prior cycle SHA: merge base 0e87b71780b49f07ded14b4ba848428fd6c35378 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] A failed process lookup leaves the run's work running after its slot is released — `tests/playwright-hold-limit.ts:91`\n- Severity: !\n- Classification / requirement scope: specification defect; in_pr_scope. The code matches the PRD's WI-2 snippet, so this is not careless implementation. The PRD contradicts itself: its code and its test 3 (\"still releases and exits when the process list cannot be read\") do not deliver FR-5 or the criterion below. The PRD records the gap itself, under \"Unresolved after two critic rounds\": \"Failed process lookup leaves work running\".\n- Requirement: \"Given Playwright never finishes after the interrupt, when one more minute passes, then the run's descendant processes are killed, the slot is released and the runner exits 130, in that order, **even when the process list cannot be read**.\" FR-5: \"Either way the slot is released and none of its processes survive\". `docs/PIPELINE-GATES.md:766-769` repeats this as fact.\n- Trigger and changed-code connection: `killLeftovers()` does `const now = await snapshot().catch(() => null); if (!now) return`. `forceStop()` then releases the slot and exits. `readProcessTreeSnapshot` (`src/lib/agents/runtime-pid-probe.ts:107`) returns null when `ps` fails or runs longer than 10 s (PAN-6476 added that bound for hung `ps` reads).\n- Expected / observed / impact: expected no survivors. Observed: the log says \"killing its processes\", nothing is killed, the slot is freed, and the worker keeps a full core. That is CPU load the queue no longer counts, which is the harm this issue reports.\n- Evidence: runtime reproduction with the real Playwright 1.63.0 CLI and the branch's setup file, a temporary `OVERDECK_HOME`, both timers shortened to 3 s, and one spec that starts a child and then loops forever.\n  - `ps` working: exit 130, slot released, no survivors.\n  - `ps` replaced by a shim that exits 1: exit 130, slot released, `workerProcessEntry.js` still alive at 103 % CPU with its child. A second spec that did stop on SIGINT left its detached child alive.\n  - The unit test for this criterion asserts the opposite of the criterion: `expect(kill).not.toHaveBeenCalled()` (`tests/unit/playwright-hold-limit.test.ts`, \"still releases and exits when the process list cannot be read\").\n  - Limits: the `ps` failure was injected; I did not observe one on this host. The spinning-worker case also needs a worker that ignores SIGINT.\n- Fix, either one:\n  1. Add a fallback that does not need `ps`. On Linux, walk `/proc` by parent pid as `src/lib/system-health/process-tree-rss.ts` already does, and kill what it finds before releasing. Change the unit test to prove the children are killed in this case.\n  2. Narrow the guarantee: correct FR-5, criterion 7 and the `docs/PIPELINE-GATES.md` sentence to say that processes may survive when the process list cannot be read, and make `FORCED_STOP_MESSAGE` true in that case.\n\n## Non-blocking Findings\n\n### [docs] The new bullet splits the \"Failure modes\" bullet — `docs/PIPELINE-GATES.md:766`\n- Severity: ~ (implementation defect, in_pr_scope)\n- The Playwright bullet was inserted in the middle of \"Failure modes\". The text that follows (\"`scripts/gate-admitted.mjs` exits 75 the same way on any admission timeout …\") now sits under \"Playwright hold limit\", where \"the same way\" refers to nothing.\n- Fix: move the Playwright bullet below that paragraph.\n\n### [correctness] A run stopped by Ctrl-C records its partial peak — `tests/playwright-gate-admission.ts:107`\n- Severity: ~ (implementation defect, in_pr_scope, small effect)\n- `docs/PIPELINE-GATES.md` (\"Peaks\") says \"a timeout or a signal records nothing\". Only a hold-limit stop is excluded here. Confirmed: SIGINT sent 3 s into a run exited 130 and still stored a peak.\n- The estimate is the largest of the last 5 peaks, so one short run rarely matters. By reading, the Vitest teardown has the same shape. Fix the code or the sentence.\n\n### [requirements] The PR description does not record the exit code — PR #7040, \"Checkpoint 2\"\n- Severity: ~ (validation gap)\n- The criterion asks for the run to exit 130 and leave no dashboard server, with the check recorded. The description shows no surviving server but gives no exit code. That check also ran with `OVERDECK_GATE_ADMISSION=0`, so it did not exercise the admission teardown. My probes show exit 130 and a released slot on a SIGINT with admission on, without a dashboard fixture.\n\n### [correctness] A reused pid with an identical command line would be killed — `tests/playwright-hold-limit.ts:49`\n- Severity: ? (hypothesis; the PRD's second unresolved critique)\n- `leftoverPids` identifies a process by pid and arguments only, while its comment says a reused pid \"is never killed\". It would take a run process exiting after the limit, its pid being reused within about a minute, and the new process having the same arguments. Comparing the start time from `/proc/<pid>/stat` would close it.\n\n### [tests] The null snapshot case is not covered — `tests/unit/playwright-hold-limit.test.ts`\n- Severity: ?\n- PRD test 3 asks for a snapshot that returns null and one that rejects. Only the rejection is tested. `readProcessTreeSnapshot` returns null in practice.\n\nCodeRabbit: its check was still pending, and the manifest and PR held no findings to verify.\n\n## Coverage\n\n### Changed files\n| File | Result |\n| --- | --- |\n| `tests/playwright-gate-admission.ts` | Reviewed; Ctrl-C peak finding |\n| `tests/playwright-hold-limit.ts` | Reviewed; blocking finding, pid-reuse note |\n| `src/dashboard/frontend/playwright.config.ts` | Reviewed; no finding |\n| `src/lib/cloister/quality-gate-admission.ts` | Reviewed; comment only |\n| `tests/unit/playwright-gate-admission.test.ts` | Reviewed; no finding |\n| `tests/unit/playwright-hold-limit.test.ts` | Reviewed; contradicts criterion 7, null case missing |\n| `tests/unit/scripts/playwright-config.test.ts` | Reviewed; no finding |\n| `docs/PIPELINE-GATES.md` | Reviewed; misplaced bullet, overstated guarantee |\n| `docs/TESTING.md` | Reviewed; no finding |\n| `configuration/memory-governor.mdx` | Reviewed; no finding |\n| `CLAUDE.md` | Reviewed; no finding |\n| `changelog.d/pan-7024.md` | Reviewed; no finding |\n| `.overdeck/context/codebase/concerns.md` | Reviewed; the new note matches `quality-gate-admission-pidns.ts` |\n| `.pan/drafts/pan-7024.md` | Reviewed as the requirement source |\n| `.pan/drafts/pan-7024-critique.md`, `-critique-2.md` | Reviewed; two points left open |\n| `.pan/specs/2026-12-22-PAN-7024-….xbrief.json` | Criteria read through the manifest; full JSON not read line by line |\n| `.pan/continues/PAN-7024.xbrief.json` | Read in part (task status data); no code effect |\n\n### Dimensions\n- **Correctness:** traced the config, the setup, the queue's acquire path and Playwright's SIGINT and teardown handling, then ran the normal, interrupted, forced and failed-lookup paths.\n- **Security:** no new trust boundary or untrusted input. Signals go only to descendants of the runner, apart from the pid-reuse note.\n- **Performance:** one `ps` at the limit and one or two while stopping; the RSS sampler is the existing one. No server path is touched.\n- **Requirements and UX:** wait, refusal and stop messages say what happened. The forced-stop message is untrue when `ps` fails (blocking finding).\n\n### Acceptance criteria (manifest order)\n| # | Criterion | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | Waits while both slots are held | Met | Unit test against the real queue in a temporary root |\n| 2 | Bypass variables and interactive modes skip | Met | Unit tests |\n| 3 | Refuses on every timeout; other failures warn and run | Met | Unit tests |\n| 4 | Peak recorded before release; release survives a failure | Met | Unit tests; footprint written in a real probe |\n| 5 | `busyWorkers` rules | Met | Unit tests |\n| 6 | One message and one interrupt at 10 minutes | Met | Fake-timer test |\n| 7 | Forced stop kills, releases, exits 130, even with no process list | **Unmet** | Holds with `ps` working; survivors reproduced without it |\n| 8 | Stop within the grace period | Met | Unit tests; real probe left no detached child |\n| 9 | A run that ended early is never touched | Met | Fake-timer test |\n| 10 | `leftoverPids` rules | Met as written | Unit tests; identical-arguments case noted above |\n| 11 | Workers 4 / 2 / 1 by CPU count | Met | Config tests |\n| 12 | CI leaves both values unset | Met | Config test |\n| 13 | Spawned real CLI waits and says why | Met | Config test |\n| 14 | PR shows a real run and the footprint | Met | PR description |\n| 15 | SIGINT leaves no dashboard server, exits 130, recorded | Partly met | No server recorded; exit code missing |\n| 16 | Hold limit bullet in PIPELINE-GATES | Met | Present, but misplaced and overstated |\n| 17 | Key, modes and refusal in PIPELINE-GATES | Met | Read |\n| 18 | Local-run rules in TESTING | Met | Read |\n| 19 | memory-governor and CLAUDE.md name Playwright | Met | Read |\n| 20 | Changelog entry accepted by `lint:docs` | Met | Entry read; CI lint groups passed |\n\n### Non-goals\nAll six respected: the queue module changes only in a comment, no yielding was added, only the frontend config is wired, CI values stay unset, the Vitest and tsc admission files are unchanged, and there is no new setting, flag or variable.\n\n## Verification\n- `npx vitest run` on the three new test files at this HEAD: 3 files, 34 tests passed.\n- Real-CLI probes in a scratch directory with a temporary `OVERDECK_HOME`: normal run, stop within grace, forced stop, both stops with `ps` failing, and SIGINT before the limit. I killed the processes the probes left behind. No tracked file was edited.\n- CI on this head, read from `gh pr checks`: passed are `test-shard` 1-4, `build (22)`, `test-browser`, `lint` and its groups, including `lint-group (effect)`, which I use for the Effect diagnostics check.\n- Unverified: `test-e2e`, `test-frontend` and `bare-host-linux` were pending when last read. `test-e2e` is the runtime check that CI's Playwright run is unchanged.\n- Skipped: the full suite (CI owns it), and a repeat of the isolated-dashboard SIGINT check.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7024/.pan/review/agent-pan-7024-review-43a5c92b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7024 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-22T05:49:16Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7024 (PR #7040)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5012312977 · docs/TESTING.md:635 [Minor]: Document the interactive-mode exception.\n  https://github.com/eltmon/overdeck/pull/7040#discussion_r5012312977\n- Thread 5012312981 · tests/playwright-gate-admission.ts:49 [Minor]: Do not bypass admission when `PWDEBUG` disables debugging.\n  https://github.com/eltmon/overdeck/pull/7040#discussion_r5012312981\n- Thread 5012312985 · tests/playwright-hold-limit.ts:53 [Minor]: Use process identity instead of command-line equality.\n  https://github.com/eltmon/overdeck/pull/7040#discussion_r5012312985\n- Thread 5012312991 · tests/playwright-hold-limit.ts:76 [Minor]: Do not treat a failed process lookup as completed cleanup.\n  https://github.com/eltmon/overdeck/pull/7040#discussion_r5012312991\n- Thread 5012312994 · tests/playwright-hold-limit.ts:106 [Minor]: Wait for the pending process capture before removing leftovers after a limit stop.\n  https://github.com/eltmon/overdeck/pull/7040#discussion_r5012312994\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7040/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7024 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7040 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

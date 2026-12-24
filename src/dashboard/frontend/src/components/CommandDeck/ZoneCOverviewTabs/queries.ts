@@ -12,6 +12,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { DocumentPlace } from '../../xbrief/ReadFromLine';
 import type { SettingsConfig } from '../../Settings/types';
 import type { XBriefDocument } from '../../xbrief/types';
 
@@ -113,8 +114,6 @@ export interface IssueCostData {
   inputTokens?: number;
   outputTokens?: number;
   sessions: SessionCost[];
-  /** PAN-6829: sessions (`conv-<name>`) of the conversations with cost on this issue. */
-  conversations?: string[];
   byModel: Record<string, { cost: number; tokens: number }>;
   byStage?: Record<string, { cost: number; tokens: number }>;
   /** PAN-6057: today's spend against cost_limits.per_issue_usd; null when that limit is unset. */
@@ -180,6 +179,35 @@ export function useWorkspacePlanQuery(
   });
 }
 
+/** An issue's plan for the document viewer: the file's own text, with the live statuses beside it (PAN-7198). */
+export interface WorkspacePlanFile {
+  source: string;
+  /** Live status by item and criterion ID. */
+  statuses: Record<string, string>;
+  criticalPath: string[];
+  /** `origin`: the plan is only on the remote default branch, so it cannot be written here (PAN-7324). */
+  readFrom?: DocumentPlace;
+}
+
+/** `live` refreshes fast while an agent works. The key starts like `useWorkspacePlanQuery`'s, so one invalidation covers both. */
+export function useWorkspacePlanFileQuery(
+  issueId: string,
+  options: { enabled?: boolean; live?: boolean } = {},
+): UseQueryResult<WorkspacePlanFile | null> {
+  return useQuery({
+    queryKey: ['workspace-plan', issueId, 'file'],
+    queryFn: async () => {
+      const url = `/api/workspaces/${issueId}/plan?source=file`;
+      const res = await fetch(url);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} — ${url}`);
+      return res.json() as Promise<WorkspacePlanFile>;
+    },
+    enabled: options.enabled,
+    refetchInterval: options.live ? 5_000 : 30_000,
+  });
+}
+
 export function useSettingsQuery(
   options?: Omit<UseQueryOptions<SettingsConfig>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<SettingsConfig> {
@@ -208,11 +236,15 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
   });
 }
 
-export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
+/** PAN-7177: how often a list row reads what cannot change by itself: an ended session's cost, a workspace without containers. */
+export const RESTING_ROW_REFETCH_MS = 300_000;
+
+/** `resting`: this reader's own session has ended, so it needs no fresh number. */
+export function useIssueCostsQuery(issueId: string, { resting = false }: { resting?: boolean } = {}): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
-    refetchInterval: 30_000,
+    refetchInterval: resting ? RESTING_ROW_REFETCH_MS : 30_000,
   });
 }
 

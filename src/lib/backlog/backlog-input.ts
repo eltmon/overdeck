@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { resolveProjectFromIssueSync } from '../projects.js';
 import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
-import { parseSequenceMd } from './sequence-io.js';
+import { parseSequenceMd, sequenceMdPath } from './sequence-io.js';
 import type { SequenceDoc } from './types.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 
@@ -34,7 +35,6 @@ export type CollectOpenBacklogResult = {
   priorSequence: SequenceDoc | null;
 };
 
-const SEQUENCE_MD_PATH = '.pan/backlog/sequence.md';
 const CLOSED_STATES = new Set(['closed', 'cancelled']);
 
 /**
@@ -87,6 +87,24 @@ export function normalizeBacklogIssues(
     });
   }
   return out;
+}
+
+/**
+ * The read-model issues whose project resolves to `projectKey` — the same
+ * rule a PAN-1999 sequencing pass uses to scope its own project
+ * (`resolveProjectFromIssueSync(issue.ref, issue.labels)?.projectKey`), so a
+ * backlog view's "not yet ranked" set always matches what the next pass for
+ * that project would rank.
+ */
+export function projectScopedIssues(raw: ReadonlyArray<Record<string, unknown>>, projectKey: string | null): Issue[] {
+  return normalizeBacklogIssues(raw).filter(
+    (issue) => resolveProjectFromIssueSync(issue.ref, issue.labels)?.projectKey === projectKey,
+  );
+}
+
+/** The open ones: the set the next pass for `projectKey` would rank (same CLOSED_STATES rule as collectOpenBacklog). */
+export function openProjectIssues(raw: ReadonlyArray<Record<string, unknown>>, projectKey: string | null): Issue[] {
+  return projectScopedIssues(raw, projectKey).filter((issue) => !CLOSED_STATES.has(issue.state));
 }
 
 const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
@@ -181,7 +199,8 @@ export async function collectOpenBacklog(
     },
   };
 
-  const sequencePath = join(projectRoot, SEQUENCE_MD_PATH);
+  // PAN-1999 D-11: the plan home's backlog dir, the same place writeSequenceMd writes.
+  const sequencePath = sequenceMdPath(projectRoot);
   let priorSequence: SequenceDoc | null = null;
   if (existsSync(sequencePath)) {
     const md = readFileSync(sequencePath, 'utf-8');

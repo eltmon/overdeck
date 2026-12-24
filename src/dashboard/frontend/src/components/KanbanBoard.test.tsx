@@ -617,6 +617,24 @@ describe('KanbanBoard drawer wiring', () => {
     expect(onSelectIssue).not.toHaveBeenCalled();
   });
 
+  // PAN-7198: one plan viewer in the product, so the board opens the full-screen one.
+  it('opens the full-screen plan viewer from the plan action of a feature card', async () => {
+    useDashboardStore.setState({
+      xbriefViewerIssueId: null,
+      issuesRaw: [
+        createBoardIssue({ identifier: 'F123', source: 'rally', artifactType: 'PortfolioItem/Feature', hasPlan: true }),
+        createBoardIssue({ identifier: 'US1', source: 'rally', artifactType: 'HierarchicalRequirement', parentRef: 'F123' }),
+      ],
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderBoard();
+
+    fireEvent.click(await screen.findByTestId('action-xbrief-F123'));
+
+    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('F123');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    useDashboardStore.getState().closeXbriefViewer();
+  });
+
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {
     renderBoard();
 
@@ -1792,14 +1810,14 @@ describe('CompactChildCard', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={true} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('does not apply selected primitive state when isSelected is false', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={false} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).not.toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).not.toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('shows agent pulse dot when agent is running', () => {
@@ -1838,10 +1856,10 @@ describe('DroppableColumn', () => {
     const el = container.firstChild as HTMLElement;
     expect(el.className).toContain('cursor-not-allowed');
     expect(el.className).toContain('opacity-60');
-    expect(el.className).not.toContain('scale-[1.02]');
+    expect(el.className).not.toContain('outline-primary/40');
   });
 
-  it('applies scale when dragging over the same column', () => {
+  it('applies outline when dragging over a valid drop target', () => {
     mockUseDroppable.mockReturnValue({ isOver: true, setNodeRef: vi.fn() });
     const { container } = render(
       <DroppableColumn status="in_progress" activeDragStatus="in_progress">
@@ -1849,7 +1867,7 @@ describe('DroppableColumn', () => {
       </DroppableColumn>,
     );
     const el = container.firstChild as HTMLElement;
-    expect(el.className).toContain('scale-[1.02]');
+    expect(el.className).toContain('outline-primary/40');
     expect(el.className).not.toContain('cursor-not-allowed');
     expect(el.className).not.toContain('opacity-60');
   });
@@ -1862,7 +1880,7 @@ describe('DroppableColumn', () => {
       </DroppableColumn>,
     );
     const el = container.firstChild as HTMLElement;
-    expect(el.className).not.toContain('scale-[1.02]');
+    expect(el.className).not.toContain('outline-primary/40');
     expect(el.className).not.toContain('cursor-not-allowed');
     expect(el.className).not.toContain('opacity-60');
   });

@@ -23,12 +23,12 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
-import { ConversationList, fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';
-import { XBriefViewer } from '../xbrief/XBriefViewer';
-import type { XBriefDocument } from '../xbrief/types';
+import { IssuePlanSummary } from '../xbrief/IssuePlanSummary';
 import { VerificationGates } from '../issue-view/VerificationGates';
 import { useDashboardStore, selectAgents } from '../../lib/store';
 import { useConfirm } from '../DialogProvider';
@@ -41,13 +41,18 @@ import { DeckNavigationContext } from '../frame/deck/deckNavigation';
 import { usePanesStore } from '../../lib/panesStore';
 import { openTimelapsePane } from '../timelapse/openTimelapsePane';
 
-interface WorkspaceRegistryDetail {
+export interface WorkspaceRegistryDetail {
   id: string;
   projectId: string;
   kind: 'main' | 'issue' | 'scratch';
   name: string;
   path: string;
   issueId: string | null;
+  /** The worktree's branch and the branch it targets; read by the ticket page's home row (PAN-6979). */
+  branchName?: string | null;
+  parentBranch?: string | null;
+  /** Epoch ms; the ticket page's "updated" summary (PAN-6979). */
+  lastAccessedAt?: number;
   layoutConfig: string | null;
   title: string | null;
   isFavorite: boolean;
@@ -97,14 +102,17 @@ function isUnderWorkspacePath(cwd: string, workspacePath: string): boolean {
   return cwd === workspacePath || cwd.startsWith(workspacePath.endsWith('/') ? workspacePath : `${workspacePath}/`);
 }
 
+/** `GET /api/workspace-registry/:id`; null when the row is gone. Shared with `WorkspaceRoute` (same query key). */
+export async function fetchWorkspaceDetail(workspaceId: string): Promise<WorkspaceRegistryDetail | null> {
+  const res = await fetch(`/api/workspace-registry/${workspaceId}`);
+  if (!res.ok) return null;
+  return res.json() as Promise<WorkspaceRegistryDetail>;
+}
+
 export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const { data: workspace } = useQuery({
     queryKey: ['workspace-registry', workspaceId],
-    queryFn: async (): Promise<WorkspaceRegistryDetail | null> => {
-      const res = await fetch(`/api/workspace-registry/${workspaceId}`);
-      if (!res.ok) return null;
-      return res.json() as Promise<WorkspaceRegistryDetail>;
-    },
+    queryFn: () => fetchWorkspaceDetail(workspaceId),
   });
 
   const { data: memory } = useQuery({
@@ -116,17 +124,6 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     },
     refetchInterval: 15000,
     enabled: !!workspace,
-  });
-
-  const { data: xbriefDoc } = useQuery({
-    queryKey: ['workspace-plan', workspace?.issueId],
-    queryFn: async (): Promise<XBriefDocument | null> => {
-      if (!workspace?.issueId) return null;
-      const res = await fetch(`/api/workspaces/${workspace.issueId}/plan`);
-      if (!res.ok) return null;
-      return res.json() as Promise<XBriefDocument>;
-    },
-    enabled: !!workspace?.issueId,
   });
 
   const { data: conversationsRaw } = useQuery({
@@ -367,7 +364,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
       {workspace.kind === 'issue' && workspace.issueId && (
         <div className="border-b border-border p-3 space-y-3 shrink-0 max-h-64 overflow-y-auto" data-testid="workspace-view-issue-panels">
           <VerificationGates issueId={workspace.issueId} />
-          <XBriefViewer doc={xbriefDoc ?? null} showTabBar={false} />
+          <IssuePlanSummary issueId={workspace.issueId} />
         </div>
       )}
 

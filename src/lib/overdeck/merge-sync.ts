@@ -171,6 +171,19 @@ export function requeueToPending(id: number, nextScheduledMergeAt: string): bool
 }
 
 /**
+ * PAN-7238: `requeueToPending` for a merge whose server pushed `headSha`, the
+ * approved head brought up to date with its approval carried. The row is bound
+ * to that head from now on, so the executor merges it when its checks are green.
+ */
+export function requeueAtHead(id: number, nextScheduledMergeAt: string, headSha: string): boolean {
+  const nextMs = millisFromIso(nextScheduledMergeAt);
+  if (nextMs == null) return false;
+  return getOverdeckDatabase().prepare(
+    "UPDATE pending_auto_merges SET status = 'pending', scheduled_merge_at = ?, head_sha = ? WHERE id = ? AND status = 'merging'",
+  ).run(nextMs, headSha, id).changes === 1;
+}
+
+/**
  * Startup recovery for auto-merge rows orphaned in 'merging' (PAN-3328).
  *
  * The executor holds a row in 'merging' only across an in-process `await` on
@@ -472,7 +485,9 @@ function rowToMergeSet(row: OverdeckMergeSetRow, repos: MergeSetRepoState[]): Me
     issueId: row.issue_id,
     projectKey: row.project_key,
     projectPath: row.project_path,
-    workspaceType: row.workspace_type as MergeSet['workspaceType'],
+    // PAN-6944: a members set stores `members` in workspace_type; its workspaceType stays `monorepo`.
+    workspaceType: (row.workspace_type === 'members' ? 'monorepo' : row.workspace_type) as MergeSet['workspaceType'],
+    layout: row.workspace_type === 'members' ? 'members' : row.workspace_type === 'polyrepo' ? 'wrapper' : 'single',
     status: row.status as MergeSet['status'],
     createdAt: isoFromMillisRequired(row.created_at),
     updatedAt: isoFromMillisRequired(row.updated_at),
@@ -515,7 +530,7 @@ export function upsertMergeSetRow(mergeSet: MergeSet): void {
       set.issueId,
       set.projectKey,
       set.projectPath,
-      set.workspaceType,
+      set.layout === 'members' ? 'members' : set.workspaceType,
       set.status,
       createdAtMs,
       updatedAtMs,

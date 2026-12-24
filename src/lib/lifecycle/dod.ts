@@ -105,9 +105,11 @@ export function describeTeardownObserved(
     clauses.push('workspace kept (close_out.remove_workspace is off)');
   } else {
     clauses.push(
-      steps.some((s) => s.step === 'teardown:worktree' && s.success && !s.skipped)
-        ? 'workspace removed'
-        : 'no workspace on disk'
+      steps.some((s) => s.step === 'teardown:work-kept')
+        ? 'workspace kept because removing it would lose work'
+        : steps.some((s) => s.step === 'teardown:worktree' && s.success && !s.skipped)
+          ? 'workspace removed'
+          : 'no workspace on disk'
     );
   }
   if (!opts.deleteBranches) {

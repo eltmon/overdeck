@@ -1,898 +1,421 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
-import type { OrderBook } from '@overdeck/contracts';
+/**
+ * The Backlog page (PAN-6396): the shared issue table of Project Home at full
+ * size, with the pipeline first, and a side panel that says why the selected
+ * issue is not running, draws the map around it and corrects the sequencer.
+ * Approved mockup: docs/design/mockups/backlog-page, page A with Lines.
+ */
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2, TriangleAlert, FileText, Check } from 'lucide-react';
-import { toast } from 'sonner';
-import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
+import { ArrowLeft, MoreHorizontal } from 'lucide-react';
+
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
-import { BacklogPickupCell } from '../components/backlog/BacklogPickupCell';
-import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey } from '../components/backlog/pickupStatus';
-import { useDashboardStore } from '../lib/store';
-import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
-import { SortableHeader } from '../components/backlog/SortableHeader';
-import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
-import { addWarningText } from '../components/orders/orderBookApi';
-import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
-import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
+import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
+import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
+import { writePickupLabels } from '../components/backlog/list/BacklogPickupMenuItems';
+import { BACKLOG_ORDERS, PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
+import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
+import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
+import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components/backlog/list/useProjectBacklog';
+import tableStyles from '../components/backlog/list/issueTable.module.css';
+import { BacklogFacts, type FactTarget } from '../components/backlog/page/BacklogFacts';
+import { BacklogFocusMap, MapKey } from '../components/backlog/page/BacklogFocusMap';
+import { BacklogIssuePanel, type OpenIssue } from '../components/backlog/page/BacklogIssuePanel';
+import { CodeAreasDialog } from '../components/backlog/page/CodeAreasDialog';
+import { buildBacklogIndex } from '../components/backlog/page/backlogIndex';
+import { withRunningIssues } from '../components/backlog/page/runningIssues';
+import { useSequenceEdits } from '../components/backlog/page/useSequenceEdits';
+import { useSequencerPass } from '../components/backlog/page/useSequencerPass';
+import { useStoredIssueSort } from '../components/backlog/page/useStoredIssueSort';
+import { whyNotRunning } from '../components/backlog/page/whyNotRunning';
+import styles from '../components/backlog/page/backlogPage.module.css';
+import { mergeUnrankedNodes } from '../components/backlog/unrankedNodes';
+import { bucketFeaturePhase, groupPipelineEntries, laneByIssue, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
+import { PipelineSection } from '../components/CommandDeck/PipelineSection';
+import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjectState';
+import { useConfirm } from '../components/DialogProvider';
+import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
+import { useHostWidth } from '../components/frame/sidePanelFit';
+import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
+import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
+import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
+import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 
-interface SequenceEdge {
-  from: string;
-  to: string;
-  type: string;
-  dismissed?: boolean;
+export interface BacklogSequencerPageProps {
+  onIssueAction?: OpenIssue;
 }
 
-interface SequenceResponse {
-  nodes: SequenceNode[];
-  edges: SequenceEdge[];
-  /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
-  autoPickupBacklog?: boolean;
-}
-
-type View = 'list' | 'dag' | 'forecast';
-type SpawnPass = 'creation' | 'incremental' | 'review';
-type ImportanceFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
-type ConditionFilter = 'all' | 'ok' | 'needs-refinement' | 'stale';
-
-interface BacklogSequencerPageProps {
-  onIssueAction?: (issueId: string, mode: 'browser' | 'modal' | 'panel') => void;
-}
-
-const CONDITION_BADGE_CLASS: Record<string, string> = {
-  ok:                  'border border-success/32 bg-success/8 text-success-foreground',
-  'needs-refinement':  'border border-warning/32 bg-warning/8 text-warning-foreground',
-  stale:               'border border-border bg-[var(--accent)] text-[var(--muted-foreground)] line-through opacity-70',
-};
-
-const IMPORTANCE_DOT: Record<string, string> = {
-  critical: 'bg-[var(--destructive)]',
-  high:     'bg-[var(--warning)]',
-  medium:   'bg-muted-foreground/80',
-  low:      'bg-[var(--muted-foreground)] opacity-60',
-};
-
-// Filter chips use the shared semantic badge formula. They are controls, not
-// status pills, so they keep the dashboard's compact rounded rectangle.
-const CHIP_BASE = 'inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors';
-const CHIP_OFF = 'border-border bg-card text-muted-foreground hover:border-foreground/25';
-const CHIP_ON = {
-  info:    'border-info/32 bg-info/8 text-info-foreground',
-  success: 'border-success/32 bg-success/8 text-success-foreground',
-  warning: 'border-warning/32 bg-warning/8 text-warning-foreground',
-  danger:  'border-destructive/32 bg-destructive/8 text-destructive-foreground',
-  neutral: 'border-foreground/25 bg-foreground/8 text-foreground',
-};
-const CHIP_DOT = {
-  info:    'bg-[var(--info-foreground)]',
-  success: 'bg-[var(--success-foreground)]',
-  warning: 'bg-[var(--warning-foreground)]',
-  danger:  'bg-[var(--destructive-foreground)]',
-  neutral: 'bg-muted-foreground',
-};
-
-const DAG_NODE_BUDGET = 150;
-
-// PAN-6327: one filter chip per pickup status, in the issue view's words.
-type PickupFilter = PickupStatusKey | 'all';
-const PICKUP_FILTERS: Array<{ key: PickupFilter; label: string; tone: keyof typeof CHIP_ON }> = [
-  { key: 'all', label: 'All', tone: 'neutral' },
-  { key: 'flight', label: 'In flight', tone: 'info' },
-  { key: 'pickable', label: 'Pickable', tone: 'success' },
-  { key: 'needsrelease', label: 'Needs release', tone: 'warning' },
-  { key: 'needsplan', label: 'Needs plan', tone: 'neutral' },
-  { key: 'notready', label: 'Not ready', tone: 'neutral' },
-  { key: 'parked', label: 'Parked', tone: 'warning' },
-  { key: 'vetoed', label: 'Vetoed', tone: 'neutral' },
-  { key: 'objection', label: 'Objection', tone: 'warning' },
+type View = 'list' | 'forecast';
+type Condition = '' | 'needs-refinement' | 'stale' | 'unranked';
+const CONDITIONS: ReadonlyArray<{ value: Exclude<Condition, ''>; label: string }> = [
+  { value: 'needs-refinement', label: 'Needs a clearer description' },
+  { value: 'stale', label: 'Could be closed' },
+  { value: 'unranked', label: 'Not ranked yet' },
 ];
+
+/** Under this page width the issue panel covers the page (backlogPage.module.css). */
+const NARROW = 760;
+const NO_COSTS: Record<string, number> = {};
+const UNKNOWN_STATUS: RowStatus = { tone: 'wait', headline: 'Open', rest: '' };
+
+function sectionNotes(slots: { inUse: number; free: number } | null): Partial<Record<BacklogSectionKey, string>> {
+  return {
+    ...(slots ? { next: slots.free > 0 ? 'An agent slot is free' : `All ${slots.inUse} agent slots are in use` } : {}),
+    waitingIssue: 'The other issue must land first',
+    waitingArea: 'One issue at a time in each area',
+    notReleased: 'They start only after you release them',
+  };
+}
 
 export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProps = {}) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const { hostRef, hostWidth } = useHostWidth();
+  const narrow = hostWidth > 0 && hostWidth < NARROW;
+
+  // PAN-1999 FR-17: one project at a time, kept in ?project=. No key is the dashboard project.
+  const [projectParam, setProjectParam] = useState<string | null>(() => readBacklogProjectParam());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [trail, setTrail] = useState<string[]>([]);
+  const [fullMap, setFullMap] = useState(false);
+  useEffect(() => {
+    // The open issue belongs to the project the page leaves.
+    const onPopState = () => {
+      const next = readBacklogProjectParam();
+      if (next === projectParam) return;
+      setProjectParam(next);
+      setSelected(null);
+      setPanelOpen(false);
+      setTrail([]);
+      setFullMap(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [projectParam]);
+  const sequence = useBacklogSequence(projectParam);
+  const data = sequence.data;
+  const project = projectParam ?? data?.project ?? null;
+
+  // The project's features feed the pipeline lanes. The sidebar keeps these entries fresh on every page.
+  const { data: registered = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+  const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
+  const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
+  const statesLoaded = useDashboardStore(selectIsBootstrapped);
+  const registration = registered.find((entry) => entry.key === project);
+  const deckProject = projectsWithSessions.find((entry) => project !== null && entry.key === project);
+  const features = deckProject?.features ?? [];
+  const scan = deckProject?.scan;
+  const keptAt = deckProject?.keptAt;
+  const nodes = mergeUnrankedNodes(data?.nodes ?? [], data?.unranked ?? []);
+  const prefixes = registration?.issuePrefixes?.length
+    ? registration.issuePrefixes
+    : data ? [...new Set(nodes.map((node) => issuePrefixOf(node.issueId)))] : null;
+  const ownPrefixes = new Set((prefixes ?? []).map((prefix) => prefix.toUpperCase()));
+  const nodeTitle = new Map(nodes.map((node) => [node.issueId, node.title] as const));
+  // The feature list is empty while the server warms up after a restart, so the live issue states add what it lacks.
+  const entries: BucketedFeature[] = withRunningIssues(features.map((feature) => {
+    const derived = derivedById[feature.issueId] ?? derivedById[feature.issueId.toUpperCase()];
+    return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+  }), {
+    derivedById,
+    belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)),
+    titleOf: (issueId) => nodeTitle.get(issueId),
+    projectName: project ?? '',
+  });
+  const agentsPending = !sessionTreesLoaded || features.length === 0;
+  // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
+  const runningUnknown = entries.length === 0 && (!statesLoaded || (scan === 'waiting' && !keptAt));
+  const laneOptions = { agentsPending };
+  const lanes = groupPipelineEntries(entries, laneOptions);
+  const laneOf = laneByIssue(lanes, laneOptions);
+  const backlog = useBacklogRows(sequence, {
+    projectKey: projectParam, prefixes, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
+  });
+
   const [view, setView] = useState<View>('list');
-  const [importanceFilter, setImportanceFilter] = useState<ImportanceFilter>('all');
-  const [conditionFilter, setConditionFilter] = useState<ConditionFilter>('all');
-  const [inPipelineOnly, setInPipelineOnly] = useState(false);
-  const [readyOnly, setReadyOnly] = useState(false);
-  const [showStale, setShowStale] = useState(false);
-  const [showFilters, setShowFilters] = useState(true);
-  const [spawning, setSpawning] = useState(false);
-  const [clearing, setClearing] = useState(false);
-  const [spawningPass, setSpawningPass] = useState<SpawnPass | null>(null);
-  const [spawnError, setSpawnError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [hasPrdOnly, setHasPrdOnly] = useState(false);
-  const [pickupFilter, setPickupFilter] = useState<PickupFilter>('all');
-  const [selectedNode, setSelectedNode] = useState<SequenceNode | null>(null);
-  const [promotionIssueId, setPromotionIssueId] = useState<string | null>(null);
-  const [promotingIssueId, setPromotingIssueId] = useState<string | null>(null);
-  const [promotedIssues, setPromotedIssues] = useState<Set<string>>(() => new Set());
-  const [promotionError, setPromotionError] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [condition, setCondition] = useState<Condition>('');
+  const [chip, setChip] = useState<BacklogGroupKey | 'all'>('all');
+  const [sort, setSort, showSort] = useStoredIssueSort(data ? project : undefined);
+  const [wholeEpic, setWholeEpic] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [areasOpen, setAreasOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const pass = useSequencerPass(projectParam, sequence.refetch);
+  const edits = useSequenceEdits(project);
 
-  const { data, isLoading, error, refetch } = useQuery<SequenceResponse>({
-    queryKey: ['backlog-sequence'],
-    queryFn: async () => {
-      const res = await fetch('/api/backlog/sequence');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<SequenceResponse>;
-    },
-    refetchInterval: 60_000,
-  });
-  const { data: orderBooks = [] } = useQuery<OrderBook[]>({
-    queryKey: ['order-books'],
-    queryFn: async () => {
-      const response = await fetch('/api/orders');
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = await response.json() as { books?: OrderBook[] };
-      return payload.books ?? [];
-    },
-    staleTime: 15_000,
-  });
-  const activeOrderBooks = useMemo(() => orderBooks.filter((book) => book.status !== 'complete'), [orderBooks]);
-  const promotionTarget = useMemo(
-    () => activeOrderBooks.find((book) => book.status === 'running')
-      ?? activeOrderBooks.find((book) => book.status === 'ready')
-      ?? activeOrderBooks[0]
-      ?? null,
-    [activeOrderBooks],
-  );
-  const bookByIssue = useMemo(() => {
-    const result = new Map<string, OrderBook>();
-    for (const book of activeOrderBooks) {
-      for (const item of book.items) result.set(item.issue.toUpperCase(), book);
-    }
-    return result;
-  }, [activeOrderBooks]);
-
-  // Live sequencer-pass progress (PAN-2005). Polls every 3s; the sequence query is
-  // refetched when a pass finishes so the new ranking appears without a manual refresh.
-  const { data: seqStatus } = useQuery<{ running: boolean; total: number; processed: number; startedAt: string | null }>({
-    queryKey: ['sequencer-status'],
-    queryFn: async () => {
-      const res = await fetch('/api/backlog/sequencer-status');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
-    refetchInterval: 3000,
-  });
-  const seqRunning = seqStatus?.running ?? false;
-  const prevSeqRunning = useRef(false);
+  const main = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ target: FactTarget } | null>(null);
   useEffect(() => {
-    if (prevSeqRunning.current && !seqRunning) refetch();
-    prevSeqRunning.current = seqRunning;
-  }, [seqRunning, refetch]);
-  const [nowTs, setNowTs] = useState(() => Date.now());
-  useEffect(() => {
-    if (!seqRunning) return;
-    const t = setInterval(() => setNowTs(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [seqRunning]);
-  const seqElapsed = seqStatus?.startedAt ? Math.max(0, Math.floor((nowTs - new Date(seqStatus.startedAt).getTime()) / 1000)) : 0;
+    if (!jump) return;
+    const target = jump.target === 'lanes' ? main.current : main.current?.querySelector('[data-testid="backlog-panel"]');
+    target?.scrollIntoView?.({ block: 'start' });
+    if (jump.target === 'lanes') main.current?.scrollTo?.({ top: 0 });
+  }, [jump]);
 
-  const allNodes = data?.nodes ?? [];
-  const autoPickupBacklog = data?.autoPickupBacklog ?? false;
-  // PAN-6327: every node's pickup status, computed once per render. The Pickup
-  // column, the status chips, their counts and the forecast all read this map.
-  // The stage comes from the derived issue state (D-14), never from inPipeline.
-  // No useMemo (manual-memo ratchet): the map is a cheap pass over the nodes.
-  const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
-  const pickupById = new Map<string, PickupStatus>();
-  for (const node of allNodes) {
-    if (!node.state) continue;
-    const id = node.issueId.toUpperCase();
-    const derived = derivedById[node.issueId] ?? derivedById[id];
-    pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true || node.state.epic === true }, {
-      stage: pickupStageFor(derived?.state),
-      rank: node.rank,
-      autoPickupBacklog,
-      activeBookMember: bookByIssue.has(id) || promotedIssues.has(id),
-    }));
-  }
-  const staleNodes = useMemo(() => allNodes.filter((n) => n.condition === 'stale'), [allNodes]);
-  const refineNodes = useMemo(() => allNodes.filter((n) => n.condition === 'needs-refinement'), [allNodes]);
-
-  const inPipelineCount = useMemo(() => allNodes.filter((n) => n.inPipeline).length, [allNodes]);
-  const readyCount = useMemo(() => allNodes.filter((n) => n.state?.ready ?? false).length, [allNodes]);
-  const hasPrdCount = useMemo(() => allNodes.filter((n) => n.hasPrd).length, [allNodes]);
-
-  const filteredNodes = useMemo(() => {
-    return allNodes.filter((n) => {
-      if (importanceFilter !== 'all' && n.importance !== importanceFilter) return false;
-      if (conditionFilter !== 'all' && n.condition !== conditionFilter) return false;
-      if (inPipelineOnly && !n.inPipeline) return false;
-      // PAN-2006: "Ready" = the Definition-of-Ready state (ready label), not the
-      // promote gate. (The old check compared gate==='ready', so it filtered nothing.)
-      if (readyOnly && !(n.state?.ready ?? false)) return false;
-      if (hasPrdOnly && !n.hasPrd) return false;
-      if (pickupFilter !== 'all' && pickupById.get(n.issueId.toUpperCase())?.key !== pickupFilter) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        if (!n.issueId.toLowerCase().includes(q) && !n.why.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, pickupFilter, pickupById, searchQuery]);
-
-  // Counts per pickup status; "Pickable" counts both of its labels (one key).
-  const pickupCounts: Record<PickupFilter, number> = {
-    all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
+  const index = buildBacklogIndex({ nodes, edges: data?.edges ?? [], zones: data?.zones });
+  const rowById = new Map(backlog.rows.map((row) => [row.issueId, row] as const));
+  const laneStatus = new Map(entries.filter((entry) => laneOf.has(entry.feature.issueId.toUpperCase()))
+    .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions)] as const));
+  const featureTitle = new Map(entries.map(({ feature }) => [feature.issueId, feature.title] as const));
+  const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? index.node(issueId)?.title ?? featureTitle.get(issueId) ?? issueId;
+  const statusOf = (issueId: string): RowStatus => laneStatus.get(issueId) ?? rowById.get(issueId)?.status ?? UNKNOWN_STATUS;
+  const slots = data?.slots ?? null;
+  const ranked = (data?.nodes.length ?? 0) > 0;
+  const conditionOf = (issueId: string): Condition => {
+    const node = index.node(issueId);
+    return node?.unranked ? 'unranked' : node?.condition === 'needs-refinement' || node?.condition === 'stale' ? node.condition : '';
   };
-  for (const status of pickupById.values()) pickupCounts[status.key] += 1;
+  const rows = condition ? backlog.rows.filter((row) => conditionOf(row.issueId) === condition) : backlog.rows;
 
-  const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
-  const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
-  const [contextIssueId, setContextIssueId] = useState<string | null>(null);
+  const open = (issueId: string, from: 'list' | 'link') => {
+    setTrail(from === 'link' && selected && panelOpen && selected !== issueId ? [...trail, selected] : []);
+    setSelected(issueId);
+    setPanelOpen(true);
+  };
+  const showList = (group: BacklogGroupKey | 'all', target: FactTarget) => {
+    setView('list');
+    setFullMap(false);
+    setFilter('');
+    setCondition('');
+    showSort(PICKUP_ORDER);
+    setChip(group);
+    setJump({ target });
+  };
+  const onRowAction = (row: BacklogRow, action: RowAction) => {
+    if (action === 'start') openStartIssueDialog({ projectKey: project ?? undefined, query: row.issueId });
+    else if (action === 'plan') openIssuePlanDialog(row.issueId);
+    else if (action === 'unpark') void writePickupLabels(queryClient, row.issueId, { parked: false });
+    else if (onIssueAction) onIssueAction(row.issueId, 'modal');
+    else open(row.issueId, 'list');
+  };
+  const deleteRanking = async () => {
+    const sure = await confirm({
+      title: 'Delete the ranking?',
+      message: 'This deletes the order, the dependencies, the code areas and your corrections. The next pass ranks the backlog from the start.',
+      confirmLabel: 'Delete the ranking',
+      variant: 'destructive',
+    });
+    if (sure) void pass.clear();
+  };
 
-  // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
-  const dagData = useMemo((): SequenceResponse => {
-    if (!data) return { nodes: [], edges: [] };
-    // PAN-6394 FR-31: a dismissed edge is not drawn, here or in the neighbor walk below.
-    const edges = data.edges.filter((e) => !e.dismissed);
-    const total = filteredNodes.length;
-    if (total <= DAG_NODE_BUDGET) {
-      const visible = new Set(filteredNodes.map((n) => n.issueId));
-      return {
-        nodes: filteredNodes,
-        edges: edges.filter((e) => visible.has(e.from) && visible.has(e.to)),
-      };
-    }
-    // Top 10% + in-pipeline + neighbors via dependsOn
-    const topN = Math.max(Math.floor(total * 0.1), 20);
-    const topSet = new Set(filteredNodes.slice(0, topN).map((n) => n.issueId));
-    filteredNodes.filter((n) => n.inPipeline).forEach((n) => topSet.add(n.issueId));
-    // Add dependency neighbors
-    const withNeighbors = new Set(topSet);
-    for (const edge of edges) {
-      if (topSet.has(edge.from)) withNeighbors.add(edge.to);
-      if (topSet.has(edge.to)) withNeighbors.add(edge.from);
-    }
-    const dagNodes = filteredNodes.filter((n) => withNeighbors.has(n.issueId));
-    const dagEdges = edges.filter(
-      (e) => withNeighbors.has(e.from) && withNeighbors.has(e.to),
-    );
-    return { nodes: dagNodes, edges: dagEdges };
-  }, [data, filteredNodes]);
+  const count = (key: string) => lanes.find((lane) => lane.key === key)?.entries.length ?? 0;
+  const map = (focus: string, deep: boolean) => (
+    <BacklogFocusMap
+      index={index}
+      focus={focus}
+      selected={selected ?? focus}
+      deep={deep}
+      titleOf={titleOf}
+      statusOf={statusOf}
+      onSelect={(issueId) => open(issueId, 'link')}
+      onGuess={(issueId) => open(issueId, 'link')}
+    />
+  );
+  const epic = selected ? (index.isEpic(selected) ? selected : index.epicOf(selected)) : null;
+  const focus = selected && epic && (epic === selected || wholeEpic) ? epic : selected;
 
-  const collapsedCount = filteredNodes.length - dagData.nodes.length;
-
-  async function handleRunPass(pass: SpawnPass) {
-    if (spawning) return;
-    setSpawning(true);
-    setSpawningPass(pass);
-    setSpawnError(null);
-    try {
-      const res = await fetch('/api/backlog/sequence/regenerate', {
-        method: 'POST',
-        headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ pass }),
-      });
-      if (!res.ok) {
-        // Prefer the structured { error } message the backend returns (e.g. the
-        // 409 "a sequencer pass is already running" guidance) over a raw status dump.
-        let message = `Request failed (HTTP ${res.status})`;
-        try {
-          const body = await res.json();
-          if (body?.error) message = String(body.error);
-        } catch {
-          const text = await res.text().catch(() => '');
-          if (text) message = text.slice(0, 300);
-        }
-        throw new Error(message);
-      }
-      setTimeout(() => refetch(), 2000);
-    } catch (err) {
-      setSpawnError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSpawning(false);
-      setSpawningPass(null);
-    }
-  }
-
-  async function handleClearSequence() {
-    if (clearing || spawning) return;
-    if (!window.confirm('Delete the backlog sequencing? This removes the ranked sequence (sequence.md + cache) and any operator gate overrides. A re-sequence pass regenerates it.')) return;
-    setClearing(true);
-    setSpawnError(null);
-    try {
-      const res = await fetch('/api/backlog/sequence/clear', {
-        method: 'POST',
-        headers: await dashboardMutationJsonHeaders(),
-      });
-      if (!res.ok) {
-        let message = `Request failed (HTTP ${res.status})`;
-        try { const body = await res.json(); if (body?.error) message = String(body.error); } catch { /* ignore */ }
-        throw new Error(message);
-      }
-      setTimeout(() => refetch(), 500);
-    } catch (err) {
-      setSpawnError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setClearing(false);
-    }
-  }
-
-  async function handleDraftPrd(issueId: string) {
-    await fetch(`/api/issues/${issueId}/start-planning`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    }).catch(() => {});
-  }
-
-  async function handleCloseIssue(issueId: string) {
-    const res = await fetch(`/api/issues/${issueId}/close`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    }).catch(() => null);
-    if (res?.ok) {
-      queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
-    }
-  }
-
-  async function handlePromoteToOrderBook(issueId: string, lane: 'A' | 'B') {
-    if (!promotionTarget || promotingIssueId) return;
-    setPromotingIssueId(issueId);
-    setPromotionError(null);
-    try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(promotionTarget.id)}/items`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ item: { issue: issueId, lane } }),
-      });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null) as { error?: unknown } | null;
-        throw new Error(typeof payload?.error === 'string' ? payload.error : `Request failed (HTTP ${response.status})`);
-      }
-      const payload = await response.json().catch(() => null) as unknown;
-      setPromotedIssues((current) => new Set(current).add(issueId.toUpperCase()));
-      setPromotionIssueId(null);
-      await queryClient.invalidateQueries({ queryKey: ['order-books'] });
-      const warningText = addWarningText(payload);
-      if (warningText) toast.warning(`${issueId} added to the order book. ${warningText}`, { duration: 10000 });
-    } catch (cause) {
-      setPromotionError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setPromotingIssueId(null);
-    }
-  }
-
-
-  const conditionBadge = (condition: string) =>
-    CONDITION_BADGE_CLASS[condition] ?? 'border border-border bg-[var(--accent)] text-[var(--muted-foreground)]';
+  const list = (
+    <div className={tableStyles.card} data-testid="backlog-table">
+      <IssueTableHead
+        filter={filter}
+        onFilter={setFilter}
+        placeholder={ranked ? 'Filter the pipeline and backlog' : 'Filter the pipeline'}
+        sort={sort}
+        onSort={(key) => setSort(nextIssueSort(sort, key))}
+        onResetSort={() => setSort(PICKUP_ORDER)}
+        orders={{ list: BACKLOG_ORDERS, onPick: setSort }}
+      >
+        {ranked && (
+          <select className={styles.filter} aria-label="Show" value={condition} onChange={(event) => setCondition(event.target.value as Condition)}>
+            <option value="">Every issue</option>
+            {CONDITIONS.map(({ value, label }) => (
+              <option key={value} value={value}>{label} ({backlog.rows.filter((row) => conditionOf(row.issueId) === value).length})</option>
+            ))}
+          </select>
+        )}
+      </IssueTableHead>
+      {!condition && runningUnknown && <div className={tableStyles.state} data-testid="running-unknown">Reading what is running…</div>}
+      {!condition && !runningUnknown && (
+        <PipelineSection
+          entries={entries}
+          issueCosts={NO_COSTS}
+          agentsPending={agentsPending}
+          scan={scan}
+          keptAt={keptAt}
+          filter={filter}
+          sort={sort}
+          nodeById={backlog.nodeById}
+          onOpenIssue={(issueId) => open(issueId, 'list')}
+          onStartIssue={() => openStartIssueDialog({ projectKey: project ?? undefined })}
+          selectedIssueId={panelOpen ? selected : null}
+        />
+      )}
+      {!sequence.isError && (sequence.isPending || backlog.state === 'loading') ? (
+        <div className={tableStyles.state} data-testid="backlog-loading">Loading the backlog…</div>
+      ) : (sequence.isError && !data) || backlog.state === 'error' ? (
+        <div className={tableStyles.state} role="alert" data-testid="backlog-error">
+          <span>The backlog could not be read.</span>
+          <button type="button" className={tableStyles.linkButton} onClick={backlog.refetch}>Retry</button>
+        </div>
+      ) : !ranked ? (
+        <div className={tableStyles.state} data-testid="backlog-not-ranked">
+          <span>
+            This project's backlog is not ranked yet, so nothing says what starts next.
+            {backlog.rows.length > 0 && ` The first pass reads ${backlog.rows.length} open ${backlog.rows.length === 1 ? 'issue' : 'issues'}.`}
+          </span>
+          <button type="button" className={`${styles.button} ${styles.strong}`} disabled={pass.busy || pass.running} onClick={() => { void pass.start('creation'); }}>Rank the backlog</button>
+        </div>
+      ) : (
+        <BacklogPanel
+          variant="page"
+          rows={rows}
+          filter={filter}
+          onClearFilter={() => { setFilter(''); setCondition(''); }}
+          sort={sort}
+          chip={chip}
+          onChip={setChip}
+          sectionNotes={sectionNotes(slots)}
+          selectedIssueId={panelOpen ? selected : null}
+          onOpenIssue={(issueId) => open(issueId, 'list')}
+          onRowAction={onRowAction}
+        />
+      )}
+    </div>
+  );
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
-      {/* Header */}
-      <div className="flex items-start gap-4 px-6 py-4 border-b border-border shrink-0 flex-wrap bg-background">
-        <div className="min-w-[280px] flex-1">
-          <div className="flex items-center gap-2">
-            <ListOrdered className="w-4 h-4 text-primary" />
-            <h1 className="font-display text-[22px] leading-tight font-medium tracking-normal text-foreground">
-              Backlog Sequencer
-              {allNodes.length > 0 && (
-                <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">· {allNodes.length} open</span>
-              )}
-            </h1>
+    <div className="h-full">
+      <div ref={hostRef} className={styles.page} data-testid="backlog-page">
+        <header className={styles.head}>
+          <h1>Backlog</h1>
+          <div className={styles.segments} role="group" aria-label="View">
+            {(['list', 'forecast'] as const).map((value) => (
+              <button key={value} type="button" aria-pressed={view === value} onClick={() => { setView(value); setFullMap(false); }}>{value === 'list' ? 'List' : 'Forecast'}</button>
+            ))}
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted-foreground">
-            Ordered backlog: the sequencer's pickup order with dependency context and operator gates for pickup and planning.
-          </p>
-        </div>
+          <BacklogProjectPicker
+            value={project}
+            onChange={(key) => { setProjectParam(key); setSelected(null); setPanelOpen(false); setTrail([]); setFullMap(false); setChip('all'); setCondition(''); }}
+          />
+          {data && <span className={styles.meta}>{nodes.length} open {nodes.length === 1 ? 'issue' : 'issues'}</span>}
+          <div className={styles.headActions}>
+            {ranked && (
+              <button
+                type="button"
+                className={`${styles.button} ${styles.wideOnly}`}
+                disabled={pass.busy || pass.running}
+                title="Reads only the issues that changed since the last pass, and keeps the order of the others."
+                onClick={() => { void pass.start('incremental'); }}
+              >
+                {pass.running ? 'Ranking…' : 'Update changed'}
+              </button>
+            )}
+            <button ref={menuButton} type="button" className={styles.icon} aria-label="More backlog actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
+              <MoreHorizontal aria-hidden size={14} />
+            </button>
+            {menuOpen && (
+              <MenuSurface aria-label="More backlog actions" anchorRef={menuButton} anchorSide="bottom-end" returnFocusRef={menuButton} onClose={() => setMenuOpen(false)} className="fixed z-[1000] w-[240px]">
+                <MenuItemButton onClick={() => { setMenuOpen(false); void sequence.refetch(); }}>Refresh</MenuItemButton>
+                {ranked && <MenuItemButton disabled={pass.busy || pass.running} onClick={() => { setMenuOpen(false); void pass.start('incremental'); }}>Update changed issues</MenuItemButton>}
+                <MenuItemButton disabled={pass.busy || pass.running} onClick={() => { setMenuOpen(false); void pass.start(ranked ? 'review' : 'creation'); }}>{ranked ? 'Rank every issue again' : 'Rank the backlog'}</MenuItemButton>
+                <MenuItemButton disabled={!ranked} onClick={() => { setMenuOpen(false); setAreasOpen(true); }}>Edit code areas…</MenuItemButton>
+                <MenuSeparator />
+                <MenuItemButton destructive disabled={!ranked || pass.busy || pass.running} onClick={() => { setMenuOpen(false); void deleteRanking(); }}>Delete the ranking…</MenuItemButton>
+              </MenuSurface>
+            )}
+          </div>
+        </header>
 
-        {/* View toggle */}
-        <div className="flex rounded-md overflow-hidden border border-border bg-card">
-          <button
-            onClick={() => setView('list')}
-            className={`px-3 py-1.5 text-xs flex items-center gap-1 ${view === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
-          >
-            <ListOrdered className="w-3 h-3" />
-            List
-          </button>
-          <button
-            onClick={() => setView('dag')}
-            className={`px-3 py-1.5 text-xs flex items-center gap-1 ${view === 'dag' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
-          >
-            <GitFork className="w-3 h-3" />
-            DAG
-          </button>
-          <button
-            onClick={() => setView('forecast')}
-            className={`px-3 py-1.5 text-xs flex items-center gap-1 ${view === 'forecast' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
-          >
-            <Play className="w-3 h-3" />
-            Forecast
-          </button>
-        </div>
-
-        {/* Filter toggle */}
-        <button
-          onClick={() => setShowFilters((p) => !p)}
-          className={`px-3 py-1.5 text-xs flex items-center gap-1 rounded-md border ${showFilters ? 'border-primary/32 bg-primary/8 text-primary' : 'border-border text-muted-foreground hover:bg-accent'}`}
-        >
-          <Filter className="w-3 h-3" />
-          Filters {filteredNodes.length !== allNodes.length && `(${filteredNodes.length})`}
-        </button>
-
-        {/* Stale toggle */}
-        {staleNodes.length > 0 && (
-          <button
-            onClick={() => setShowStale((p) => !p)}
-            className={`px-3 py-1.5 text-xs rounded-md border ${showStale ? 'border-warning/32 bg-warning/8 text-warning-foreground' : 'border-border text-muted-foreground hover:bg-accent'}`}
-          >
-            ⊘ {staleNodes.length} stale
-          </button>
+        {pass.running && (
+          <div className={styles.notice} data-tone="live" role="status">
+            <span><b>Ranking the backlog.</b> {pass.status?.processed ?? 0} of {pass.status?.total ?? '…'} issues read, {Math.floor(pass.elapsedSeconds / 60)} min {pass.elapsedSeconds % 60} s. The new order appears when it finishes.</span>
+          </div>
+        )}
+        {!pass.running && pass.status?.failure && (
+          <div className={styles.notice} data-tone="bad">
+            <span title={pass.status.failure.reason}><b>The last pass did not start:</b> {pass.status.failure.reason} ({new Date(pass.status.failure.at).toLocaleString()})</span>
+          </div>
+        )}
+        {pass.error && (
+          <div className={styles.notice} data-tone="bad" role="alert">
+            <span><b>Nothing changed:</b> {pass.error}</span>
+            <button type="button" className={styles.button} onClick={pass.dismissError}>Dismiss</button>
+          </div>
         )}
 
-        {/* Run pass button */}
-        <div className="relative ml-auto flex items-center gap-1">
-          <button
-            onClick={handleClearSequence}
-            disabled={clearing || spawning || seqRunning}
-            className="px-2.5 py-1.5 text-xs flex items-center gap-1 rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive disabled:opacity-50"
-            title="Delete the backlog sequencing (sequence.md + cache). A creation pass then rebuilds it from scratch."
-          >
-            <Trash2 className="w-3 h-3" />
-            {clearing ? 'Clearing…' : 'Clear'}
-          </button>
-          <button
-            onClick={() => handleRunPass('incremental')}
-            disabled={spawning || seqRunning}
-            className="px-3 py-1.5 text-xs flex items-center gap-1 rounded-md border border-primary text-primary hover:bg-primary/10 disabled:opacity-50"
-            title="Incremental pass: re-reads only issues changed since the last pass and slots them in. Existing ranks are preserved."
-          >
-            <Play className="w-3 h-3" />
-            {spawningPass === 'incremental' ? 'Updating…' : seqRunning ? 'Sequencing…' : 'Update changed'}
-          </button>
-          <button
-            onClick={() => handleRunPass('review')}
-            disabled={spawning || seqRunning}
-            className="px-3 py-1.5 text-xs flex items-center gap-1 rounded-md border border-border text-muted-foreground hover:bg-accent disabled:opacity-50"
-            title="Review pass: re-ranks the whole open backlog. Slower and costlier; use when priorities have shifted, not just when issues changed."
-          >
-            <RefreshCw className="w-3 h-3" />
-            {spawningPass === 'review' ? 'Re-ranking…' : 'Re-rank all'}
-          </button>
-        </div>
-
-        <button
-          onClick={() => refetch()}
-          className="p-2 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
-          title="Refresh"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Sequencer pass in-progress banner */}
-      {seqRunning && (
-        <div className="shrink-0 flex items-center gap-2 px-5 py-2 bg-info/8 border-b border-info/32 text-xs">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--info-foreground)]" />
-          <span className="text-[var(--info-foreground)] font-medium">Sequencing pass running</span>
-          <span className="text-foreground">
-            ranked <b className="font-mono">{seqStatus?.processed ?? 0}</b> / <b className="font-mono">{seqStatus?.total ?? '…'}</b> issues
-          </span>
-          <span className="text-muted-foreground tabular-nums">
-            · {Math.floor(seqElapsed / 60)}m {String(seqElapsed % 60).padStart(2, '0')}s
-          </span>
-          <span className="ml-auto text-muted-foreground">the new sequence appears automatically when it finishes</span>
-        </div>
-      )}
-
-      {/* Spawn error banner */}
-      {spawnError && (
-        <div className="shrink-0 flex items-center gap-2 px-5 py-1.5 bg-destructive/8 border-b border-destructive/32 text-xs">
-          <span className="text-[var(--destructive-foreground)] font-medium">Run pass failed</span>
-          <span className="text-muted-foreground truncate flex-1">{spawnError}</span>
-          <button
-            onClick={() => setSpawnError(null)}
-            className="px-2 py-0.5 rounded border border-destructive/32 bg-destructive/16 text-destructive-foreground hover:bg-destructive/24 shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Filter bar */}
-      {showFilters && (
-        <div className="flex flex-wrap gap-3 px-6 py-3 bg-card border-b border-border text-xs shrink-0">
-          <div className="flex items-center gap-1">
-            <span className="text-muted-foreground">Importance:</span>
-            {(['all', 'critical', 'high', 'medium', 'low'] as ImportanceFilter[]).map((v) => (
-              <button
-                key={v}
-                onClick={() => setImportanceFilter(v)}
-                className={`px-2 py-0.5 rounded-md border ${importanceFilter === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-accent'}`}
-              >
-                {v === 'all' ? 'All' : v}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="text-muted-foreground">Condition:</span>
-            {(['all', 'ok', 'needs-refinement', 'stale'] as ConditionFilter[]).map((v) => (
-              <button
-                key={v}
-                onClick={() => setConditionFilter(v)}
-                className={`px-2 py-0.5 rounded-md border ${conditionFilter === v ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-accent'}`}
-              >
-                {v === 'all' ? 'All' : v}
-              </button>
-            ))}
-          </div>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={inPipelineOnly} onChange={(e) => setInPipelineOnly(e.target.checked)} className="accent-primary" />
-            <span className="text-muted-foreground">In pipeline</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={readyOnly} onChange={(e) => setReadyOnly(e.target.checked)} className="accent-primary" />
-            <span className="text-muted-foreground">Ready only</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input type="checkbox" checked={hasPrdOnly} onChange={(e) => setHasPrdOnly(e.target.checked)} className="accent-primary" />
-            <span className="text-muted-foreground">Has PRD</span>
-          </label>
-          <div className="ml-auto">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="filter by id / title…"
-              className="h-6 px-2 rounded border border-border bg-background text-muted-foreground text-xs placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary min-w-[180px]"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Candidates-to-close summary */}
-      {showStale && staleNodes.length > 0 && (
-        <div className="shrink-0 border-b border-border bg-card px-5 py-3">
-          <div className="text-xs font-medium text-muted-foreground mb-2">Candidates to close ({staleNodes.length})</div>
-          <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
-            {staleNodes.map((n) => (
-              <div key={n.issueId} className="flex items-center gap-2 text-xs">
-                <span className="font-mono text-primary w-24 shrink-0">{n.issueId}</span>
-                <span className="text-muted-foreground truncate flex-1">{n.why}</span>
-                <button
-                  onClick={() => handleCloseIssue(n.issueId)}
-                  className="shrink-0 rounded border border-destructive/32 bg-destructive/8 px-2 py-0.5 text-[10px] text-destructive-foreground hover:bg-destructive/16"
-                >
-                  Close
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Needs-refinement banner */}
-      {refineNodes.length > 0 && (
-        <div className="shrink-0 flex items-center gap-2 px-5 py-1.5 bg-warning/8 border-b border-warning/32 text-xs">
-          <span className="text-warning-foreground font-medium">{refineNodes.length} need refinement</span>
-          <span className="text-muted-foreground">{refineNodes.slice(0, 5).map((n) => n.issueId).join(', ')}{refineNodes.length > 5 ? ` +${refineNodes.length - 5}` : ''}</span>
-          <button
-            onClick={() => handleDraftPrd(refineNodes[0]!.issueId)}
-            className="ml-auto shrink-0 rounded border border-warning/32 bg-warning/8 px-2 py-0.5 text-warning-foreground hover:bg-warning/16"
-          >
-            Draft PRD →
-          </button>
-        </div>
-      )}
-
-      {/* Segment filters */}
-      {allNodes.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-6 py-2.5 border-b border-border shrink-0">
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs text-muted-foreground">
-            <b className="text-foreground font-medium font-mono">{allNodes.length}</b> open issues
-          </span>
-          <button
-            onClick={() => setInPipelineOnly((p) => !p)}
-            className={`${CHIP_BASE} ${inPipelineOnly ? CHIP_ON.info : CHIP_OFF}`}
-          >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.info}`} />
-            In pipeline <b className="font-mono font-medium text-foreground">{inPipelineCount}</b>
-          </button>
-          <button
-            onClick={() => setReadyOnly((p) => !p)}
-            className={`${CHIP_BASE} ${readyOnly ? CHIP_ON.success : CHIP_OFF}`}
-          >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.success}`} />
-            Ready <b className="font-mono font-medium text-foreground">{readyCount}</b>
-          </button>
-          <button
-            onClick={() => setHasPrdOnly((p) => !p)}
-            className={`${CHIP_BASE} ${hasPrdOnly ? CHIP_ON.neutral : CHIP_OFF}`}
-          >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.neutral}`} />
-            Has PRD <b className="font-mono font-medium text-foreground">{hasPrdCount}</b>
-          </button>
-          <div role="group" aria-label="Pickup status" className="flex flex-wrap gap-2">
-            {PICKUP_FILTERS.map((chip) => {
-              const selected = pickupFilter === chip.key;
-              const count = pickupCounts[chip.key];
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  aria-pressed={selected}
-                  data-testid={`backlog-pickup-filter-${chip.key}`}
-                  onClick={() => setPickupFilter(chip.key)}
-                  className={`${CHIP_BASE} ${selected ? CHIP_ON[chip.tone] : CHIP_OFF} ${count === 0 ? 'opacity-60' : ''}`}
-                >
-                  {chip.label} <b className="font-mono font-medium text-foreground">{count}</b>
-                </button>
-              );
-            })}
-          </div>
-          {refineNodes.length > 0 && (
-            <button
-              onClick={() => setConditionFilter((p) => (p === 'needs-refinement' ? 'all' : 'needs-refinement'))}
-              className={`${CHIP_BASE} ${conditionFilter === 'needs-refinement' ? CHIP_ON.warning : CHIP_OFF}`}
-            >
-              <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.warning}`} />
-              ⚠ Needs refinement <b className="font-mono font-medium text-foreground">{refineNodes.length}</b>
-            </button>
-          )}
-          {staleNodes.length > 0 && (
-            <button
-              onClick={() => setConditionFilter((p) => (p === 'stale' ? 'all' : 'stale'))}
-              className={`${CHIP_BASE} ${conditionFilter === 'stale' ? CHIP_ON.neutral : CHIP_OFF}`}
-            >
-              <span className={`w-2 h-2 rounded-full opacity-60 shrink-0 ${CHIP_DOT.neutral}`} />
-              ⊘ Stale candidates <b className="font-mono font-medium text-foreground">{staleNodes.length}</b>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Content — flex row: main area + optional detail panel */}
-      <div className="flex-1 overflow-hidden flex">
-        {/* Main area */}
-        <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
-          {isLoading && (
-            <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
-              Loading sequence…
-            </div>
-          )}
-          {error && (
-            <div className="flex items-center justify-center h-32 text-destructive-foreground text-sm">
-              {String(error)}
-            </div>
-          )}
-          {!isLoading && !error && allNodes.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-48 gap-3 text-muted-foreground">
-              <ListOrdered className="w-8 h-8 opacity-40" />
-              <p className="text-sm">No backlog sequence yet.</p>
-              <p className="text-xs">Run a creation pass to rank the open backlog.</p>
-              <button
-                onClick={() => void handleRunPass('creation')}
-                disabled={spawning}
-                className="px-3 py-1.5 text-xs rounded border border-primary text-primary hover:bg-primary/10 disabled:opacity-50 flex items-center gap-1"
-              >
-                <Play className="w-3 h-3" />
-                {spawning ? 'Spawning…' : 'Run creation pass'}
-              </button>
-            </div>
-          )}
-
-          {/* List view */}
-          {!isLoading && !error && allNodes.length > 0 && view === 'list' && (
-            <div className="overflow-y-auto flex-1">
-              <ContextMenuRoot>
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-card border-b border-border">
-                  <tr className="text-muted-foreground">
-                    <SortableHeader
-                      label="#"
-                      sortKey="rank"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-right px-3 py-2 font-medium w-8 cursor-help"
-                      title="Pickup rank — lower means the Flywheel works it sooner"
-                    />
-                    <th className="text-left px-2 py-2 font-medium w-6 cursor-help" title="Importance — red = critical, orange = high, gray = medium, dim = low">●</th>
-                    <SortableHeader
-                      label="Issue"
-                      sortKey="issue"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-left px-2 py-2 font-medium w-28 cursor-help"
-                      title="Issue ID. Markers: in pipeline · needs refinement · has PRD · planned (spec + tasks)"
-                    />
-                    <SortableHeader
-                      label="Why"
-                      sortKey="why"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-left px-2 py-2 font-medium cursor-help"
-                      title="One-line rationale for this ranking (from the sequencer)"
-                    />
-                    <SortableHeader
-                      label="Size"
-                      sortKey="size"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
-                      title="Estimated effort: XS / S / M / L / XL"
-                    />
-                    <SortableHeader
-                      label="Condition"
-                      sortKey="condition"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-center px-2 py-2 font-medium w-24 cursor-help"
-                      title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
-                    />
-                    <SortableHeader
-                      label="Score"
-                      sortKey="score"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
-                      title="Impact score (0–100) the sequencer assigned"
-                    />
-                    <SortableHeader
-                      label="Pickup"
-                      sortKey="ready"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-left px-2 py-2 font-medium w-36 cursor-help"
-                      title="Where the issue stands with pickup: the same words the issue view uses"
-                    />
-                    <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
-                  </tr>
-                </thead>
-                <ContextMenuTrigger asChild>
-                <tbody
-                  onContextMenu={(event) => {
-                    const row = (event.target as HTMLElement).closest('tr[data-issue-id]');
-                    if (!row) {
-                      event.preventDefault();
-                      return;
-                    }
-                    setContextIssueId(row.getAttribute('data-issue-id'));
-                  }}
-                >
-                  {sortedListNodes.map((node) => {
-                    const isStale = node.condition === 'stale';
-                    const isRefine = node.condition === 'needs-refinement';
-                    const isSelected = selectedNode?.issueId === node.issueId;
-                    return (
-                      <tr
-                        key={node.issueId}
-                        data-issue-id={node.issueId}
-                        onClick={() => setSelectedNode((p) => (p?.issueId === node.issueId ? null : node))}
-                        className={`group transition-colors cursor-pointer ${isStale ? 'opacity-50' : ''} ${
-                          isSelected
-                            ? 'bg-primary/15 ring-inset ring-1 ring-primary'
-                            : 'even:bg-muted/20 hover:bg-accent/60'
-                        }`}
-                      >
-                        <td className={`text-right px-3 py-2 text-muted-foreground tabular-nums border-l-2 ${node.inPipeline ? 'border-l-[var(--info)]' : 'border-l-transparent'}`}>
-                          {node.rank}
-                        </td>
-                        <td className="px-2 py-2">
-                          <span
-                            className={`inline-block w-1.5 h-1.5 rounded-full ${IMPORTANCE_DOT[node.importance] ?? 'bg-muted-foreground'}`}
-                            title={`Importance: ${node.importance}`}
-                          />
-                        </td>
-                        <td className="px-2 py-2 font-mono text-primary">
-                          {node.issueId}
-                          {node.inPipeline && (
-                            <span className="ml-1 inline-flex align-top text-[var(--info-foreground)]" title="In pipeline — active work / review / test"><Play aria-hidden className="h-[10px] w-[10px]" /></span>
-                          )}
-                          {isRefine && (
-                            <span className="ml-1 inline-flex align-top text-[var(--warning-foreground)]" title="Needs refinement — vague/underspecified"><TriangleAlert aria-hidden className="h-[10px] w-[10px]" /></span>
-                          )}
-                          {node.hasPrd && (
-                            <span className="ml-1 inline-flex align-top text-[var(--info-foreground)]" title="Has PRD"><FileText aria-hidden className="h-[10px] w-[10px]" /></span>
-                          )}
-                          {node.ready && (
-                            <span className="ml-1 inline-flex align-top text-[var(--success-foreground)]" title="Has spec — planned"><Check aria-hidden className="h-[10px] w-[10px]" /></span>
-                          )}
-                        </td>
-                        <td className={`px-2 py-2 text-foreground max-w-xs truncate ${isStale ? 'line-through' : ''}`}>
-                          {node.why}
-                        </td>
-                        <td className="px-2 py-2 text-center text-muted-foreground">
-                          {node.size}
-                        </td>
-                        <td className="px-2 py-2 text-center">
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${conditionBadge(node.condition)}`}
-                            title={node.condition === 'needs-refinement' ? 'Needs refinement — vague/underspecified' : node.condition === 'stale' ? 'Stale — likely a candidate to close' : 'OK — well-specified'}
-                          >
-                            {node.condition === 'needs-refinement' ? 'refine' : node.condition === 'stale' ? 'stale' : node.condition}
-                          </span>
-                        </td>
-                        <td className="px-2 py-2 text-center text-muted-foreground tabular-nums">
-                          {node.score}
-                        </td>
-                        <td className="px-2 py-2">
-                          <BacklogPickupCell status={pickupById.get(node.issueId.toUpperCase())} blocksMain={node.state?.blocksMain === true} />
-                        </td>
-                        <td className="relative px-2 py-2 text-right" onClick={(event) => event.stopPropagation()}>
-                          {bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase()) ? (
-                            <a href="/orders" className="text-[10px] text-primary opacity-0 hover:underline group-hover:opacity-100 focus:opacity-100">Open order book</a>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!promotionTarget}
-                              onClick={() => { setPromotionError(null); setPromotionIssueId((current) => current === node.issueId ? null : node.issueId); }}
-                              className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground opacity-0 transition-opacity hover:border-primary hover:text-primary focus:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 group-hover:opacity-100"
-                              title={promotionTarget ? `Add to ${promotionTarget.name}` : 'Create an order book first'}
-                            >
-                              + Order book
-                            </button>
-                          )}
-                          {promotionIssueId === node.issueId && promotionTarget && (
-                            <div className="absolute right-2 top-full z-30 w-52 rounded-md border border-border bg-card p-2 text-left shadow-lg" role="dialog" aria-label={`Choose lane for ${node.issueId}`}>
-                              <p className="truncate text-[10px] text-muted-foreground">Add to {promotionTarget.name}</p>
-                              <div className="mt-2 flex gap-2">
-                                {(['A', 'B'] as const).map((lane) => (
-                                  <button key={lane} type="button" disabled={promotingIssueId === node.issueId} onClick={() => { void handlePromoteToOrderBook(node.issueId, lane); }} className="flex-1 rounded border border-border px-2 py-1 text-[10px] text-foreground hover:border-primary disabled:opacity-50">
-                                    Lane {lane}
-                                  </button>
-                                ))}
-                              </div>
-                              <a href="/orders" className="mt-2 block text-[10px] text-primary hover:underline">Open Order Book</a>
-                              {promotionError && <p className="mt-2 text-[10px] text-[var(--destructive)]" role="alert">{promotionError}</p>}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                </ContextMenuTrigger>
-              </table>
-              {contextIssueId ? <BacklogRowContextMenu key={contextIssueId} issueId={contextIssueId} /> : null}
-              </ContextMenuRoot>
-            </div>
-          )}
-
-          {/* DAG view */}
-          {!isLoading && !error && allNodes.length > 0 && view === 'dag' && data && (
-            <div className="flex-1 flex flex-col min-h-0">
-              {collapsedCount > 0 && (
-                <div className="shrink-0 text-xs text-center py-1 bg-card border-b border-border text-muted-foreground">
-                  Showing {dagData.nodes.length} of {filteredNodes.length} issues (top 10% by rank + neighbors); {collapsedCount} collapsed
-                </div>
-              )}
-              <div className="flex-1 min-h-0">
-                <BacklogDAG
-                  data={dagData}
-                  className="w-full h-full"
-                  selectedNodeId={selectedNode?.issueId}
-                  onSelectNode={(n) => setSelectedNode(n)}
-                  onIssueAction={onIssueAction}
-                />
-              </div>
-            </div>
-          )}
-
-          {!isLoading && !error && allNodes.length > 0 && view === 'forecast' && (
-            <div className="flex-1 min-h-0">
-              <BacklogForecast
-                className="w-full h-full"
-                onSelectIssue={(id) => setSelectedNode(allNodes.find((nn) => nn.issueId === id) ?? null)}
-                statusOf={(id) => pickupById.get(id.toUpperCase())}
-                counts={{ needsrelease: pickupCounts.needsrelease, needsplan: pickupCounts.needsplan }}
-                onShowStatus={(status) => { setPickupFilter(status); setView('list'); }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Detail panel */}
-        {selectedNode && (
-          <RationaleSidePanel
-            node={selectedNode}
-            onClose={() => setSelectedNode(null)}
-            onIssueAction={onIssueAction}
+        {ranked && backlog.state === 'ready' && (
+          <BacklogFacts
+            scan={scan}
+            keptAt={keptAt}
+            lanes={runningUnknown || (scan && !keptAt && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
+            rows={backlog.rows}
+            slots={slots}
+            onJump={(target) => showList(target === 'lanes' ? 'all' : target, target)}
           />
         )}
+
+        <div className={styles.body}>
+          <div ref={main} className={styles.main}>
+            {view === 'forecast' ? (
+              <BacklogForecast
+                project={projectParam}
+                selectedIssueId={panelOpen ? selected : null}
+                onSelectIssue={(issueId) => open(issueId, 'list')}
+                statusOf={statusOf}
+                notReleased={backlog.rows.filter((row) => row.group === 'notReleased').length}
+                onShowNotReleased={() => showList('notReleased', 'notReleased')}
+              />
+            ) : fullMap && focus && selected ? (
+              <section aria-label="Full map" data-testid="backlog-full-map">
+                <div className={styles.mapHead}>
+                  <button type="button" className={styles.button} onClick={() => setFullMap(false)}><ArrowLeft aria-hidden size={13} />Back to the list</button>
+                  <h2>{focus === epic ? 'The whole epic' : `Around ${focus}`}</h2>
+                  {epic && epic !== selected && (
+                    <div className={styles.segments} role="group" aria-label="Map shows">
+                      <button type="button" aria-pressed={wholeEpic} onClick={() => setWholeEpic(true)}>Whole epic</button>
+                      <button type="button" aria-pressed={!wholeEpic} onClick={() => setWholeEpic(false)}>Only {selected}</button>
+                    </div>
+                  )}
+                </div>
+                {map(focus, true)}
+                <MapKey bands={focus !== epic} />
+              </section>
+            ) : list}
+          </div>
+          {selected && panelOpen && (
+            <BacklogIssuePanel
+              issueId={selected}
+              title={titleOf(selected)}
+              status={statusOf(selected)}
+              row={laneOf.has(selected.toUpperCase()) ? null : rowById.get(selected) ?? null}
+              index={index}
+              why={whyNotRunning({
+                issueId: selected,
+                index,
+                group: laneOf.has(selected.toUpperCase()) ? null : rowById.get(selected)?.group ?? null,
+                lane: laneOf.get(selected.toUpperCase()) ?? null,
+                bookName: backlog.activeBookName,
+                slots,
+                position: backlog.rows.filter((row) => row.group === 'next').findIndex((row) => row.issueId === selected) + 1 || null,
+                wordsFor: backlog.wordsFor,
+              })}
+              issues={nodes.filter((node) => !node.unranked).map((node) => ({ issueId: node.issueId, title: titleOf(node.issueId) }))}
+              zones={data?.zones ?? []}
+              projectKey={project}
+              books={backlog.books}
+              edits={edits}
+              map={fullMap && view === 'list' ? null : index.node(selected) && !index.node(selected)!.unranked ? map(selected, false) : null}
+              previous={trail.at(-1) ?? null}
+              onBack={() => { setSelected(trail.at(-1) ?? selected); setTrail(trail.slice(0, -1)); }}
+              onFullMap={() => { setView('list'); setFullMap(true); if (narrow) setPanelOpen(false); }}
+              onSelect={(issueId) => open(issueId, 'link')}
+              onClose={() => { setPanelOpen(false); setTrail([]); }}
+              onOpenIssue={onIssueAction}
+            />
+          )}
+        </div>
+        {areasOpen && <CodeAreasDialog zones={data?.zones ?? []} edits={edits} onClose={() => setAreasOpen(false)} />}
       </div>
     </div>
   );

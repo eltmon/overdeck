@@ -16,9 +16,14 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { streamAllLines } from '../costs/transcript-line-stream.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
+import { COMPACT_BOUNDARY_MARKER, findLastRecord, isCompactBoundary } from '../transcript-last-record.js';
+
+/** Text collected before it is written to the fork. */
+const WRITE_CHARS = 1024 * 1024;
 
 export interface ReservedForkSession {
   sessionId: string;
@@ -32,29 +37,6 @@ export async function reserveForkSession(cwd: string): Promise<ReservedForkSessi
   const sessionsDir = join(claudeProjectsRoot(process.env.HOME ?? ''), encodedDir);
   await mkdir(sessionsDir, { recursive: true });
   return { sessionId, sessionFile: join(sessionsDir, `${sessionId}.jsonl`) };
-}
-
-/**
- * Find the byte offset of the last `compact_boundary` entry in a JSONL file.
- * Returns 0 if no boundary is found.
- */
-async function findLastCompactBoundaryOffset(jsonlPath: string): Promise<number> {
-  const content = await readFile(jsonlPath, 'utf-8');
-  const lines = content.split('\n');
-  let offset = 0;
-  let lastBoundaryOffset = 0;
-  for (const line of lines) {
-    if (line.trim()) {
-      try {
-        const entry = JSON.parse(line);
-        if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
-          lastBoundaryOffset = offset;
-        }
-      } catch { /* skip invalid lines */ }
-    }
-    offset += line.length + 1; // +1 for \n
-  }
-  return lastBoundaryOffset;
 }
 
 /**
@@ -107,22 +89,31 @@ export async function copySessionForFork(
   destPath: string,
   opts: { fullHistory?: boolean } = {},
 ): Promise<void> {
-  const boundaryOffset = opts.fullHistory ? 0 : await findLastCompactBoundaryOffset(sourcePath);
-  const content = await readFile(sourcePath, 'utf-8');
-  const sliced = boundaryOffset > 0 ? content.slice(boundaryOffset) : content;
+  // PAN-7161: only the copied part is read, line by line. A transcript can be longer than a string can be.
+  const boundary = opts.fullHistory ? null : await findLastRecord(sourcePath, COMPACT_BOUNDARY_MARKER, isCompactBoundary);
+  const dest = await open(destPath, 'w');
+  try {
+    let pending = '';
+    await streamAllLines(sourcePath, async (line) => {
+      pending += `${sanitizeLine(line)}\n`;
+      if (pending.length < WRITE_CHARS) return;
+      await dest.appendFile(pending);
+      pending = '';
+    }, boundary?.offset ?? 0);
+    if (pending) await dest.appendFile(pending);
+    await dest.close();
+  } catch (error) {
+    await dest.close().catch(() => undefined);
+    await rm(destPath, { force: true });
+    throw error;
+  }
+}
 
-  // Sanitize each line to strip thinking signatures
-  const sanitizedLines = sliced.split('\n').map((line) => {
-    if (!line.trim()) return line;
-    try {
-      const entry = JSON.parse(line);
-      const sanitized = sanitizeEntryForPlainFork(entry);
-      return JSON.stringify(sanitized);
-    } catch {
-      // Keep malformed lines as-is
-      return line;
-    }
-  });
-
-  await writeFile(destPath, sanitizedLines.join('\n'), 'utf-8');
+/** Strips thinking signatures; a malformed line stays as it is. */
+function sanitizeLine(line: string): string {
+  try {
+    return JSON.stringify(sanitizeEntryForPlainFork(JSON.parse(line)));
+  } catch {
+    return line;
+  }
 }

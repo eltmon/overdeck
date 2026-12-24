@@ -21,12 +21,14 @@ const home = vi.hoisted(() => {
 
 const mocks = vi.hoisted(() => ({
   findHerdrAgent: vi.fn(),
+  probeHerdrAgentLiveness: vi.fn(),
   prompt: vi.fn(),
   sendKeys: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/herdr.js', () => ({
   findHerdrAgent: mocks.findHerdrAgent,
+  probeHerdrAgentLiveness: mocks.probeHerdrAgentLiveness,
   herdrBackend: { prompt: (...args: unknown[]) => mocks.prompt(...args) },
   readHerdrPaneText: vi.fn(async () => ''),
 }));
@@ -117,14 +119,15 @@ describe('first-message delivery on a Herdr host (PAN-4903)', () => {
     expect(getConversationByName('pan4903-codex')?.spawnError).toBeNull();
   });
 
-  it('a first message that fails at the terminal tier records a spawn error the dashboard shows', async () => {
-    // What a Herdr host answers when delivery reaches the tmux paste.
-    mocks.sendKeys.mockReturnValue(Effect.fail(new Error('no current target')));
+  it('a first message no transport takes records a spawn error the dashboard shows, and types nothing into tmux', async () => {
+    // The pane runs, but the app-server socket is not there (PAN-7053: tmux is not a fallback for it).
+    mocks.probeHerdrAgentLiveness.mockResolvedValue({ kind: 'alive', paneId: 'wA:p1', state: 'idle' });
 
     await start('pan4903-codex-nosock', 'codex');
 
     expect(mocks.prompt).not.toHaveBeenCalled();
-    expect(getConversationByName('pan4903-codex-nosock')?.spawnError).toContain('no current target');
+    expect(mocks.sendKeys).not.toHaveBeenCalled();
+    expect(getConversationByName('pan4903-codex-nosock')?.spawnError).toContain('none of its message channels accepted the message');
   });
 
   it('herdr + claude-code: the first message goes through Herdr agent.prompt', async () => {

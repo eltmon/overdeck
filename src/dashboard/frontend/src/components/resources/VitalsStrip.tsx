@@ -8,8 +8,10 @@ interface VitalsStripProps {
 
 export function VitalsStrip({ hostVitals, spawnGate }: VitalsStripProps) {
   const vitals = hostVitals ?? emptyHostVitals();
-  const memTotal = vitals.mem.usedBytes + vitals.mem.availableBytes;
-  const memPct = memTotal > 0 ? Math.round((vitals.mem.usedBytes / memTotal) * 100) : 0;
+  const { usedBytes: memUsed, availableBytes: memAvailable } = vitals.mem;
+  const memKnown = memUsed !== null && memAvailable !== null;
+  const memTotal = memKnown ? memUsed + memAvailable : 0;
+  const memPct = memKnown && memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : 0;
   const diskTotal = vitals.disk.usedBytes + vitals.disk.freeBytes;
   const diskPct = diskTotal > 0 ? Math.round((vitals.disk.usedBytes / diskTotal) * 100) : 0;
 
@@ -18,7 +20,7 @@ export function VitalsStrip({ hostVitals, spawnGate }: VitalsStripProps) {
       <VitalsCell label="CPU" value={vitals.cpu.percent === null ? '—' : `${vitals.cpu.percent}%`} sub={`load ${vitals.cpu.load.map(formatLoadEntry).join(' / ')}`}>
         <Sparkline values={vitals.cpu.spark} />
       </VitalsCell>
-      <VitalsCell label="Memory" value={`${memPct}%`} sub={`${formatBytes(vitals.mem.availableBytes)} free`}>
+      <VitalsCell label="Memory" value={memKnown ? `${memPct}%` : '—'} sub={memKnown ? `${formatBytes(memAvailable)} free` : 'unknown'}>
         <PressureBar value={memPct} />
       </VitalsCell>
       <VitalsCell label="Disk" value={`${diskPct}%`} sub={`${formatBytes(vitals.disk.freeBytes)} free`}>

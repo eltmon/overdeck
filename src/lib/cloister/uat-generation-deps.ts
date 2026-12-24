@@ -21,6 +21,7 @@ import {
   updateUatGeneration,
 } from '../overdeck/merge-sync.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import { isBookkeepingOnlyMove, parseGitPathList } from './bookkeeping-paths.js';
 import type { GenerationGitDeps, GenerationStorePort } from './uat-generation-engine.js';
 import type { PolyrepoRepoGit } from './uat-polyrepo-engine.js';
@@ -180,6 +181,8 @@ export function buildUatGenerationGitDeps(
   const targetBranch = options.targetBranch ?? 'main';
   const originTarget = `origin/${targetBranch}`;
   const featurePrefix = options.featureBranchPrefix ?? 'feature/';
+  // PAN-7128: the issues merged into this generation, so its push can refuse an operator-push issue.
+  const mergedIssues = new Set<string>();
 
   return {
     fetchMain: async () => {
@@ -243,6 +246,8 @@ export function buildUatGenerationGitDeps(
       // Prefer the origin ref — feature branches are pushed by work agents and
       // the local ref may lag.
       const safeFeatureBranch = safeBranchName(featureBranch, 'feature', featurePrefix);
+      const issueSuffix = safeFeatureBranch.slice(featurePrefix.length);
+      if (/^[a-z]+-\d+$/i.test(issueSuffix)) mergedIssues.add(issueSuffix.toUpperCase());
       const originRef = `origin/${safeFeatureBranch}`;
       // PAN-5786: a pinned commit (the reviewed head) is merged by its SHA, so a
       // push after the reviewed-head check cannot change what lands.
@@ -274,6 +279,11 @@ export function buildUatGenerationGitDeps(
     },
 
     push: async (branchName) => {
+      // PAN-7128: a UAT branch carries every merged feature's commits, and only the operator pushes an operator-push issue's.
+      for (const issueId of mergedIssues) {
+        const refusal = operatorPushRefusal(issueId);
+        if (refusal) throw new Error(refusal);
+      }
       // No `-u` (PAN-6734): it replaces the shared config file, and nothing reads this branch's
       // upstream. `--force-with-lease` leases against origin's remote-tracking ref, not the upstream.
       await runGit(['push', '--force-with-lease', 'origin', safeBranchName(branchName, 'uat')], worktreePath);

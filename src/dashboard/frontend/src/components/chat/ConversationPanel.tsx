@@ -42,6 +42,7 @@ import { EmbeddedBookmarksBar } from './bookmarks/BookmarksButton';
 import { BookmarkShortcuts } from './bookmarks/BookmarkShortcuts';
 import { clearActiveConversationPanelIfCurrent, markActiveConversationPanel } from './bookmarks/bookmarkShortcutTargets';
 import { isNativeShell } from '../../lib/nativeShell';
+import { useConversationReadReports } from '../../lib/conversationReadReports';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
@@ -53,6 +54,9 @@ import { SubagentRail, updateSelectedSubagent, useSubagentSelection } from './Su
 import { SubagentTranscript } from './SubagentTranscript';
 import { ForkProgressView } from './ForkProgressView';
 import { HeldHandoffView, HeldKickoffLookupFailedView } from './HeldHandoffView';
+import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlaceholders';
+import { FirstMessageNotice } from './FirstMessageNotice';
+import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
@@ -61,7 +65,8 @@ import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionSta
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitConversationContext } from './UsageLimitActions';
-import { BackgroundTasksContext } from './messagesTimeline/backgroundTaskOutput';
+import { BackgroundTasksContext, WorkEntryRevealContext, useWorkEntryRevealState } from './messagesTimeline/backgroundTaskOutput';
+import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -364,6 +369,7 @@ export function ConversationPanel({
   const archivePending = convMutations.isArchivePending(conversation.name);
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
   const panelRootRef = useRef<HTMLDivElement>(null);
+  useConversationReadReports(listedConversation, panelRootRef, !agentId); // PAN-7135
   const markThisPanelActive = () => markActiveConversationPanel(panelRootRef.current);
   useEffect(() => () => clearActiveConversationPanelIfCurrent(panelRootRef.current), []);
   const handleArchive = useCallback(() => {
@@ -608,6 +614,8 @@ export type { FailedMessage } from './chat-types';
 
 function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, transcriptSource, messagesData, messagesLoading, onOpenTerminal, permissionOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
   const isCompacting = useDashboardStore((s) => s.conversationsCompactingByName?.[conversation.name] ?? false);
+  // PAN-7020: scopes a strip row's "reveal this entry" request to this one panel.
+  const workEntryReveal = useWorkEntryRevealState();
   // PAN-5295 D2-5: one turn card per user turn, from the server messages (never
   // optimistic echoes) and the panel's shared changes query.
   const changesContext = useConversationChangesContext();
@@ -699,6 +707,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // conversation switches and could flash a stale empty state.
   const awaitingFirstPayload = streamMessagesEnabled && !receivedFirstPayload && messages.length === 0 && !data?.error;
   const isDiscovering = streamMessagesEnabled && data?.discovering === true && messages.length === 0;
+  // PAN-7143: the browser's copy of a first message the transcript does not have yet.
+  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload });
+  const timelineMessages = firstMessage ? [firstMessage, ...messages] : messages;
   // Zero chat messages ≠ zero activity for agent sessions (PAN-3544). Since
   // the CLIProxy 7.2 upgrade (2026-08-03) GPT-harness sessions emit only
   // thinking/tool_use blocks — no assistant text blocks — and every user entry
@@ -759,6 +770,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
     workLog,
   );
 
+  const retryMessagesRead = () => { void queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) }); };
   const parentTitle = conversation.title?.replace(/^Summary Fork:\s*/, '') || undefined;
 
   // Derive round markers from roundMetadata + messages for reviewer sessions (PAN-830 high-8, PAN-847 pan-0h5k).
@@ -769,9 +781,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
 
   return (
     <div className={styles.conversationView}>
-      {isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending ? (
+      {!firstMessage && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
-      ) : data?.error ? (
+      ) : !firstMessage && data?.error ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
             ⚠ Session could not be resolved
@@ -780,24 +792,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             {data.error}{data.checked && data.checked.length > 0 ? ` Checked: ${data.checked.join(', ')}` : ''}
           </p>
         </div>
-      ) : messagesFetchFailed ? (
-        <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
-            ⚠ Couldn&apos;t load history
-          </p>
-          <p className={styles.conversationEmptyStateSubtitle}>
-            The request for this conversation&apos;s messages failed — the saved history may still be intact.
-          </p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-            <button
-              className={styles.conversationArchiveBtnLarge}
-              onClick={() => queryClient.invalidateQueries({ queryKey: conversationMessagesQueryKey(conversation.name) })}
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      ) : isSpawning || kickoffStartPending ? (
+      ) : !firstMessage && messagesFetchFailed ? (
+        <HistoryFetchFailedView onRetry={retryMessagesRead} />
+      ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>
             <Loader2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6, animation: 'spin 1s linear infinite' }} />
@@ -805,16 +802,8 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
           <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
         </div>
-      ) : isSpawnFailed ? (
-        <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle}>Failed to start</p>
-          <p className={styles.conversationEmptyStateSubtitle}>{conversation.spawnError}</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-            <button className={styles.conversationArchiveBtnLarge} hidden={isNativeShell()} onClick={() => onArchive?.()} disabled={archivePending}>
-              {archivePending ? 'Archiving…' : 'Archive'}
-            </button>
-          </div>
-        </div>
+      ) : !firstMessage && isSpawnFailed ? (
+        <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
         <HeldHandoffView
           conversationName={conversation.name}
@@ -837,9 +826,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           forkError={conversation.forkError}
           parentTitle={parentTitle}
         />
-      ) : heldLookupFailed ? (
+      ) : !firstMessage && heldLookupFailed ? (
         <HeldKickoffLookupFailedView onRetry={heldKickoff.refresh} onArchive={onArchive} archivePending={archivePending} />
-      ) : isOrphaned ? (
+      ) : !firstMessage && isOrphaned ? (
         <div className={styles.conversationEmptyState}>
           {conversation.transcriptMissing ? (
             <>
@@ -872,7 +861,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             </button>
           </div>
         </div>
-      ) : isFirstMessage ? (
+      ) : !firstMessage && isFirstMessage ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>How can I help you?</p>
           <p className={styles.conversationEmptyStateSubtitle}>
@@ -880,13 +869,15 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
         </div>
       ) : (
+        <>
+        <WorkEntryRevealContext.Provider value={workEntryReveal}>
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
         <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
-          messages={messages}
+          messages={timelineMessages}
           workLog={workLog}
-          streaming={isWorking}
+          streaming={isWorking && !isSpawnFailed && firstMessage?.firstMessage?.status !== 'unsent'}
           roundMarkers={derivedRoundMarkers}
           failedMessages={failedMessages}
           onRetryFailed={handleRetryFailed}
@@ -915,6 +906,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           targetMessageNonce={targetMessageNonce}
           onTargetMessageHandled={onTargetMessageHandled}
           bookmarksEnabled
+          messageBarsEnabled
           citationsEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)}
           editFromHereEnabled={rewindEnabled}
           forkFromHereEnabled={rewindEnabled}
@@ -925,6 +917,21 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </UsageLimitConversationContext.Provider>
         </BackgroundTasksContext.Provider>
         </ToolBodyLoaderContext.Provider>
+        <BackgroundTaskWaitingStrip
+          tasks={data?.backgroundTasks ?? []}
+          workLog={workLog}
+          sessionAlive={conversation.sessionAlive}
+          turnActive={isWorking}
+          onReveal={workEntryReveal.reveal}
+        />
+        {firstMessage && (
+          <FirstMessageNotice
+            spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
+            ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}
+          />
+        )}
+        </WorkEntryRevealContext.Provider>
+        </>
       )}
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
@@ -933,7 +940,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here
           would either fail or branch off historical content. */}
-      {isOrphaned || isHeldUnsent || heldLookupPending || heldLookupFailed || kickoffStartPending ? null : conversation.clearedToConvId ? (
+      {(isOrphaned && !firstMessage) || isHeldUnsent || heldLookupPending || heldLookupFailed || kickoffStartPending ? null : conversation.clearedToConvId ? (
         <button
           type="button"
           className={styles.conversationClearedBanner}

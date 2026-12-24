@@ -422,7 +422,13 @@ describe('pan memory curated-fact commands (PAN-3957)', () => {
         memoryFactAddCommand('new-fact', baseAddOptions({ checkIgnored: async () => true })),
       ).rejects.toThrow();
       expect(exitCodes).toEqual([1]);
-      expect(errorSpy.mock.calls.flat().join('\n')).toContain('git-ignored');
+      const message = errorSpy.mock.calls.flat().join('\n');
+      expect(message).toContain('git-ignored');
+      expect(message).toContain(`Not saved: .overdeck/memory/new-fact.md is git-ignored in ${projectRoot}`);
+      expect(message).toContain('--user');
+      expect(message).toContain('--machine');
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(existsSync(join(projectRoot, '.overdeck'))).toBe(false);
     });
 
     it('from a workspace writes into the workspace checkout, not the primary', async () => {

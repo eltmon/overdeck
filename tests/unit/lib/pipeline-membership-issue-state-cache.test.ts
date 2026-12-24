@@ -13,6 +13,7 @@ import {
   listIssueStatesCached,
   type PipelineMembershipGatherDeps,
 } from '../../../src/lib/pipeline-membership-gather.js';
+import { setKnownClosedStore } from '../../../src/lib/known-closed-issues.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
 
 type IssueState = { number: number; state: 'open' | 'closed' };
@@ -136,7 +137,7 @@ describe('gatherProjectLensSignals with the issue-state cache enabled (ac5)', ()
       ]),
       listPhaseLabeledIssues: vi.fn().mockResolvedValue([]),
       listOpenPullRequests: vi.fn().mockResolvedValue([{
-        headRefName: 'feature/pan-2', headRepoFullName: 'eltmon/overdeck',
+        headRefName: 'feature/pan-2',
       }]),
       listOpenMergeRequests: vi.fn().mockResolvedValue([]),
       listMergedPullRequestHeads: vi.fn().mockResolvedValue(['feature/pan-1']),
@@ -171,5 +172,34 @@ describe('gatherProjectLensSignals with the issue-state cache enabled (ac5)', ()
     await gatherProjectLensSignals(project, mocked);
 
     expect(mocked.listIssueStates).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cut-off list of open issues never makes a reopened issue read as closed; a complete one saves the question (PAN-7251)', async () => {
+    const rows = new Map<string, unknown>();
+    const store = {
+      getStale: (_tracker: string, key: string) => rows.has(key) ? { data: rows.get(key) } : null,
+      set: (_tracker: string, key: string, data: unknown) => { rows.set(key, data); },
+    };
+    const restart = () => { disable(); disable = enableIssueStateCache(); setKnownClosedStore(store); };
+    const gather = async (mocked: PipelineMembershipGatherDeps) =>
+      new Map((await gatherProjectLensSignals(project, mocked)).map((signal) => [signal.issueId, signal.issueOpen]));
+    try {
+      restart();
+      expect((await gather({ ...deps(), countOpenIssues: async () => 2 })).get('PAN-3')).toBe(false);
+
+      restart();
+      const complete = { ...deps(), countOpenIssues: async () => 2 };
+      expect((await gather(complete)).get('PAN-3')).toBe(false);
+      expect(complete.listIssueStates).not.toHaveBeenCalled();
+
+      restart();
+      // PAN-3 is open again. GitHub counts three open issues, the list has two.
+      const cutOff = { ...deps(), countOpenIssues: async () => 3, listIssueStates: vi.fn(async (_owner: string, _repo: string, numbers: number[]) =>
+        numbers.map((number) => ({ number, state: number === 3 ? 'open' as const : 'closed' as const }))) };
+      expect((await gather(cutOff)).get('PAN-3')).toBe(true);
+      expect(cutOff.listIssueStates).toHaveBeenCalledTimes(1);
+    } finally {
+      setKnownClosedStore(null);
+    }
   });
 });

@@ -21,6 +21,7 @@ vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
   };
 });
 
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
@@ -41,6 +42,7 @@ function renderIndicator(items: NeedsYouItem[]) {
 describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   afterEach(() => {
     mocks.items = null;
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
     vi.unstubAllGlobals();
   });
 
@@ -49,6 +51,27 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent(`Needs you · ${n}`);
     expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
+  });
+
+  it.each([
+    ['is still being read', { waiting: [{ key: 'dfai', name: 'DFAI' }], failed: [] }, 'Not complete: still reading DFAI.'],
+    ['could not be read', { waiting: [], failed: [{ key: 'dfai', name: 'DFAI' }] }, 'Not complete: could not read DFAI.'],
+  ])('one project that %s never hides the number of the others, and is named (PAN-7255)', (_case, gaps, line) => {
+    useNeedsYouPush.setState({ gaps });
+    const { unmount } = renderIndicator([item('issue:PAN-1'), item('issue:PAN-2')]);
+    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
+    expect(trigger).toHaveTextContent('Needs you · 2+');
+    expect(trigger).toHaveAttribute('title', line);
+    expect(trigger).toHaveAttribute('aria-label', `2 things need you. ${line}`);
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent(line);
+    unmount();
+
+    renderIndicator([]);
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
   });
 
   it('hides the "Needs you · " words below sm while keeping the full text content (PAN-5585)', () => {

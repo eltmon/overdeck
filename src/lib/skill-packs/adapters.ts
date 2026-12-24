@@ -199,6 +199,19 @@ export const KNOWN_PACKS: Readonly<Record<string, KnownPack>> = {
       'setup-pstack',
     ],
   },
+  // Theo Browne's tstack from the eltmon/tstack fork, main head 2026-12-21 (PAN-6964). The opt-in skills
+  // open, watch or merge PRs on their own, or need subagents on other providers' models.
+  tstack: {
+    id: 'tstack',
+    displayName: 'tstack',
+    author: 'Theo Browne',
+    aliases: ['theo', 't3', 't3dotgg', 'tstack'],
+    summary: "Theo Browne's PR workflow skills: file, modernize, catch up, and PR comment style.",
+    url: 'https://github.com/eltmon/tstack',
+    ref: 'b4260d887cf22bd26617cdf86847138577d46414',
+    adapter: 'plain',
+    optIn: ['full-send', 'full-stop', 'takeover', 'babysit-pr', 'sol-loop', 'council'],
+  },
   // Atlassian's official Rovo MCP plugin, upstream and commit-pinned (PAN-5165); skills/v1 holds archived v1 skills.
   atlassian: {
     id: ATLASSIAN_PACK_ID,

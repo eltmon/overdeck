@@ -31,6 +31,7 @@ export interface MaintenanceReport {
     | 'auth_codes'
     | 'sign_in_confirmations'
     | 'gateway_codes'
+    | 'connect_codes'
     | 'admin_sessions'
     | 'user_sessions'
     | 'device_grants'
@@ -82,6 +83,7 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
     auth_codes: await purge('DELETE FROM auth_codes WHERE expires_at < ?', now),
     sign_in_confirmations: await purge('DELETE FROM sign_in_confirmations WHERE expires_at < ?', now),
     gateway_codes: await purge('DELETE FROM gateway_codes WHERE expires_at < ?', now),
+    connect_codes: await purge('DELETE FROM connect_codes WHERE expires_at < ?', now),
     admin_sessions: await purge('DELETE FROM admin_sessions WHERE expires_at < ?', now),
     user_sessions: await purge('DELETE FROM user_sessions WHERE expires_at < ?', now),
     device_grants: await purge('DELETE FROM device_grants WHERE expires_at < ?', now - RETENTION.deviceGrantsAfterExpiryMs),

@@ -1,0 +1,1055 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T12:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-1999: Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN)",
+    "updated": "2026-12-21T12:40:59.859Z"
+  },
+  "plan": {
+    "id": "pan-1999",
+    "title": "Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN)",
+    "status": "proposed",
+    "uid": "e636156f-6227-4a29-9136-b2d57687b09b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T12:40:00Z",
+    "updated": "2026-12-21T12:40:59.859Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/1999",
+        "label": "PAN-1999",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-1999.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "sequencer",
+      "multi-project",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The backlog sequencer is one global singleton (agent id sequencer-runner). spawnSequencerAgent filters issues to PAN- refs, the auto-trigger and every backlog route use the dashboard's cwd, and the frontend filters one global sequence by prefix. No other project can be ranked. Four latent defects block a clean generalization: manifest and sequence paths resolve two different ways (plan home vs project root, which differ for polyrepo projects such as mind-your-now), the prompt reads bodies with gh issue view (fails for Linear, GitLab and Jira projects), write-sequence would commit scratch files in repos that do not ignore them, and the sequencer-status caches hold a single slot.",
+      "Proposal": "Give each registered project its own sequencer with agent id sequencer-<projectKey>, recognized as a singleton by the contracts predicate. The manifest holds only issues whose prefix resolves to that project, all backlog files resolve through one plan-home-aware backlog dir, issue bodies are written to bodies/<ID>.md from the issue read model, and a committed .pan/backlog/.gitignore keeps scratch files out of git. The auto-trigger keeps per-project timers and windows, keeps the dashboard project's automatic passes, fires for other projects only once they have a sequence.md, and spawns one automatic pass at a time. Backlog routes take a project (explicit on project-level routes, derived from the issue id on issue-keyed routes, defaulting to the dashboard project). The /backlog page gets a project picker and the project home panel reads its own project's sequence. Full detail: .pan/drafts/PAN-1999.md.",
+      "NonGoals": "- No change to which projects the Flywheel picks up from, and no change to GET /api/backlog/next project resolution.\n- No migration of the legacy sequencer-runner agent state, pause flag or transcript; it stays addressable as a singleton id.\n- No new CLI verb to start a sequencer pass.\n- No cross-project ranking, sequence, or dependency edge.\n- No automatic creation pass for a project other than the dashboard project.\n- No change to BacklogDAGViewer, which only its test uses.\n- No per-project sequencer model configuration beyond the spawnKey routing key.\n- No hardcoded project key or model fallback."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Agent id is sequencer-<projectKey>; any id starting with sequencer- is a singleton runner.",
+        "rationale": "The issue proposes this shape, and the auto-approve hook already matches sequencer-*, so no permission logic changes."
+      },
+      {
+        "summary": "Legacy sequencer-runner stays a recognized singleton; a finished legacy run is reaped before spawns; a pause on it does not carry over.",
+        "rationale": "Keeps existing state addressable without a migration; the live legacy state has no paused flag (checked 2026-12-21)."
+      },
+      {
+        "summary": "The dashboard project keeps automatic passes (including a first creation pass); any other project gets automatic passes only once its sequence.md exists; one automatic spawn at a time.",
+        "rationale": "The first delta after boot contains every issue; without this rule more than 20 projects would each start a creation pass on the sequencer model. Keeping the dashboard project's first automatic pass preserves today's behavior on a fresh install or after Clear."
+      },
+      {
+        "summary": "Issue bodies are written to <backlog dir>/bodies/<ID>.md from the dashboard issue read model instead of gh issue view.",
+        "rationale": "gh fails for Linear, GitLab and Jira projects; the read model holds full descriptions server-side and is tracker-neutral."
+      },
+      {
+        "summary": "Routes default to the dashboard project when no project is given; issue-keyed routes resolve the project from the issue id; a cross-project dependency answers 400.",
+        "rationale": "Keeps today's requests working unchanged (NFR-5) and matches how GET /api/backlog/issue-state already resolves projects."
+      },
+      {
+        "summary": "An empty project backlog is EmptyBacklogError: 422 empty_backlog on the regenerate route, an info log in the auto-trigger.",
+        "rationale": "With per-project sequencers an empty backlog is normal, not a read-model failure, so it must not be a 500 or a recurring warning."
+      },
+      {
+        "summary": "Size limit exceeded deliberately (sizeJustification) instead of splitting into sibling issues.",
+        "rationale": "The per-project sequencer has no value until the dashboard can start and show it; the file and subsystem counts are inflated by test files and by each doc file counting as its own subsystem."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One feature whose slices do not deliver value alone: a per-project sequencer that no route can start and no page can show is unusable, and the routes have nothing to serve without the per-project spawn. About half of the files_scope entries are test files, and the projected-surface lint counts each documentation file (docs/BACKLOG-SEQUENCING.md, docs/DASHBOARD-ARCHITECTURE.md, features/flywheel.mdx, roles/sequencer.md, changelog.d/pan-1999.md, two sync-sources files) as its own subsystem. The code itself touches packages/contracts, src/lib, src/cli and src/dashboard.",
+      "canonicalFilename": "2026-12-21-PAN-1999-backlog-sequencer-one-sequencer-per-project-currently-a-single-global-runner-scoped-to-pan.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "contracts-sequencer-ids",
+        "title": "Contracts: sequencerAgentIdFor and the sequencer- singleton prefix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/conversation-rows.ts",
+            "packages/contracts/src/__tests__/conversation-rows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/conversation-rows.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-rows.test.ts passes with the new sequencer cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "identity-normalize-sequencer",
+            "spawn-per-project",
+            "routes-project-and-progress",
+            "routes-regenerate-clear"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/conversation-rows.ts add SEQUENCER_AGENT_ID_PREFIX = 'sequencer-', sequencerAgentIdFor(projectKey) (throws unless the key matches /^[A-Za-z0-9][A-Za-z0-9_-]*$/) and isSingletonAgentId(id) (true for SINGLETON_AGENT_IDS members and any id starting with 'sequencer-'); make isSingletonConversation use isSingletonAgentId. Keep 'sequencer-runner' in SINGLETON_AGENT_IDS (legacy, D-2). The package index already re-exports conversation-rows. Extend conversation-rows.test.ts with the cases in the PRD."
+        },
+        "items": [
+          {
+            "id": "contracts-sequencer-ids.ac1",
+            "title": "sequencerAgentIdFor('mind-your-now') returns 'sequencer-mind-your-now' and sequencerAgentIdFor('Bad/Key') throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-sequencer-ids.ac2",
+            "title": "isSingletonConversation({ name: 'sequencer-overdeck' }) returns true and isSingletonConversation({ name: 'agent-pan-1' }) returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-sequencer-ids.ac3",
+            "title": "isSingletonConversation returns true for { name: 'sequencer-runner' } and for { name: 'flywheel-orchestrator' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "identity-normalize-sequencer",
+        "title": "Identity: normalizeAgentId keeps sequencer-<key> ids unchanged",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/identity.ts",
+            "src/lib/agents/__tests__/identity-sequencer.test.ts",
+            "src/cli/commands/__tests__/agent-targeting.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/identity-sequencer.test.ts src/cli/commands/__tests__/agent-targeting.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "identity-sequencer.test.ts and agent-targeting.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/agents/identity.ts import isSingletonAgentId from @overdeck/contracts and use it in normalizeAgentId and isQualifiedAgentId in place of SINGLETON_AGENT_IDS.has; update the header comment to say every sequencer-<projectKey> id is a singleton runner. Mirror the prefix rule in the local copy inside src/cli/commands/__tests__/agent-targeting.test.ts. Add src/lib/agents/__tests__/identity-sequencer.test.ts with the PRD cases."
+        },
+        "items": [
+          {
+            "id": "identity-normalize-sequencer.ac1",
+            "title": "normalizeAgentId('sequencer-mind-your-now') returns 'sequencer-mind-your-now' in identity-sequencer.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-normalize-sequencer.ac2",
+            "title": "isQualifiedAgentId('sequencer-overdeck') returns true and normalizeAgentId('PAN-12') still returns 'agent-pan-12'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-normalize-sequencer.ac3",
+            "title": "agent-targeting.test.ts passes with the sequencer- prefix accepted by its local qualified-id helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-dir-resolver",
+        "title": "One plan-home-aware backlog dir resolver in sequence-io.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-io.ts",
+            "src/lib/backlog/backlog-input.ts",
+            "src/lib/backlog/__tests__/sequence-io.test.ts",
+            "src/lib/backlog/__tests__/backlog-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequence-io.test.ts src/lib/backlog/__tests__/backlog-input.test.ts src/lib/backlog/__tests__/write-sequence.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sequence-io, backlog-input and write-sequence tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "foundationFor": [
+            "spawn-per-project",
+            "bodies-and-gitignore",
+            "sequencer-prompt-files",
+            "auto-trigger-per-project",
+            "routes-project-and-progress"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-11. In src/lib/backlog/sequence-io.ts export backlogDirFor(projectRoot) = join(getProjectPanPaths(projectRoot).panDir, 'backlog') and sequenceMdPath, sequenceResultPath, manifestPathFor, examinedManifestPathFor and bodiesDirFor built on it; rename the private sequencePath to the exported sequenceMdPath. In src/lib/backlog/backlog-input.ts make collectOpenBacklog read the prior sequence from sequenceMdPath(projectRoot) and delete SEQUENCE_MD_PATH. Callers always pass a project root, never a plan home. Tests use a polyrepo fixture with pan_records.repo: infra."
+        },
+        "items": [
+          {
+            "id": "backlog-dir-resolver.ac1",
+            "title": "Given a registered polyrepo project with pan_records.repo infra, backlogDirFor(root) returns '<root>/infra/.pan/backlog'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-dir-resolver.ac2",
+            "title": "Given an unregistered directory, backlogDirFor(dir) returns '<dir>/.pan/backlog'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-dir-resolver.ac3",
+            "title": "collectOpenBacklog(root) returns the prior sequence written at '<root>/infra/.pan/backlog/sequence.md' for the polyrepo fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spawn-per-project",
+        "title": "Per-project spawn, run status and reap in sequencer-agent.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-next.test.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "tests/unit/dashboard/routes/backlog-sequencer-status.test.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/spawn-sequencer.test.ts src/lib/backlog/__tests__/sequencer-agent.test.ts src/dashboard/server/services/__tests__/claude-account-sessions.test.ts tests/unit/dashboard/routes/backlog-next.test.ts tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-sequencer-status.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "spawn-sequencer.test.ts and sequencer-agent.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "auto-trigger-per-project",
+            "routes-project-and-progress",
+            "routes-regenerate-clear"
+          ],
+          "readinessReason": "After its blockers land it is the only running item that edits sequencer-agent.ts, routes/backlog.ts and the five route tests; every later item that edits those files is chained behind it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Replace SEQUENCER_AGENT_ID with LEGACY_SEQUENCER_AGENT_ID; add sequencerProjectKeyForRoot(projectRoot) (registry lookup, throws for an unregistered root); getSequencerRunStatus(projectRoot, agentId?) and clearFinishedSequencerRun(projectRoot, { agentId?, stop? }) default the id from the root; spawnSequencerAgent derives projectKey from the root when omitted and drops ?? 'overdeck'; the legacy reap uses the legacy run's recorded workspace as its root and is skipped without one; existing status/reap tests pass an explicit agentId and { stop }; filter issues with resolveProjectFromIssueSync(ref, labels)?.projectKey === projectKey and delete the PAN- filter; throw exported EmptyBacklogError on an empty manifest; clear a finished legacy sequencer-runner run, then refuse with 'already running' before writing any file when the project's own run is running; spawnKey 'sequencer:<projectKey>'; manifest and examined-manifest paths come from the WI-3 resolvers. Step 8 of PRD WI-4 keeps the tree green on its own: claude-account-sessions.ts returns LEGACY_SEQUENCER_AGENT_ID, the sequencer-status route in routes/backlog.ts uses sequencerAgentIdFor(await sequencerProjectKeyForRoot(projectRoot)) from @overdeck/contracts, and the five route tests' sequencer-agent mocks swap SEQUENCER_AGENT_ID for LEGACY_SEQUENCER_AGENT_ID plus sequencerProjectKeyForRoot. Follow the step order in the PRD exactly."
+        },
+        "items": [
+          {
+            "id": "spawn-per-project.ac1",
+            "title": "spawnSequencerAgent('creation', { projectKey: 'mind-your-now' }) calls spawnRun with 'sequencer-mind-your-now' and writes a manifest that contains only MIN- issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-per-project.ac2",
+            "title": "When getSequencerRunStatus reports the project's run as running, spawnSequencerAgent throws a message containing 'already running' and writes no manifest file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-per-project.ac3",
+            "title": "An empty project manifest throws EmptyBacklogError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-per-project.ac4",
+            "title": "git grep for startsWith('PAN-') in sequencer-agent.ts, for 'sequencer:global' in src, and git grep -w SEQUENCER_AGENT_ID in src and tests return no match, and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bodies-and-gitignore",
+        "title": "Write issue body files and a backlog .gitignore at spawn",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/backlog-scratch.ts",
+            "src/lib/backlog/__tests__/backlog-scratch.test.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/cli/commands/backlog-write-sequence.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/backlog-scratch.test.ts src/cli/commands/__tests__/backlog-write-sequence.test.ts src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-scratch, backlog-write-sequence and spawn-sequencer tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D-6. New src/lib/backlog/backlog-scratch.ts (node:fs/promises only) with BACKLOG_GITIGNORE, ensureBacklogGitignore(backlogDir) and writeIssueBodies(bodiesDir, entries) that writes bodies/<ID>.md only when content differs, deletes stale .md files and skips ids not matching /^[A-Z0-9]+-\\d+$/i. Call both from spawnSequencerAgent after the running check and before the manifest write, using input.bodies.getBatch(0, input.bodies.count). In src/cli/commands/backlog-write-sequence.ts stage only '.pan/backlog/sequence.md' and '.pan/backlog/.gitignore', filtered to paths that exist."
+        },
+        "items": [
+          {
+            "id": "bodies-and-gitignore.ac1",
+            "title": "writeIssueBodies creates PAN-1.md containing the untrusted-text envelope and deletes a stale PAN-9.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bodies-and-gitignore.ac2",
+            "title": "writeIssueBodies refuses an id '../x' and creates no file outside the bodies dir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bodies-and-gitignore.ac3",
+            "title": "ensureBacklogGitignore creates a .gitignore listing manifest.json, examined-manifest.json, sequence-result.json and bodies/, and preserves an identical file's mtime",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bodies-and-gitignore.ac4",
+            "title": "pan backlog write-sequence commits only .pan/backlog/sequence.md and, when it exists, .pan/backlog/.gitignore",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequencer-prompt-files",
+        "title": "Sequencer prompt and role file read bodies from files, not gh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "roles/sequencer.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sequencer-agent.test.ts passes",
+            "lint:changed exits 0, including the prompt-trailer check"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. SequencerPromptInput gains backlogDir; buildSequencerPrompt builds the prior-sequence, result, manifest and bodies paths with join(backlogDir, ...) and stays free of registry lookups. Replace the 'Reading issue bodies' section with the file-based text in the PRD and remove every gh issue view instruction. The submit command becomes pan backlog write-sequence \"<resultPath>\" --project-root \"<projectRoot>\". Update roles/sequencer.md entrypoint and batched-reading sections to match. Commit the roles/sequencer.md edit with a Prompt-Change: trailer."
+        },
+        "items": [
+          {
+            "id": "sequencer-prompt-files.ac1",
+            "title": "buildSequencerPrompt output contains '<backlogDir>/bodies/' guidance and the absolute '<backlogDir>/manifest.json' path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-prompt-files.ac2",
+            "title": "buildSequencerPrompt output contains no 'gh issue view' text and contains --project-root \"<projectRoot>\" on the write-sequence command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-prompt-files.ac3",
+            "title": "roles/sequencer.md names the bodies directory and contains no 'gh issue view' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auto-trigger-per-project",
+        "title": "Auto-trigger keeps per-project timers and only fires for projects with a sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/backlog-auto-trigger.ts",
+            "src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "src/dashboard/server/read-model.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/backlog-auto-trigger.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlog-auto-trigger.test.ts passes with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-4, D-5. In src/lib/backlog/backlog-auto-trigger.ts key the timer and last-pass time by project key, keep one global in-flight flag, add triggerIncrementalPassesForIssues(issueIds) that maps ids to keys with resolveProjectFromIssueSync, and make fire(projectKey) resolve the root, skip a non-dashboard project whose sequenceMdPath(root) does not exist (the dashboard project, resolveProjectKeyForCwdAsync(process.cwd()), keeps spawning as today), and call spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true }); log EmptyBacklogError with console.log. In src/dashboard/server/read-model.ts replace the process.cwd() call with the delta's removed ids plus getIssueKey of each upsert. Tests use vi.useFakeTimers."
+        },
+        "items": [
+          {
+            "id": "auto-trigger-per-project.ac1",
+            "title": "Given deltas for PAN-1 and MIN-2 and both projects having a sequence.md, the trigger spawns two passes and never has both spawns in flight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-trigger-per-project.ac2",
+            "title": "Given a non-dashboard project without sequence.md, its delta spawns no pass, while the dashboard project without sequence.md still spawns one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-trigger-per-project.ac3",
+            "title": "A second overdeck delta inside its 30-minute window waits for the window end while the mind-your-now pass spawns unaffected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-trigger-per-project.ac4",
+            "title": "Given an issue id with no registered prefix, the trigger spawns no pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-project-and-progress",
+        "title": "Route project resolution module, per-path progress caches, and project-aware sequence/forecast/status reads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog-project.ts",
+            "src/dashboard/server/routes/backlog-sequencer-progress.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "tests/unit/dashboard/routes/backlog-sequencer-status.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/dashboard/routes/backlog-sequencer-status.test.ts tests/unit/dashboard/routes/backlog-next.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npm run lint:effect-diagnostics"
+          ],
+          "expected_outputs": [
+            "backlog-sequence, backlog-sequencer-status and backlog-next route tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-15",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "readinessReason": "Its new modules are its own; the other two items that edit routes/backlog.ts are chained behind it by blocks edges, and no other item touches the route tests it edits."
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-8, D-12. Create src/dashboard/server/routes/backlog-project.ts (resolveBacklogProject, resolveBacklogProjectForIssue). Move the sequencer-status helpers and caches to src/dashboard/server/routes/backlog-sequencer-progress.ts as Maps keyed by path, re-exporting _resetSequencerStatusForTests from backlog.ts. GET /api/backlog/sequence, /forecast and /sequencer-status read ?project, answer 404 for an unknown key, use sequenceMdPath(root)/manifestPathFor(root)/sequencerAgentIdFor(key), and add project to the sequence and status responses."
+        },
+        "items": [
+          {
+            "id": "routes-project-and-progress.ac1",
+            "title": "GET /api/backlog/sequence?project=mind-your-now returns that project's plan-home nodes and project: 'mind-your-now'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-project-and-progress.ac2",
+            "title": "GET /api/backlog/sequence?project=nope returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-project-and-progress.ac3",
+            "title": "GET /api/backlog/sequence with no query returns the dashboard project's nodes and project: 'overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-project-and-progress.ac4",
+            "title": "When sequencer-status polls alternate between two projects, the route preserves each project's processed count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-regenerate-clear",
+        "title": "Regenerate and clear routes act on one project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-regenerate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-regenerate.test.ts",
+            "npm run lint:changed",
+            "npm run lint:effect-diagnostics"
+          ],
+          "expected_outputs": [
+            "backlog-regenerate.test.ts passes",
+            "lint:changed and lint:effect-diagnostics exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. POST /api/backlog/sequence/regenerate reads body.project through resolveBacklogProject (404 unknown, 400 when no key resolves), calls spawnSequencerAgent(pass, { projectKey, projectRoot, issues }), and maps 'already running' to 409 sequencer_already_running naming sequencer-<key>, EmptyBacklogError to 422 empty_backlog, other errors to 500. POST /api/backlog/sequence/clear removes sequenceMdPath(root) of the resolved project. Add tests/unit/dashboard/routes/backlog-regenerate.test.ts."
+        },
+        "items": [
+          {
+            "id": "routes-regenerate-clear.ac1",
+            "title": "POST regenerate with { project: 'mind-your-now' } calls spawnSequencerAgent with projectKey 'mind-your-now' and returns project in the body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-regenerate-clear.ac2",
+            "title": "POST regenerate returns 409 sequencer_already_running when the spawn rejects with 'already running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-regenerate-clear.ac3",
+            "title": "POST regenerate returns 422 empty_backlog when the spawn throws EmptyBacklogError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-regenerate-clear.ac4",
+            "title": "POST clear with a project deletes only that project's sequence.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-edits-follow-issue",
+        "title": "Operator edits and issue-state read the issue's own project sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npm run lint:effect-diagnostics"
+          ],
+          "expected_outputs": [
+            "backlog-corrections and backlog-issue-state route tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, D-10. editSequence and correctSequence take the project root and use sequenceMdPath(root) with writeSequenceMd(root, ...). Gate, planning and zone-membership resolve the root from the issue id with resolveBacklogProjectForIssue; dependency resolves from and to and returns 400 'from and to belong to different projects.' when their registered keys differ; zones resolves body.project with resolveBacklogProject. GET /api/backlog/issue-state reads sequenceMdPath(classifyRoot) and calls pickupConstraintForIssue(issueId, classifyRoot)."
+        },
+        "items": [
+          {
+            "id": "routes-edits-follow-issue.ac1",
+            "title": "A gate edit for MIN-2 updates the mind-your-now sequence.md and preserves the overdeck sequence.md byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-edits-follow-issue.ac2",
+            "title": "A dependency edit from PAN-1 to MIN-2 returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-edits-follow-issue.ac3",
+            "title": "A zones create with project mind-your-now stores the zone in that project's catalog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-edits-follow-issue.ac4",
+            "title": "GET /api/backlog/issue-state?issueId=MIN-2 returns inSequence: true from the mind-your-now sequence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-page-project-picker",
+        "title": "/backlog page project picker carried in ?project=",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogProjectPicker.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogProjectPicker.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/components/backlog/useSequencerPasses.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/backlog/__tests__/BacklogProjectPicker.test.tsx src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogProjectPicker and BacklogSequencerPage tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, D-14. New src/dashboard/frontend/src/components/backlog/BacklogProjectPicker.tsx: a select fed by the ['registered-projects'] query that writes ?project=<key> with history.replaceState. BacklogSequencerPage reads ?project, uses query keys ['backlog-sequence', project] and ['sequencer-status', project], appends ?project to GET requests and puts project in the regenerate and clear bodies, and shows data.project when the URL has no key. BacklogForecast gets an optional project prop. Keep BacklogSequencerPage.tsx at or under 1000 lines, moving pass handlers to useSequencerPasses.ts if needed."
+        },
+        "items": [
+          {
+            "id": "backlog-page-project-picker.ac1",
+            "title": "BacklogProjectPicker renders one option per registered project and calls onChange('mind-your-now') on selection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page-project-picker.ac2",
+            "title": "Given ?project=mind-your-now, the page requests /api/backlog/sequence?project=mind-your-now and /api/backlog/sequencer-status?project=mind-your-now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page-project-picker.ac3",
+            "title": "Given ?project=mind-your-now, a pass button sends a regenerate body containing project: 'mind-your-now'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page-project-picker.ac4",
+            "title": "BacklogSequencerPage.tsx has 1000 lines or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-home-backlog-panel",
+        "title": "Project home backlog panel fetches its own project's sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/useProjectBacklog.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/backlog/list/__tests__/useProjectBacklog.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useProjectBacklog and ProjectOverview tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. useProjectBacklog gains projectKey: string | null; with a key it uses query key ['backlog-sequence', projectKey] and fetches /api/backlog/sequence?project=<key>, without one it keeps today's request. Keep the prefix filter as a guard and rewrite the header comment that says 'until #1999'. ProjectOverview passes projectKey ?? null and its Backlog page button pushes /backlog?project=<key> when a key exists."
+        },
+        "items": [
+          {
+            "id": "project-home-backlog-panel.ac1",
+            "title": "useProjectBacklog({ projectKey: 'mind-your-now', ... }) sends its request to /api/backlog/sequence?project=mind-your-now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-backlog-panel.ac2",
+            "title": "useProjectBacklog({ projectKey: null, ... }) sends its request to /api/backlog/sequence with no project parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-backlog-panel.ac3",
+            "title": "ProjectOverview's Backlog page button opens /backlog?project=<projectKey>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-per-project-sequencer",
+        "title": "Document one sequencer per project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T12:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-1999",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "features/flywheel.mdx",
+            "features/conversations.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "sync-sources/skills/pan-consolidate-conversations/SKILL.md",
+            "changelog.d/pan-1999.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-12",
+            "FR-13",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add a 'One sequencer per project' section and a Status row to docs/BACKLOG-SEQUENCING.md; replace sequencer-runner with sequencer-<projectKey> in docs/DASHBOARD-ARCHITECTURE.md (pause, unpause, reap and singleton text), docs/TERMINAL-BACKENDS.md lines 375/469/1544, features/flywheel.mdx line 169 and features/conversations.mdx line 1642; update the src/lib/backlog/ row of .overdeck/context/codebase/architecture.md (keep its last-verified line); update the comment in sync-sources/hooks/auto-approve-hook (lines 17-20, comment only) and the pan-consolidate-conversations SKILL.md example; add changelog.d/pan-1999.md with a #### New bullet that also says pausing is now pan pause sequencer-<project>. Content follows the PRD decisions D-1 to D-14."
+        },
+        "items": [
+          {
+            "id": "docs-per-project-sequencer.ac1",
+            "title": "docs/BACKLOG-SEQUENCING.md contains a 'One sequencer per project' heading that names sequencer-<projectKey>, the bodies/ directory and the rule that only the dashboard project gets an automatic first pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-per-project-sequencer.ac2",
+            "title": "git grep sequencer-runner in docs/DASHBOARD-ARCHITECTURE.md, docs/TERMINAL-BACKENDS.md, features/flywheel.mdx and features/conversations.mdx returns only lines that call it the legacy id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-per-project-sequencer.ac3",
+            "title": "changelog.d/pan-1999.md contains a #### New bullet that links issue 1999 and passes npm run lint:docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-sequencer-ids",
+        "to": "identity-normalize-sequencer",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-sequencer-ids",
+        "to": "spawn-per-project",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-dir-resolver",
+        "to": "spawn-per-project",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-per-project",
+        "to": "bodies-and-gitignore",
+        "type": "blocks"
+      },
+      {
+        "from": "bodies-and-gitignore",
+        "to": "sequencer-prompt-files",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-per-project",
+        "to": "auto-trigger-per-project",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-sequencer-ids",
+        "to": "routes-project-and-progress",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-per-project",
+        "to": "routes-project-and-progress",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-project-and-progress",
+        "to": "routes-regenerate-clear",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-regenerate-clear",
+        "to": "routes-edits-follow-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-per-project",
+        "to": "sequencer-prompt-files",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-project-and-progress",
+        "to": "routes-edits-follow-issue",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

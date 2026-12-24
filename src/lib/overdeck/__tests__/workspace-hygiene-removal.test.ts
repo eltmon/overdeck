@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   archiveWorkspace: vi.fn(async () => {}),
 }));
 
+// PAN-7311: the folders here are no worktrees; tests/integration/workspace-removal.test.ts has the real question.
+vi.mock('../../workspaces/removal-guard.js', () => ({ workLostByRemoval: async () => null }));
+vi.mock('../../cloister/issue-closed.js', () => ({ confirmClosedForRemoval: async () => null }));
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
   exec: mocks.exec,

@@ -31,6 +31,7 @@ import type { StreamdownProps } from 'streamdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import { remarkSoftBreaks } from './remarkSoftBreaks';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { Components, ExtraProps } from 'react-markdown';
 import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitMarkdownTextFileLinks, type MarkdownFileLinkMeta } from '../../markdown-links';
@@ -547,6 +548,8 @@ interface ChatMarkdownProps {
    * LARGE_MESSAGE_CHARS. Default 'chat'.
    */
   variant?: 'chat' | 'document';
+  /** PAN-7143: render each single newline as a line break (user message bubbles). */
+  softBreaks?: boolean;
 }
 
 interface ChatMarkdownBodyProps extends ChatMarkdownProps {
@@ -605,6 +608,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   docLocation,
   ownerConversation,
   variant = 'chat',
+  softBreaks = false,
 }: ChatMarkdownBodyProps) {
   // PAN-6445: primitive deps keep `components` (and every custom renderer) stable
   // when a caller passes a fresh docLocation object with the same fields.
@@ -630,8 +634,9 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
       ...(docLocation ? [remarkHeadingSlugs] : []),
       [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
       [remarkBareFileTextLinks, { cwd }],
+      ...(softBreaks ? [remarkSoftBreaks] : []),
     ] as ReactMarkdownRemarkPlugins,
-    [cwd, conversationRefs, conversationRefsCacheBust, docLocation],
+    [cwd, conversationRefs, conversationRefsCacheBust, docLocation, softBreaks],
   );
   const rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined;
   const contextUseStreamdown = useContext(StreamdownRendererContext);

@@ -14,6 +14,8 @@ import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { resolveTrackerType, isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { reopenJiraIssueCommand } from './reopen-jira.js';
+import { githubIssueWriteRefusal } from '../../lib/tracker/github-issue-write.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 export interface ReopenOptions {
   json?: boolean;
@@ -308,6 +310,11 @@ export async function reopenCommand(id: string, options: ReopenOptions = {}): Pr
     await resetWorkspaceState(issueId, options);
     console.log(chalk.green(`\n✓ ${issueId.toUpperCase()} reopened and ready for re-work\n`));
     await printNextSteps(issueId);
+  } else if (trackerType === 'rally' && trackerOwnsStatus(issueId)) {
+    // PAN-7293: Rally keeps the ticket's status, so only the workspace is reset.
+    await resetWorkspaceState(issueId, options);
+    console.log(chalk.green(`\n✓ ${issueId.toUpperCase()} is ready for re-work; its status was left to Rally\n`));
+    await printNextSteps(issueId);
   } else {
     // rally and gitlab are not yet supported — fail fast rather than silently
     // falling through to the Linear SDK which could misroute the issue.
@@ -394,18 +401,23 @@ async function reopenGitHubIssueCommand(id: string, options: ReopenOptions): Pro
     }
 
     // Transition the issue to open and add in-progress label
-    const transitionSpinner = ora('Reopening issue and adding in-progress label...').start();
-    await reopenGitHubIssue(id);
-    transitionSpinner.succeed(`Issue ${id.toUpperCase()} reopened`);
+    const refusal = await githubIssueWriteRefusal(id);
+    if (refusal) {
+      console.log(chalk.yellow(refusal));
+    } else {
+      const transitionSpinner = ora('Reopening issue and adding in-progress label...').start();
+      await reopenGitHubIssue(id);
+      transitionSpinner.succeed(`Issue ${id.toUpperCase()} reopened`);
 
-    // Add a comment about reopening
-    const commentSpinner = ora('Adding reopen comment...').start();
-    const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
-    await addGitHubComment(
-      id,
-      `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`
-    );
-    commentSpinner.succeed('Added reopen comment');
+      // Add a comment about reopening
+      const commentSpinner = ora('Adding reopen comment...').start();
+      const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
+      await addGitHubComment(
+        id,
+        `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`
+      );
+      commentSpinner.succeed('Added reopen comment');
+    }
 
     // Workspace state reset (same as Linear — uses resolveProjectFromIssue internally)
     await resetWorkspaceState(id, options);
@@ -533,19 +545,24 @@ async function reopenLinearIssueCommand(id: string, options: ReopenOptions): Pro
       }
     }
 
-    // Transition the issue to In Progress
-    const transitionSpinner = ora('Transitioning issue to In Progress...').start();
-    await transitionToInProgress(client, id);
-    transitionSpinner.succeed(`Issue ${issue.identifier} moved to In Progress`);
+    if (trackerOwnsStatus(id)) {
+      // PAN-7108: status_owner: tracker — neither the statement would be true of a kept ticket.
+      console.log(chalk.dim('  Ticket status left to the tracker'));
+    } else {
+      // Transition the issue to In Progress
+      const transitionSpinner = ora('Transitioning issue to In Progress...').start();
+      await transitionToInProgress(client, id);
+      transitionSpinner.succeed(`Issue ${issue.identifier} moved to In Progress`);
 
-    // Add a comment about reopening
-    const commentSpinner = ora('Adding reopen comment...').start();
-    const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
-    await client.createComment({
-      issueId: issue.id,
-      body: `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`,
-    });
-    commentSpinner.succeed('Added reopen comment');
+      // Add a comment about reopening
+      const commentSpinner = ora('Adding reopen comment...').start();
+      const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
+      await client.createComment({
+        issueId: issue.id,
+        body: `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`,
+      });
+      commentSpinner.succeed('Added reopen comment');
+    }
 
     // Workspace state reset
     await resetWorkspaceState(id, options);

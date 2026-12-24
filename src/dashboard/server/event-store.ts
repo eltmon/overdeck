@@ -26,12 +26,15 @@ import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
 import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
 import { toJsonSafe } from './json-safe.js';
+import { isForeignGitHubIssue } from '../../lib/tracker/foreign-github-issues.js';
+import { trackerOwnsStatus as defaultTrackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
 function defaultResolveWorkspaceId(issueId: string): string | undefined {
   return getWorkspaceForIssue(issueId)?.id;
 }
+
 
 /**
  * PAN-1990 D-10/WI-11: stamp `workspaceId` onto any issue-bearing event
@@ -261,6 +264,8 @@ export async function openEventDb(): Promise<DbAdapter> {
 export interface CreateEventStoreOptions {
   /** Override the workspaceId lookup used by withWorkspaceId — defaults to the real resolver against the global overdeck.db. Pass a stub in unit tests to avoid touching it. */
   resolveWorkspaceId?: (issueId: string) => string | undefined;
+  /** PAN-7108: override the kept-ticket check used by stampTicketStatus — defaults to the real policy. */
+  trackerOwnsStatus?: (issueId: string) => boolean;
   /** PAN-6118: issue-title lookup for activity notifications; defaults to the registered issue-cache resolver. */
   resolveIssueTitle?: (issueId: string) => string | null | undefined;
   /** Hit TTL for the issueId → workspaceId cache; default 30 s (PAN-6439). */
@@ -272,6 +277,7 @@ export interface CreateEventStoreOptions {
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
   const resolveWorkspaceId = options?.resolveWorkspaceId ?? defaultResolveWorkspaceId;
   const resolveIssueTitle = options?.resolveIssueTitle ?? cachedIssueTitle;
+  const trackerOwnsStatus = options?.trackerOwnsStatus ?? defaultTrackerOwnsStatus;
 
   // PAN-6439: withWorkspaceId ran a SQLite lookup on every write carrying an
   // issueId. Cache the answer per store: a found id for 30 s, "no workspace"
@@ -300,6 +306,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function stampWorkspaceId(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    event = stampTicketStatus(event);
     if (!WORKSPACE_INVALIDATING_TYPES.has(event.type)) return withWorkspaceId(event, cachedResolveWorkspaceId);
     const payload = (event as Record<string, unknown>)['payload'];
     const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
@@ -312,6 +319,16 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     // The workspace row may change right after this event; never keep the answer read for it.
     invalidate();
     return stamped;
+  }
+
+  /** PAN-7108: stamp `ticketStatusKept: true` on a kept ticket's `issue.statusChanged`; every other event is unchanged. */
+  function stampTicketStatus(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    if (event.type !== 'issue.statusChanged') return event;
+    const payload = (event as Record<string, unknown>)['payload'];
+    if (!payload || typeof payload !== 'object') return event;
+    const record = payload as Record<string, unknown>;
+    if (typeof record['issueId'] !== 'string' || !(isForeignGitHubIssue(record['issueId']) || trackerOwnsStatus(record['issueId']))) return event;
+    return { ...event, payload: { ...record, ticketStatusKept: true } } as Omit<DomainEvent, 'sequence'>;
   }
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
