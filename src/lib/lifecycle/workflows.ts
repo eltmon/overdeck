@@ -32,6 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
@@ -687,6 +688,8 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
     }
 
     if (ctx.github) {
+      const refusal = await githubIssueWriteRefusal(ctx.issueId);
+      if (refusal) return stepSkipped(step, [refusal]);
       const { owner, repo, number } = ctx.github;
       // Reopen the issue
       await runGh(
@@ -799,6 +802,8 @@ async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResu
     }
 
     if (ctx.github) {
+      const refusal = await githubIssueWriteRefusal(ctx.issueId);
+      if (refusal) return stepSkipped(step, [refusal]);
       const { owner, repo, number } = ctx.github;
       await runGh(
         ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', 'wontfix'],

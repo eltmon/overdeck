@@ -29,6 +29,7 @@ import { shouldSkipTrackerUpdate } from '../../lib/shadow-mode.js';
 import { createShadowState, updateShadowState } from '../../lib/shadow-state.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
+import { githubIssueWriteRefusal } from '../../lib/tracker/github-issue-write.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { exitCli } from '../exit.js';
 import { NEEDS_PAN_UP, NOT_RUNNING } from './machines-call.js';
@@ -121,7 +122,9 @@ export async function markInProgress(issueId: string, shadow: boolean | undefine
   } else if (isGitHubIssue(issueId)) {
     // GitHub issue — add in-progress label
     const gh = resolveGitHubIssue(issueId);
-    if (gh.isGitHub) {
+    const refusal = await githubIssueWriteRefusal(issueId);
+    if (refusal) console.warn(chalk.yellow(`  ⚠ ${refusal}`));
+    else if (gh.isGitHub) {
       try {
         const { loadConfigSync: loadYamlConfig } = await import('../../lib/config-yaml.js');
         const yamlConfig = loadYamlConfig();

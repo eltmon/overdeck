@@ -6,7 +6,7 @@
 import { findWorkspacePath } from './workspace-lookup.js';
 import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { statusOwnerTracker, trackerOwnsStatus, type StatusOwnerTracker } from '../tracker/status-owner.js';
-import { resolveTrackerType } from '../tracker-utils.js';
+import { ticketTracker } from '../tracker/ticket-status-owner.js';
 
 /** The ticket facts a merged issue's derived state carries, once {@link mergedTicketFacts} proves it is kept. */
 export interface DerivedTicket {
@@ -40,7 +40,7 @@ export function overdeckClosedOut(projectPath: string, issueId: string): boolean
 /** The ticket facts of a MERGED issue, or null when Overdeck writes this ticket's status. Callers prove the merge first. */
 export function mergedTicketFacts(issueId: string, projectPath: string, issue: { status?: string } | null | undefined): DerivedTicket | null {
   if (!trackerOwnsStatus(issueId)) return null;
-  const tracker = statusOwnerTracker(resolveTrackerType(issueId));
+  const tracker = statusOwnerTracker(ticketTracker(issueId));
   if (!tracker) return null;
   return { tracker, closedOut: overdeckClosedOut(projectPath, issueId), ...(issue?.status ? { status: issue.status } : {}) };
 }

@@ -14,6 +14,7 @@ import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
 import { resolveTrackerType, isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { reopenJiraIssueCommand } from './reopen-jira.js';
+import { githubIssueWriteRefusal } from '../../lib/tracker/github-issue-write.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 export interface ReopenOptions {
@@ -395,18 +396,23 @@ async function reopenGitHubIssueCommand(id: string, options: ReopenOptions): Pro
     }
 
     // Transition the issue to open and add in-progress label
-    const transitionSpinner = ora('Reopening issue and adding in-progress label...').start();
-    await reopenGitHubIssue(id);
-    transitionSpinner.succeed(`Issue ${id.toUpperCase()} reopened`);
+    const refusal = await githubIssueWriteRefusal(id);
+    if (refusal) {
+      console.log(chalk.yellow(refusal));
+    } else {
+      const transitionSpinner = ora('Reopening issue and adding in-progress label...').start();
+      await reopenGitHubIssue(id);
+      transitionSpinner.succeed(`Issue ${id.toUpperCase()} reopened`);
 
-    // Add a comment about reopening
-    const commentSpinner = ora('Adding reopen comment...').start();
-    const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
-    await addGitHubComment(
-      id,
-      `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`
-    );
-    commentSpinner.succeed('Added reopen comment');
+      // Add a comment about reopening
+      const commentSpinner = ora('Adding reopen comment...').start();
+      const reasonText = options.reason ? ` Reason: ${options.reason}.` : '';
+      await addGitHubComment(
+        id,
+        `Issue reopened for re-work via Overdeck.${reasonText}\n\nPrevious state: ${issue.state}`
+      );
+      commentSpinner.succeed('Added reopen comment');
+    }
 
     // Workspace state reset (same as Linear — uses resolveProjectFromIssue internally)
     await resetWorkspaceState(id, options);

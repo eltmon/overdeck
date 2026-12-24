@@ -11,8 +11,8 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
-import { getIssuePrefix, listProjectsSync } from '../../../../lib/projects.js';
-import { projectIssuePrefixes, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
+import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
+import { projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
 import { getUpdateManager } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
@@ -109,6 +109,12 @@ const postRunSyncRoute = HttpRouter.add(
 
 // ─── Route: GET /api/registered-projects ─────────────────────────────────────
 
+/** The sentence for a project that names Linear or Rally while its issues are read from GitHub, only for such a project. */
+function trackerConflictOf(key: string, config: ProjectConfig): { trackerConflict?: string } {
+  const conflict = trackerConflict(config);
+  return conflict ? { trackerConflict: trackerConflictSentence(key, conflict) } : {};
+}
+
 const getRegisteredProjectsRoute = HttpRouter.add(
   'GET',
   '/api/registered-projects',
@@ -128,6 +134,7 @@ const getRegisteredProjectsRoute = HttpRouter.add(
           owner: p.config.owner?.trim() || null, // PAN-5161
           tracker: tryResolveProjectTrackerType(p.config),
           linearProject: (p.config as { linear_project?: string }).linear_project || null,
+          ...trackerConflictOf(p.key, p.config), // PAN-7293
         })),
       );
     } catch (error: unknown) {

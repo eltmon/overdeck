@@ -20,6 +20,7 @@ import { extractNumber, extractPrefix, normalizeIssueId } from '../issue-id.js';
 import { getAgentState, markAgentStoppedState, saveAgentState } from '../agents.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
@@ -97,6 +98,12 @@ export function closeIssue(
 
     if (trackerOwnsStatus(ctx.issueId)) {
       return [yield* Effect.promise(() => leaveTicketToTracker(ctx))];
+    }
+
+    const refusal = ctx.github ? yield* Effect.promise(() => githubIssueWriteRefusal(ctx.issueId)) : null;
+    if (refusal) {
+      yield* Effect.promise(() => markWorkAgentStoppedForIssue(ctx.issueId));
+      return [stepSkipped('close-issue:transition', [refusal])];
     }
 
     const results: StepResult[] = [];

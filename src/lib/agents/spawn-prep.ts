@@ -10,6 +10,7 @@ import { createTrackerFromConfig, createTracker } from '../tracker/factory.js';
 import type { IssueState } from '../tracker/interface.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
@@ -606,6 +607,11 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
   // Checked BEFORE issue_prefix because github_repo projects (e.g. overdeck)
   // set issue_prefix for their GitHub Issue prefix (PAN-), not for Linear.
   if (projectConfig.github_repo) {
+    const refusal = await githubIssueWriteRefusal(issueId);
+    if (refusal) {
+      console.warn(`[agents] ${refusal}`);
+      return;
+    }
     const [owner, repo] = projectConfig.github_repo.split('/');
     const tracker = createTracker({ type: 'github', owner, repo });
     await Effect.runPromise(tracker.transitionIssue(issueId, state));
