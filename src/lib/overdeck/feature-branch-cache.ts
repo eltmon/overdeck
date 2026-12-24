@@ -10,13 +10,9 @@
  * concurrent readers share one in-flight read, so the batch door and the
  * server's single-issue door never spawn `git` per issue.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import type { DerivedBranchState } from '@overdeck/contracts';
-import { spawnTurn } from '../spawn-pacer.js';
-
-const execFileAsync = promisify(execFile);
+import { pacedExecFile } from '../spawn-pacer.js';
 
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
@@ -38,8 +34,7 @@ const DETERMINISTIC_GIT_FAILURE = /not a git repository|not a valid object name|
 
 async function runGit(projectPath: string | undefined, args: string[]): Promise<GitRun> {
   try {
-    await spawnTurn();
-    const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+    const { stdout } = await pacedExecFile('git', args, { cwd: projectPath, timeout: 15_000 });
     return { ok: true, stdout };
   } catch (error) {
     const { code, stderr, message } = (error ?? {}) as { code?: unknown; stderr?: unknown; message?: unknown };

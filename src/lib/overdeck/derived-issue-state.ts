@@ -55,11 +55,9 @@
  * to the operator and outranks an inferred stall.
  */
 
-import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import type {
   BackendPane,
@@ -126,9 +124,7 @@ export {
   readRepoMergeRequestsStaleOk,
   toChecksStateFromPipeline,
 } from './gitlab-mr-listing.js';
-import { spawnTurn } from '../spawn-pacer.js';
-
-const execFileAsync = promisify(execFile);
+import { pacedExecFile } from '../spawn-pacer.js';
 
 /** Idle for this long with unpushed commits is `stuck`. */
 export const DEFAULT_STUCK_AFTER_MS = 20 * 60_000;
@@ -389,8 +385,7 @@ function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undef
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
-  await spawnTurn();
-  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+  const { stdout } = await pacedExecFile('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, timeout: 15_000 });
   return stdout;
 }
 
@@ -521,8 +516,7 @@ function forgeReader(projectPath: string) {
 async function readBranchWithGit(projectPath: string, branch: string): Promise<DerivedBranchState | null> {
   const run = async (args: string[]): Promise<string | null> => {
     try {
-      await spawnTurn();
-      const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+      const { stdout } = await pacedExecFile('git', args, { cwd: projectPath, timeout: 15_000 });
       return stdout.trim();
     } catch {
       return null;

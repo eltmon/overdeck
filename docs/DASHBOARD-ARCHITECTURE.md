@@ -4890,8 +4890,8 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   (`src/lib/spawn-pacer.ts`) allows two starts per event-loop turn, in order. The
   `gh` runner, the GitLab gate, and the git reads behind the issue states, the
   pipeline membership, the project branch lists and the linked git folders wait
-  for it. Use it before a spawn that runs once per repository or issue. It paces
-  starts only; it does not limit how many processes run at once.
+  for it. Use `pacedExecFile` from the same file for a spawn that runs once per
+  repository or issue. It paces starts only; it does not limit how many processes run at once.
 - **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
   once per loaded projects.yaml (and again after 30 s) and walks up from the path,
   so a lookup does not compare the path with every project.

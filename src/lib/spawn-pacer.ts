@@ -7,6 +7,9 @@
  * and timers run in between. It limits starts, not how many processes run at once.
  */
 
+import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
+import { promisify } from 'node:util';
+
 /** Process starts allowed before the event loop gets a turn. */
 export const SPAWNS_PER_TURN = 2;
 
@@ -41,4 +44,14 @@ export function spawnTurn(): Promise<void> {
     return Promise.resolve();
   }
   return new Promise((resolve) => waiting.push(resolve));
+}
+
+/** `execFile` as a promise with text output, started in its turn. */
+export async function pacedExecFile(
+  file: string,
+  args: readonly string[],
+  options: Omit<ExecFileOptionsWithStringEncoding, 'encoding'> = {},
+): Promise<{ stdout: string; stderr: string }> {
+  await spawnTurn();
+  return promisify(execFile)(file, args, { ...options, encoding: 'utf-8' });
 }

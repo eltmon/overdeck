@@ -5,10 +5,8 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { MembershipUnavailableReason } from '@overdeck/contracts';
 import { Effect } from 'effect';
@@ -37,9 +35,8 @@ import { parseIssueIdFromText } from './resource-utils.js';
 import { createTracker } from './tracker/factory.js';
 import type { Issue, TrackerType } from './tracker/interface.js';
 import { issueIdFromTrackerIssue } from './tracker/issue-id.js';
-import { spawnTurn } from './spawn-pacer.js';
+import { pacedExecFile } from './spawn-pacer.js';
 
-const execFileAsync = promisify(execFile);
 const GRAPHQL_ALIAS_CHUNK_SIZE = 50;
 /** PAN-4264: every batched query reports its real cost to the quota ledger. */
 const GRAPHQL_RATE_LIMIT_SELECTION = ' rateLimit { cost remaining resetAt limit }';
@@ -443,10 +440,8 @@ const defaultDeps: PipelineMembershipGatherDeps = {
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
   run: async (command, args, cwd) => {
-    await spawnTurn();
-    const { stdout } = await execFileAsync(command, args, {
+    const { stdout } = await pacedExecFile(command, args, {
       cwd,
-      encoding: 'utf-8',
       timeout: 15_000,
       maxBuffer: 4 * 1024 * 1024,
     });
