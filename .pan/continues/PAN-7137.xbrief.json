@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7137",
   "created": "2026-12-24T08:01:21.456Z",
-  "updated": "2026-12-24T08:09:00.774Z",
+  "updated": "2026-12-24T08:09:01.491Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "search-many-keys.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T08:09:00.774Z"
+    },
+    "epic-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7137",
+      "claimedAt": "2026-12-24T08:09:01.491Z"
     }
   }
 }
