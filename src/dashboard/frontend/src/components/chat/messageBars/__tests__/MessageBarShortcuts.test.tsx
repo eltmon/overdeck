@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineKey } from '@overdeck/contracts';
 import type { ChatMessage } from '../../chat-types';
@@ -30,7 +30,7 @@ function Panel({ name, jumpTo, first = 20, hasOlder = false }: { name: string; j
   );
 }
 
-const show = (children: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>);
+const show = (children: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>);
 const press = (target: Element | Window, name: 'j' | 'k') =>
   act(async () => { fireEvent.keyDown(target, { key: name, code: `Key${name.toUpperCase()}`, ctrlKey: true, altKey: true }); });
 const targets = (jumpTo: ReturnType<typeof vi.fn>) => jumpTo.mock.calls.map(([mark]) => (mark as Mark).messageId);
@@ -92,10 +92,10 @@ describe('MessageBarShortcuts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('are in the list of shortcuts', async () => {
-    show(<><Panel name="a" jumpTo={vi.fn()} /><ShortcutsSheet /></>);
-    await act(async () => { fireEvent.keyDown(window, { key: '?', code: 'Slash', shiftKey: true }); });
-    expect(await screen.findByText('Previous message')).toBeTruthy();
-    expect(screen.getByText('Next message')).toBeTruthy();
+  it('are in the list of shortcuts', () => {
+    show(<><Panel name="a" jumpTo={vi.fn()} /><ShortcutsSheet onClose={() => {}} /></>);
+    const section = within(screen.getByRole('region', { name: 'Conversation' }));
+    expect(section.getByText('Previous message')).toBeTruthy();
+    expect(section.getByText('Next message')).toBeTruthy();
   });
 });
