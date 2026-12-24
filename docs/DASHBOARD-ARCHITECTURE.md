@@ -4917,6 +4917,10 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
+  once per loaded projects.yaml (and again after 30 s) and walks up from the path,
+  so a lookup does not compare the path with every project. The pull request sweep
+  looks up each folder once, not each conversation.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
