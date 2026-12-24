@@ -148,6 +148,7 @@ describe('deliverReviewVerdictFeedback', () => {
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, 'review.md'), `## Verdict: CHANGES REQUESTED\n\n## Blocking Findings\n### [correctness] It repeats — \`src/a.ts:${line}\`\n`);
       appendPipelineEntry(workspace, { type: 'verification.passed', issueId: 'PAN-1059', source: 'request-review', data: { head } });
+      appendPipelineEntry(workspace, { type: 'review.verdict', issueId: 'PAN-1059', source: 'test', data: { verdict: 'CHANGES_REQUESTED', runId } });
       mockMessageAgent.mockClear();
       const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId });
       expect(result.agentMessageSent).toBe(true);

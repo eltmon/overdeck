@@ -1,7 +1,8 @@
 /**
  * PAN-7298: while a review loop does not converge, Overdeck starts no further
  * round by itself. The author's own `pan review request` or `pan done` still
- * does, and so do the operator's doors (the dashboard, unpause, a push).
+ * does, and so do unpause and the operator's push. The dashboard's review buttons
+ * do not pass this door.
  *
  * The journal entry of the last verdict's delivery names the blockers that came
  * back (`repeatedBlockers`). A request by a person or the author since the
@@ -10,11 +11,13 @@
  * reviewer was still reading this one.
  *
  * `verification-adoption` is not held: it finishes a request that was accepted
- * before a restart.
+ * before a restart. It does not end the hold either.
  */
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import type { RequestReviewSource } from './request-review-pipeline.js';
 
+/** Whose request ends the hold. Named one by one: a request that only finishes an accepted one says nothing new. */
+const ASKED_FOR: ReadonlySet<string> = new Set<RequestReviewSource>(['pan-review-request', 'pan-done', 'remote-reap', 'api', 'pan-unpause', 'operator-push']);
 const AUTOMATIC_SOURCES: ReadonlySet<string> = new Set<RequestReviewSource>(['webhook', 'deacon-lite', 'conflict-repair', 'merge-train', 'stale-approval']);
 
 const isReviewFeedback = (entry: PipelineJournalEntry): boolean =>
@@ -42,7 +45,7 @@ export function automaticReviewHold(issueId: string, workspacePath: string, sour
   const head = headOf(verdict);
   const verifiedAt = head ? entries.slice(0, verdictAt).findLastIndex((entry) => entry.type === 'verification.passed' && headOf(entry) === head) : -1;
   const asked = entries.slice((verifiedAt === -1 ? verdictAt : verifiedAt) + 1)
-    .some((entry) => entry.type === 'review.requested' && !AUTOMATIC_SOURCES.has(entry.source ?? ''));
+    .some((entry) => entry.type === 'review.requested' && ASKED_FOR.has(entry.source ?? ''));
   if (asked) return null;
 
   const heading = repeatedBlockersOf(entries.slice(verdictAt + 1).findLast((entry) => isReviewFeedback(entry)))[0];

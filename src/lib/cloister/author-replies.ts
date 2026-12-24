@@ -36,18 +36,21 @@ export interface AuthorReplies {
 
 export interface AuthorRepliesDeps {
   gh: (args: string[]) => Promise<string>;
-  pullRequest: (workspace: string, branch: string) => Promise<{ repo: string; number: number } | null>;
+  /** The pull request of the branch; null without one, a throw when it cannot be told. */
+  pullRequest: (repoDir: string, branch: string) => Promise<{ repo: string; number: number } | null>;
   overdeckLogins: () => Promise<readonly string[]>;
 }
 
 const defaultDeps: AuthorRepliesDeps = {
   gh: async (args) => (await runGh(args, { caller: 'review', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 })).stdout,
-  pullRequest: async (workspace, branch) => {
-    const found = await resolveOwnerRepo(workspace);
-    const number = found ? await lookupPullRequestNumberForBranch(found.owner, found.repo, branch) : null;
-    return found && number ? { repo: `${found.owner}/${found.repo}`, number } : null;
+  pullRequest: async (repoDir, branch) => {
+    const found = await resolveOwnerRepo(repoDir);
+    if (!found) throw new Error(`no GitHub repository could be read for ${repoDir}`);
+    const number = await lookupPullRequestNumberForBranch(found.owner, found.repo, branch);
+    return number ? { repo: `${found.owner}/${found.repo}`, number } : null;
   },
-  overdeckLogins: () => defaultOverdeckLogins(),
+  // An incomplete list would leave a reply out without a word.
+  overdeckLogins: () => defaultOverdeckLogins({ requireComplete: true }),
 };
 
 interface Account { login?: string | null; type?: string | null }
@@ -56,13 +59,16 @@ interface CommentRow { user: Account | null; body: string | null; created_at: st
 const sameAccount = (a: Account | null, b: Account | null): boolean =>
   Boolean(a?.login && b?.login && a.type && a.type === b.type && normalizeLogin(a.login) === normalizeLogin(b.login));
 
-/** Null when no verdict was given yet, so there is nothing to reply to. Never throws. */
-export async function readAuthorReplies(workspace: string, branch: string, overrides: Partial<AuthorRepliesDeps> = {}): Promise<AuthorReplies | null> {
+/**
+ * Null when no verdict was given yet, so there is nothing to reply to. `repoDir` is the checkout with the
+ * branch, which is not the workspace itself in a project with several repositories. Never throws.
+ */
+export async function readAuthorReplies(workspace: string, repoDir: string, branch: string, overrides: Partial<AuthorRepliesDeps> = {}): Promise<AuthorReplies | null> {
   const deps: AuthorRepliesDeps = { ...defaultDeps, ...overrides };
   const since = readPipelineJournal(workspace).findLast((entry) => entry.type === 'review.verdict')?.at;
   if (!since) return null;
   try {
-    const pr = await deps.pullRequest(workspace, branch);
+    const pr = await deps.pullRequest(repoDir, branch);
     if (!pr) return null;
     const [opened, listed, logins] = await Promise.all([
       deps.gh(['api', `repos/${pr.repo}/pulls/${pr.number}`, '--jq', '{user: {login: .user.login, type: .user.type}, head: .head.repo.full_name, base: .base.repo.full_name}']),

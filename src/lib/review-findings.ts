@@ -59,7 +59,8 @@ export interface BlockingFinding {
   title: string;
 }
 
-const FILE_IN_PLACE = /(?:[\w@.-]+\/)*[\w@.-]*\w\.(?:[cm]?[jt]sx?|mdx?|json|ya?ml|toml|css|html|sh|py|sql|java|kt|swift|go|rs)\b/g;
+/** A path with a folder, or a bare name with a known extension or of a known kind. */
+const FILE_IN_PLACE = /(?:[\w@.-]+\/)+[\w@.-]*\w|[\w@.-]*\w\.(?:[cm]?[jt]sx?|mdx?|json|ya?ml|toml|css|html|sh|py|sql|java|kt|swift|go|rs)\b|\b(?:Dockerfile|Makefile)\b/g;
 
 /** Reads `[correctness] It counts too much — \`src/lib/a.ts:12\``. */
 export function parseBlockingFinding(heading: string): BlockingFinding {

@@ -618,7 +618,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
       return [] as CodeRabbitFinding[];
     }),
     readSemgrepFindings(workspace, new Map(perRepo.map(repo => [repo.root.repoKey, repo.headSha]))),
-    readAuthorReplies(workspace, currentBranch),
+    readAuthorReplies(workspace, primary.root.dir, currentBranch),
   ]);
 
   const fileCount = changedFiles.length;

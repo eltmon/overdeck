@@ -36,7 +36,7 @@ function github(comments: Comment[], options: { author?: string; authorType?: st
       : JSON.stringify({ user: { login: options.author ?? 'contributor', type: options.authorType ?? 'User' }, head: options.fork ? 'stranger/overdeck' : 'eltmon/overdeck', base: 'eltmon/overdeck' })),
   };
 }
-const read = (comments: Comment[], options?: Parameters<typeof github>[1]) => readAuthorReplies(workspace, 'feature/pan-1', github(comments, options));
+const read = (comments: Comment[], options?: Parameters<typeof github>[1]) => readAuthorReplies(workspace, '/ws/repo', 'feature/pan-1', github(comments, options));
 
 describe('readAuthorReplies', () => {
   it("never shows the reviewer a stranger's comment, and says nothing of what it said", async () => {
@@ -95,14 +95,20 @@ describe('readAuthorReplies', () => {
 
   it('has nothing in a first round, and says when the comments could not be read', async () => {
     const fresh = mkdtempSync(join(tmpdir(), 'author-replies-fresh-'));
-    expect(await readAuthorReplies(fresh, 'feature/pan-1', github([{ login: 'contributor', body: 'x' }]))).toBeNull();
+    expect(await readAuthorReplies(fresh, fresh, 'feature/pan-1', github([{ login: 'contributor', body: 'x' }]))).toBeNull();
     rmSync(fresh, { recursive: true, force: true });
 
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const failing = { ...github([]), gh: async () => { throw new Error('HTTP 502'); } };
-    const replies = await readAuthorReplies(workspace, 'feature/pan-1', failing);
+    const replies = await readAuthorReplies(workspace, '/ws/repo', 'feature/pan-1', failing);
     expect(replies).toEqual({ quoted: null, leftOut: 0, unreadable: true });
     expect(formatAuthorReplies(replies).join('\n')).toContain('Judge the code alone.');
+  });
+
+  it('looks for the pull request in the checkout that has the branch', async () => {
+    const pullRequest = vi.fn(async () => null);
+    expect(await readAuthorReplies(workspace, '/ws/repo', 'feature/pan-1', { ...github([]), pullRequest })).toBeNull();
+    expect(pullRequest).toHaveBeenCalledWith('/ws/repo', 'feature/pan-1');
   });
 });
 

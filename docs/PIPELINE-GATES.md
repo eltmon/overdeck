@@ -2969,15 +2969,16 @@ What happens when a loop does not converge:
    envelope, and a reply never settles a blocker: the reviewer checks the code.
    A second review of the same commit has the run id of the first one,
    so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
-2. **The Flywheel gets one line** per verdict, from the deacon's undelivered
+2. **The Flywheel gets one line** for the newest verdict, from the deacon's undelivered
    feedback routine (`repeated-blocker-notice.ts`). It reads `repeatedBlockers`
    in the journal entry of the delivery.
 3. **Overdeck starts no further round by itself.** The review door refuses a
    request from the PR webhook, deacon-lite, conflict repair, the merge train or
    the stale-approval check (`automatic-review-hold.ts`, HTTP 409
    `not-converging`). `pan review request` and `pan done` start a round, and so
-   do the dashboard, unpause and the operator's push; from then on automatic
-   requests work again.
+   do unpause and the operator's push; from then on automatic requests work
+   again. The dashboard's review buttons start one too, past this door, and the
+   hold lasts until its verdict.
 
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered

@@ -80,6 +80,8 @@ describe('judgeReviewRound (PAN-7298)', () => {
     round('aaaaaaaa', [RERUN]);
     const first = reviewFeedbackKey(ISSUE, `run:${runId('aaaaaaaa')}`);
     expect(reviewRunFeedbackKey(workspace, ISSUE, runId('aaaaaaaa'))).toBe(first); // the same verdict relayed twice
+    journal('verification.passed', 'request-review', { head: 'aaaaaaaa' });
+    expect(reviewRunFeedbackKey(workspace, ISSUE, runId('aaaaaaaa'))).toBe(first); // verified again, not judged yet
     expect(round('aaaaaaaa', [RERUN])).toEqual([RERUN]);
     const keys = readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.delivered').map((entry) => entry.data?.['dedupKey']);
     expect(keys[0]).toBe(first);
@@ -87,6 +89,20 @@ describe('judgeReviewRound (PAN-7298)', () => {
     // Relayed twice again: the key of the second verdict stays, also while the next commit is verified.
     journal('verification.passed', 'request-review', { head: 'bbbbbbbb' });
     expect(reviewRunFeedbackKey(workspace, ISSUE, runId('aaaaaaaa'))).toBe(keys[1]);
+  });
+
+  it('gives a second verdict on the same commits its own key with several repositories, whose run id is a digest', () => {
+    const digest = 'd1d2d3d4';
+    const verdict = () => { journal('verification.passed', 'request-review', { head: 'aaaaaaaa' }); journal('review.verdict', 'pan-specialists-done', { verdict: 'CHANGES_REQUESTED', runId: runId(digest) }); };
+    verdict();
+    const first = reviewRunFeedbackKey(workspace, ISSUE, runId(digest));
+    recordFeedbackDelivered(workspace, { issueId: ISSUE, kind: 'review', dedupKey: first, agentId: 'conv-x', source: 'test' });
+    expect(reviewRunFeedbackKey(workspace, ISSUE, runId(digest))).toBe(first);
+    verdict();
+    const second = reviewRunFeedbackKey(workspace, ISSUE, runId(digest));
+    expect(second).not.toBe(first);
+    journal('verification.passed', 'request-review', { head: 'bbbbbbbb' }); // the next commit
+    expect(reviewRunFeedbackKey(workspace, ISSUE, runId(digest))).toBe(second);
   });
 
   it('takes any number of different blockers for progress, and another category in the same file too', () => {
@@ -157,6 +173,7 @@ describe('automaticReviewHold (PAN-7298)', () => {
   it('ends with a request of the author, also one made while the reviewer still read the older commit', () => {
     circle();
     journal('review.requested', 'webhook');
+    journal('review.requested', 'verification-adoption'); // finishes an accepted request after a restart
     expect(hold('deacon-lite')).not.toBeNull();
     journal('review.requested', 'pan-review-request');
     expect(hold('deacon-lite')).toBeNull();
@@ -201,6 +218,13 @@ describe('tellFlywheelOfRepeatedBlockers (PAN-7298)', () => {
     const restarted = deps('duplicate');
     await tell(restarted);
     expect(restarted.tellFlywheel).not.toHaveBeenCalled();
+  });
+
+  it('never throws when the Flywheel cannot be asked', async () => {
+    round('aaaaaaaa', [RERUN]);
+    round('bbbbbbbb', [RERUN_LATER]);
+    const broken = { ...deps(), flywheelRunning: vi.fn(async () => { throw new Error('no session'); }) };
+    expect(await tell(broken as never)).toEqual([expect.stringContaining('no session')]);
   });
 
   it('waits for a Flywheel that does not run, and drops the line once a newer verdict is there', async () => {

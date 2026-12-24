@@ -69,9 +69,12 @@ export interface DeliverReviewVerdictFeedbackResult {
 }
 
 
-async function findLatestSynthesis(workspacePath: string): Promise<{ path: string; body: string } | null> {
+/** The report of the run whose verdict is delivered; the newest one when the caller names no run, or it left none. */
+async function findSynthesis(workspacePath: string, runId: string | undefined): Promise<{ path: string; body: string } | null> {
   const reviewRoot = join(workspacePath, PAN_DIRNAME, 'review');
   if (!existsSync(reviewRoot)) return null;
+  const own = runId ? findVerdictReport(join(reviewRoot, runId)) : null;
+  if (own) return { path: own.path, body: await readFile(own.path, 'utf-8') };
 
   let latest: { path: string; mtimeMs: number } | null = null;
   const entries = await readdir(reviewRoot, { withFileTypes: true });
@@ -206,7 +209,7 @@ export async function deliverReviewVerdictFeedback(
     ...(repeated.length > 0 ? { repeatedBlockers: repeated.map(({ heading }) => heading) } : {}),
   };
   const synthesis = workspacePath && existsSync(workspacePath)
-    ? await findLatestSynthesis(workspacePath)
+    ? await findSynthesis(workspacePath, opts.runId)
     : null;
   const markdownBody = buildReviewFeedbackBody({
     issueId,
@@ -330,7 +333,8 @@ export async function deliverReviewVerdictFeedback(
               await reportUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
             } else {
             agentMessageSent = true;
-            if (dedupKey && !deliveryOutcome.deduplicated) {
+            // A send that looked lost and did arrive is `deduplicated` here, and not journaled yet.
+            if (dedupKey && !feedbackAlreadyDelivered(workspacePath, dedupKey)) {
               recordFeedbackDelivered(workspacePath, {
                 issueId, kind: 'review', dedupKey, agentId: target.agentId, source: 'review-verdict-feedback',
                 details: blockerData,
