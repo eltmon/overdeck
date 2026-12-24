@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { OrderBook } from '@overdeck/contracts';
 import type { SequenceNode } from '../backlog/types.js';
 import { parseSequenceMd } from '../backlog/sequence-io.js';
-import { LEGACY_PARKED_LABELS, PARKED_LABEL } from '../backlog/pickup.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
+import { orderIssueStateOf } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
 const COMPLETE_STATUS = 'complete';
@@ -111,13 +111,12 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
     for (const issue of issues) {
       const id = issueIdentifier(issue);
       if (!wanted.has(id)) continue;
-      const labels = labelNames(issue);
-      const closed = issueIsClosed(issue);
-      result.set(id, {
+      result.set(id, orderIssueStateOf({
         issue: id,
-        open: !closed,
-        parked: labels.includes(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((label) => labels.includes(label)),
-      });
+        open: !issueIsClosed(issue),
+        labels: labelNames(issue),
+        title: typeof issue.title === 'string' ? issue.title : '',
+      }));
     }
   } catch {
     // A non-server caller receives missing issue state and validation blocks safely.
@@ -317,7 +316,7 @@ function closedIssueSpans(issueId: string): boolean {
 }
 
 /** How one book item or prerequisite stands, from its tracker state (see {@link orderIssueLanding}). */
-export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete'>;
+export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete' | 'merged'>;
 
 /**
  * The one landing rule for book progress and external prerequisites.
@@ -329,6 +328,10 @@ export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' 
  * not landed and not terminal, even when parked, so a dependent stays blocked
  * and the book does not drain. The membership record is read only for
  * tracker-closed issues, so open and ordinary issues take the current path.
+ *
+ * PAN-7353: an open issue with a `true` verdict in `landings` is `merged`. It
+ * releases its dependents ({@link releasesDependents}) and is still neither
+ * closed nor terminal, so the book does not drain earlier.
  */
 export function orderIssueLanding(
   issueId: string,
@@ -340,7 +343,13 @@ export function orderIssueLanding(
   if (closed && closedIssueSpans(issueId) && landings?.get(issueId.toUpperCase()) !== true) {
     return { closed: false, parked, terminal: false, incomplete: true };
   }
-  return { closed, parked, terminal: closed || parked };
+  const merged = state?.open === true && landings?.get(issueId.toUpperCase()) === true;
+  return { closed, parked, terminal: closed || parked, ...(merged ? { merged: true as const } : {}) };
+}
+
+/** PAN-7353: whether a prerequisite in this state lets its dependents start. */
+export function releasesDependents(landing: Pick<OrderIssueLanding, 'terminal' | 'merged'>): boolean {
+  return landing.terminal || landing.merged === true;
 }
 
 export interface SpanningLandingDeps {

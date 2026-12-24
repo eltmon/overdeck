@@ -179,3 +179,42 @@ describe('hasFileOverlap across repos', () => {
     expect(hasFileOverlap([runningLib], xbItem('e', { repo: 'library', metadata: scope(['src/index.ts']) }))).toBe(true);
   });
 });
+
+describe('a merged prerequisite (PAN-7353)', () => {
+  const dependent = () => book([item('PAN-1', { order: 0 }), item('PAN-2', { order: 1, prereqs: ['PAN-1'] })]);
+
+  function evaluateDependent(merged: boolean, wait?: string) {
+    const b = dependent();
+    const rows = progress(b, {});
+    return evaluateOrderDispatchEligibility({
+      book: b,
+      progress: {
+        ...rows,
+        items: rows.items.map((row) => (row.issue === 'PAN-1' && merged ? { ...row, merged: true as const } : row)),
+      },
+      issueId: 'PAN-2',
+      inFlightIssues: new Set(),
+      ...(wait ? { prerequisiteWaits: new Map([['PAN-1', wait]]) } : {}),
+    });
+  }
+
+  it('passes the prerequisites condition although the row is not terminal', () => {
+    const result = evaluateDependent(true);
+    expect(result.eligible).toBe(true);
+    expect(result.conditions.find((c) => c.key === 'prerequisites')?.met).toBe(true);
+  });
+
+  it('names what is missing when a wait text is given', () => {
+    const result = evaluateDependent(false, 'is not merged yet (pull request #9 is open) and is not parked');
+    expect(result.message).toBe(
+      'Issue PAN-2 cannot start because prerequisite PAN-1 is not merged yet (pull request #9 is open) and is not parked.',
+    );
+    expect(result.conditions.find((c) => c.key === 'prerequisites')?.detail)
+      .toBe('Prerequisite PAN-1 is not merged yet (pull request #9 is open) and is not parked.');
+  });
+
+  it('keeps the present text without a wait text', () => {
+    expect(evaluateDependent(false).message)
+      .toBe('Issue PAN-2 cannot start because prerequisite PAN-1 has not landed or been parked.');
+  });
+});
