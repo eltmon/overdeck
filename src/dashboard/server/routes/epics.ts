@@ -94,8 +94,9 @@ export function createEpicsRouteLayer(deps: EpicsRouteDeps = defaultDeps) {
   );
 
   const addRoute = HttpRouter.add('POST', '/api/epics/:key/items', write(({ key = '' }, body) => deps.commands.add(key, body)));
+  const deployedRoute = HttpRouter.add('POST', '/api/epics/:key/items/:id/deployed', write(({ key = '', id = '' }, body) => deps.commands.confirmDeployed(key, id, body)));
 
-  return Layer.mergeAll(listRoute, readRoute, addRoute);
+  return Layer.mergeAll(listRoute, readRoute, addRoute, deployedRoute);
 }
 
 export const epicsRouteLayer = createEpicsRouteLayer();

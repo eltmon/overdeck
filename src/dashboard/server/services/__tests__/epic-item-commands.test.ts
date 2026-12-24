@@ -34,7 +34,7 @@ function setup(over: Partial<EpicItemCommandDeps> = {}) {
     gitHubPausedUntil: vi.fn<EpicItemCommandDeps['gitHubPausedUntil']>(() => null),
     ...over,
   };
-  return { ...createEpicItemCommands(deps), deps };
+  return { ...createEpicItemCommands({ ...deps, now: () => deps.now() }), deps };
 }
 const rows = () => getOverdeckDatabase().prepare('SELECT COUNT(*) AS n FROM epic_items').get<{ n: number }>()!.n;
 const written = (result: { body: unknown }) => result.body as EpicItemWriteResponse;
@@ -169,5 +169,60 @@ describe('add', () => {
     deps.gitHubPausedUntil.mockReturnValue('2026-12-24T10:30:00.000Z');
     expect(await add('ABC-1', { kind: 'pull-request', subject: 'https://git.acme.test/acme/api/-/merge_requests/7' })).toMatchObject({ status, body: { code } });
     expect(rows()).toBe(0);
+  });
+});
+
+describe('confirmDeployed', () => {
+  const merged = ghRow(9, { state: 'MERGED', mergedAt: '2026-12-24T09:00:00Z', mergeCommit: { oid: COMMIT } });
+  async function waiting() {
+    const commands = setup();
+    const ids: string[] = [];
+    for (const [from, until] of [[1, 'deployed'], [2, 'deployed'], [3, 'merged']] as const) {
+      ids.push(String(written(await commands.add('ABC-1', wait(from, 9, until))).item!.id));
+    }
+    commands.deps.readPullRequest.mockClear();
+    return { ...commands, ids };
+  }
+  const confirmed = () => listEpicItems('ABC-1').filter((item) => item.kind === 'wait').map((item) => item.confirmedAt);
+
+  it('reads an open pull request once, and refuses while it is not merged', async () => {
+    const { confirmDeployed, deps, ids } = await waiting();
+    expect(await confirmDeployed('abc-1', ids[0]!, {})).toEqual({ status: 409, body: { code: 'not-merged', error: 'acme/web#9 is not merged yet' } });
+    expect(deps.readPullRequest).toHaveBeenCalledTimes(1);
+    expect(confirmed()).toEqual([null, null, null]);
+  });
+
+  it('confirms every deploy wait for that pull request, keeps the first time, and undo clears them', async () => {
+    let now = NOW;
+    const { confirmDeployed, deps, ids } = await waiting();
+    const at = '2026-12-24T10:00:00.000Z';
+    deps.now = () => now;
+    deps.readPullRequest.mockResolvedValue(merged);
+    const result = await confirmDeployed('ABC-1', ids[0]!, {});
+    expect(result).toMatchObject({ status: 200, body: { item: { confirmedAt: at }, pullRequest: { state: 'merged' } } });
+    expect(confirmed()).toEqual([at, at, null]);
+    expect(listEpicItems('ABC-1')[0]!.mergeCommit).toBe(COMMIT);
+
+    now += 60_000;
+    expect(await confirmDeployed('ABC-1', ids[1]!, {})).toMatchObject({ status: 200, body: { item: { confirmedAt: at } } });
+    expect(await confirmDeployed('ABC-1', ids[1]!, { undo: true })).toMatchObject({ status: 200, body: { item: { confirmedAt: null } } });
+    expect(confirmed()).toEqual([null, null, null]);
+    expect(deps.readPullRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a wait until merged, another epic\'s row and a malformed id, and changes nothing when the read fails', async () => {
+    const { confirmDeployed, deps, ids } = await waiting();
+    const codeOf = async (epic: string, id: string, body = {}) => {
+      const result = await confirmDeployed(epic, id, body);
+      return [result.status, (result.body as { code: string }).code];
+    };
+    expect(await codeOf('ABC-1', ids[2]!)).toEqual([400, 'not-a-deploy-wait']);
+    expect(await codeOf('ABC-2', ids[0]!)).toEqual([404, 'unknown-item']);
+    expect(await codeOf('ABC-1', '999')).toEqual([404, 'unknown-item']);
+    for (const id of ['0', '-1', 'x', '1.5', '']) expect(await codeOf('ABC-1', id)).toEqual([400, 'invalid-item']);
+    expect(await codeOf('ABC-1', ids[0]!, { undo: 'yes' })).toEqual([400, 'invalid-item']);
+    deps.readPullRequest.mockResolvedValue(null);
+    expect(await codeOf('ABC-1', ids[0]!)).toEqual([404, 'unreadable']);
+    expect(confirmed()).toEqual([null, null, null]);
   });
 });

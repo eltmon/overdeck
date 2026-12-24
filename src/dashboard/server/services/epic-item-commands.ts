@@ -14,7 +14,7 @@ import { epicTicketSubject, parseEpicKey } from '../../../lib/epics/epic-key.js'
 import { parsePullRequestRefText, pullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import {
-  addEpicItem, checkEpicItem, MAX_FOLLOWED_ROWS_PER_EPIC,
+  addEpicItem, checkEpicItem, getEpicItem, MAX_FOLLOWED_ROWS_PER_EPIC, setDeployConfirmed, storeFollowedRead,
   type AddEpicItemResult, type FollowedRead, type NewEpicItem, type StoredEpicItem,
 } from '../../../lib/overdeck/epic-items.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
@@ -72,6 +72,16 @@ function pullRequestInput(value: unknown, project: ProjectConfig): string | null
 }
 
 const ticketInput = (value: unknown) => (typeof value === 'string' ? epicTicketSubject(value) : null);
+
+/** The epic and the row that a path names. The project may be gone; its rows can still be changed. */
+function rowInput(epicText: string, idText: string): { epicKey: string; id: number } | Refusal {
+  const epic = parseEpicKey(epicText);
+  if (!epic) return refuse(400, 'invalid-epic', 'Invalid ticket key');
+  const id = /^[1-9]\d*$/.test(idText) ? Number(idText) : NaN;
+  return Number.isSafeInteger(id) ? { epicKey: epic.key, id } : refuse(400, 'invalid-item', 'The item id must be a positive number');
+}
+
+const unknownItem = (epicKey: string, id: number) => refuse(404, 'unknown-item', `${epicKey} has no item ${id}`);
 
 const ADDABLE: readonly EpicItemKind[] = ['kept', 'pull-request', 'wait', 'optional', 'replaced'];
 
@@ -191,7 +201,29 @@ export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> =
     return dryRun ? respond(200, null, false, read?.snapshot ?? null) : store(read ?? undefined);
   }
 
-  return { add };
+  /** `POST /api/epics/:key/items/:id/deployed`: "It's deployed", for every wait of the epic for that deploy. */
+  async function confirmDeployed(epicText: string, idText: string, body: Body): Promise<EpicCommandResult> {
+    const row = rowInput(epicText, idText);
+    if (isRefusal(row)) return answer(row);
+    const { epicKey, id } = row;
+    if (body.undo !== undefined && typeof body.undo !== 'boolean') return answer(refuse(400, 'invalid-item', 'undo must be true or false'));
+    const item = getEpicItem(epicKey, id);
+    if (!item) return answer(unknownItem(epicKey, id));
+    if (item.kind !== 'wait' || item.until !== 'deployed') return answer(refuse(400, 'not-a-deploy-wait', 'This item does not wait for a deploy'));
+
+    const ref = item.target!;
+    if (!body.undo && !item.confirmedAt && item.snapshot?.state !== 'merged') {
+      const read = await readFollowed(ref);
+      if (isRefusal(read)) return answer(read);
+      storeFollowedRead(ref, read);
+      if (read.snapshot.state !== 'merged') return answer(refuse(409, 'not-merged', `${shortRef(ref)} is not merged yet`));
+    }
+    const changed = setDeployConfirmed(epicKey, id, body.undo ? null : deps.now());
+    if (!changed) return answer(unknownItem(epicKey, id));
+    return { status: 200, body: { item: toApiItem(changed), created: false, pullRequest: pullRequestPreview(ref, changed.snapshot) } satisfies EpicItemWriteResponse };
+  }
+
+  return { add, confirmDeployed };
 }
 
 export type EpicItemCommands = ReturnType<typeof createEpicItemCommands>;

@@ -107,6 +107,7 @@ describe('GET /api/epics/:key (PAN-7137)', () => {
 describe('writes under /api/epics/:key (PAN-7138)', () => {
   const routes = [
     ['POST', '/api/epics/abc-1/items', 'add', ['abc-1', { kind: 'kept' }]],
+    ['POST', '/api/epics/abc-1/items/7/deployed', 'confirmDeployed', ['abc-1', '7', { kind: 'kept' }]],
   ] as const;
 
   it.each(routes)('%s %s runs its command and answers its result', async (method, path, name, args) => {
@@ -127,5 +128,11 @@ describe('writes under /api/epics/:key (PAN-7138)', () => {
 
   it.each(['[]', 'null', '7', '{'])('answers 400 for the body %s', async (body) => {
     expect(await callWith({}, '/api/epics/ABC-1/items', operator, { method: 'POST', body })).toMatchObject({ status: 400, body: { code: 'invalid-body' } });
+  });
+
+  it('takes an empty body on deployed as "it is deployed"', async () => {
+    const confirmDeployed = vi.fn(async () => ({ status: 200, body: {} }));
+    await callWith({ commands: { confirmDeployed } as unknown as EpicsRouteDeps['commands'] }, '/api/epics/ABC-1/items/7/deployed', operator, { method: 'POST' });
+    expect(confirmDeployed).toHaveBeenCalledWith('ABC-1', '7', {});
   });
 });
