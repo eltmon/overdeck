@@ -117,7 +117,9 @@ this turn" send modes, and the context ring. Each appears as soon as the new con
   conversation's harness reads, so **Ask Codex** sends `/bug-fix` as `$bug-fix`. If a picked skill
   is turned off, a warning says the agent gets it as plain text and offers **Turn it on**.
 - **Attachments** (the **+** button, paste or drag and drop) upload at once, before the conversation
-  exists, and the new conversation receives them with your first message. A terminal can't read
+  exists, and the new conversation receives them with your first message. If you send while one is
+  still uploading, Home waits for it first ([Attaching files](/features/conversations#attaching-files)).
+  A terminal can't read
   attachments, so the terminal route leaves them out. Attachments you never send are deleted
   automatically 24 hours after the last one was added.
 - **`/pan` commands** start the new conversation and run there as soon as its session is ready, so
