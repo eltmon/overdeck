@@ -5036,9 +5036,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
-  subcommand names them); each 60 s sample carries the top 8 as
+  subcommand names them); each 60 s sample carries the top 60 as
   `childSpawnCallers` (`/api/metrics/summary` `.eventLoop.childSpawnCallers`),
-  and the p99 warning appends `; top spawn callers: …`.
+  and the p99 warning appends the top 8 as `; top spawn callers: …`.
+- **Worktree settings** (PAN-5972): host git in a worktree is told the harmless
+  settings of its `config.worktree` (`worktreeSettings`,
+  `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
+  answer is kept until the file changes (inode, size, mtime, ctime). A failed
+  read, or a file that changed in the last 2 s, is not kept.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
