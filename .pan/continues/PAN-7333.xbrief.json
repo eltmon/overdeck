@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7333",
   "created": "2026-12-24T14:35:40.956Z",
-  "updated": "2026-12-24T14:40:47.192Z",
+  "updated": "2026-12-24T14:40:47.655Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "plan-size.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T14:40:47.192Z"
+    },
+    "gate-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7333",
+      "claimedAt": "2026-12-24T14:40:47.654Z"
     }
   }
 }
