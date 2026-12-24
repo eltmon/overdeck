@@ -290,6 +290,17 @@ describe('buildIssueViewModel', () => {
     expect(model.operator.needsYouItems).toEqual([]);
   });
 
+  it('asks to recover a stopped work agent, but not before the state is known, and never for a lint run (PAN-7324)', () => {
+    const kinds = (type: 'work' | 'lint', derived: DerivedIssueState | undefined) => buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined, derived, undefined, undefined,
+      makeActivity([makeSession({ type, sessionId: type === 'work' ? 'agent-pan-2499' : 'lint-pan-2499', status: 'stopped', presence: 'ended' })]), {},
+    ).operator.needsYouItems.map((item) => item.kind);
+    expect(kinds('work', makeDerived('working'))).toEqual(['stopped']);
+    expect(kinds('work', undefined)).toEqual([]);
+    // An issue that a conversation built has a lint run and no work agent.
+    expect(kinds('lint', makeDerived('in-review'))).toEqual([]);
+  });
+
   // PAN-5310: a closed issue with no PR at all gets its own `closed` ship
   // status, not the misleading `pending` ("No pull request yet").
   it('does not report a cancelled issue (closed, no PR) as shipped', () => {

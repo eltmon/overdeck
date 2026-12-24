@@ -47,7 +47,7 @@ import { indexPanesByAgentKey, presenceForPaneState, type AgentSnapshot, type Ba
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { resolveIssueHeadlineCost } from '../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../services/running-agents-cache.js';
-import { findPrdAnywhere, readPrdContent } from '../../../lib/prd-locations.js';
+import { readIssuePlan, readIssuePrd } from '../../../lib/overdeck/issue-documents.js';
 import { resolveProjectFromIssueSync, listProjectsSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { resolveStatusReviewModel } from '../../../lib/status-review-model.js';
@@ -67,7 +67,7 @@ import { resolveJsonlPath } from './jsonl-resolver.js';
 import { treeRowAwaitingInput } from './session-tree-specialists.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
-import { isPlanningComplete, readWorkspacePlan } from '../../../lib/xbrief/io.js';
+import { isPlanningComplete } from '../../../lib/xbrief/io.js';
 
 const execAsync = promisify(exec);
 
@@ -657,7 +657,7 @@ export async function fetchPlanningData(
   // Acceptance criteria progress from xBRIEF plan (PAN-847)
   // Pipeline mirror corroboration (PAN-977)
   try {
-    const doc = await Effect.runPromise(readWorkspacePlan(workspacePath));
+    const doc = (await readIssuePlan(projectPath, issueId))?.doc;
     if (doc) {
       const items = doc.plan.items;
       if (items.length > 0) {
@@ -673,8 +673,7 @@ export async function fetchPlanningData(
   } catch { /* no xBRIEF plan */ }
 
   if (!hasPlanningDir && !hasPanContinue) {
-    const prdLocation = findPrdAnywhere(projectPath, issueId, workspacePath);
-    const prd = prdLocation ? await readPrdContent(prdLocation) : null;
+    const prd = (await readIssuePrd(projectPath, issueId))?.content;
     if (prd) {
       result.prd = prd;
       result.hasPrd = true;
@@ -709,11 +708,7 @@ export async function fetchPlanningData(
   }
 
   if (!result.prd) {
-    // findPrdAnywhere covers legacy docs/prds roots and canonical
-    // drafts/<issue>.md on the state branch, which the status-only loop missed,
-    // so promoted PRDs were invisible here.
-    const prdLocation = findPrdAnywhere(projectPath, issueId, workspacePath);
-    const content = prdLocation ? await readPrdContent(prdLocation) : null;
+    const content = (await readIssuePrd(projectPath, issueId))?.content;
     if (content) {
       result.prd = content;
       result.hasPrd = true;

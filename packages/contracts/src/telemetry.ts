@@ -424,6 +424,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/issues/:id/activity",
   "/api/issues/:id/check-runs",
   "/api/issues/:id/complete-planning",
+  "/api/issues/:id/conversations",
   "/api/issues/:id/costs",
   "/api/issues/:id/members",
   "/api/issues/:id/workspace",
