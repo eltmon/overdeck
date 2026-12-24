@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7390",
+  "created": "2026-12-24T18:57:30.040Z",
+  "updated": "2026-12-24T18:57:30.040Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "update-by-merge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7390",
+      "claimedAt": "2026-12-24T18:57:30.040Z"
+    }
+  }
+}
