@@ -522,41 +522,6 @@ export function getAgentDailyCost(agentId: string): number {
   return row?.total_cost ?? 0;
 }
 
-export interface ModelRollup {
-  model: string;
-  totalCost: number;
-  calls: number;
-  totalTokens: number;
-}
-
-/**
- * Get model-level rollup across all issues or for a specific issue.
- * Mirrors getModelRollup from cost-events-db.
- */
-export function getModelRollup(issueId?: string): ModelRollup[] {
-  const db = getOverdeckDatabase();
-  const where = issueId ? 'WHERE UPPER(issue_id) = UPPER(?)' : '';
-  const params = issueId ? [issueId] : [];
-  const rows = db
-    .prepare(
-      `SELECT model,
-              SUM(cost) AS total_cost,
-              COUNT(*)  AS calls,
-              SUM(input + output + cache_read + cache_write) AS total_tokens
-       FROM cost_events
-       ${where}
-       GROUP BY model
-       ORDER BY total_cost DESC`,
-    )
-    .all(...params) as Array<{ model: string; total_cost: number; calls: number; total_tokens: number }>;
-  return rows.map((r) => ({
-    model: r.model ?? 'unknown',
-    totalCost: r.total_cost ?? 0,
-    calls: r.calls ?? 0,
-    totalTokens: r.total_tokens ?? 0,
-  }));
-}
-
 export interface EffortRollup {
   effort: EffortLevel | 'unrecorded';
   totalCost: number;

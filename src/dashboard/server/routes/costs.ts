@@ -10,10 +10,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   POST /api/costs/rebuild
  *   POST /api/costs/deduplicate
  *   GET  /api/costs/stream
- *   GET  /api/costs/trends
- *   GET  /api/costs/by-model
  *   GET  /api/costs/issue/:id
- *   GET  /api/costs/by-agent
  *   POST /api/costs/sync-wal
  *   POST /api/costs/reconcile
  *   GET  /api/costs/rolling
@@ -35,8 +32,6 @@ import {
 } from '../../../lib/costs/reconciler.js';
 import {
   getCostForIssueAggregate,
-  getDailyTrendsSync,
-  getModelRollup,
   getCavemanExperimentData,
   getBackgroundCostBySource,
 } from '../../../lib/overdeck/cost-sync.js';
@@ -50,7 +45,6 @@ import { getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 // CostWriter is deferred until CostArchiveLive is wired (write endpoints stay on legacy path).
 import { CostDoorLive, CostResolver, CostWriter } from '../../../lib/overdeck/cost.js';
 import type { CostReconcileSummary, Window } from '../../../lib/overdeck/cost.js';
-import type { IssueId } from '../../../lib/overdeck/issues.js';
 
 // ─── Route: GET /api/costs/summary ───────────────────────────────────────────
 
@@ -180,48 +174,6 @@ const getCostsStreamRoute = HttpRouter.add(
   })),
 );
 
-// ─── Route: GET /api/costs/trends ────────────────────────────────────────────
-
-const getCostsTrendsRoute = HttpRouter.add(
-  'GET',
-  '/api/costs/trends',
-  httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const urlOpt = HttpServerRequest.toURL(request);
-    if (Option.isNone(urlOpt)) {
-      return jsonResponse({ error: 'Bad Request' }, { status: 400 });
-    }
-    const { searchParams } = urlOpt.value;
-    const days = parseInt(searchParams.get('days') ?? '30', 10);
-    const issueId = searchParams.get('issueId') ?? undefined;
-
-    return yield* Effect.try({
-      try: () => jsonResponse({ trends: getDailyTrendsSync({ days, issueId }), days, issueId: issueId ?? null }),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
-  })),
-);
-
-// ─── Route: GET /api/costs/by-model ──────────────────────────────────────────
-
-const getCostsByModelRoute = HttpRouter.add(
-  'GET',
-  '/api/costs/by-model',
-  httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const urlOpt = HttpServerRequest.toURL(request);
-    if (Option.isNone(urlOpt)) {
-      return jsonResponse({ error: 'Bad Request' }, { status: 400 });
-    }
-    const issueId = urlOpt.value.searchParams.get('issueId') ?? undefined;
-
-    return yield* Effect.try({
-      try: () => jsonResponse({ models: getModelRollup(issueId), issueId: issueId ?? null }),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
-  })),
-);
-
 // ─── Route: GET /api/costs/issue/:id ─────────────────────────────────────────
 
 const getCostsIssueRoute = HttpRouter.add(
@@ -241,26 +193,6 @@ const getCostsIssueRoute = HttpRouter.add(
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
-  })),
-);
-
-// ─── Route: GET /api/costs/by-agent ──────────────────────────────────────────
-// PAN-1938: served through CostResolver (overdeck read door).
-// Response shape: Rollup[] = { key: agentId, role?, cost, tokens: { input, output, cacheRead, cacheWrite } }
-
-const getCostsByAgentRoute = HttpRouter.add(
-  'GET',
-  '/api/costs/by-agent',
-  httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const urlOpt = HttpServerRequest.toURL(request);
-    if (Option.isNone(urlOpt)) {
-      return jsonResponse({ error: 'Bad Request' }, { status: 400 });
-    }
-    const issueId = urlOpt.value.searchParams.get('issueId') ?? undefined;
-    const resolver = yield* CostResolver;
-    const agents = yield* resolver.byAgent(issueId as IssueId | undefined);
-    return jsonResponse({ agents, issueId: issueId ?? null });
   })),
 );
 
@@ -435,10 +367,7 @@ export const costsRouteLayer = Layer.mergeAll(
   postCostsRebuildRoute,
   postCostsDeduplicateRoute,
   getCostsStreamRoute,
-  getCostsTrendsRoute,
-  getCostsByModelRoute,
   getCostsIssueRoute,
-  getCostsByAgentRoute,
   postCostsSyncWalRoute,
   postCostsReconcileRoute,
   getCostsExperimentsRoute,
