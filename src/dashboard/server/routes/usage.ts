@@ -21,7 +21,7 @@ import { isUsagePeriod } from '../../../lib/costs/usage-rollup-totals.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { readFleetSpend } from '../services/usage-fleet.js';
-import { getUsageLedger } from '../services/usage-ledger.js';
+import { getUsageLedger } from '../services/shared-usage-ledger.js';
 import { buildUsageSpend, buildWindowIssues } from '../services/usage-spend.js';
 import { credentialScopes, rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';

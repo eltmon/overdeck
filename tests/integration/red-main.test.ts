@@ -229,6 +229,33 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect(pinned()).toEqual([]);
   });
 
+  // Review of #7354: a confirmed write that was taken for a failed one made every look write everything again.
+  it('writes nothing more while nothing changes: red, after a restart, and green', async () => {
+    const rows = () => store.readFrom(0).filter((event) => event.type === 'activity.entry').length;
+    const steady = async (looks = 3) => {
+      await look();
+      const after = rows();
+      for (let n = 0; n < looks; n += 1) await look();
+      expect(rows()).toBe(after);
+    };
+    await look();
+    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'failure' });
+    await steady();
+    expect(pinned()).toHaveLength(1);
+
+    _resetRedMainForTests();
+    await steady();
+    expect(pinned()).toHaveLength(1);
+
+    push(79, 'repair');
+    finish(79, 'success');
+    await steady();
+    expect(pinned()).toEqual([]);
+
+    _resetRedMainForTests();
+    await steady();
+  });
+
   it('a re-run that a merge cancels is not tried again: the newer run decides', async () => {
     await look();
     push(80, 'other');

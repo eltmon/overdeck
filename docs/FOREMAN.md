@@ -110,8 +110,8 @@ after integration.
   file-ownership conflicts are resolved (landed, or the conflicting item is
   done).
 - **Finish once.** After every item is done and integrated, first run the
-  touched tests, the project's changed-file lint and its type-check once on
-  the integrated branch. Then:
+  "once" list of "Local gates" in `roles/work.md` (tests, changed-file lint,
+  type-check) on the integrated branch. Then:
 
   ```bash
   pan done <id>

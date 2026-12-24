@@ -120,6 +120,20 @@ export async function resolveMissingIssue(
   return null;
 }
 
+/**
+ * PAN-7353: the issue as its tracker reports it now, past both memos, for a
+ * gate that must not act on an old answer. Null on any failure, which is not
+ * remembered.
+ */
+export async function readIssueNow(issueId: string): Promise<Issue | null> {
+  const key = issueId.toUpperCase();
+  const result = await lookupIssue(key).catch((): LookupResult => ({ kind: 'unavailable' }));
+  if (result.kind !== 'found') return null;
+  resolvedIssues.set(key, { issue: result.issue, at: Date.now() });
+  failedLookups.delete(key);
+  return result.issue;
+}
+
 /** The memoized failure kind for an issue the tracker door could not resolve, or null when none is fresh. */
 export function missingIssueFailureKind(issueId: string): IssueLookupFailure | null {
   const failed = failedLookups.get(issueId.toUpperCase());

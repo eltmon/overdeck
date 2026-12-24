@@ -10,6 +10,8 @@ export interface OrderBookProgressItemView {
   closed: boolean;
   parked: boolean;
   terminal: boolean;
+  /** PAN-7353: merged but still open in the tracker; it releases its dependents. */
+  merged?: boolean;
 }
 
 export interface OrderBookProgressView {

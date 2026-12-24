@@ -11,6 +11,7 @@ import {
   reloadSupersedeFile,
   writeReloadSupersedeRequest,
   RELOAD_SUPERSEDE_POLL_MS,
+  RELOAD_SUPERSEDE_WAIT_MS,
   type AcquireReloadLockDeps,
   type ReloadLockOutcome,
 } from '../../../../src/lib/deploy/reload-supersede.js';
@@ -200,9 +201,28 @@ describe('reload supersede', () => {
   it('gives up after 20 minutes and deletes its marker', async () => {
     const isAncestor = vi.fn(async (ancestor: string, descendant: string) => ancestor === HOLDER_SHA && descendant === OWN_SHA);
     const d = deps({ isAncestor });
+    const start = Date.now();
+    const settled = vi.fn();
 
-    const outcome = await drive(acquireReloadLock(OWN_SHA, d));
+    const waiting = acquireReloadLock(OWN_SHA, d);
+    void waiting.then(settled, settled);
+    const nextPollTimer = async (): Promise<void> => {
+      while (vi.getTimerCount() === 0 && settled.mock.calls.length === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    };
+    await nextPollTimer();
+    // Jump to the end of the wait: each poll rewrites the marker on the real disk, and all 600 of
+    // them passed the 5 s test limit on a slow CI disk (PAN-7364).
+    vi.setSystemTime(start + RELOAD_SUPERSEDE_WAIT_MS - RELOAD_SUPERSEDE_POLL_MS - 1);
+    await vi.advanceTimersByTimeAsync(RELOAD_SUPERSEDE_POLL_MS);
+    await nextPollTimer();
+    expect(settled).not.toHaveBeenCalled();
+    expect(existsSync(reloadSupersedeFile(OWN_PID))).toBe(true);
 
+    const outcome = await drive(waiting);
+
+    expect(d.acquire).toHaveBeenCalledTimes(3);
     expect(outcome).toEqual({
       kind: 'refused',
       message: 'restart in progress (held by PID 77 (pan reload)); it did not step aside for a newer reload within 20 minutes',

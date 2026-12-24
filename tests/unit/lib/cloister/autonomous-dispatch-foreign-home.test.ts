@@ -102,6 +102,16 @@ function writeBook(owner: string, items: Item[], laneAConcurrency = 1): OrderBoo
   return book;
 }
 
+// PAN-7353: the start door reads an open prerequisite live; no test reaches a tracker or a forge.
+vi.mock('../../../../src/dashboard/server/services/issue-title-fallback.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/dashboard/server/services/issue-title-fallback.js')>()),
+  readIssueNow: async () => ({ state: 'open', labels: [], title: '' }),
+}));
+vi.mock('../../../../src/lib/orders/merge-landing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/orders/merge-landing.js')>()),
+  readMergeLanding: async () => null,
+}));
+
 let closed = new Set<string>();
 const issueLookup: OrderIssueLookup = (ids) =>
   new Map(ids.map((id) => [id.toUpperCase(), { issue: id.toUpperCase(), open: !closed.has(id.toUpperCase()), parked: false }]));

@@ -52,45 +52,8 @@ import { readCachedClaudeTranscript } from './conversation/claude-transcript-rea
 import { transcriptOutlineJob } from './conversation/transcript-index.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
-
-type DashboardDbOperation =
-  | 'getAgentCostStats'
-  | 'getCostsByIssueSnapshot'
-  | 'getConversationSearchStats'
-  | 'getConversationLedgerCosts'
-  | 'getDiscoveredStats'
-  | 'listDiscoveredSessions'
-  | 'listSessionsFeed'
-  | 'getSessionsFeedFacets'
-  | 'getDiscoveredSessionById'
-  | 'aggregateDiscoveredSessionCost'
-  | 'aggregateDiscoveredSessionCostBy'
-  | 'searchSessions'
-  | 'searchSessionsSemantic'
-  | 'scanConversations'
-  | 'discoverConversationFiles'
-  | 'enrichSessions'
-  | 'embedSessions'
-  | 'getConversationByName'
-  | 'getSetting'
-  | 'setSetting'
-  | 'getArtifactBySlug'
-  | 'listArtifactsForWorkspaceOrIssue'
-  | 'unshareArtifactBySlug'
-  | 'parseTranscriptSnapshot'
-  | 'costReconcileSweep'
-  | 'reclassifyUnknownCostEvents'
-  | 'searchConversationBm25'
-  | 'searchConversationVector'
-  | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex'
-  | 'indexConversationFile'
-  | 'pruneConversationSearchSessions'
-  | 'removeConversationSearchFile'
-  | 'listDeliveryCostRows'
-  | 'readTranscriptActivity'
-  | 'readTokenRateRows'
-  | 'transcriptOutline';
+import type { DashboardDbOperation } from './dashboard-db-task.js';
+import { createUsageLedger, usageLedgerKeptFile } from './usage-ledger.js';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -244,6 +207,13 @@ async function runJob(
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
     case 'transcriptOutline':
       return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
+    case 'rebuildUsageLedger':
+      return createUsageLedger({ keptFile: usageLedgerKeptFile() }).catchUp();
+    default: {
+      // The type check fails here when an operation of the task has no case; a job must never answer "ok" undone.
+      const unknown: never = operation;
+      throw new Error(`Unknown dashboard database job: ${String(unknown)}`);
+    }
   }
 }
 

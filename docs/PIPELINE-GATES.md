@@ -725,9 +725,12 @@ CI" only in a CI-mode project); reviewers never run the suite — they read the
 CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 Since PAN-7333 a work agent runs an item's tests after it closes the item, in the
 background, one run per agent at a time, and runs the touched tests of the whole
-issue once more before `pan done`. A red background result is rerun once on a
-clean tree before the agent believes it. [roles/work.md](../roles/work.md)
-"Local gates" holds the rule.
+issue once more before `pan done`. Where the project has the `related-tests`
+contract gate, `pan done` itself runs that last test run, and the agent runs by
+hand only what imports cannot show; before `pan review request`, which has no
+preflight, it runs `npm run test:related` itself (PAN-7337). A red background
+result is rerun once on a clean tree before the agent believes it.
+[roles/work.md](../roles/work.md) "Local gates" holds the rule.
 
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
@@ -3198,7 +3201,7 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's eleven current rows:
+The overdeck repo's twelve current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
@@ -3213,6 +3216,17 @@ The overdeck repo's eleven current rows:
 | `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
 | `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
 | `workflow-installs` | `.github/**`, `tests/unit/scripts/workflow-installs.test.ts` | `npx vitest run tests/unit/scripts/workflow-installs.test.ts` | Install through `node scripts/ci/install-deps.mjs bun` (or `npm`), which retries a transient registry failure, then commit. (PAN-7089) |
+| `related-tests` | `src/**`, `packages/**`, `tests/**`, `scripts/**`, `sync-sources/**`, `services/**`, `evals/**`, `integrations/**`, `apps/**`, `vitest.config.ts` | `npm run test:related` | Fix the red tests named in the output, or the code they check, then commit and run `pan done` again. `npm run test:related -- --list` shows the selection. A test that is red on `main` too: run `pan sync-main <ID>` and `pan done` again, and use `pan ask` if it stays red. (PAN-7337) |
+
+`related-tests` matches nearly every path, because it finds a red unit test
+before CI does: it runs the changed test files and the tests nearest to the
+changed files, at most 100 per suite ([TESTING.md](TESTING.md), "Related tests").
+It is the last row, so the short checks run first, and it can take a few minutes.
+It is not `vitest related`, whose full set was a third of the root suite on the
+mean merged change and two thirds at p90, the run PAN-3965 moved to CI. The
+limit is 100 files because, of 33 recent red CI runs, the nearest 100 per suite
+would have selected a red file in 19, the nearest 50 in 15, and the nearest 300
+in only 21 while adding about 2 minutes to most issues (PAN-7337).
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
@@ -3482,10 +3496,11 @@ Auto-resume is intentionally suppressible:
   `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
   second. The board never admits anyone: a waiter told to act runs the complete
   poll with its own readings and all the rules above. A judge that leaves names
-  the next waiter; when its process is dead, or its board is older than 5 s,
-  another waiter takes over. A waiter in another PID namespace polls for itself
-  while records from its namespace exist that the judge cannot check. Older
-  checkouts ignore the board and are judged from their tickets as before.
+  the next waiter whose ticket is still in the queue (PAN-7364); when its process
+  is dead, or its board is older than 5 s, another waiter takes over. A waiter in
+  another PID namespace polls for itself while records from its namespace exist
+  that the judge cannot check. Older checkouts ignore the board and are judged
+  from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it
