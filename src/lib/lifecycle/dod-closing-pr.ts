@@ -16,7 +16,7 @@ import { mergeCommitOidOf, mergedIntoTargetRefusal, resolveTargetComparison } fr
 const CLOSING_PRS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) {
     closedByPullRequestsReferences(first: 50, includeClosedPrs: true) {
-      nodes { number state mergedAt repository { nameWithOwner } }
+      nodes { number state mergedAt headRefName repository { nameWithOwner } }
     }
   } }
 }`;
@@ -25,6 +25,7 @@ export interface ClosingPullRequestRef {
   number: number;
   state: string;
   mergedAt?: string | null;
+  headRefName?: string;
   repository: { nameWithOwner: string };
 }
 

@@ -902,6 +902,13 @@ export async function evaluateDodGate(
   const merged = opts.verifyMerged
     ? await checkMergedRow(ctx, { ...defaultMergedRowDeps, verifyMerged: opts.verifyMerged })
     : await deps.merged(ctx);
+  // PAN-7265: a pull request of another branch may have finished the issue after its own one merged.
+  const finishing = ctx.finishingMerge;
+  if (merged.status === 'pass' && finishing?.mergeCommit && Date.parse(finishing.mergedAt) > Date.parse(merged.mergedAt ?? '')) {
+    merged.mergedAt = finishing.mergedAt;
+    merged.mergeCommit = finishing.mergeCommit;
+    merged.observed += `; finished by a later merge at ${finishing.mergedAt}`;
+  }
   // Main-verify computes before deploy because deploy's no-merge-commit
   // branch keys on main-verify's outcome (PAN-3188: row 7 skips when row 6
   // skips — both mean "no durable anchor" for this landing class). The verdict

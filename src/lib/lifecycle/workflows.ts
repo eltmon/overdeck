@@ -401,6 +401,7 @@ export function closeOut(
     // would be the state layer by another name.
     const closeReason = abandon
       ? `Closed without landing evidence — disposition recorded: ${abandon.reason}`
+      : ctx.closedBy !== undefined ? `Closed via automatic close-out ceremony: #${ctx.closedBy} closes this issue, and its merge is live`
       : ctx.auto ? 'Closed via automatic close-out ceremony' : 'Closed via close-out ceremony';
     const closeSteps = yield* closeIssue(ctx, {
       tracker: opts.tracker,

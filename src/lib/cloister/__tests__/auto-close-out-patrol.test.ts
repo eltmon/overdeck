@@ -482,4 +482,36 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(messages()).toHaveLength(4);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
   });
+
+  it('closes an issue that another issue\'s pull request closes, counting the delay from that merge (PAN-7265)', async () => {
+    const readMerge = vi.fn(async () => ({ mergedAt: new Date(MERGED_AT).toISOString(), mergeCommit: MERGE_COMMIT, closedBy: 7230 }));
+    const checkDeploy = vi.fn(async () => row('deploy', 8, 'miss', 'build does not contain the merge'));
+    const deps = makeDeps({ readMerge, checkDeploy, workspacePath: vi.fn(() => null) });
+    at(61);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+
+    // Live now. The issue has no journal, so a deacon restart must not start the delay again.
+    checkDeploy.mockResolvedValue(row('deploy', 8, 'pass', 'build contains the merge'));
+    __resetAutoCloseOutPatrolForTests();
+    at(70);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ issueId: ISSUE, auto: true, closedBy: 7230 }));
+  });
+
+  it('tries a hold reason again when it could not be posted (PAN-7265)', async () => {
+    const announce = vi.fn(async () => false);
+    const deps = makeDeps({
+      announce, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')),
+      readHolds: vi.fn(async () => [{ kind: 'partial' as const, text: '#7 merged without closing it' }]),
+    });
+    at(61);
+    await pass(deps);
+    announce.mockResolvedValue(true);
+    at(95);
+    await pass(deps);
+    at(130);
+    await pass(deps);
+    expect(announce).toHaveBeenCalledTimes(2);
+  });
 });

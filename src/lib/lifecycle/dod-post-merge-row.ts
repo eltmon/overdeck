@@ -55,7 +55,7 @@ export async function checkPostMergeRow(
   ctx: LifecycleContext,
   merged?: PostMergeMergedEvidence,
   deps: PostMergeRowDeps = defaultPostMergeRowDeps,
-  landing?: { forgeMerge?: () => Promise<RepoLandingEvidence> },
+  landing?: { forgeMerge?: () => Promise<RepoLandingEvidence>; closing?: { pr: { number: number } | null } },
 ): Promise<DodRowResult> {
   try {
     const canonicalState = await deps.readCanonicalState(ctx);
@@ -135,6 +135,15 @@ export async function checkPostMergeRow(
         'post-merge',
         blockingAgents.length === 0 ? 'pass' : 'miss',
         observe('non-PR landing (branch-containment evidence) — post-merge lifecycle not applicable'),
+      );
+    }
+    // PAN-7265: another issue's pull request closed this one by reference. The
+    // post-merge step runs once, for the issue of the pull request's branch.
+    if (!lifecycleObserved && merged?.status === 'pass' && landing?.closing?.pr) {
+      return result(
+        'post-merge',
+        blockingAgents.length === 0 ? 'pass' : 'miss',
+        observe(`landed through PR #${landing.closing.pr.number} of another issue; the post-merge lifecycle ran for that issue`),
       );
     }
     // PAN-5225: a non-GitHub-tracked issue has no canonical state and no PR mergedAt;

@@ -73,6 +73,10 @@ export interface LifecycleContext {
   tracker?: IssueTracker;
   /** Merged pull request URL, when close-out knows it (PAN-5152: linked and quoted on Jira) */
   prUrl?: string;
+  /** PAN-7265: the merged pull request of another issue that closes this one by reference; the close comment names it. */
+  closedBy?: number;
+  /** PAN-7265: the merge that finished the issue, as the patrol read it; it can be later than the issue's own pull request. */
+  finishingMerge?: { mergedAt: string; mergeCommit?: string };
   /** True when lifecycle work was started by Deacon automation rather than an operator */
   auto?: boolean;
 }

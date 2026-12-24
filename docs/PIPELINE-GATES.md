@@ -4847,6 +4847,14 @@ running is skipped and logged, never stacked.
       GitHub repo in `projects.yaml` (`gh issue list`, quota caller
       `close-out`, which a quota pause skips). Other trackers do not state
       the phase as a label, so their issues are closed out by hand.
+      Every 30 minutes also the open issues that a merged pull request of
+      **another** issue closes by reference (`Closes #7192` in the pull
+      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). An
+      issue with work of its own is left out: an epic, a label such as
+      `planned`, `in-progress` or `in-review`, or a workspace. All steps
+      below apply. The delay counts from the merge, the close comment names
+      the pull request, and an issue that someone reopened after that merge
+      stays open.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -4898,7 +4906,7 @@ running is skipped and logged, never stacked.
         branch that was kept does not count.
       - One of these reads failed.
 
-      GitHub itself does not close these issues: a merge by the App's bot
+      GitHub itself closes none of these issues: a merge by the App's bot
       leaves the issues its pull request says it closes open. The App needs
       only `issues: read` (see `configuration/github-app.mdx`), and in this
       repository none of 221 such merges closed one.

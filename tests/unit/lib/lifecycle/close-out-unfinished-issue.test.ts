@@ -26,7 +26,7 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string; reopenedAt?: string; closingBranch?: string } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
@@ -38,11 +38,14 @@ function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]
         && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, mergedAt: at('06:28:00.000'), ...pr })));
     },
     listClosingPullRequests: async () => [
-      ...(options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
+      ...(options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), headRefName: options.closingBranch ?? 'feature/pan-7000', repository: { nameWithOwner: 'eltmon/overdeck' } })),
       ...(options.openClosing ?? []).map((number) => ({ number, state: 'OPEN', mergedAt: null, repository: { nameWithOwner: 'eltmon/overdeck' } })),
       ...(options.foreignClosing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'stranger/overdeck' } })),
     ],
-    readClosedOutAt: async () => (options.closedOutAt ? Date.parse(options.closedOutAt) : null),
+    readHistory: async () => ({
+      closedOutAt: options.closedOutAt ? Date.parse(options.closedOutAt) : null,
+      reopenedAt: options.reopenedAt ? Date.parse(options.reopenedAt) : null,
+    }),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
     hasMemberSet: () => options.spanning ?? false,
@@ -229,6 +232,14 @@ describe('which merged pull request finishes an issue', () => {
     expect(await holds([PR_7227], { ...options, closedOutAt: at('05:00:00.000') })).toEqual([]);
   });
 
+  it("holds an issue that was reopened after another issue's pull request closed it (#243, #1406)", async () => {
+    const options = { closing: [1406], closingBranch: 'feature/pan-1331', branches: {} };
+    expect(await holds([], { ...options, reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual(['partial: PAN-243 was reopened after #1406 merged, so its work is not done']);
+    expect(await holds([], { ...options, reopenedAt: at('05:00:00.000') }, 'PAN-243')).toEqual([]);
+    // The post-merge step reopens an issue that GitHub closed when its own pull request merged (#7201).
+    expect(await holds([], { ...options, closingBranch: 'feature/pan-243', reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual([]);
+  });
+
   it("does not count a pull request of a stranger's repository", async () => {
     expect(await holds([PR_7227], { foreignClosing: [9], branches })).toEqual([expect.stringMatching(/^partial: /)]);
   });
@@ -382,7 +393,7 @@ describe('pan close', () => {
     writeFileSync(join(own, 'new.txt'), 'x\n');
     const deps = {
       readHolds: (ctx: typeof CTX) => readCloseOutHolds(ctx, github([PR_7227])),
-      deletedWorkspace: async () => own,
+      deletedRepositories: async () => [own, project],
       git: async (args: string[], cwd: string) => git(cwd, ...args),
       unfinishedConversations: async () => { throw new Error('database is locked'); },
     } as unknown as Parameters<typeof closeOutWarnings>[2];
