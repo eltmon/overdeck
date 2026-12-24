@@ -6,9 +6,12 @@
  * - `partial`: no merged pull request finishes the issue. One does when GitHub
  *   links it by a closing reference, or when it is the pull request Overdeck
  *   opened for the issue's plan. "Part of #n" never does, and neither does one
- *   that merged before the issue was last reopened. An issue with
- *   registered member projects is exempt: its member set says when it is
- *   complete, and the merge read already waits for every member (PAN-7123).
+ *   that merged before Overdeck last closed the issue out: the issue is open
+ *   again for work that came later. The reopen itself is no sign, because the
+ *   post-merge step reopens an issue that GitHub closed at the merge.
+ *   An issue with registered member projects, or adopted from an existing pull
+ *   request, is exempt: its member set says when it is complete, and the merge
+ *   read already waits for every member (PAN-7123).
  * - `open-pr`: another pull request of the issue is open.
  * - `open-branch`: a pushed branch of the issue has commits that no merged pull
  *   request holds. Squash merges leave a merged branch ahead of main for good,
@@ -22,7 +25,7 @@ import { branchNamesIssue, isPlanPullRequestBody, saysPartOfIssue } from '../iss
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
+import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
 
@@ -42,12 +45,13 @@ export interface IssueRepository {
 export interface CloseOutHoldDeps {
   gh: (args: string[]) => Promise<string>;
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
-  /** When the issue was last reopened (epoch ms), or null. */
-  readReopenedAt: (github: NonNullable<LifecycleContext['github']>) => Promise<number | null>;
+  /** When Overdeck last closed the issue out (epoch ms), or null. */
+  readClosedOutAt: (github: NonNullable<LifecycleContext['github']>) => Promise<number | null>;
   /** `git ls-remote --heads origin <pattern>` in the checkout. */
   listRemoteBranches: (repoPath: string, pattern: string) => Promise<string>;
   repositories: (ctx: LifecycleContext) => Promise<IssueRepository[]>;
-  hasRegisteredMembers: (issueId: string) => boolean;
+  /** The issue's pull requests are a recorded set: member projects, or an adopted pull request. */
+  hasMemberSet: (issueId: string) => boolean;
   /** The issue's own branch: `feature/<issue>`, or an external review worktree's. */
   issueBranch: (issueId: string) => string;
 }
@@ -60,21 +64,21 @@ async function defaultRepositories(ctx: LifecycleContext): Promise<IssueReposito
   return found.filter((repo): repo is IssueRepository => repo.slug !== null);
 }
 
-const REOPENED_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+const CLOSED_OUT_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) {
-    timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } }
+    timelineItems(last: 100, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
   } }
 }`;
 
 const defaultDeps: CloseOutHoldDeps = {
   gh: async (args) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024 })).stdout,
   listClosingPullRequests,
-  readReopenedAt: async ({ owner, repo, number }) => {
-    const stdout = await defaultDeps.gh(['api', 'graphql', '-f', `query=${REOPENED_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
+  readClosedOutAt: async ({ owner, repo, number }) => {
+    const stdout = await defaultDeps.gh(['api', 'graphql', '-f', `query=${CLOSED_OUT_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
     const nodes = JSON.parse(stdout)?.data?.repository?.issue?.timelineItems?.nodes;
     if (!Array.isArray(nodes)) throw new Error('the issue history could not be read');
-    const at = Date.parse(nodes[0]?.createdAt ?? '');
-    return Number.isFinite(at) ? at : null;
+    const event = (nodes as Array<{ createdAt?: string; label?: { name?: string } }>).findLast(({ label }) => label?.name === 'closed-out');
+    return event?.createdAt ? Date.parse(event.createdAt) : null;
   },
   listRemoteBranches: async (repoPath, pattern) => {
     const env = await hostGitEnv(repoPath);
@@ -82,7 +86,7 @@ const defaultDeps: CloseOutHoldDeps = {
     return stdout;
   },
   repositories: defaultRepositories,
-  hasRegisteredMembers,
+  hasMemberSet: (issueId) => hasRegisteredMembers(issueId) || adoptedHomePullRequest(issueId) !== null,
   issueBranch: reviewBranchFor,
 };
 
@@ -119,9 +123,9 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
 
 async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
   const { github, issueId } = ctx;
-  if (!github || deps.hasRegisteredMembers(issueId)) return [];
-  const reopenedAt = await deps.readReopenedAt(github);
-  const counts = (pr: { mergedAt?: string | null }) => reopenedAt === null || Date.parse(pr.mergedAt ?? '') > reopenedAt;
+  if (!github || deps.hasMemberSet(issueId)) return [];
+  const closedOutAt = await deps.readClosedOutAt(github);
+  const counts = (pr: { mergedAt?: string | null }) => closedOutAt === null || Date.parse(pr.mergedAt ?? '') > closedOutAt;
   if ((await deps.listClosingPullRequests(github)).some((ref) => ref.state === 'MERGED' && counts(ref))) return [];
   const own: PullRequestText[] = [];
   for (const { slug } of repositories) {
@@ -131,10 +135,10 @@ async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[
   const named = own.map((pr) => `#${pr.number}`).join(', ');
   return [{
     kind: 'partial',
-    text: reopenedAt !== null
-      ? `no pull request that closes ${issueId} has merged since it was reopened`
+    text: closedOutAt !== null
+      ? `no pull request that closes ${issueId} has merged since it was last closed out`
       : named
-      ? `no merged pull request closes ${issueId}: ${named} ${own.length > 1 ? 'deliver only parts' : 'delivers only a part'} of it`
+      ? `no merged pull request closes ${issueId}: ${named} merged without closing it`
       : `no merged pull request closes ${issueId}`,
   }];
 }

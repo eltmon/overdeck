@@ -26,7 +26,7 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; reopenedAt?: string } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
@@ -38,10 +38,10 @@ function github(prs: Pr[], options: { closing?: number[]; branches?: Record<stri
         && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, mergedAt: at('06:28:00.000'), ...pr })));
     },
     listClosingPullRequests: async () => (options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
-    readReopenedAt: async () => (options.reopenedAt ? Date.parse(options.reopenedAt) : null),
+    readClosedOutAt: async () => (options.closedOutAt ? Date.parse(options.closedOutAt) : null),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
-    hasRegisteredMembers: () => options.spanning ?? false,
+    hasMemberSet: () => options.spanning ?? false,
     issueBranch: (issueId) => `feature/${issueId.toLowerCase()}`,
   };
 }
@@ -182,9 +182,9 @@ describe('the 02:52 case', () => {
     const actions = await autoCloseOutVerifiedIssues(Date.now(), deps);
 
     expect(runCloseOut).not.toHaveBeenCalled();
-    expect(actions).toEqual(['auto-close-out: PAN-7176 waits: no merged pull request closes PAN-7176: #7227 delivers only a part of it']);
+    expect(actions).toEqual(['auto-close-out: PAN-7176 waits: no merged pull request closes PAN-7176: #7227 merged without closing it']);
     expect(announce).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('PAN-7176'), expect.objectContaining({
-      issueId: 'PAN-7176', audience: 'timeline', message: expect.stringContaining('#7227 delivers only a part of it'), details: expect.stringContaining('pan close PAN-7176'),
+      issueId: 'PAN-7176', audience: 'timeline', message: expect.stringContaining('#7227 merged without closing it'), details: expect.stringContaining('pan close PAN-7176'),
     }));
   });
 
@@ -219,13 +219,13 @@ describe('which merged pull request finishes an issue', () => {
     }
   });
 
-  it('does not count a pull request that merged before the issue was reopened', async () => {
+  it('does not count a pull request that merged before the issue was last closed out', async () => {
     const options = { closing: [7300], branches };
-    expect(await holds([PR_7227], { ...options, reopenedAt: at('08:00:24.000') })).toEqual(['partial: no pull request that closes PAN-7176 has merged since it was reopened']);
-    expect(await holds([PR_7227], { ...options, reopenedAt: at('05:00:00.000') })).toEqual([]);
+    expect(await holds([PR_7227], { ...options, closedOutAt: at('08:00:24.000') })).toEqual(['partial: no pull request that closes PAN-7176 has merged since it was last closed out']);
+    expect(await holds([PR_7227], { ...options, closedOutAt: at('05:00:00.000') })).toEqual([]);
   });
 
-  it('leaves an issue with registered member projects to its member set', async () => {
+  it('leaves an issue with a recorded set of pull requests to that set', async () => {
     expect(await holds([PR_7227], { spanning: true, branches })).toEqual([]);
   });
 
@@ -360,7 +360,7 @@ describe('pan close', () => {
       unfinishedConversations: async () => { throw new Error('database is locked'); },
     });
     expect(warnings).toEqual([
-      'no merged pull request closes PAN-7176: #7227 delivers only a part of it',
+      'no merged pull request closes PAN-7176: #7227 merged without closing it',
       `the workspace ${own}, which close-out deletes, has 1 uncommitted or untracked paths`,
       'could not check the conversations of the issue: database is locked',
     ]);

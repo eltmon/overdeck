@@ -144,7 +144,7 @@ describe('closeOutCommand', () => {
   });
 
   it('warns about unfinished work before it asks, and with --force too (PAN-7259)', async () => {
-    mocks.closeOutWarnings.mockResolvedValue(['no merged pull request closes PAN-1190: #7227 delivers only a part of it']);
+    mocks.closeOutWarnings.mockResolvedValue(['no merged pull request closes PAN-1190: #7227 merged without closing it']);
     answerConfirmation('no');
     await closeOutCommand('PAN-1190', {});
     expect(mocks.closeOut).not.toHaveBeenCalled();
