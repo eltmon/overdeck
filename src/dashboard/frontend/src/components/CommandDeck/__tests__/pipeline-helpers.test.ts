@@ -377,6 +377,24 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     return { feature: makeFeature({ issueId }), derived, phase };
   }
 
+  it('lists a planned issue in Building only while an agent is on it (PAN-7280)', () => {
+    const planned = (id: string, over: Partial<ProjectFeature> = {}) => ({
+      feature: makeFeature({ issueId: id, status: 'open', stateLabel: 'Todo', agentStatus: null, hasPlanning: true, ...over }),
+      derived: derivedState('planned'),
+      phase: 'plan' as const,
+    });
+    const entries = [
+      planned('PAN-1'),
+      planned('PAN-2', { specOnlyPlanned: true, pipelineBucket: 'planned_backlog' }),
+      planned('PAN-3', { agentStatus: 'running' }),
+      planned('PAN-4', { sessions: [{ type: 'planning', presence: 'active', model: 'unknown' } as any] }),
+    ];
+    for (const agentsPending of [false, true]) {
+      const groups = groupPipelineEntries(entries, { agentsPending });
+      expect(groups.flatMap(g => g.entries.map(e => `${g.key} ${e.feature.issueId}`)).sort()).toEqual(['building PAN-3', 'building PAN-4']);
+    }
+  });
+
   it('returns building, review and ready in order and omits backlog, queued and merged entries', () => {
     const groups = groupPipelineEntries([
       bucket('PAN-1', 'plan'),
@@ -390,10 +408,11 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
 
     expect(groups.map(g => g.key)).toEqual(['building', 'review', 'ready']);
     expect(groups.map(g => g.title)).toEqual(['Building', 'In review', 'Ready to merge']);
-    expect(groups[0].entries.map(e => e.feature.issueId).sort()).toEqual(['PAN-1', 'PAN-2']);
+    expect(groups[0].entries.map(e => e.feature.issueId)).toEqual(['PAN-2']);
     expect(groups[1].entries.map(e => e.feature.issueId)).toEqual(['PAN-3']);
     expect(groups[2].entries.map(e => e.feature.issueId)).toEqual(['PAN-5']);
     const listed = groups.flatMap(g => g.entries.map(e => e.feature.issueId));
+    expect(listed).not.toContain('PAN-1');
     expect(listed).not.toContain('PAN-4');
     expect(listed).not.toContain('PAN-6');
     expect(listed).not.toContain('PAN-7');
