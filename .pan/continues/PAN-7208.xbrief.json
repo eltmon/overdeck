@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T06:15:35.553Z",
+  "updated": "2026-12-24T06:15:36.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -251,6 +251,11 @@
     "menu-rates.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T06:15:35.552Z"
+    },
+    "layout-and-themes-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7208",
+      "claimedAt": "2026-12-24T06:15:36.571Z"
     }
   }
 }
