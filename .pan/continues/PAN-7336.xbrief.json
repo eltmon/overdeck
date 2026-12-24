@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7336",
   "created": "2026-12-24T16:31:33Z",
-  "updated": "2026-12-24T16:35:00Z",
+  "updated": "2026-12-24T16:41:33Z",
   "gitState": {},
   "decisions": [
     {
@@ -24,6 +24,11 @@
       "id": "D4",
       "summary": "The window starts at the approval for single pull requests; merge sets keep it from green on. A refusal carries `waiting` when only the forge has not finished.",
       "recordedAt": "2026-12-24T16:35:00Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Part A moved to PAN-7368, part C and the measurement to PAN-7360 (lead conversation, 2026-12-24).",
+      "recordedAt": "2026-12-24T16:41:33Z"
     }
   ],
   "hazards": [
@@ -124,6 +129,102 @@
     "ci-docs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "window-at-approval": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac4": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-at-approval.ac5": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-restarts.ac4": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-visible.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "window-docs.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "ci-measure.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
+    },
+    "frontend-by-path.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T16:41:33Z"
     }
   },
   "sessionHistory": [
@@ -152,6 +253,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T16:32:31Z",
       "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with feature/pan-7336 FAILED:\n\nSync with feature/pan-7336 FAILED:\nVerification checks the PR head, and the workspace is not at it (git-failed): could not move to feature/pan-7336: Command failed: git merge --ff-only refs/remotes/origin/feature/pan-7336\nerror: The following untracked working tree files would be overwritten by merge:\n\t.pan/continues/PAN-7336.xbrief.json\nPlease move or remove them before you merge.\nAborting\n\n\n## REQUIRED: Fix the sync failure BEFORE resubmitting\n\n1. Run: `git fetch origin feature/pan-7336`\n2. Run: `git merge origin/feature/pan-7336`\n3. If git reports conflicts, resolve them and verify the merge succeeds cleanly\n4. Run the project's build and tests to verify nothing broke\n5. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7336 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T16:40:01Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7336 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 17/32 AC incomplete:\n\n### B: measure the shorter run and post it (2/2 incomplete)\n  - [ ] Given a merged pull request without frontend or manifest changes, when its CI run is read, then both jobs report SKIPPED and `test` reports SUCCESS\n  - [ ] Given at least 40 finished CI runs after the merge, when they are measured, then the issue shows median, slowest tenth and runner minutes beside the expected values\n\n### A: the 5-minute window starts at the approval, while CI runs (4/4 incomplete)\n  - [ ] Given a pull request approved at its head whose checks still run, when the scheduler passes, then a pending row exists with this head and scheduledMergeAt 5 minutes later\n  - [ ] Given red checks, a draft, changes requested, a conflict or an approval of an older head, when the scheduler passes, then no row is created and the skip reason names it\n  - [ ] Given a row whose 5 minutes are over while checks still run, when the executor ticks, then it merges nothing and keeps the row\n  - [ ] Given that row, when every check is green, then the next executor tick merges it without a second window\n\n### A: a new push or a withdrawn approval starts the window again (4/4 incomplete)\n  - [ ] Given a pending row, when the approval is withdrawn before the 5 minutes are over, then the row is blocked at the next tick and nothing merges\n  - [ ] Given an approval that is withdrawn and given again within the 5 minutes, when the old time is reached, then nothing merges, and the new row has a full 5 minutes from the second approval\n  - [ ] Given a new push during the window, when the new head is approved, then the new row has a full 5 minutes from that approval\n  - [ ] Given pending rows that are not due, when the executor ticks, then it makes no additional forge read for them\n\n### A: the dashboard shows the window from the approval on (3/3 incomplete)\n  - [ ] Given a pending row while CI runs, when the board renders, then the car shows the countdown and Cancel\n  - [ ] Given a pending row whose time is over while CI runs, when the board renders, then the pill says that it waits for its checks and Cancel is still offered\n  - [ ] Given a click on Cancel in either state, when the request returns, then the row is cancelled and nothing merges this head\n\n### A: the documents and the changelog say when the window starts (2/2 incomplete)\n  - [ ] Given the two documents, when the start of the window is described, then they say \"from the approval\" and name the two events that start it again\n  - [ ] Given changelog.d/pan-7336.md, when lint:docs runs, then the entry passes and says that approved pull requests merge about 5 minutes earlier\n\n### C: decide on path-based frontend shards (2/2 incomplete)\n  - [ ] Given the measurement of B, when the lead conversation decides, then issue 7360 records build or close with the reason\n  - [ ] Given that decision, when this issue closes, then no path-based frontend shard was built under it\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7336 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7336 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
     }
   ]
 }

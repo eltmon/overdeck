@@ -11,9 +11,9 @@
     "status": "running",
     "uid": "8a45ec66-fb4f-4db1-ad67-8331c4914b6b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 3,
     "created": "2026-12-24T16:31:33Z",
-    "updated": "2026-12-24T16:35:00Z",
+    "updated": "2026-12-24T16:41:33Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7336",
@@ -34,6 +34,16 @@
         "uri": "https://github.com/eltmon/overdeck/pull/7363",
         "label": "Pull request of part B",
         "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7368",
+        "label": "Part A, moved: PAN-7368",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7360",
+        "label": "Part C and the measurement, moved: PAN-7360",
+        "type": "issue"
       }
     ],
     "tags": [
@@ -43,11 +53,11 @@
     ],
     "narratives": {
       "Problem": "An approved pull request waits about 10 minutes for its merge. Measured on 2026-12-24: a CI run takes 19.7 min (median), a third of it waiting for one of 40 runners. After \"approved and green\" the merge takes another 5.6 min, and 5.0 of them are our own window to cancel, which starts only when CI is green.",
-      "Proposal": "Three parts. A: the 5-minute window starts at the approval, while CI runs. B: fewer jobs and runner minutes per CI run, without dropping a test. C: frontend shards by path, as issue 7360. The lead conversation decided on 2026-12-24: A and B as two pull requests, C after B is measured. B was started before this plan was written: its items describe what was agreed, and their state is that of pull request 7363. A was planned here before any code. Conditions for A: a full 5 minutes to cancel, visible in the dashboard from the approval on, and a new push or a withdrawn approval starts the window again. Conditions for B: main and the batch branches always run everything, and clean-install also runs when anything changes that goes into the dependencies of the published package.",
-      "NonGoals": "- No test is dropped, and no check becomes optional on main.\n- The branch protection and the rulesets on GitHub are not changed.\n- The window to cancel is not shortened below 5 minutes, and nothing merges before every check is green.\n- No new setting, flag or environment variable.\n- The root test shards are not rebalanced: the speed of the machine changes their times more than the split does.\n- `test` does not report without a runner of its own: the last shard would have to vouch for the others.\n- Path-based frontend shards are not built here (issue 7360)."
+      "Proposal": "This issue shortens the CI run: fewer jobs and runner minutes, without dropping a test (part B of the measured proposal). The two other parts have their own issues and plans, because one issue has one plan and one pull request (lead conversation, 2026-12-24): part A, the window to cancel that starts at the approval, is PAN-7368, and part C, the frontend shards by path, is PAN-7360 together with the measurement of B. Their items stay below as cancelled, with the link. Part B was started before this plan was written: its items describe what was agreed, and their state is that of pull request 7363. Conditions: main and the batch branches always run everything, clean-install also runs when anything changes that goes into the dependencies of the published package, and the protection of main is not changed.",
+      "NonGoals": "- No test is dropped, and no check becomes optional on main.\n- The branch protection and the rulesets on GitHub are not changed.\n- No new setting, flag or environment variable.\n- The root test shards are not rebalanced: the speed of the machine changes their times more than the split does.\n- `test` does not report without a runner of its own: the last shard would have to vouch for the others.\n- Path-based frontend shards are not built here (issue 7360).\n- The merge step is not changed here (PAN-7368)."
     },
     "metadata": {
-      "sizeJustification": "Two pull requests that ship on their own: B (the ci-* items) and A (the window-* items). They stay in one plan because the issue, its measurement and its goal are one. C is already an issue of its own (7360)."
+      "sizeJustification": "The five open-ended ci-* items are one pull request; the six moved items stay only as links to PAN-7368 and PAN-7360."
     },
     "autoDecisions": [],
     "items": [
@@ -349,7 +359,7 @@
       },
       {
         "id": "ci-measure",
-        "title": "B: measure the shorter run and post it",
+        "title": "Moved to PAN-7360: measure the shorter run and post it",
         "status": "pending",
         "priority": "medium",
         "created": "2026-12-24T16:31:33Z",
@@ -369,7 +379,7 @@
           "foundationFor": []
         },
         "narrative": {
-          "Action": "After the merge of B: check on the first pull requests that touch neither the frontend nor a manifest that mobile-android and clean-install are skipped and `test` is green. After at least two working days repeat the measurement of the issue (run time, waits, runner minutes) and post it on the issue beside the expected values: 19.8 to 16.3 min median, 29.1 to 23.0 min in the slowest tenth, 120 to 111 runner minutes."
+          "Action": "Moved to PAN-7360 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7360), and not done under this issue. After the merge of B: check on the first pull requests that touch neither the frontend nor a manifest that mobile-android and clean-install are skipped and `test` is green. After at least two working days repeat the measurement of the issue (run time, waits, runner minutes) and post it on the issue beside the expected values: 19.8 to 16.3 min median, 29.1 to 23.0 min in the slowest tenth, 120 to 111 runner minutes."
         },
         "items": [
           {
@@ -392,7 +402,7 @@
       },
       {
         "id": "window-at-approval",
-        "title": "A: the 5-minute window starts at the approval, while CI runs",
+        "title": "Moved to PAN-7368: the 5-minute window starts at the approval, while CI runs",
         "status": "pending",
         "priority": "high",
         "created": "2026-12-24T16:31:33Z",
@@ -431,7 +441,7 @@
           "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
         },
         "narrative": {
-          "Action": "Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate. Found while planning: processDueEntries asks isEligible before the gate, and isAutoMergeEligible refuses a pull request whose checks still run, so the executor blocks the row before it reaches the waiting of PAN-7238 (row 1203, PAN-7293, 2026-12-24 11:34 UTC). Decision: evaluateMergeReadiness marks a refusal as `waiting` when the approval is proven at the head, no hold applies and only running checks or an uncomputed mergeability is missing. The scheduler, the door and both questions of the executor accept `waiting`; only the full gate merges. Single pull requests only: a merge set keeps its window from green on, as today. The GitHub reviews are read today only for a green pull request (withForgeApprovalAtHead), and Overdeck's approvals are reviews, so the read is allowed for pending checks too, at most once per head and minute. A pull request that reports no check at all is not scheduled, as today."
+          "Action": "Moved to PAN-7368 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7368), and not done under this issue. Today auto-merge-scheduler.ts schedules only pull requests whose checks are green, and the door postAutoMergeSchedulePayload in routes/merge-train.ts asks the gate for `ready`. Let both accept a pull request that is approved at its head and lacks only what the forge has not finished: checks pending or not started, or mergeability not computed. That is the rule `waitsForForge` of auto-merge-executor.ts; move it to a shared module and use it in all three places. Red checks, a draft, changes requested and a conflict refuse as today. The executor already keeps a due row waiting for its checks (PAN-7238); it stays the only place that merges, and only through the full gate. Found while planning: processDueEntries asks isEligible before the gate, and isAutoMergeEligible refuses a pull request whose checks still run, so the executor blocks the row before it reaches the waiting of PAN-7238 (row 1203, PAN-7293, 2026-12-24 11:34 UTC). Decision: evaluateMergeReadiness marks a refusal as `waiting` when the approval is proven at the head, no hold applies and only running checks or an uncomputed mergeability is missing. The scheduler, the door and both questions of the executor accept `waiting`; only the full gate merges. Single pull requests only: a merge set keeps its window from green on, as today. The GitHub reviews are read today only for a green pull request (withForgeApprovalAtHead), and Overdeck's approvals are reviews, so the read is allowed for pending checks too, at most once per head and minute. A pull request that reports no check at all is not scheduled, as today."
         },
         "items": [
           {
@@ -478,7 +488,7 @@
       },
       {
         "id": "window-restarts",
-        "title": "A: a new push or a withdrawn approval starts the window again",
+        "title": "Moved to PAN-7368: a new push or a withdrawn approval starts the window again",
         "status": "pending",
         "priority": "high",
         "created": "2026-12-24T16:31:33Z",
@@ -508,7 +518,7 @@
           "readinessReason": "Both change auto-merge-executor.ts and decide when a merge starts, so one follows the other."
         },
         "narrative": {
-          "Action": "A new push is covered: the executor blocks a row whose head moved, and the scheduler re-arms it. A withdrawn approval is not: processDueEntries reads only due rows, so an approval that is withdrawn and given again within the 5 minutes keeps the old time. Two rules close that. (1) The read of the reviews at the head carries the time of the newest standing approval (submittedAt); the facts keep it as approvedAt, and a due row whose approval is newer than its scheduledAt is blocked, so that the scheduler arms a new one. (2) On every tick the executor looks at the pending rows that are not due through cachedApprovalAtHead, without a forge read, and blocks a row whose cached answer is \"not approved\". Fallback for an approval without a time (a marker comment or GitLab): rule 2 alone."
+          "Action": "Moved to PAN-7368 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7368), and not done under this issue. A new push is covered: the executor blocks a row whose head moved, and the scheduler re-arms it. A withdrawn approval is not: processDueEntries reads only due rows, so an approval that is withdrawn and given again within the 5 minutes keeps the old time. Two rules close that. (1) The read of the reviews at the head carries the time of the newest standing approval (submittedAt); the facts keep it as approvedAt, and a due row whose approval is newer than its scheduledAt is blocked, so that the scheduler arms a new one. (2) On every tick the executor looks at the pending rows that are not due through cachedApprovalAtHead, without a forge read, and blocks a row whose cached answer is \"not approved\". Fallback for an approval without a time (a marker comment or GitLab): rule 2 alone."
         },
         "items": [
           {
@@ -547,7 +557,7 @@
       },
       {
         "id": "window-visible",
-        "title": "A: the dashboard shows the window from the approval on",
+        "title": "Moved to PAN-7368: the dashboard shows the window from the approval on",
         "status": "pending",
         "priority": "medium",
         "created": "2026-12-24T16:31:33Z",
@@ -577,7 +587,7 @@
           "foundationFor": []
         },
         "narrative": {
-          "Action": "The board gives a pending row the state `cooldown` with mergeAt and the row id for Cancel. With item window-at-approval that happens while CI still runs. When the time is over and checks still run, the pill must say what it waits for instead of 0:00, and Cancel must stay. Read docs in /pan-style-guide before the change; no new colour."
+          "Action": "Moved to PAN-7368 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7368), and not done under this issue. The board gives a pending row the state `cooldown` with mergeAt and the row id for Cancel. With item window-at-approval that happens while CI still runs. When the time is over and checks still run, the pill must say what it waits for instead of 0:00, and Cancel must stay. Read docs in /pan-style-guide before the change; no new colour."
         },
         "items": [
           {
@@ -608,7 +618,7 @@
       },
       {
         "id": "window-docs",
-        "title": "A: the documents and the changelog say when the window starts",
+        "title": "Moved to PAN-7368: the documents and the changelog say when the window starts",
         "status": "pending",
         "priority": "medium",
         "created": "2026-12-24T16:31:33Z",
@@ -634,7 +644,7 @@
           "foundationFor": []
         },
         "narrative": {
-          "Action": "Update the auto-merge sections of docs/MERGE-WORKFLOW.md and docs/MERGE-TRAIN.md and the header of auto-merge-scheduler.ts; add changelog.d/pan-7336.md, because a merge comes about 5 minutes earlier."
+          "Action": "Moved to PAN-7368 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7368), and not done under this issue. Update the auto-merge sections of docs/MERGE-WORKFLOW.md and docs/MERGE-TRAIN.md and the header of auto-merge-scheduler.ts; add changelog.d/pan-7336.md, because a merge comes about 5 minutes earlier."
         },
         "items": [
           {
@@ -657,7 +667,7 @@
       },
       {
         "id": "frontend-by-path",
-        "title": "C: decide on path-based frontend shards",
+        "title": "Moved to PAN-7360: decide on path-based frontend shards",
         "status": "pending",
         "priority": "medium",
         "created": "2026-12-24T16:31:33Z",
@@ -677,7 +687,7 @@
           "foundationFor": []
         },
         "narrative": {
-          "Action": "C has its own issue with the numbers: https://github.com/eltmon/overdeck/issues/7360. It is decided when B is measured, and it is not built under this issue."
+          "Action": "Moved to PAN-7360 on 2026-12-24 (https://github.com/eltmon/overdeck/issues/7360), and not done under this issue. C has its own issue with the numbers: https://github.com/eltmon/overdeck/issues/7360. It is decided when B is measured, and it is not built under this issue."
         },
         "items": [
           {
