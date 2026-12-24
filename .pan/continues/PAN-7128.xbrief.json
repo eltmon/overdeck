@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-24T02:21:29.083Z",
+  "updated": "2026-12-24T02:38:07.811Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
       "reason": "feedback",
       "note": "[2026-12-24T02:21Z] ci-monitor → FAILED — seq 4",
       "timestamp": "2026-12-24T02:21:29.082Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T02:38Z] verification-gate → FAILED — seq 5",
+      "timestamp": "2026-12-24T02:38:07.811Z"
     }
   ],
   "items": {
@@ -679,6 +684,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T02:21:29Z",
       "markdownBody": "# CI Failure Feedback for PAN-7128\n\nPull request: https://github.com/eltmon/overdeck/pull/7166 (head `f769a926`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159119843576/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51488955857/job/159119843576  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T02:38:07Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7128 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - packages/contracts/src/derived-issue-state.ts\n  - src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx\n  - src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts\n  - src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7128 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
     }
   ]
 }
