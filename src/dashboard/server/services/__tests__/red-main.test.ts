@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntryOncePortable: vi.fn() }));
+vi.mock('../../../../lib/activity-logger.js', () => ({ clearStaleActivity: vi.fn(), emitActivityEntryOncePortable: vi.fn() }));
 vi.mock('../../../../lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => peer.on }));
 vi.mock('../../../../lib/shutdown/drain-record.js', () => ({ isShutdownDrainingSync: () => false }));
 vi.mock('../../../../lib/cloister/feedback-commit-author.js', () => ({ findCommitAuthorConversation: vi.fn() }));
@@ -13,7 +13,7 @@ import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/c
 import { _resetRedMainForTests, flakyIssueBody, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
-const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, rechecking: false, lastGreenSha: 'aaa' };
+const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa' };
 const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
 const merges: MainMerge[] = [
   { number: 7205, title: 'PAN-7160: upload', sha: '1', nearness: 1, conversations: ['conv-a'] },
@@ -27,11 +27,11 @@ function deps(state: MainCiState, overrides: Partial<RedMainTickDeps> = {}) {
     projects: () => [project], state: async () => state,
     failedTests: vi.fn(async () => [test]), merges: vi.fn(async () => merges),
     announce: vi.fn(async (id: string): Promise<'new' | 'known' | 'failed'> => (said.has(id) ? 'known' : said.add(id) && 'new')),
-    tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written'),
+    clear: vi.fn(async () => true), tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written'),
     now: () => Date.parse('2026-12-24T06:00:00Z'), ...overrides,
   } satisfies RedMainTickDeps;
 }
-const state = (verdict: MainCiState['verdict'], recovered: MainRun[] = []): MainCiState => ({ verdict, recovered });
+const state = (verdict: MainCiState['verdict'], recovered: MainRun[] = []): MainCiState => ({ verdict, recovered, settled: verdict.kind === 'green' ? [77] : [] });
 
 beforeEach(() => { _resetRedMainForTests(); peer.on = false; });
 
@@ -52,7 +52,7 @@ describe('runRedMainTick (PAN-7272)', () => {
   it('runs them again only once: not while they run, and not when they failed again', async () => {
     const running = deps(state({ ...red, rechecking: true }));
     await runRedMainTick(running);
-    const again = deps(state({ ...red, attempt: 2 }));
+    const again = deps(state({ ...red, attempt: 2, runAttempt: 2 }));
     await runRedMainTick(again);
 
     expect(running.rerunFailedJobs).not.toHaveBeenCalled();
@@ -87,12 +87,67 @@ describe('runRedMainTick (PAN-7272)', () => {
     expect(d.tell).toHaveBeenCalledTimes(2);
   });
 
-  it('tries the re-run again on the next look when GitHub refused it, without saying the red twice', async () => {
+  it('asks three times when GitHub refuses the re-run, then tells a person once', async () => {
     const d = deps(state(red), { rerunFailedJobs: vi.fn(async () => { throw new Error('502'); }) });
+    for (let look = 0; look < 6; look += 1) await runRedMainTick(d);
+    expect(d.rerunFailedJobs).toHaveBeenCalledTimes(3);
+    expect(d.announce).toHaveBeenCalledTimes(2);
+    expect(d.announce).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('GitHub did not start the second check (502)'), expect.objectContaining({ needsYou: true }));
+  });
+
+  it('asks once although GitHub still shows the first attempt', async () => {
+    const d = deps(state(red));
     await runRedMainTick(d);
     await runRedMainTick(d);
-    expect(d.rerunFailedJobs).toHaveBeenCalledTimes(2);
+    expect(d.rerunFailedJobs).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of #7291: a re-run joins the concurrency group of main and cancels the run that waits there.
+  it('runs nothing again while a newer run is unfinished, and says that this one checks it', async () => {
+    const d = deps(state({ ...red, newerRun: true }));
+    await runRedMainTick(d);
+    expect(d.rerunFailedJobs).not.toHaveBeenCalled();
     expect(d.announce).toHaveBeenCalledTimes(1);
+    expect(d.announce.mock.calls[0]![1 as never]).toContain('and a newer run is checking it');
+  });
+
+  it('reads main again right before the re-run, because a merge starts a run at once', async () => {
+    const answers = [state(red), state({ ...red, newerRun: true })];
+    const d = deps(state(red), { state: async () => answers.shift()! });
+    await runRedMainTick(d);
+    expect(d.rerunFailedJobs).not.toHaveBeenCalled();
+  });
+
+  it('tells a person when the second attempt was cancelled and no newer run gives a verdict', async () => {
+    const waiting = deps(state({ ...red, runAttempt: 2, newerRun: true }));
+    await runRedMainTick(waiting);
+    expect(waiting.announce).toHaveBeenCalledTimes(1);
+
+    _resetRedMainForTests();
+    const d = deps(state({ ...red, runAttempt: 2 }));
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.rerunFailedJobs).not.toHaveBeenCalled();
+    expect(d.announce).toHaveBeenCalledTimes(2);
+    expect(d.announce).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('the second check was cancelled before it finished'), expect.objectContaining({ needsYou: true }));
+  });
+
+  it('takes its entries out of Needs you when main is green, also those from before a restart', async () => {
+    const d = deps(state({ kind: 'green', sha: 'x' }));
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.clear.mock.calls.map((call) => (call as unknown as string[])[0])).toEqual(['red-main:o/r:77:first', 'red-main:o/r:77:again', 'red-main:o/r:77:unfinished']);
+  });
+
+  it('waits an hour when a flaky-test issue could not be written', async () => {
+    let at = Date.parse('2026-12-24T06:00:00Z');
+    const d = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { now: () => at, recordFlaky: vi.fn(async () => { throw new Error('403'); }) });
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledTimes(1);
+    at += 60 * 60_000;
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledTimes(2);
   });
 
   it('writes down the test that failed first when the second run is green, once per run', async () => {

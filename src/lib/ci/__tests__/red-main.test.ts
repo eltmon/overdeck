@@ -11,7 +11,11 @@ const read = (runs: MainRun[], attempts: Record<string, string> = {}) => readMai
 describe('readMainCiState (PAN-7272)', () => {
   it('is red at the first failure, and names the last green commit', async () => {
     expect((await read([run(3, null), run(2, 'failure'), run(1, 'success')])).verdict)
-      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, rechecking: false, lastGreenSha: 'sha1' });
+      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1' });
+  });
+
+  it.each([['cancelled', false], [null, true]])('tells a newer run that ended (%s) from one that will give a verdict', async (conclusion, newerRun) => {
+    expect((await read([run(3, conclusion), run(2, 'failure'), run(1, 'success')])).verdict).toMatchObject({ kind: 'red', runId: 2, newerRun });
   });
 
   it('never takes a cancelled run for red', async () => {
@@ -23,7 +27,7 @@ describe('readMainCiState (PAN-7272)', () => {
   });
 
   it('stays red when that second attempt was cancelled', async () => {
-    expect((await read([run(2, 'cancelled', { run_attempt: 2 }), run(1, 'success')], { '2/1': 'failure' })).verdict).toMatchObject({ kind: 'red', runId: 2, rechecking: false });
+    expect((await read([run(2, 'cancelled', { run_attempt: 2 }), run(1, 'success')], { '2/1': 'failure' })).verdict).toMatchObject({ kind: 'red', runId: 2, rechecking: false, attempt: 1, runAttempt: 2 });
   });
 
   it('is green again after a green second attempt, and names that run as recovered', async () => {

@@ -27,6 +27,10 @@ export interface RedMain {
   url: string;
   /** The attempt that failed last. */
   attempt: number;
+  /** The newest attempt of the run. Above `attempt` when that one runs now, or was cancelled. */
+  runAttempt: number;
+  /** A newer run has not finished. It holds the red commit too, so it gives the next verdict. */
+  newerRun: boolean;
   /** Its failed jobs run again now. */
   rechecking: boolean;
   /** The newest green commit before it; null when the listed runs hold none. */
@@ -37,6 +41,8 @@ export interface MainCiState {
   verdict: RedMain | { kind: 'green'; sha: string } | { kind: 'unknown' };
   /** Runs that failed first and are green now: something in them is flaky. */
   recovered: MainRun[];
+  /** Runs that failed before the green verdict: whatever was said about them is over. */
+  settled: number[];
 }
 
 const FAILED = new Set(['failure', 'timed_out']);
@@ -60,6 +66,7 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
 
   let red: Omit<RedMain, 'lastGreenSha'> | null = null;
   let verdict: MainCiState['verdict'] = { kind: 'unknown' };
+  let newerRun = false;
   for (const run of runs) {
     const done = run.status === 'completed';
     if (done && run.conclusion === 'success') {
@@ -69,10 +76,12 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
     if (red) continue;
     const attempt = done && FAILED.has(run.conclusion ?? '') ? run.run_attempt ?? 1
       : !done || run.conclusion === 'cancelled' ? await failedBefore(run) : null;
-    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, rechecking: !done };
+    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun };
+    else if (!done) newerRun = true;
   }
   if (red && verdict.kind === 'unknown') verdict = { ...red, lastGreenSha: null };
-  return { verdict, recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
+  const settled = verdict.kind === 'green' ? runs.filter((run) => FAILED.has(run.conclusion ?? '') || (run.run_attempt ?? 1) > 1).map((run) => run.id) : [];
+  return { verdict, settled, recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
 }
 
 export interface FailedTest {

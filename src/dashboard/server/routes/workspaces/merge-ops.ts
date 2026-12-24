@@ -283,6 +283,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     : await waitForGitLab(() => forgeMergeGate(issueId, request));
   // PAN-7238: a second `pan merge` of an entry that waits in the queue changes nothing; the walk judges it.
   if (gate.refusal && request.kind === 'normal' && !approvedHead && run?.phase === 'queued' && run.step === 'queued' && run.notes) {
+    // PAN-7272: an agent may have queued it. The operator has asked now, so a red main no longer holds it.
+    if (!request.byAgent) operatorMerges.add(issueId.toUpperCase());
     return { success: true, statusCode: 200, message: `Already queued for merge: ${run.notes}`, outcome: 'queued' };
   }
   if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };

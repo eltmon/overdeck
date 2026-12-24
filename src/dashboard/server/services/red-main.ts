@@ -22,15 +22,21 @@
  *   dashboard knows anyway. No GitHub read, no write, no hold, no message.
  *
  * For `act` the state is read from GitHub; "said once" is the id of the activity
- * entry, "run again once" the attempt number of the run, "counted once" the run
- * id in the issue, and the daily limit the creation dates of the issues.
+ * entry, "run again once" the newest attempt number of the run, "counted once" the
+ * run id in the issue, and the daily limit the creation dates of the issues.
+ *
+ * All runs of the default branch share one concurrency group: GitHub keeps one of
+ * them waiting and cancels it when another joins, and a re-run joins too. So
+ * nothing runs again while a newer run is unfinished: that would cancel it, and
+ * it may be the run of the repair. A re-run that was itself cancelled is not
+ * tried again; a person is told instead.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { deriveProjectCi, type ProjectCiSnapshot } from '@overdeck/contracts';
 
-import { emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
+import { clearStaleActivity, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
 import {
@@ -60,6 +66,10 @@ const MAX_FLAKY_TESTS_PER_RUN = 5;
 /** New issues per repository in 24 hours. A bad day must not flood the tracker. */
 export const MAX_NEW_ISSUES_PER_DAY = 3;
 const DAY_MS = 24 * 60 * 60_000;
+/** Requests for one re-run that GitHub may refuse before a person is told. */
+const MAX_RERUN_REQUESTS = 3;
+/** How long a flaky-test issue that could not be written waits for the next try. */
+const FLAKY_RETRY_MS = 60 * 60_000;
 
 const execFileAsync = promisify(execFile);
 
@@ -87,14 +97,22 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
 }
 
 const states = new Map<string, { at: number; state: Promise<MainCiState> }>();
+/** The last read failure that was logged, by project. */
+const readFailures = new Map<string, string>();
 
 /** One read per project and 30 s, shared by everyone who asks. A failed read is `unknown`. */
 function mainCiState(project: WatchedProject, read: typeof readMainCiState = readMainCiState): Promise<MainCiState> {
   const cached = states.get(project.key);
   if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.state;
-  const state = read(project.repo, project.branch, projectCiGhApi).catch((err: unknown): MainCiState => {
-    console.warn(`[red-main] ${project.key}: could not read CI of ${project.branch}: ${err instanceof Error ? err.message : String(err)}`);
-    return { verdict: { kind: 'unknown' }, recovered: [] };
+  const state = read(project.repo, project.branch, projectCiGhApi).then((answer) => {
+    readFailures.delete(project.key);
+    return answer;
+  }, (err: unknown): MainCiState => {
+    const why = err instanceof Error ? err.message : String(err);
+    // Once per reason: a project without the CI workflow answers the same every minute.
+    if (readFailures.get(project.key) !== why) console.warn(`[red-main] ${project.key}: could not read CI of ${project.branch}: ${why}`);
+    readFailures.set(project.key, why);
+    return { verdict: { kind: 'unknown' }, recovered: [], settled: [] };
   });
   states.set(project.key, { at: Date.now(), state });
   return state;
@@ -122,7 +140,7 @@ const acting = (project: WatchedProject | null): WatchedProject | null => (proje
 
 /** The one sentence that a held merge shows. */
 export function holdSentence(red: RedMain, branch: string): string {
-  return `waits because ${branch} is red since ${red.sha.slice(0, 9)}${red.rechecking ? ' and is being checked again' : ''}; only a pull request that repairs it merges now (${red.url})`;
+  return `waits because ${branch} is red since ${red.sha.slice(0, 9)}${red.rechecking ? ' and is being checked again' : red.newerRun ? ' and a newer run is checking it' : ''}; only a pull request that repairs it merges now (${red.url})`;
 }
 
 /** Why a merge of this pull request waits, or null. Never throws: a failed read holds nothing. */
@@ -154,6 +172,8 @@ export interface RedMainTickDeps {
   merges?: (repo: string, red: RedMain, tests: readonly FailedTest[]) => Promise<MainMerge[]>;
   /** `new` when this id was not said before, `known` when it was, `failed` when nothing was written. */
   announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<'new' | 'known' | 'failed'>;
+  /** Takes an entry out of Needs you, also when it was never there. */
+  clear?: (id: string, message: string) => Promise<unknown>;
   /** Messages the live author of a merge, or who started it. */
   tell?: (project: WatchedProject, merge: MainMerge, message: string) => Promise<void>;
   rerunFailedJobs?: (repo: string, runId: number) => Promise<void>;
@@ -177,6 +197,9 @@ async function defaultAnnounce(id: string, message: string, options: { needsYou:
   });
   return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
+
+const defaultClear = (id: string, message: string): Promise<unknown> =>
+  clearStaleActivity({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
 
 /** Loaded on the first message: it pulls in the agent runtime. */
 let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;
@@ -242,7 +265,7 @@ export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, te
 function redMessage(project: WatchedProject, red: RedMain, tests: readonly FailedTest[], merges: readonly MainMerge[], first: boolean): string {
   const failed = tests.length > 0 ? tests.slice(0, 5).map(testLabel).join('; ') : 'unknown';
   const list = merges.map((merge) => `#${merge.number} ${merge.title}${merge.nearness === 2 ? ' (changed the failed test)' : merge.nearness === 1 ? ' (changed files near it)' : ''}`).join('; ');
-  return `${project.key}: ${project.branch} is red since ${red.sha.slice(0, 9)}${first ? ', being checked again' : ' and failed again, so it is no flaky test'}. Failed: ${failed}. `
+  return `${project.key}: ${project.branch} is red since ${red.sha.slice(0, 9)}${!first ? ' and failed again, so it is no flaky test' : red.newerRun ? ', and a newer run is checking it' : ', being checked again'}. Failed: ${failed}. `
     + `Merges since the last green run: ${list || 'none found'}. Automatic merges wait for a pull request that names the run or says "Repairs main". ${red.url}`;
 }
 
@@ -250,6 +273,12 @@ function redMessage(project: WatchedProject, red: RedMain, tests: readonly Faile
 const recorded = new Set<string>();
 /** Projects seen red by this process, with the red commit. */
 const seenRed = new Map<string, string>();
+/** Projects whose old entries this process has cleared since the last red. */
+const clearedEntries = new Set<string>();
+/** Requests for a re-run, by run. A re-run that GitHub accepted counts as all of them. */
+const rerunRequests = new Map<string, number>();
+/** When a flaky-test issue that could not be written is tried again, by run. */
+const flakyRetryAt = new Map<string, number>();
 let ticking = false;
 
 /** Test seam. */
@@ -259,6 +288,10 @@ export function _resetRedMainForTests(): void {
   seenRed.clear();
   created.clear();
   lastGreen.clear();
+  readFailures.clear();
+  clearedEntries.clear();
+  rerunRequests.clear();
+  flakyRetryAt.clear();
 }
 
 /** The last commit this process saw green, by project, for `show`. */
@@ -291,16 +324,48 @@ async function showProject(project: WatchedProject, deps: RedMainTickDeps): Prom
   if (said !== 'failed') recorded.add(id);
 }
 
+const RED_ENTRIES = ['first', 'again', 'unfinished'] as const;
+const redEntryId = (project: WatchedProject, runId: number, entry: (typeof RED_ENTRIES)[number]): string => `red-main:${project.repo}:${runId}:${entry}`;
+
+/** Only a first attempt runs again, and only when that cancels no newer run. */
+const mayRunAgain = (verdict: MainCiState['verdict']): verdict is RedMain =>
+  verdict.kind === 'red' && verdict.runAttempt === 1 && !verdict.rechecking && !verdict.newerRun;
+
+/** The one re-run of a red run. Answers why there is no second verdict and will be none, or null. */
+async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTickDeps): Promise<string | null> {
+  if (red.runAttempt > red.attempt && !red.rechecking && !red.newerRun) return 'the second check was cancelled before it finished';
+  if (!mayRunAgain(red)) return null;
+  const key = `${project.repo}:${red.runId}`;
+  const asked = rerunRequests.get(key) ?? 0;
+  if (asked >= MAX_RERUN_REQUESTS) return null;
+  // The verdict is up to 30 s old, and a merge starts a run at once.
+  states.delete(project.key);
+  const { verdict: now } = await (deps.state ?? mainCiState)(project);
+  if (!mayRunAgain(now) || now.runId !== red.runId) return null;
+  try {
+    await (deps.rerunFailedJobs ?? defaultRerunFailedJobs)(project.repo, red.runId);
+    rerunRequests.set(key, MAX_RERUN_REQUESTS);
+    return null;
+  } catch (err) {
+    rerunRequests.set(key, asked + 1);
+    if (asked + 1 >= MAX_RERUN_REQUESTS) return `GitHub did not start the second check (${err instanceof Error ? err.message : String(err)})`;
+    throw err;
+  } finally {
+    states.delete(project.key);
+  }
+}
+
 async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
   if (project.role === 'show') return showProject(project, deps);
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
   const announce = deps.announce ?? defaultAnnounce;
-  const { verdict, recovered } = await (deps.state ?? mainCiState)(project);
+  const { verdict, recovered, settled } = await (deps.state ?? mainCiState)(project);
 
   if (verdict.kind === 'red') {
     seenRed.set(project.key, verdict.sha);
+    clearedEntries.delete(project.key);
     const first = verdict.attempt === 1;
-    const id = `red-main:${project.repo}:${verdict.runId}:${first ? 'first' : 'again'}`;
+    const id = redEntryId(project, verdict.runId, first ? 'first' : 'again');
     if (!recorded.has(id)) {
       const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
       const merges = await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests);
@@ -314,20 +379,29 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
           .catch((err: unknown) => console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`))));
       }
     }
-    // The second attempt is itself the record that this was done.
-    if (first && !verdict.rechecking) {
-      await (deps.rerunFailedJobs ?? defaultRerunFailedJobs)(project.repo, verdict.runId);
-      states.delete(project.key);
+    const unfinished = await checkAgain(project, verdict, deps);
+    const unfinishedId = redEntryId(project, verdict.runId, 'unfinished');
+    if (unfinished && !recorded.has(unfinishedId)) {
+      const said = await announce(unfinishedId, `${project.key}: ${project.branch} is still red since ${verdict.sha.slice(0, 9)}, because ${unfinished}. Overdeck does not start another one. Automatic merges wait until you run the failed jobs again on GitHub, or a pull request that says "Repairs main" merges. ${verdict.url}`, { needsYou: true, link: verdict.url });
+      if (said !== 'failed') recorded.add(unfinishedId);
     }
   } else if (verdict.kind === 'green') {
     const was = seenRed.get(project.key);
     if (was) await announce(`red-main-ended:${project.repo}:${was}`, `${project.key}: ${project.branch} is green again at ${verdict.sha.slice(0, 9)}. Automatic merges go on.`, { needsYou: false });
     seenRed.delete(project.key);
+    // Also after a restart: the entry may be older than this process.
+    if (!clearedEntries.has(project.key)) {
+      clearedEntries.add(project.key);
+      for (const runId of settled) for (const entry of RED_ENTRIES) await (deps.clear ?? defaultClear)(redEntryId(project, runId, entry), `${project.key}: ${project.branch} is green again.`);
+    }
   }
 
   for (const run of recovered) {
     const key = `recovered:${project.repo}:${run.id}`;
-    if (recorded.has(key) || (deps.now ?? Date.now)() - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS) continue;
+    const now = (deps.now ?? Date.now)();
+    if (recorded.has(key) || now - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS || now < (flakyRetryAt.get(key) ?? 0)) continue;
+    // Set before the logs are read, so a write that keeps failing does not load them every minute.
+    flakyRetryAt.set(key, now + FLAKY_RETRY_MS);
     const tests = await failedTests(project.repo, run.id, 1);
     if (tests.length <= MAX_FLAKY_TESTS_PER_RUN) {
       const unwritten: FailedTest[] = [];

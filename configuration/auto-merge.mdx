@@ -331,9 +331,9 @@ minutes without a result the entry is blocked with the reason.
 
 When the CI run of `main` fails, automatic merges wait. **Needs you** names the
 failed tests and the merges since the last green run, and Overdeck runs the failed
-jobs again once. If they pass, merging goes on, and the test that failed first gets
+jobs again once, unless a newer run of `main` is already checking them. If they pass, merging goes on, and the test that failed first gets
 an issue with a count. A pull request that says "Repairs main", or names the failed
-run, merges meanwhile. You can always merge with the Merge button.
+run, merges meanwhile. You can always merge with the Merge button in the project tree.
 
 Overdeck does this only in projects where it merges by itself and where no tracker
 owns the ticket status (`status_owner: tracker`). In every other project it changes

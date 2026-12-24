@@ -849,8 +849,14 @@ flaky-test issue is opened; the activity feed names the test instead.
    changed files near it, then the newest. The author conversation of each merge
    gets the same text.
 3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
-   lets GitHub run only the failed jobs again, once: the attempt number says that
-   it was done. When it fails again, a second entry says that it is no flaky test.
+   lets GitHub run only the failed jobs again, once: the newest attempt number of
+   the run says that it was done. When it fails again, a second entry says that it
+   is no flaky test. Nothing runs again while a newer run of `main` is unfinished:
+   all runs share one concurrency group, so a re-run would cancel the newer run
+   that waits, and that one holds the red commit too and gives the verdict. When
+   the re-run was cancelled and no newer run is left, or GitHub refused it three
+   times, a "Needs you" entry says that a person must start it. The entries leave
+   "Needs you" when `main` is green.
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
    issue "Flaky on main: …" with a count and the runs. It points at issues that
    name the test file already. A closed one is opened again. A repository gets at
@@ -862,8 +868,10 @@ flaky-test issue is opened; the activity feed names the test instead.
    why it waits. Both go on by themselves when `main` is green.
 6. **What still merges.** A pull request that names the run (its number or URL) or
    says "Repairs main" in its title or text, and every merge the operator starts:
-   the Merge button, or `pan merge` from the operator's own shell. The entry names
-   the hold; it is a rule for the pipeline, not an access check.
+   the Merge button in the project tree, or `pan merge` from the operator's own
+   shell. A merge asked for with an API token counts as an agent's. A held car on
+   the merge train card offers only **Cancel**. The hold is a rule for the
+   pipeline, not an access check.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

@@ -9,6 +9,7 @@
  * (`github`, at the `gh` door), whether a session lives, and the message door.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createActivityFeedFold } from '@overdeck/contracts';
 import { eventually } from '../helpers/eventually.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,8 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
       github.calls.push(`POST ${path}`);
       const run = github.runs.find((candidate) => path.includes(`/runs/${candidate.id}/`))!;
       github.failedAttempts.add(`${run.id}/${run.run_attempt}`);
-      Object.assign(run, { status: 'in_progress', conclusion: null, run_attempt: run.run_attempt + 1 });
+      run.run_attempt += 1;
+      joinGroup(run);
       return { stdout: '' };
     }
     // A project that Overdeck only shows costs no read and gets no write.
@@ -60,6 +62,25 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
     throw new Error(`gh is stubbed: ${args.join(' ')}`);
   },
 }));
+
+/** The concurrency group of main, as GitHub documents it: one runs, one waits, and a newcomer cancels the one that waits. */
+function joinGroup(run: Run): void {
+  const others = github.runs.filter((other) => other !== run && other.status !== 'completed');
+  for (const waiting of others.filter((other) => other.status === 'pending')) Object.assign(waiting, { status: 'completed', conclusion: 'cancelled' });
+  Object.assign(run, { status: others.some((other) => other.status === 'in_progress') ? 'pending' : 'in_progress', conclusion: null });
+}
+function finish(id: number, conclusion: string): void {
+  const run = github.runs.find((candidate) => candidate.id === id)!;
+  if (conclusion === 'failure') github.failedAttempts.add(`${run.id}/${run.run_attempt}`);
+  Object.assign(run, { status: 'completed', conclusion });
+  const next = github.runs.find((other) => other.status === 'pending');
+  if (next && !github.runs.some((other) => other.status === 'in_progress')) next.status = 'in_progress';
+}
+function push(id: number, sha: string): void {
+  const run: Run = { id, head_sha: sha, status: 'queued', conclusion: null, run_attempt: 1 };
+  github.runs.unshift(run);
+  joinGroup(run);
+}
 
 /** One project of each kind. Nothing here is a new setting. */
 const PROJECTS: Record<string, string> = {
@@ -90,7 +111,13 @@ const { _resetRedMainForTests, redMainHold, redMainProjectHold, redMainRole, run
 
 let odb: OverdeckTestDb;
 let store: ReturnType<typeof createEventStore>;
-const entries = () => store.readFrom(0).filter((event) => event.type === 'activity.entry').map((event) => event.payload as { message: string; needsYou?: boolean });
+const entries = () => store.readFrom(0).filter((event) => event.type === 'activity.entry').map((event) => event.payload as { message: string; needsYou?: boolean; audience?: string }).filter((entry) => entry.audience !== 'diagnostic');
+/** What Needs you shows. */
+const pinned = () => {
+  const fold = createActivityFeedFold();
+  for (const event of store.readFrom(0)) fold.apply(event as never);
+  return [...fold.rows()].filter((row) => row.needsYou);
+};
 /** The patrol's next look: the shared verdict is 30 s old by then. */
 const look = async () => { vi.setSystemTime(Date.now() + 60_000); await runRedMainTick(); };
 
@@ -165,6 +192,52 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect(github.issues).toEqual([]);
     await eventually(() => expect(messages.sent).toHaveLength(4));
     expect(await redMainHold('PAN-9', 9)).toContain('waits because main is red');
+  });
+
+  it('keeps the runs of main alive: no re-run beside a newer run, and the repair ends the hold', async () => {
+    // Review of #7291: B runs already when A goes red. A re-run of A would wait behind B, be cancelled by the
+    // repair, be asked for again, and cancel the run of the repair. Then nothing would ever turn main green.
+    github.runs = [{ id: 76, head_sha: 'green', status: 'completed', conclusion: 'success', run_attempt: 1 }];
+    push(77, 'red');
+    push(78, 'redB');
+    finish(77, 'failure');
+    await look();
+    expect(entries()[0]!.message).toContain('and a newer run is checking it');
+    push(79, 'repair');
+    await look();
+    finish(78, 'failure');
+    await look();
+    await look();
+    expect(github.calls.filter((call) => call.startsWith('POST'))).toEqual([]);
+    expect(await redMainHold('PAN-9', 9)).toContain('and a newer run is checking it');
+    expect(pinned().length).toBeGreaterThan(0);
+
+    finish(79, 'success');
+    await look();
+    expect(github.runs.find((run) => run.id === 79)).toMatchObject({ conclusion: 'success', run_attempt: 1 });
+    expect(await redMainHold('PAN-9', 9)).toBeNull();
+    expect(pinned()).toEqual([]);
+  });
+
+  it('a re-run that a merge cancels is not tried again: the newer run decides', async () => {
+    await look();
+    push(80, 'other');
+    push(81, 'repair');
+    github.runs.find((run) => run.id === 77)!.status = 'completed';
+    Object.assign(github.runs.find((run) => run.id === 77)!, { conclusion: 'cancelled' });
+    await look();
+    await look();
+    expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
+    expect(entries()).toHaveLength(1);
+
+    // Somebody cancels the newer runs too: now nothing gives a verdict, and a person is told once.
+    for (const id of [80, 81]) Object.assign(github.runs.find((run) => run.id === id)!, { status: 'completed', conclusion: 'cancelled' });
+    await look();
+    _resetRedMainForTests();
+    await look();
+    expect(github.calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1]!.message).toContain('the second check was cancelled before it finished');
   });
 
   it('a cancelled run is not red', async () => {
