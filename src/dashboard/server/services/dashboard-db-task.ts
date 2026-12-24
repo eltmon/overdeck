@@ -76,7 +76,7 @@ export type DashboardDbOperation =
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
-  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index';
+  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index' | 'usage-ledger';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -160,6 +160,7 @@ const workers: Record<WorkerLane, Worker | null> = {
   'conversation-text': null,
   'conversation-vector': null,
   'conversation-index': null,
+  'usage-ledger': null,
 };
 const pending = new Map<string, PendingJob>();
 const sharedJobs = new Map<string, SharedJob>();
@@ -351,8 +352,9 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   // PAN-7161: one outline step reads at most as much as one bounded parse.
   if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
-  // PAN-7176: every line of the cost archive, 5 to 6 s.
-  if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents' || operation === 'rebuildUsageLedger') return 'long';
+  if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
+  // PAN-7176: every line of the cost archive, 5 to 6 s. The cost pages wait for it, so it never queues behind a scan of `long`.
+  if (operation === 'rebuildUsageLedger') return 'usage-ledger';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
   if (operation === 'upgradeConversationSearchIndex') return 'long';
   // PAN-5447: palette chunk search. The vector scan cannot be stopped once

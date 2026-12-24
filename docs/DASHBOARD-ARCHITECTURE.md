@@ -553,7 +553,12 @@ door that does not exist; a real record read door would be a separate change.
   or scan never shares a lane with a lookup that sits on an interactive path (PAN-4312 —
   before this, the polling aggregates shared `read` with `getConversationByName`, so a
   live conversation subscribe could wait behind a 13-second search-stats refresh).
-- Eight lanes, counting the three conversation-search lanes (PAN-5447, PAN-6437). The
+- The `usage-ledger` lane runs `rebuildUsageLedger`, one read of the whole cost archive
+  (PAN-7176). The cost pages wait for it, so it does not queue behind a scan on `long`.
+- A new job needs its case in both `executeInline` (`dashboard-db-task.ts`, Vitest only) and
+  `runJob` (`dashboard-db-worker.ts`, the real server). The type check fails without the
+  second one, and the worker fails a job it does not know.
+- Nine lanes, counting the three conversation-search lanes (PAN-5447, PAN-6437). The
   `conversation-text` lane runs the palette's BM25 scan (`searchConversationBm25`) and
   its live-transcript filter (`filterLiveConversationSessions`). The same lane also runs
   the newest-first recency scan (`searchConversationBm25` with `order: 'recent'`), which

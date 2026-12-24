@@ -77,6 +77,7 @@ export interface UsageLedgerDeps {
 }
 
 interface KeptLedger {
+  /** Raise it when `fold` changes what a row holds or how rows are told apart: kept rows outlive an update. */
   version: 1;
   inode: number;
   /** Everything before it is in `rows`; it is the start of a line. */
