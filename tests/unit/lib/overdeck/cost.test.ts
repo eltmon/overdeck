@@ -162,6 +162,9 @@ describe('CostResolver — one door for all cost reads', () => {
         expect(typeof r.summary).toBe('function');
         expect(typeof r.byIssue).toBe('function');
         expect(typeof r.issueDetail).toBe('function');
+        expect(typeof r.byDay).toBe('function');
+        expect(typeof r.byModel).toBe('function');
+        expect(typeof r.byAgent).toBe('function');
         expect(typeof r.byBackgroundSource).toBe('function');
         expect(typeof r.byProject).toBe('function');
         expect(typeof r.recent).toBe('function');
@@ -172,6 +175,31 @@ describe('CostResolver — one door for all cost reads', () => {
     );
 
     expect(result).toBe(true);
+  });
+
+  it('byAgent returns an array (empty DB returns empty)', async () => {
+    const { dbLayer, busLayer } = makeWiredFakeDb();
+    const layer = CostResolverLive.pipe(
+      Layer.provide(dbLayer),
+      Layer.provide(busLayer),
+    );
+
+    const result = await Effect.runPromise(
+      CostResolver.use((r) => r.byAgent()).pipe(Effect.provide(layer)),
+    );
+
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it('byModel returns an array', async () => {
+    const { dbLayer, busLayer } = makeWiredFakeDb();
+    const layer = CostResolverLive.pipe(Layer.provide(dbLayer), Layer.provide(busLayer));
+
+    const result = await Effect.runPromise(
+      CostResolver.use((r) => r.byModel()).pipe(Effect.provide(layer)),
+    );
+
+    expect(Array.isArray(result)).toBe(true);
   });
 
   it('byIssue returns an array', async () => {
@@ -191,6 +219,17 @@ describe('CostResolver — one door for all cost reads', () => {
 
     const result = await Effect.runPromise(
       CostResolver.use((r) => r.byProject()).pipe(Effect.provide(layer)),
+    );
+
+    expect(Array.isArray(result)).toBe(true);
+  });
+
+  it('byDay returns an array', async () => {
+    const { dbLayer, busLayer } = makeWiredFakeDb();
+    const layer = CostResolverLive.pipe(Layer.provide(dbLayer), Layer.provide(busLayer));
+
+    const result = await Effect.runPromise(
+      CostResolver.use((r) => r.byDay(7)).pipe(Effect.provide(layer)),
     );
 
     expect(Array.isArray(result)).toBe(true);
@@ -230,6 +269,9 @@ describe('CostResolver — one door for all cost reads', () => {
 //   pan cost --week       → CostResolver.summary("week")
 //   pan cost --month      → CostResolver.summary("month")
 //   pan cost issue <id>   → CostResolver.issueDetail(id)
+//   pan cost by-day       → CostResolver.byDay(7)
+//   pan cost by-model     → CostResolver.byModel()
+//   pan cost by-agent     → CostResolver.byAgent()
 //   pan cost by-project   → CostResolver.byProject()
 //   pan cost sync         → CostWriter.reconcile({ source: "wal" })
 //   pan cost budget list  → CostResolver.listBudgets()
@@ -254,7 +296,10 @@ describe('AC2 — no-loss audit: CostResolver covers all pan cost CLI subcommand
         // pan cost issue <id>
         expect(typeof r.issueDetail(makeIssueId('PAN-1'))).toBe('object');
 
-        // pan cost by-project
+        // pan cost by-day / by-model / by-agent / by-project
+        expect(typeof r.byDay(7)).toBe('object');
+        expect(typeof r.byModel()).toBe('object');
+        expect(typeof r.byAgent()).toBe('object');
         expect(typeof r.byProject()).toBe('object');
 
         // pan cost background
