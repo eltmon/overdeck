@@ -430,8 +430,6 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/CommandDeck/styles/command-deck.module.css', site: 'active fork step', reason: 'Shown only while a conversation is forked.' },
   { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the nine pages.' },
   { file: 'components/drawer/DrawerSecondaryPanels.tsx', site: 'work entry', reason: 'On the Activity tab; the Overview tab draws the same entries in the rail.' },
-  { file: 'components/xbrief/XBriefItemCard.tsx', site: 'running item', reason: 'On the Plan tab in list view.' },
-  { file: 'components/xbrief/XBriefHeader.tsx', site: 'running plan badge', reason: 'On the Plan tab in list view.' },
   { file: 'components/simple/parts.tsx', site: 'success button', reason: 'Simple mode only.' },
   { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone page shows the Needs you tab.' },
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
