@@ -4897,8 +4897,14 @@ running is skipped and logged, never stacked.
         branch that was kept does not count.
       - One of these reads failed.
 
-      The issue page gets one `timeline` entry with the reasons and what to
-      do; other reasons post again. A failed read is only logged. The routine
+      GitHub itself does not close these issues: a merge by the App's bot
+      leaves the issues its pull request says it closes open. The App needs
+      only `issues: read` (see `configuration/github-app.mdx`), and in this
+      repository none of 221 such merges closed one.
+
+      The issue gets one `timeline` entry with the reasons and what to do, and
+      the issue page's status line shows it instead of "Wrapping up"
+      (`StatusNarrative.tsx`); other reasons post again. A failed read is only logged. The routine
       looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so

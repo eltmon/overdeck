@@ -5,6 +5,8 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
+import { CLOSE_OUT_HOLD_ACTIVITY_PREFIX } from '@overdeck/contracts'
+import { useIssueTimeline } from '../../activityFeed/useIssueTimeline'
 import {
   useIssueCheckRunsQuery,
   type IssueCheckRunsResponse,
@@ -42,8 +44,10 @@ export function deriveNarrative(args: {
   plan: PlanCounts | undefined
   workRunning: boolean
   trackerClosed?: boolean
+  /** PAN-7259: why automatic close-out leaves a merged issue open, and what to do. */
+  closeOutHold?: { text: string; details: string | null }
 }): NarrativeModel {
-  const { hasPlan, issue, ci, plan, workRunning, trackerClosed } = args
+  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, closeOutHold } = args
   const summary = ci?.summary
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
@@ -71,6 +75,13 @@ export function deriveNarrative(args: {
         next: issue.ticket.closedOut
           ? `The ticket is ${ticketStatusText(issue.ticket)}. Nothing needs you.`
           : `The ticket is ${ticketStatusText(issue.ticket)}. Close out cleans up the workspace and leaves the ticket alone.`,
+        needsYou: false,
+      }
+    }
+    if (closeOutHold) {
+      return {
+        headline: 'Merged, but the issue is not finished',
+        next: [closeOutHold.text, closeOutHold.details].filter(Boolean).join('. '),
         needsYou: false,
       }
     }
@@ -153,7 +164,11 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const items = plan.data?.plan?.items ?? []
   const counts = planCountsOf(items)
 
-  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed })
+  // Read only for a merged issue that is still open; the history is newest first.
+  const { entries } = useIssueTimeline(issue?.state === 'merged' && !trackerClosed ? issueId : null)
+  const closeOutHold = entries.find((entry) => entry.id.startsWith(CLOSE_OUT_HOLD_ACTIVITY_PREFIX))
+
+  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, closeOutHold })
 
   const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
   if (part === 'next') return nextLine

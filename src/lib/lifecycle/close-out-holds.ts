@@ -132,14 +132,11 @@ async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[
     own.push(...await listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
   }
   if (own.some((pr) => counts(pr) && isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId))) return [];
-  const named = own.map((pr) => `#${pr.number}`).join(', ');
+  const named = own.filter(counts).map((pr) => `#${pr.number}`).join(', ');
   return [{
     kind: 'partial',
-    text: closedOutAt !== null
-      ? `no pull request that closes ${issueId} has merged since it was last closed out`
-      : named
-      ? `no merged pull request closes ${issueId}: ${named} merged without closing it`
-      : `no merged pull request closes ${issueId}`,
+    text: `no ${closedOutAt === null ? 'merged pull request closes' : 'pull request merged since the last close-out closes'} ${issueId}`
+      + (named ? `: ${named} merged without closing it` : ''),
   }];
 }
 

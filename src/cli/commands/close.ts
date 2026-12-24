@@ -304,7 +304,7 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
   // An abandoned or residue issue is closed without landed work on purpose.
   if (!abandonReason && !residueReason) {
     const { closeOutWarnings } = await import('../../lib/lifecycle/close-out-warnings.js');
-    for (const warning of await closeOutWarnings(ctx)) console.error(chalk.yellow(`Warning: ${warning}`));
+    for (const warning of await closeOutWarnings(ctx, canonicalState === 'done' || canonicalState === 'canceled')) console.error(chalk.yellow(`Warning: ${warning}`));
   }
 
   // Confirmation

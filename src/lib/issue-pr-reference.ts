@@ -13,8 +13,12 @@ export function issueReferenceLine(issueId: string): string {
   return `**Issue:** #${extractNumber(issueId) ?? issueId}`;
 }
 
-/** "Part of #7191 and #7178": the pull request delivers a part of each named issue. */
-const PART_OF = /\bpart(?:\s+\w+)?\s+of\s+((?:(?:[a-z]+-|#)\d+|[\s,&]|\band\b)+)/gi;
+/**
+ * "Part of #7191 and #7178": the pull request delivers a part of each named
+ * issue. It opens a line or a sentence; a text that quotes another pull request
+ * ("Part of #7176") says nothing about its own.
+ */
+const PART_OF = /(?:^|[.!?:;)]\s+)(?:[-*>]\s+)?(?:\*\*)?part(?:\s+\w+)?\s+of\s+((?:(?:[a-z]+-|#)\d+|[\s,&]|\band\b)+)/gim;
 
 /** Whether the body calls itself a part of the issue: "Part of #n", "Part 1 of PAN-n". */
 export function saysPartOfIssue(body: string, issueId: string): boolean {

@@ -49,7 +49,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import type { ActivityAudience } from '@overdeck/contracts';
+import { CLOSE_OUT_HOLD_ACTIVITY_PREFIX, type ActivityAudience } from '@overdeck/contracts';
 import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
@@ -196,7 +196,7 @@ async function announceHolds(issueId: string, holds: readonly CloseOutHold[], de
   // A read that failed says nothing about the issue: it is logged, and the next scan reads again.
   const reasons = holds.filter((hold) => hold.kind !== 'unreadable').map((hold) => hold.text);
   if (reasons.length > 0) {
-    await deps.announce(`auto-close-out-hold:${issueId}:${[...reasons].sort().join('|')}`, {
+    await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${[...reasons].sort().join('|')}`, {
       level: 'info',
       audience: 'timeline',
       message: `Automatic close-out leaves ${issueId} open: ${reasons.join('; ')}`,

@@ -30,14 +30,17 @@ const defaultDeps: CloseOutWarningDeps = {
   unfinishedConversations: unfinishedHandoffSuccessors,
 };
 
-/** One line per thing that is not finished or would be lost. Never throws: a check that fails is a warning. */
-export async function closeOutWarnings(ctx: LifecycleContext, overrides: Partial<CloseOutWarningDeps> = {}): Promise<string[]> {
+/**
+ * One line per thing that is not finished or would be lost. An issue that is closed already is not asked
+ * whether it is finished. Never throws: a check that fails is a warning.
+ */
+export async function closeOutWarnings(ctx: LifecycleContext, issueClosed = false, overrides: Partial<CloseOutWarningDeps> = {}): Promise<string[]> {
   const deps: CloseOutWarningDeps = { ...defaultDeps, ...overrides };
   const check = async (what: string, load: () => Promise<string[]>): Promise<string[]> => load()
     .catch((error: unknown) => [`could not check ${what}: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`]);
 
   const [holds, workspace, conversations] = await Promise.all([
-    check('whether the issue is finished', async () => (await deps.readHolds(ctx)).map((hold) => hold.text)),
+    check('whether the issue is finished', async () => (issueClosed ? [] : await deps.readHolds(ctx)).map((hold) => hold.text)),
     check('the workspace', async () => {
       const path = await deps.deletedWorkspace(ctx);
       if (!path) return [];

@@ -221,7 +221,7 @@ describe('which merged pull request finishes an issue', () => {
 
   it('does not count a pull request that merged before the issue was last closed out', async () => {
     const options = { closing: [7300], branches };
-    expect(await holds([PR_7227], { ...options, closedOutAt: at('08:00:24.000') })).toEqual(['partial: no pull request that closes PAN-7176 has merged since it was last closed out']);
+    expect(await holds([PR_7227], { ...options, closedOutAt: at('08:00:24.000') })).toEqual(['partial: no pull request merged since the last close-out closes PAN-7176']);
     expect(await holds([PR_7227], { ...options, closedOutAt: at('05:00:00.000') })).toEqual([]);
   });
 
@@ -234,6 +234,9 @@ describe('which merged pull request finishes an issue', () => {
     expect(saysPartOfIssue('Part 1 of PAN-7164: no request hangs.', 'PAN-7164')).toBe(true);
     expect(saysPartOfIssue('Part of #7191. See #7178.', 'PAN-7178')).toBe(false);
     expect(saysPartOfIssue('Part of #71910', 'PAN-7191')).toBe(false);
+    // #7261 quotes the text of #7227; it is no part of #7176 itself.
+    expect(saysPartOfIssue('closed #7176 after #7227 ("Part of #7176") and archived', 'PAN-7176')).toBe(false);
+    expect(saysPartOfIssue('Intro.\n\n- **Part of #7176**', 'PAN-7176')).toBe(true);
     expect(isPlanPullRequestBody('**Issue:** #7239\r\n\r\n## Acceptance Criteria', 'PAN-7239')).toBe(true);
   });
 });
@@ -353,13 +356,16 @@ describe('pan close', () => {
   it('names what is not finished and what would be lost, and never throws', async () => {
     const { project, own } = repository();
     writeFileSync(join(own, 'new.txt'), 'x\n');
-    const warnings = await closeOutWarnings({ ...CTX, projectPath: project }, {
-      readHolds: (ctx) => readCloseOutHolds(ctx, github([PR_7227])),
+    const deps = {
+      readHolds: (ctx: typeof CTX) => readCloseOutHolds(ctx, github([PR_7227])),
       deletedWorkspace: async () => own,
-      git: async (args, cwd) => git(cwd, ...args),
+      git: async (args: string[], cwd: string) => git(cwd, ...args),
       unfinishedConversations: async () => { throw new Error('database is locked'); },
-    });
-    expect(warnings).toEqual([
+    } as unknown as Parameters<typeof closeOutWarnings>[2];
+    const ctx = { ...CTX, projectPath: project };
+    // An issue that is closed already is not asked whether it is finished.
+    expect(await closeOutWarnings(ctx, true, deps)).toHaveLength(2);
+    expect(await closeOutWarnings(ctx, false, deps)).toEqual([
       'no merged pull request closes PAN-7176: #7227 merged without closing it',
       `the workspace ${own}, which close-out deletes, has 1 uncommitted or untracked paths`,
       'could not check the conversations of the issue: database is locked',
