@@ -21,7 +21,8 @@
  */
 import { WS_METHODS, bucketRequestStatus, type SendConversationMessageResult } from '@overdeck/contracts';
 import { reportRequestFailure } from './requestFailures';
-import { getTransport, messageSocketBoot, noteMessageSocketBoot } from './wsTransport';
+import { messageSocketBoot, noteMessageSocketBoot } from './messageSocket';
+import { getTransport } from './wsTransport';
 
 export const SOCKET_ANSWER_MS = 3_000;
 

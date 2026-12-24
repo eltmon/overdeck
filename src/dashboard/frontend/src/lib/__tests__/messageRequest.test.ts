@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestMessage, SOCKET_ANSWER_MS } from '../messageRequest';
+import { setMessageSocketBoot } from '../messageSocket';
 
-let boot: string | null = 'boot-1';
 const requestOnOpenSocket = vi.hoisted(() => vi.fn(() => null));
 vi.mock('../wsTransport', () => ({
   getTransport: () => ({ requestOnOpenSocket }),
-  messageSocketBoot: () => boot,
-  noteMessageSocketBoot: (id: string) => { boot = id; },
 }));
 
 const ROUTE = '/api/conversations/a/message';
@@ -17,7 +15,7 @@ let posts: Post[];
 beforeEach(() => {
   vi.useFakeTimers();
   posts = [];
-  boot = 'boot-1';
+  setMessageSocketBoot('boot-1');
   requestOnOpenSocket.mockClear();
   vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
@@ -99,7 +97,7 @@ describe('requestMessage', () => {
     send('conv-a');
     expect(requestOnOpenSocket).toHaveBeenCalledTimes(1);
     send('@studio/conv-a');
-    boot = null;
+    setMessageSocketBoot(null);
     send('conv-a');
     expect(requestOnOpenSocket).toHaveBeenCalledTimes(1);
     expect(posts).toHaveLength(3);
@@ -107,7 +105,7 @@ describe('requestMessage', () => {
 
   it('names the process the message went to, though the page signed in to another one before the socket closed', async () => {
     const { close } = start();
-    boot = 'boot-2';
+    setMessageSocketBoot('boot-2');
     close();
     await settle();
     expect(posts[0]!.body['sentToBoot']).toBe('boot-1');
