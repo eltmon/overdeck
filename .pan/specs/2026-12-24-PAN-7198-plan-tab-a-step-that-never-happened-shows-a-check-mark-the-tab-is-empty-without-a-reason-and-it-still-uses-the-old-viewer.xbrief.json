@@ -4,17 +4,17 @@
     "created": "2026-12-24T04:05:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7198: Plan tab: skipped phases, a reason when there is no plan, and the new xBRIEF viewer",
-    "updated": "2026-12-24T04:10:54.628Z"
+    "updated": "2026-12-24T04:12:05.127Z"
   },
   "plan": {
     "id": "pan-7198",
     "title": "Plan tab: a step that never happened shows a check mark, the tab is empty without a reason, and it still uses the old viewer",
-    "status": "proposed",
+    "status": "running",
     "uid": "e5ed4413-2ddf-468a-af74-4313169241d3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T04:05:00.000Z",
-    "updated": "2026-12-24T04:10:54.628Z",
+    "updated": "2026-12-24T04:12:05.127Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7198",
@@ -1670,5 +1670,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
