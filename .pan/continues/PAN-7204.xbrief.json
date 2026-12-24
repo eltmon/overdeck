@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:57:05.593Z",
+  "updated": "2026-12-24T04:57:09.844Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,9 +250,22 @@
       "doneAt": "2026-12-24T04:57:04.710Z"
     },
     "bar-shortcuts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T04:57:05.593Z"
+      "claimedAt": "2026-12-24T04:57:05.593Z",
+      "doneAt": "2026-12-24T04:57:09.843Z"
+    },
+    "bar-shortcuts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:57:09.843Z"
+    },
+    "bar-shortcuts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:57:09.843Z"
+    },
+    "bar-shortcuts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:57:09.843Z"
     }
   }
 }
