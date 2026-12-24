@@ -733,7 +733,7 @@ async function computeResourceAllocatedIssues(
       if (outcome.status !== 'fulfilled') continue;
       for (const [issueId, derived] of outcome.value) {
         const issue = issueMap.get(issueId);
-        if (issue) issue.state = derived.state;
+        if (issue) issue.state = derived.trackerUnknown && derived.state === 'backlog' ? null : derived.state;
       }
     }
   }

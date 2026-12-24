@@ -985,3 +985,63 @@ describe('batch door skips reads the derivation ignores (PAN-6480)', () => {
     }
   });
 });
+
+describe('the stored-merged-PR fallback, batch door (PAN-7130)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-stored-pr-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('(ac5) calls the reader once for a whole batch of candidate issues', async () => {
+    const ids = Array.from({ length: 100 }, (_, index) => `PAN-${9100 + index}`);
+    const readStoredMergedPrs = vi.fn(async () => new Map());
+
+    await loadIssueStatesForProject(projectPath, ids, {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(readStoredMergedPrs).toHaveBeenCalledTimes(1);
+    expect(readStoredMergedPrs).toHaveBeenCalledWith(projectPath, ids);
+  });
+
+  it('(ac3) reads no stored PR and derives the same state as before when no reader is passed', async () => {
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-9300'], {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null,
+    });
+
+    expect(states.get('PAN-9300')?.pr).toBeUndefined();
+    expect(states.get('PAN-9300')?.state).toBe('backlog');
+  });
+
+  it('derives merged from a stored merged PR for an unknown-tracker issue the listing missed', async () => {
+    const storedPr = {
+      url: 'https://github.com/eltmon/overdeck/pull/99', number: 99, reviewState: 'none' as const,
+      checks: 'green' as const, mergeable: null, merged: true, headRef: 'feature/pan-9400',
+    };
+    const readStoredMergedPrs = vi.fn(async () => new Map([['PAN-9400', { pr: storedPr, title: 'Stored title' }]]));
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-9400'], {
+      panes: [], listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(states.get('PAN-9400')?.state).toBe('merged');
+    expect(states.get('PAN-9400')?.pr?.merged).toBe(true);
+  });
+
+  it('never passes an open issue to the reader', async () => {
+    const readStoredMergedPrs = vi.fn(async () => new Map());
+
+    await loadIssueStatesForProject(projectPath, ['PAN-9500'], {
+      panes: [], issues: openIssues(['PAN-9500']), listPullRequests: async () => [], readBranch: async () => null, readStoredMergedPrs,
+    });
+
+    expect(readStoredMergedPrs).toHaveBeenCalledWith(projectPath, []);
+  });
+});

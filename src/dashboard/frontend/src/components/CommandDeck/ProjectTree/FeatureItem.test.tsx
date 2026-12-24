@@ -660,7 +660,8 @@ describe('FeatureItem', () => {
     localStorage.setItem('mc-feature-expanded:PAN-821', 'true');
     renderFeature(
       <FeatureItem
-        feature={makeFeature({ stateLabel: 'Allocated', state: 'working' })}
+        // PAN-7130: "Working" needs a live agent; a live session supplies one.
+        feature={makeFeature({ stateLabel: 'Allocated', state: 'working', sessions: [makeSession()] })}
         isSelected={false}
         onSelect={() => {}}
       />,
