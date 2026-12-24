@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-24T16:52:28.474Z",
+  "updated": "2026-12-24T16:52:29.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "project-sidebar.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:52:28.473Z"
+    },
+    "measure-and-document": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7355",
+      "claimedAt": "2026-12-24T16:52:29.460Z"
     }
   }
 }
