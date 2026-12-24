@@ -73,6 +73,18 @@ export interface TrainIo {
   moveWorkspace: typeof moveWorkspace;
 }
 
+/** `git patch-id --stable` of `git diff base head`; empty when the diff is. */
+export async function gitPatchId(cwd: string, base: string, head: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  if (!SHA_RE.test(base) || !SHA_RE.test(head)) throw new Error(`patch-id needs full shas, got ${base}..${head}`);
+  const { stdout } = await execAsync(`git diff ${base} ${head} | git patch-id --stable`, {
+    cwd,
+    encoding: 'utf-8',
+    ...(env ? { env } : {}),
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return stdout.trim().split(/\s+/)[0] ?? '';
+}
+
 const defaultIo: TrainIo = {
   withDeftInstallLifted,
   withPrivateWorktree,
@@ -99,16 +111,7 @@ const defaultIo: TrainIo = {
   evaluateGate: async (issueId) => (await import('./merge-gate.js')).evaluateIssueMergeGate(issueId),
   waitsForBatch: async (issueId) => (await import('./auto-merge-eligibility.js')).issueWaitsForBatch(issueId),
   reviewRequester: getGuardedReviewRequester,
-  patchId: async (cwd, base, head, env) => {
-    if (!SHA_RE.test(base) || !SHA_RE.test(head)) throw new Error(`patch-id needs full shas, got ${base}..${head}`);
-    const { stdout } = await execAsync(`git diff ${base} ${head} | git patch-id --stable`, {
-      cwd,
-      encoding: 'utf-8',
-      ...(env ? { env } : {}),
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout.trim().split(/\s+/)[0] ?? '';
-  },
+  patchId: gitPatchId,
   readFacts: async (issueId) => (await import('./pr-facts.js')).getPrFacts(
     issueId,
     {},
