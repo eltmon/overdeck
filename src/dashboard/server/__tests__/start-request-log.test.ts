@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { createServer, get, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { NodeHttpServer } from '@effect/platform-node';
+import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
 import { Effect, Exit, Layer, Scope } from 'effect';
 import { HttpRouter, HttpServer, HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
