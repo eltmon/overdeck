@@ -36,7 +36,7 @@ import { enqueueConversationSend, resetConversationSendQueues } from './composer
 import { create } from 'zustand';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
 import { ATTACHMENT_ACCEPT, classifyAttachmentKind } from './attachmentTypes';
-import { cancelUpload, deleteUpload, enqueueUploads, resetUploads, type PendingAttachment } from './composerUploads';
+import { cancelUpload, deleteUpload, enqueueUploads, resetUploads, type AttachmentPatch, type PendingAttachment } from './composerUploads';
 
 export type { FailedMessage } from '../components/chat/chat-types';
 export type { PendingAttachment } from './composerUploads';
@@ -200,6 +200,8 @@ interface ComposerStore {
   enqueueAttachments(conversationName: string, files: File[]): { rejected: File[] };
   /** Patch a single pending attachment (used by the upload pump). */
   updateAttachment(conversationName: string, id: string, patch: Partial<PendingAttachment>): void;
+  /** Retry on a failed card: upload the same file again. */
+  retryAttachment(conversationName: string, id: string): void;
   /** Remove one attachment (the ✕ button): revokes its preview and deletes its server upload. */
   removeAttachment(conversationName: string, id: string): void;
   /** Drop all of a conversation's attachments after a successful send: revokes previews
@@ -354,6 +356,11 @@ async function releaseHeldMessages(conversationName: string): Promise<void> {
   }
 }
 
+/** The upload queue reports every change here. */
+function applyUploadPatch(attachment: PendingAttachment, patch: AttachmentPatch): void {
+  useComposerStore.getState().updateAttachment(attachment.conversationName, attachment.id, patch);
+}
+
 export const useComposerStore = create<ComposerStore>((set, get) => ({
   byConversation: {},
 
@@ -391,8 +398,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
         attachments: [...s.attachments, ...accepted],
       })),
     }));
-    enqueueUploads(accepted, (attachment, patch) =>
-      get().updateAttachment(attachment.conversationName, attachment.id, patch));
+    enqueueUploads(accepted, applyUploadPatch);
     return { rejected };
   },
 
@@ -403,6 +409,13 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
         attachments: s.attachments.map((attachment) => (attachment.id === id ? { ...attachment, ...patch } : attachment)),
       })),
     })),
+
+  retryAttachment: (conversationName, id) => {
+    const attachment = getConversationAttachments(conversationName).find((candidate) => candidate.id === id);
+    if (!attachment?.error || attachment.retryable === false) return;
+    get().updateAttachment(conversationName, id, { error: null, upload: { phase: 'queued', percent: null } });
+    enqueueUploads([attachment], applyUploadPatch);
+  },
 
   removeAttachment: (conversationName, id) => {
     const slice = get().byConversation[conversationName];

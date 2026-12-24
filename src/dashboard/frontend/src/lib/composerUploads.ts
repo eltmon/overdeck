@@ -1,6 +1,6 @@
 /**
  * composerUploads — uploads the message box's attachments, at most three at a
- * time (PAN-7160, moved out of composerStore).
+ * time, with one automatic retry (PAN-7160). One attempt is `attachmentUpload.ts`.
  *
  * Module-level, so an upload survives a pane unmount (PAN-1591 renders only the
  * active pane). It reports every state change through the callback given to
@@ -9,6 +9,7 @@
 import { attachmentEndpoint } from './attachmentEndpoint';
 import type { AttachmentKind } from './attachmentTypes';
 import { UploadError, uploadAttachmentOnce } from './attachmentUpload';
+import { isServerWriteBlocked, probeServerHealth } from './connectionState';
 
 export interface PendingAttachment {
   id: string;
@@ -76,6 +77,8 @@ interface UploadJob {
 }
 
 const MAX_CONCURRENT_UPLOADS = 3;
+const SERVER_POLL_MS = 2_000;
+const SERVER_WAIT_MS = 60_000;
 const queue: UploadJob[] = [];
 const running = new Set<UploadJob>();
 
@@ -101,10 +104,62 @@ function runAttempt({ attachment, onChange, controller }: UploadJob, phase: Uplo
   });
 }
 
+/**
+ * Whether a failed first attempt is repeated. A proxy answers 502, 503 and 504
+ * while the dashboard restarts, so they count as a lost connection. 429 is not
+ * repeated: the limit lasts a minute and another try would only use it up.
+ */
+function autoRetryRule(err: unknown): 'now' | 'when-back' | 'none' {
+  if (!(err instanceof UploadError)) return 'none';
+  if (err.kind === 'stalled') return isServerWriteBlocked() ? 'when-back' : 'now';
+  if (err.kind === 'connection') return 'when-back';
+  if (err.kind === 'http' && (err.status === 502 || err.status === 503 || err.status === 504)) return 'when-back';
+  return 'none';
+}
+
+/** Resolves after `ms`, or at once when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+/** Waits for the server to answer again. False when it did not, or the upload was cancelled. */
+async function waitForServer(signal: AbortSignal): Promise<boolean> {
+  const deadline = Date.now() + SERVER_WAIT_MS;
+  while (Date.now() < deadline) {
+    await pause(SERVER_POLL_MS, signal);
+    if (signal.aborted) return false;
+    if (await probeServerHealth()) return !signal.aborted;
+  }
+  return false;
+}
+
+/** The first attempt and, where the rule allows, one more. */
+async function uploadWithRetry(job: UploadJob): Promise<string> {
+  try {
+    return await runAttempt(job, 'uploading');
+  } catch (err) {
+    const rule = autoRetryRule(err);
+    if (rule === 'none') throw err;
+    if (rule === 'when-back') {
+      job.onChange(job.attachment, { upload: { phase: 'reconnecting', percent: null } });
+      if (!(await waitForServer(job.controller.signal))) throw err;
+    }
+  }
+  return runAttempt(job, 'retrying');
+}
+
 async function runJob(job: UploadJob): Promise<void> {
   const { attachment, onChange, controller: { signal } } = job;
   try {
-    const serverPath = await runAttempt(job, 'uploading');
+    const serverPath = await uploadWithRetry(job);
     // Removed in the instant the upload finished: the stored file is an orphan.
     if (signal.aborted) deleteUpload(attachment.conversationName, serverPath);
     else onChange(attachment, { serverPath, error: null, upload: null });

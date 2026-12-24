@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getConversationAttachments, resetComposerStore, useComposerStore } from '../composerStore';
+import { useConnectionState } from '../connectionState';
 import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr';
 
 const CONV = 'conv-uploads';
@@ -100,5 +101,128 @@ describe('removing a card', () => {
       method: 'POST', body: JSON.stringify({ path: '/tmp/a.txt' }),
     }));
     expect(getConversationAttachments(CONV)).toEqual([]);
+  });
+});
+
+describe('automatic retry', () => {
+  /** `/api/health` gives these answers in turn, then the last one again. */
+  function stubHealth(...answers: boolean[]) {
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toBe('/api/health');
+      const up = answers.length > 1 ? answers.shift() : answers[0];
+      return up ? Response.json({ status: 'ok' }) : new Response('<html>Bad gateway</html>', { status: 502 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  afterEach(() => useConnectionState.setState({ serverReachable: true }));
+
+  it('sends a stalled upload once more, at once', async () => {
+    add('a.txt');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(xhrs()).toHaveLength(2);
+    expect(card('a.txt').upload).toEqual({ phase: 'retrying', percent: null });
+    xhrs()[1]!.progress(42, 100);
+    expect(card('a.txt').upload).toEqual({ phase: 'retrying', percent: 42 });
+    xhrs()[1]!.respond(200, '{"path":"/tmp/a.txt"}');
+    await tick();
+    expect(card('a.txt')).toMatchObject({ serverPath: '/tmp/a.txt', error: null, upload: null });
+  });
+
+  it('fails after the second stall, at 30 s, with two requests', async () => {
+    add('a.txt');
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(card('a.txt').error).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(card('a.txt')).toMatchObject({ error: 'No progress for 15 seconds', retryable: true, upload: null });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(xhrs()).toHaveLength(2);
+  });
+
+  it('waits for the server after a lost connection, then sends again', async () => {
+    const health = stubHealth(false, false, true);
+    add('a.txt');
+    xhrs()[0]!.fail();
+    await tick();
+    expect(card('a.txt').upload).toEqual({ phase: 'reconnecting', percent: null });
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(health).toHaveBeenCalledTimes(2);
+    expect(xhrs()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(xhrs()).toHaveLength(2);
+    xhrs()[1]!.respond(200, '{"path":"/tmp/a.txt"}');
+    await tick();
+    expect(card('a.txt').serverPath).toBe('/tmp/a.txt');
+  });
+
+  it('waits for the server when an upload stalls in degraded mode', async () => {
+    stubHealth(true);
+    useConnectionState.setState({ serverReachable: false });
+    add('a.txt');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(card('a.txt').upload?.phase).toBe('reconnecting');
+    expect(xhrs()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(xhrs()).toHaveLength(2);
+  });
+
+  it('gives up after 60 s when the server stays away', async () => {
+    stubHealth(false);
+    add('a.txt');
+    xhrs()[0]!.fail();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(card('a.txt').error).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(card('a.txt')).toMatchObject({ error: 'The connection to Overdeck was lost', retryable: true });
+    expect(xhrs()).toHaveLength(1);
+  });
+
+  it('sends nothing more when the card is removed during the wait', async () => {
+    const health = stubHealth(true);
+    add('a.txt');
+    xhrs()[0]!.fail();
+    await tick();
+    useComposerStore.getState().removeAttachment(CONV, card('a.txt').id);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(health).not.toHaveBeenCalled();
+    expect(xhrs()).toHaveLength(1);
+  });
+
+  it.each([[500, 1], [429, 1], [502, 2], [503, 2], [504, 2]])('after a %i answer makes %i request(s)', async (status, requests) => {
+    stubHealth(true);
+    add('a.txt');
+    xhrs()[0]!.respond(status, '');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(xhrs()).toHaveLength(requests);
+  });
+});
+
+describe('retryAttachment', () => {
+  const retry = () => useComposerStore.getState().retryAttachment(CONV, card('a.txt').id);
+
+  it('uploads the same file again, with a new automatic retry', async () => {
+    add('a.txt');
+    xhrs()[0]!.respond(500, '');
+    await tick();
+    retry();
+    expect(card('a.txt')).toMatchObject({ error: null, upload: { phase: 'uploading', percent: null } });
+    expect(xhrs()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(xhrs()).toHaveLength(3);
+    xhrs()[2]!.respond(200, '{"path":"/tmp/a.txt"}');
+    await tick();
+    expect(card('a.txt').serverPath).toBe('/tmp/a.txt');
+  });
+
+  it('does nothing for a refused file or a running upload', async () => {
+    add('a.txt');
+    retry();
+    expect(xhrs()).toHaveLength(1);
+    xhrs()[0]!.respond(400, '{"error":"Unsupported file"}');
+    await tick();
+    retry();
+    expect(xhrs()).toHaveLength(1);
+    expect(card('a.txt').error).toBe('Unsupported file');
   });
 });
