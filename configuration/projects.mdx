@@ -614,8 +614,18 @@ Squash and push from the workspace, or from any clone, to the issue's own branch
 # a soft reset to origin/main would also undo everything merged since.
 git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
 git -C <workspace> commit -m "feat: <the change>"
-git -C <workspace> push --force origin HEAD:feature/<issue>
-# or, from another checkout of the branch, the same three steps there.
+# Copy this line from pan done or the Needs you card: it carries the branch tip pan done saw.
+git -C <workspace> push --force-with-lease=feature/<issue>:<tip> origin HEAD:feature/<issue>
+```
+
+The `--force-with-lease` lets your squash replace the per-item commits, but refuses the push when someone has pushed to the branch since `pan done` ran, so their commits are never overwritten. `<tip>` is empty when origin has no branch yet. If origin already has commits the workspace lacks when the agent runs `pan done`, it refuses and asks the agent to merge them first.
+
+To squash in another checkout, fetch the agent's local commits from the workspace first, since they are not on origin yet:
+
+```bash
+git fetch <workspace> feature/<issue>
+git switch -C feature/<issue> FETCH_HEAD
+# then the same reset, commit and push as above, without -C <workspace>
 ```
 
 Then open the pull request. Overdeck notices the push within a few minutes, keeps the per-item commits under `refs/overdeck/local/<issue>/`, resets the workspace to your commit, links the pull request and starts verification and review. After review feedback the agent commits locally and runs `pan done` again, and you push again.
@@ -628,8 +638,10 @@ While the setting is on, Overdeck refuses `pan task push`, the agent's `git push
 git -C <workspace> reset --soft "$(git -C <workspace> merge-base HEAD origin/main)"
 git -C <workspace> restore --staged -- .pan
 git -C <workspace> commit -m "feat: <the change>"
-git -C <workspace> push --force origin HEAD:feature/<issue>
+git -C <workspace> push --force-with-lease=feature/<issue>:<tip> origin HEAD:feature/<issue>
 ```
+
+Curated project memory under `.overdeck/memory/` is the issue's work, not an Overdeck file: commit it with the change.
 
 ## Customer feedback
 
