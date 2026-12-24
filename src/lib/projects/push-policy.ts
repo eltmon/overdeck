@@ -63,7 +63,14 @@ export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): Pus
       }
     };
     if (parsePushPolicy(project(home.projectKey)?.push_policy, home.projectKey) === 'operator') return 'operator';
-    const memberKeys = ((deps.readMembers ?? readIssueMembersSync)(issueId)?.members ?? []).map((member) => member.key);
+    // A membership record that cannot be read leaves the home project's answer; every spanning-issue door
+    // reads the same record and refuses on it (`hasRegisteredMembers`), so nothing pushes through that gap.
+    let memberKeys: string[] = [];
+    try {
+      memberKeys = ((deps.readMembers ?? readIssueMembersSync)(issueId)?.members ?? []).map((member) => member.key);
+    } catch (error) {
+      console.warn(`PAN-7128: could not read the member projects of ${issueId}; using the home project's push policy: ${error instanceof Error ? error.message : String(error)}`);
+    }
     return memberKeys.some((key) => parsePushPolicy(project(key)?.push_policy, key) === 'operator') ? 'operator' : 'agent';
   } catch (error) {
     console.warn(

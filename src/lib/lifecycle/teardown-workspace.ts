@@ -28,6 +28,7 @@ import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
@@ -449,8 +450,10 @@ async function deleteBranchesImpl(
     else details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`);
   }
 
-  // Delete remote branch
-  if (!adopted) {
+  // Delete remote branch. PAN-7128: the operator owns an operator-push issue's remote branch.
+  const operatorPush = operatorPushRefusal(issueLower.toUpperCase()) !== null;
+  if (operatorPush && !adopted) details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+  if (!adopted && !operatorPush) {
     try {
       await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
       details.push(`Deleted remote branch ${branchName}`);
@@ -552,7 +555,9 @@ async function deleteStrikeBranchImpl(
       } catch {
         remoteMerged = false;
       }
-      if (remoteMerged) {
+      if (remoteMerged && operatorPushRefusal(issueLower.toUpperCase())) {
+        details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+      } else if (remoteMerged) {
         await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
         details.push(`Deleted remote branch ${branchName}`);
       } else {

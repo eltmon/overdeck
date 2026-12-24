@@ -78,12 +78,13 @@ describe('issuePushPolicy', () => {
     expect(issuePushPolicy('ACME-1', { load: () => config, readMembers: noMembers })).toBe('agent');
   });
 
-  it('returns operator when the membership record cannot be read', () => {
+  it("uses the home project's policy when the membership record cannot be read", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const readMembers = () => {
       throw new Error('the record is not valid JSON');
     };
-    expect(issuePushPolicy('ACME-1', { load: () => configWith(undefined), readMembers })).toBe('operator');
+    expect(issuePushPolicy('ACME-1', { load: () => configWith(undefined), readMembers })).toBe('agent');
+    expect(issuePushPolicy('ACME-1', { load: () => configWith('operator'), readMembers })).toBe('operator');
   });
 
   it('returns agent for an issue that resolves to no project', () => {
