@@ -815,6 +815,8 @@ export interface NodePickupDetails {
   line: number | null;
   /** PAN-6396: the dependency or zone wait, judged as if every issue had a slot, so it is never `no-slot`. */
   wait: WaitReason | null;
+  /** PAN-6396: the active book's own lane or prereq rule holds it back, however many slots are free. */
+  bookHeld: boolean;
   /** PAN-6396: waiting issues that nothing but a free slot would hold back once this issue lands. */
   frees: string[];
   /** PAN-6396: the open enforced blockers, an epic's included, also for an issue that is not pickable yet. */
@@ -844,7 +846,7 @@ export function nodePickupDetails(input: SelectStartableInput, selection: StartS
     const node = ix.nodes.get(issue);
     if (node) for (const { zone } of zonesOf(ix, node)) if (!holders.has(zone)) holders.set(zone, issue);
   }
-  const freesOf = freedByLanding(ix, line, holders);
+  const freesOf = freedByLanding(ix, order, line, input.book?.items ?? []);
   return new Map(input.doc.nodes.map((node) => [node.issue, {
     effectiveZones: zonesOf(ix, node),
     suggestedZones: suggestedOf(ix, node),
@@ -852,6 +854,7 @@ export function nodePickupDetails(input: SelectStartableInput, selection: StartS
     place: placeOf.get(node.issue) ?? null,
     line: lineOf.get(node.issue) ?? null,
     wait: waitOf.get(node.issue) ?? null,
+    bookHeld: sel.book.has(node.issue) && !lineOf.has(node.issue) && !waitOf.has(node.issue),
     frees: freesOf.get(node.issue) ?? [],
     blockers: blockersOf(ix, node.issue).blockers,
     heldZones: zonesOf(ix, node).flatMap(({ zone }) => {
@@ -861,26 +864,32 @@ export function nodePickupDetails(input: SelectStartableInput, selection: StartS
   }]));
 }
 
-/** For each issue something waits for: the waiting issues that are free to start once it lands. */
-function freedByLanding(ix: PickupIndex, line: StartSelection, holders: ReadonlyMap<string, string>): Map<string, string[]> {
-  const waiting = line.waiting.filter((entry) => ix.nodes.has(entry.issue)).map(({ issue }) => ({
-    issue,
-    blockers: blockersOf(ix, issue).blockers,
-    zones: zonesOf(ix, ix.nodes.get(issue)!).map((entry) => entry.zone),
-  }));
-  const causes = new Set(waiting.flatMap(({ blockers, zones }) => [
-    ...(blockers.length === 1 ? blockers : []),
-    ...(blockers.length === 0 ? zones.flatMap((zone) => holders.get(zone) ?? []) : []),
-  ]));
+/**
+ * For each issue something waits for: the waiting issues that are free to start
+ * once it lands. It walks the candidates in their order again without that issue,
+ * because an issue it frees can be ahead of one that is in line now. An issue
+ * held by an order book's own rule is not counted.
+ */
+function freedByLanding(ix: PickupIndex, order: readonly string[], line: StartSelection, bookItems: readonly string[]): Map<string, string[]> {
+  const waits = new Set(line.waiting.map((entry) => entry.issue));
+  const rank = new Map([...new Set([...bookItems, ...order])].map((id, at) => [id, at]));
+  const candidates = [...line.start, ...line.waiting].map((entry) => entry.issue).filter((id) => ix.nodes.has(id))
+    .sort((a, b) => rank.get(a)! - rank.get(b)!)
+    .map((issue) => ({ issue, blockers: blockersOf(ix, issue).blockers, zones: zonesOf(ix, ix.nodes.get(issue)!).map((entry) => entry.zone) }));
+  const flying = [...inFlightNodes(ix)].map((issue) => ({ issue, zones: zonesOf(ix, ix.nodes.get(issue)!).map((entry) => entry.zone) }));
+  const wanted = new Set(candidates.filter((entry) => waits.has(entry.issue)).flatMap((entry) => entry.zones));
+  const causes = new Set([
+    ...candidates.flatMap((entry) => (entry.blockers.length === 1 ? entry.blockers : [])),
+    ...[...flying, ...candidates.filter((entry) => !waits.has(entry.issue))].filter((entry) => entry.zones.some((zone) => wanted.has(zone))).map((entry) => entry.issue),
+  ]);
   const result = new Map<string, string[]>();
   for (const cause of causes) {
-    const taken = new Set([...holders].filter(([, holder]) => holder !== cause).map(([zone]) => zone));
+    const taken = new Set(flying.filter((entry) => entry.issue !== cause).flatMap((entry) => entry.zones));
     const freed: string[] = [];
-    for (const entry of waiting) {
-      if (entry.issue === cause || entry.blockers.some((blocker) => blocker !== cause)) continue;
-      if (entry.zones.some((zone) => taken.has(zone))) continue;
-      freed.push(entry.issue);
+    for (const entry of candidates) {
+      if (entry.issue === cause || entry.blockers.some((blocker) => blocker !== cause) || entry.zones.some((zone) => taken.has(zone))) continue;
       entry.zones.forEach((zone) => taken.add(zone));
+      if (waits.has(entry.issue)) freed.push(entry.issue);
     }
     if (freed.length > 0) result.set(cause, freed);
   }

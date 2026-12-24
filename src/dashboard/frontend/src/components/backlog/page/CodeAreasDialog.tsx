@@ -29,8 +29,9 @@ function AreaForm({ area, pending, onSave, onDelete }: {
 }) {
   const [title, setTitle] = useState(area?.title ?? '');
   const [paths, setPaths] = useState(area?.paths.join(', ') ?? '');
-  const list = pathsOf(paths);
-  const changed = title.trim() !== (area?.title ?? '') || list.join() !== (area?.paths.join() ?? '');
+  // Untouched text keeps the stored paths: one of them may hold a comma.
+  const list = area && paths === area.paths.join(', ') ? [...area.paths] : pathsOf(paths);
+  const changed = title.trim() !== (area?.title ?? '') || (area ? paths !== area.paths.join(', ') : list.length > 0);
   const ready = changed && zoneIdFor(title) !== '' && list.length > 0;
   const submit = async (event: FormEvent) => {
     event.preventDefault();

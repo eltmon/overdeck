@@ -187,6 +187,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
             place: details.get(r.issue)?.place ?? null,
             line: details.get(r.issue)?.line ?? null,
             wait: details.get(r.issue)?.wait ?? null,
+            bookHeld: details.get(r.issue)?.bookHeld ?? false,
             frees: details.get(r.issue)?.frees ?? [],
             blockers: details.get(r.issue)?.blockers ?? [],
             heldZones: details.get(r.issue)?.heldZones ?? [],

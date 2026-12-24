@@ -30,7 +30,8 @@ const LANE_SENTENCE: Record<string, string> = {
 };
 
 function lineSentence(slots: WhyInput['slots'], position: number | null): string {
-  if (slots && slots.free > 0) return 'Nothing holds it back. It starts when the Flywheel looks again.';
+  if (slots && slots.free >= (position ?? 1)) return 'Nothing holds it back. It starts when the Flywheel looks again.';
+  if (slots && slots.free > 0) return `Nothing holds it back. It is number ${position} to start, and the issues ahead of it take the free agent slots first.`;
   const turn = position === null || position === 1 ? 'the first to start' : `number ${position} to start`;
   return slots
     ? `Nothing holds it back. All ${slots.inUse} agent slots are in use, and it is ${turn} when one opens.`

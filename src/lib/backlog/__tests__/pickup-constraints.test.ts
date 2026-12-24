@@ -432,4 +432,29 @@ describe('nodePickupDetails: the line and what waits (PAN-6396)', () => {
     };
     expect(details(doc, { started: ['A-1', 'A-2'] }).get('A-1')!.frees).toEqual(['A-3']);
   });
+
+  it('frees nothing while another in-flight issue still holds the zone', () => {
+    const doc = { nodes: ['A-1', 'A-2', 'A-3'].map((id, i) => node(id, i + 1, { zones: [ai('map', 0.9)] })), edges: [], zones };
+    const found = details(doc, { started: ['A-1', 'A-2'] });
+    expect([found.get('A-1')!.frees, found.get('A-2')!.frees]).toEqual([[], []]);
+  });
+
+  it('frees a dependent that then goes ahead of the issue now in line for its zone', () => {
+    const doc = {
+      nodes: [node('A-1', 1), node('A-2', 2, { zones: [ai('map', 0.9)] }), node('A-3', 3, { zones: [ai('map', 0.9)] })],
+      edges: [edge('A-1', 'A-2')], zones,
+    };
+    const found = details(doc, { started: ['A-1'] });
+    expect(found.get('A-3')!.line).toBe(1);
+    expect(found.get('A-1')!.frees).toEqual(['A-2']);
+  });
+
+  it('marks a book item its lane holds back as bookHeld with no slot free', () => {
+    const input = {
+      doc: { nodes: [node('A-1', 1), node('A-2', 2)], edges: [], zones }, lk: lookups(), slots: 0,
+      book: { items: ['A-1', 'A-2'], allows: (_issue: string, started: readonly string[]) => started.length === 0 },
+    };
+    const found = nodePickupDetails(input, selectStartable(input));
+    expect([found.get('A-1')!.bookHeld, found.get('A-2')!.bookHeld]).toEqual([false, true]);
+  });
 });

@@ -21,12 +21,12 @@ export interface FocusGraph {
 
 const MORE = 'more:';
 
-/** Blockers (or dependents) of `start`, each on the row of its longest path. */
-function walk(index: BacklogIndex, start: string, direction: 'up' | 'down', deep: boolean): Map<string, number> {
+/** Blockers (or dependents) of `start`, each on the row of its longest path. `guesses`: the unconfirmed neighbours of `start` to include. */
+function walk(index: BacklogIndex, start: string, direction: 'up' | 'down', deep: boolean, guesses: readonly string[] = []): Map<string, number> {
   const depth = new Map<string, number>();
   const visit = (issueId: string, at: number, trail: ReadonlySet<string>) => {
     const hard = direction === 'up' ? index.blockers(issueId).map((entry) => entry.issueId) : index.dependents(issueId);
-    const soft = issueId !== start ? [] : direction === 'up' ? index.guesses(issueId).map((entry) => entry.issueId) : index.guessedDependents(issueId);
+    const soft = issueId === start ? guesses : [];
     for (const next of new Set([...hard, ...soft])) {
       if (trail.has(next) || (depth.get(next) ?? 0) >= at) continue;
       depth.set(next, at);
@@ -55,10 +55,14 @@ function linesAmong(index: BacklogIndex, shown: ReadonlySet<string>, keepGuess: 
  * rows. `deep` follows blockers of blockers and dependents of dependents.
  */
 export function issueFocusGraph(index: BacklogIndex, focus: string, options: { deep: boolean; boxesPerRow: number }): FocusGraph {
-  const up = walk(index, focus, 'up', options.deep);
-  const down = walk(index, focus, 'down', options.deep);
-  // An issue that is both (a cycle through a guess) stays above.
-  for (const issueId of up.keys()) down.delete(issueId);
+  // Confirmed dependencies place the issues; a guess that contradicts one is left out of the map.
+  const above = walk(index, focus, 'up', options.deep);
+  const below = walk(index, focus, 'down', options.deep);
+  const guessedAbove = index.guesses(focus).map((entry) => entry.issueId).filter((id) => !below.has(id));
+  const up = walk(index, focus, 'up', options.deep, guessedAbove);
+  const down = walk(index, focus, 'down', options.deep, index.guessedDependents(focus).filter((id) => !above.has(id)));
+  for (const issueId of up.keys()) if (!below.has(issueId)) down.delete(issueId);
+  for (const issueId of down.keys()) up.delete(issueId);
   const shown = new Set([...up.keys(), focus, ...down.keys()]);
 
   const groups: FocusGraph['groups'] = {};
@@ -98,19 +102,26 @@ export function issueFocusGraph(index: BacklogIndex, focus: string, options: { d
   };
 }
 
-/** Every open child of an epic in build order, inside one frame, with outside blockers above and outside dependents below. */
-export function epicFocusGraph(index: BacklogIndex, epicId: string): FocusGraph {
-  const inside = new Set(index.children(epicId));
+/** `ids` in levels, each issue under the ones of `ids` it waits for. */
+function inBuildOrder(index: BacklogIndex, ids: ReadonlySet<string>): string[][] {
   const depth = new Map<string, number>();
   const depthOf = (issueId: string, trail: ReadonlySet<string>): number => {
     const known = depth.get(issueId);
     if (known !== undefined) return known;
-    const before = index.blockers(issueId).map((entry) => entry.issueId).filter((id) => inside.has(id) && !trail.has(id));
+    const before = index.blockers(issueId).map((entry) => entry.issueId).filter((id) => ids.has(id) && !trail.has(id));
     const at = Math.max(-1, ...before.map((id) => depthOf(id, new Set([...trail, id])))) + 1;
     depth.set(issueId, at);
     return at;
   };
-  inside.forEach((issueId) => depthOf(issueId, new Set([issueId])));
+  ids.forEach((issueId) => depthOf(issueId, new Set([issueId])));
+  return byDepth(depth, false);
+}
+
+/** Every open child of an epic in build order, inside one frame, with outside blockers above and outside dependents below. */
+export function epicFocusGraph(index: BacklogIndex, epicId: string): FocusGraph {
+  const inside = new Set(index.children(epicId));
+  // Nothing to frame: the epic itself, with what it waits for and what waits for it.
+  if (inside.size === 0) return issueFocusGraph(index, epicId, { deep: true, boxesPerRow: 1 });
 
   const own = new Set(index.blockers(epicId).map((entry) => entry.issueId));
   const above = new Set(own);
@@ -123,13 +134,18 @@ export function epicFocusGraph(index: BacklogIndex, epicId: string): FocusGraph 
     .filter((edge) => !(own.has(edge.from) && inside.has(edge.to)));
   return {
     levels: [
-      ...(above.size > 0 ? [{ ids: [...above] }] : []),
-      ...byDepth(depth, false).map((ids) => ({ ids, group: frame })),
-      ...(below.size > 0 ? [{ ids: [...below] }] : []),
+      ...inBuildOrder(index, above).map((ids) => ({ ids })),
+      ...inBuildOrder(index, inside).map((ids) => ({ ids, group: frame })),
+      ...inBuildOrder(index, below).map((ids) => ({ ids })),
     ],
-    edges: [...[...own].map((from) => ({ from, to: frame })), ...lines],
+    edges: [
+      ...[...own].map((from) => ({ from, to: frame })),
+      ...lines,
+      // What waits for the whole epic is one line out of the frame.
+      ...[...below].filter((id) => index.blockers(id).some((entry) => entry.issueId === epicId)).map((to) => ({ from: frame, to })),
+    ],
     groups: { [frame]: { kind: 'frame', title: `${epicId} ${index.node(epicId)?.title ?? ''}`.trim(), note: `${inside.size} open child issue${inside.size === 1 ? '' : 's'}` } },
     more: {},
-    alone: inside.size === 0,
+    alone: false,
   };
 }

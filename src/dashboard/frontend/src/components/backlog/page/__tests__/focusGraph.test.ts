@@ -22,6 +22,12 @@ describe('buildBacklogIndex', () => {
     expect(index.blockers('A-3')).toEqual([]);
   });
 
+  it('follows every epic that contains an issue', () => {
+    const two = indexOf([node('A-1'), node('A-3', { blockers: ['A-1'] }), node('A-8', { isEpic: true }), node('A-9', { isEpic: true })], [child('A-8', 'A-3'), child('A-9', 'A-3'), needs('A-1', 'A-9')]);
+    expect(two.blockers('A-3')).toMatchObject([{ issueId: 'A-1', viaEpic: 'A-9' }]);
+    expect(two.epicOf('A-3')).toBe('A-8');
+  });
+
   it('keeps guesses apart and drops a dismissed edge', () => {
     expect(index.guesses('A-4')).toEqual([{ issueId: 'A-2', confidence: 0.5, from: 'A-2', to: 'A-4' }]);
     expect(index.dependents('A-1')).toEqual(['A-2', 'A-4', 'A-9']);
@@ -73,7 +79,33 @@ describe('issueFocusGraph', () => {
   });
 });
 
+describe('issueFocusGraph: a guess against a confirmed dependency', () => {
+  it('keeps the confirmed order and leaves the guess out', () => {
+    const index = indexOf([node('A-1'), node('A-2', { blockers: ['A-1'] })], [needs('A-1', 'A-2'), guess('A-2', 'A-1')]);
+    const graph = issueFocusGraph(index, 'A-1', wide);
+    expect(levels(graph)).toEqual([['A-1'], ['A-2']]);
+    expect(lines(graph)).toContain('A-1>A-2');
+  });
+});
+
 describe('epicFocusGraph', () => {
+  it('draws what waits for the whole epic as a line out of the frame, and orders the issues outside', () => {
+    const index = indexOf([
+      node('A-1'), node('A-2', { blockers: ['A-1'] }), node('A-3', { blockers: ['A-1', 'A-2'] }), node('A-5', { blockers: ['A-9'] }), node('A-9', { isEpic: true }),
+    ], [child('A-9', 'A-3'), needs('A-1', 'A-2'), needs('A-1', 'A-3'), needs('A-2', 'A-3'), needs('A-9', 'A-5')]);
+    const graph = epicFocusGraph(index, 'A-9');
+    expect(levels(graph)).toEqual([['A-1'], ['A-2'], ['A-3'], ['A-5']]);
+    expect(lines(graph)).toEqual(['A-1>A-2', 'A-1>A-3', 'A-2>A-3', 'epic:A-9>A-5']);
+  });
+
+  it('shows an epic without open children with its own blocker', () => {
+    const index = indexOf([node('A-1'), node('A-9', { isEpic: true, blockers: ['A-1'] })], [needs('A-1', 'A-9')]);
+    const graph = epicFocusGraph(index, 'A-9');
+    expect(graph.alone).toBe(false);
+    expect(levels(graph)).toEqual([['A-1'], ['A-9']]);
+    expect(lines(graph)).toEqual(['A-1>A-9']);
+  });
+
   it('nests the children in one frame, with what the whole epic waits for as one line', () => {
     const index = indexOf([
       node('A-1'), node('A-2'), node('A-3', { blockers: ['A-1', 'A-2'] }), node('A-4', { blockers: ['A-1', 'A-3'] }), node('A-5', { blockers: ['A-4'] }),

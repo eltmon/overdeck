@@ -4,8 +4,13 @@
  * dependencies and code areas.
  */
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { ArrowLeft, Maximize2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
+import { useConfirm } from '../../DialogProvider';
+import { addWarningText, bookPath, errorMessage, orderBookRequest } from '../../orders/orderBookApi';
+import type { OrderBookView } from '../../orders/types';
 import { openStartIssueDialog } from '../../Stage/HomePane/startIssueDialogStore';
 import { openIssuePlanDialog } from '../../Stage/HomePane/startIssue';
 import { BacklogIssueActions } from '../BacklogIssueActions';
@@ -32,6 +37,8 @@ export interface BacklogIssuePanelProps {
   issues: ReadonlyArray<{ issueId: string; title: string }>;
   zones: ReadonlyArray<{ id: string; title: string; paths: readonly string[] }>;
   projectKey: string | null;
+  /** The project's order books. */
+  books: readonly OrderBookView[];
   edits: SequenceEdits;
   /** The map around the issue; absent while the full map is open. */
   map: ReactNode;
@@ -70,7 +77,7 @@ function Dependencies({ issueId, index, issues, edits, onSelect }: Pick<BacklogI
   const drop = ({ from, to, source }: Dependency) => {
     // An entry the operator added is taken back; the sequencer's own is rejected, so a later pass cannot bring it back.
     const own = source === 'operator';
-    void edits.dependency({ from, to, action: own ? 'remove' : 'dismiss' }, `${to} no longer waits for ${from}`, 'add');
+    void edits.dependency({ from, to, action: own ? 'remove' : 'dismiss' }, `${to} no longer waits for ${from}`, own ? 'add' : undefined);
   };
   return (
     <section className={styles.section}>
@@ -107,7 +114,7 @@ function Dependencies({ issueId, index, issues, edits, onSelect }: Pick<BacklogI
         disabled={edits.pending}
         onChange={(event) => {
           const from = event.target.value;
-          if (from) void edits.dependency({ from, to: issueId, action: 'add' }, `${issueId} now waits for ${from}`, 'remove');
+          if (from) void edits.dependency({ from, to: issueId, action: 'add' }, `${issueId} now waits for ${from}`, index.isDismissed(from, issueId) ? 'dismiss' : 'remove');
         }}
       >
         <option value="">Add an issue that must land first…</option>
@@ -125,9 +132,11 @@ function CodeAreas({ issueId, index, zones, edits }: Pick<BacklogIssuePanelProps
   const guesses = node?.suggestedZones ?? [];
   const taken = new Set([...mine, ...guesses].map((entry) => entry.zone));
   const pathsOf = (zone: string) => zones.find((entry) => entry.id === zone)?.paths.join(', ');
+  /** The operator took the issue out of this area before. */
+  const isExcluded = (zone: string) => node?.zones?.some((entry) => entry.zone === zone && entry.source === 'operator' && entry.excluded) === true;
   const holderOf = (zone: string) => node?.heldZones?.find((entry) => entry.zone === zone)?.holder;
   const confidenceOf = (zone: string) => node?.zones?.find((entry) => entry.zone === zone && entry.source === 'ai-inferred')?.confidence ?? 1;
-  const write = (zone: string, action: 'add' | 'exclude' | 'clear', undo?: 'add' | 'clear') => {
+  const write = (zone: string, action: 'add' | 'exclude' | 'clear', undo?: 'add' | 'exclude' | 'clear') => {
     const title = index.zoneTitle(zone);
     void edits.zone({ issueId, zone, action }, action === 'add' ? `${issueId} is now in ${title}` : `${issueId} is no longer in ${title}`, undo);
   };
@@ -162,7 +171,7 @@ function CodeAreas({ issueId, index, zones, edits }: Pick<BacklogIssuePanelProps
       ))}
       {taken.size === 0 && <p className={styles.quiet}>None. It can run beside any other issue.</p>}
       {zones.length > taken.size && (
-        <select className={styles.picker} aria-label="Add a code area" value="" disabled={edits.pending} onChange={(event) => { if (event.target.value) write(event.target.value, 'add', 'clear'); }}>
+        <select className={styles.picker} aria-label="Add a code area" value="" disabled={edits.pending} onChange={(event) => { const zone = event.target.value; if (zone) write(zone, 'add', isExcluded(zone) ? 'exclude' : 'clear'); }}>
           <option value="">Add a code area…</option>
           {zones.filter((zone) => !taken.has(zone.id)).map((zone) => <option key={zone.id} value={zone.id}>{zone.title}</option>)}
         </select>
@@ -171,8 +180,52 @@ function CodeAreas({ issueId, index, zones, edits }: Pick<BacklogIssuePanelProps
   );
 }
 
-function Buttons({ issueId, row, projectKey, onOpenIssue }: Pick<BacklogIssuePanelProps, 'issueId' | 'row' | 'projectKey' | 'onOpenIssue'>) {
+/** The book of this project that takes a new issue, with the lane chosen here. */
+function OrderBooks({ issueId, projectKey, books }: Pick<BacklogIssuePanelProps, 'issueId' | 'projectKey' | 'books'>) {
   const queryClient = useQueryClient();
+  const open = books.filter((book) => book.status !== 'complete');
+  const holding = open.find((book) => book.items.some((item) => item.issue.toUpperCase() === issueId.toUpperCase()));
+  const target = open.find((book) => book.phase === 'active') ?? open.find((book) => book.phase === 'queued') ?? open[0];
+  if (!holding && !target) return null;
+  const add = async (lane: 'A' | 'B') => {
+    try {
+      const warning = addWarningText(await orderBookRequest<unknown>(bookPath(target!.id, '/items'), projectKey, { method: 'POST', body: { item: { issue: issueId, lane } } }));
+      const said = `${issueId} added to order book ${target!.name}.`;
+      if (warning) toast.warning(`${said} ${warning}`, { duration: 10_000 });
+      else toast.success(said);
+      void queryClient.invalidateQueries({ queryKey: ['order-books'] });
+      void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
+    } catch (cause) {
+      toast.error(`${issueId} was not added: ${errorMessage(cause)}`);
+    }
+  };
+  return (
+    <section className={styles.section}>
+      <h3>Order book</h3>
+      {holding ? <p>In {holding.name}.</p> : (
+        <>
+          <p>Add it to {target!.name}.</p>
+          <div className={styles.buttons}>
+            <button type="button" className={styles.button} title="Runs beside other issues of this lane, up to the book's limit" onClick={() => { void add('A'); }}>Parallel lane</button>
+            <button type="button" className={styles.button} title="Runs one issue at a time" onClick={() => { void add('B'); }}>One at a time</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Buttons({ issueId, index, row, projectKey, onOpenIssue }: Pick<BacklogIssuePanelProps, 'issueId' | 'index' | 'row' | 'projectKey' | 'onOpenIssue'>) {
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const closeStale = async () => {
+    const sure = await confirm({ title: `Close ${issueId}?`, message: 'The sequencer thinks this issue is out of date. Closing it closes the issue in the tracker.', confirmLabel: 'Close the issue', variant: 'destructive' });
+    if (!sure) return;
+    const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/close`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: '{}' }).catch(() => null);
+    if (res?.ok) toast.success(`${issueId} closed`);
+    else toast.error(res ? `${issueId} was not closed: HTTP ${res.status}` : 'The server did not answer. Check the issue before you try again.');
+    void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
+  };
   const facts = row?.facts;
   const write = (body: Parameters<typeof writePickupLabels>[2]) => { void writePickupLabels(queryClient, issueId, body); };
   const strong = `${styles.button} ${styles.strong}`;
@@ -183,6 +236,7 @@ function Buttons({ issueId, row, projectKey, onOpenIssue }: Pick<BacklogIssuePan
         <button type="button" className={styles.button} onClick={() => openStartIssueDialog({ projectKey: projectKey ?? undefined, query: issueId })}>Start now…</button>
       )}
       {row && (row.group === 'needsPlan' || (row.group === 'queued' && !facts?.planned)) && <button type="button" className={strong} onClick={() => openIssuePlanDialog(issueId)}>Plan…</button>}
+      {row && index.node(issueId)?.condition === 'stale' && <button type="button" className={styles.button} onClick={() => { void closeStale(); }}>Close issue…</button>}
       {facts?.parked && !facts.vetoed && <button type="button" className={strong} onClick={() => write({ parked: false })}>Unpark</button>}
       {onOpenIssue && (
         <button type="button" className={facts?.objection ? strong : styles.button} onClick={() => onOpenIssue(issueId, 'modal')}>{facts?.objection ? 'Decide' : 'Open issue'}</button>
@@ -228,7 +282,7 @@ export function BacklogIssuePanel(props: BacklogIssuePanelProps) {
           {map}
         </section>
       )}
-      {ranked && row && (!epic || index.blockers(issueId).length > 0) && <Dependencies {...props} />}
+      {ranked && row && <Dependencies {...props} />}
       {ranked && !epic && <CodeAreas {...props} />}
       {row && !epic && (
         <section className={styles.section}>
@@ -238,9 +292,9 @@ export function BacklogIssuePanel(props: BacklogIssuePanelProps) {
               ? `Number ${row.rank ?? '–'} in pickup order. ${node.why}${pulledBy ? ` It moved up because ${pulledBy.issueId} waits for it.` : ''}`
               : 'Not ranked yet. The next pass ranks it.'}
           </p>
-          {node?.rationale && <p className={styles.sub}>{node.rationale}</p>}
         </section>
       )}
+      {row && !epic && <OrderBooks {...props} />}
       <details className={styles.more}>
         <summary>All actions and pickup settings</summary>
         {onOpenIssue && (

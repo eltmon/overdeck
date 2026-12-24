@@ -44,6 +44,8 @@ export interface ProjectBacklog {
   rows: BacklogRow[];
   nodeById: ReadonlyMap<string, SequenceNode>;
   activeBookName: string | null;
+  /** The order books that were read. */
+  books: readonly OrderBookView[];
   /** Where another issue stands, for example "being built now"; null when not known. */
   wordsFor: (issueId: string) => string | null;
   refetch: () => void;
@@ -70,7 +72,7 @@ export function issuePrefixOf(issueId: string): string {
 
 const NO_ROWS: BacklogRow[] = [];
 const NO_NODES: ReadonlyMap<string, SequenceNode> = new Map();
-const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES, activeBookName: null, wordsFor: () => null };
+const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES, activeBookName: null, books: [] as readonly OrderBookView[], wordsFor: () => null };
 
 export interface ProjectBacklogInput {
   projectKey: string | null;
@@ -156,5 +158,5 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
     const row = rowById.get(issueId.toUpperCase());
     return row ? wordsForRow(row) : flightWordsOf(issueId);
   };
-  return { state: 'ready', rows, nodeById, activeBookName: active?.name ?? null, wordsFor, refetch };
+  return { state: 'ready', rows, nodeById, activeBookName: active?.name ?? null, books: books.data ?? [], wordsFor, refetch };
 }

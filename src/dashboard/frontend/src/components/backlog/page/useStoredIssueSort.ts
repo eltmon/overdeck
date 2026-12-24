@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { PICKUP_ORDER, type IssueSort, type IssueSortKey } from '../list/backlogRows';
 
-const KEYS: ReadonlySet<string> = new Set<IssueSortKey>(['rank', 'id', 'title', 'status', 'size', 'age']);
+const KEYS: ReadonlySet<string> = new Set<IssueSortKey>(['rank', 'id', 'title', 'status', 'size', 'age', 'score']);
 
 export function issueSortStorageKey(project: string | null): string {
   return `overdeck.backlog.issueSort:${project ?? ''}`;
@@ -19,17 +19,21 @@ export function readStoredIssueSort(project: string | null): IssueSort {
   }
 }
 
-/** `project` is undefined until the page knows which project it shows; nothing is stored before that. */
-export function useStoredIssueSort(project: string | null | undefined): [IssueSort, (sort: IssueSort) => void] {
+/**
+ * Returns the sort, a setter that remembers it, and one that applies it to this visit only.
+ * `project` is undefined until the page knows which project it shows; nothing is stored before that.
+ */
+export function useStoredIssueSort(project: string | null | undefined): [IssueSort, (sort: IssueSort) => void, (sort: IssueSort) => void] {
   const [chosen, setChosen] = useState<{ project: string | null; sort: IssueSort } | null>(null);
   const known = project === undefined ? null : project;
   const sort = chosen && chosen.project === known ? chosen.sort : project === undefined ? PICKUP_ORDER : readStoredIssueSort(project);
+  const showSort = (next: IssueSort) => setChosen({ project: known, sort: next });
   const setSort = (next: IssueSort) => {
-    setChosen({ project: known, sort: next });
+    showSort(next);
     if (project === undefined) return;
     try {
       localStorage.setItem(issueSortStorageKey(project), JSON.stringify(next));
     } catch { /* storage unavailable: the sort lasts for this visit */ }
   };
-  return [sort, setSort];
+  return [sort, setSort, showSort];
 }

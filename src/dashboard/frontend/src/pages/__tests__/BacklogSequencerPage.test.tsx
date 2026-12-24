@@ -123,10 +123,47 @@ describe('Backlog page: the list (PAN-6396)', () => {
     expect(screen.getAllByTestId('backlog-row').map((entry) => entry.dataset.issueId)).toEqual(['A-50']);
   });
 
+  it('offers every order of the old Sort menu, and names a column sort that is not one of them', async () => {
+    sequence = { ...SEQUENCE, nodes: SEQUENCE.nodes.map((entry, at) => ({ ...entry, score: at * 10 })) };
+    mount();
+    await waitFor(() => expect(row('A-5')).not.toBeNull());
+    const menu = screen.getByTestId<HTMLSelectElement>('backlog-sort-select');
+    expect([...menu.options].map((option) => option.textContent)).toEqual(['Pickup order', 'Newest issue first', 'Oldest issue first', 'Title', 'Size', 'Score']);
+    fireEvent.change(menu, { target: { value: 'score' } });
+    // A-1 is in flight. The unranked A-50 has no score, so it comes last.
+    expect(screen.getAllByTestId('backlog-row').map((entry) => entry.dataset.issueId)).toEqual(['A-9', 'A-6', 'A-5', 'A-4', 'A-3', 'A-2', 'A-50']);
+    fireEvent.click(screen.getByTestId('issue-sort-title'));
+    expect(menu).toHaveValue('title');
+    fireEvent.click(screen.getByTestId('issue-sort-title'));
+    expect(menu.selectedOptions[0]).toHaveTextContent('Title, reversed');
+  });
+
   it('sorts newest first and remembers it for the project', async () => {
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Newest first' }));
+    await waitFor(() => expect(row('A-50')).not.toBeNull());
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
     expect(screen.getAllByTestId('backlog-row')[0]!.dataset.issueId).toBe('A-50');
+    expect(localStorage.getItem('overdeck.backlog.issueSort:demo')).toBe('{"key":"id","desc":true}');
+  });
+
+  it('says the backlog could not be read, and never offers a ranking pass for that', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let broken = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (broken && String(input).startsWith('/api/backlog/sequence') && !String(input).includes('sequencer') ? new Response('{}', { status: 500 }) : answer(input, init)));
+    mount();
+    const error = await screen.findByTestId('backlog-error');
+    expect(screen.queryByRole('button', { name: 'Rank the backlog' })).toBeNull();
+    broken = false;
+    fireEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(row('A-2')).not.toBeNull());
+  });
+
+  it('a fact shows pickup order for this view and keeps the remembered sort', async () => {
+    mount();
+    await waitFor(() => expect(row('A-50')).not.toBeNull());
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
+    fireEvent.click(screen.getByTestId('backlog-facts').querySelector('[data-fact="waiting"]')!);
+    expect(screen.getByTestId('backlog-sort-select')).toHaveValue('pickup');
     expect(localStorage.getItem('overdeck.backlog.issueSort:demo')).toBe('{"key":"id","desc":true}');
   });
 
@@ -156,15 +193,16 @@ describe('Backlog page: the issue panel', () => {
     expect(toast.success).toHaveBeenCalledWith('A-2 now waits for A-4', undefined);
   });
 
-  it('rejects a dependency with an undo, and adds one', async () => {
+  it('rejects a dependency the sequencer or an issue stated, without an undo, and adds one', async () => {
     mount();
     const aside = await openRow('A-2');
     fireEvent.click(within(aside).getByRole('button', { name: 'Not needed' }));
     await waitFor(() => expect(posts[0]!.body).toEqual({ from: 'A-1', to: 'A-2', action: 'dismiss' }));
-    expect(toast.success).toHaveBeenCalledWith('A-2 no longer waits for A-1', { action: expect.objectContaining({ label: 'Undo' }) });
+    expect(toast.success).toHaveBeenCalledWith('A-2 no longer waits for A-1', undefined);
     await waitFor(() => expect(within(aside).getByLabelText('Add an issue that must land first')).toBeEnabled());
     fireEvent.change(within(aside).getByLabelText('Add an issue that must land first'), { target: { value: 'A-5' } });
     await waitFor(() => expect(posts[1]!.body).toEqual({ from: 'A-5', to: 'A-2', action: 'add' }));
+    expect(toast.success).toHaveBeenLastCalledWith('A-2 now waits for A-5', { action: expect.objectContaining({ label: 'Undo' }) });
   });
 
   it('shows why a correction was refused', async () => {
@@ -201,6 +239,32 @@ describe('Backlog page: the issue panel', () => {
     expect(onIssueAction).toHaveBeenCalledWith('A-2', 'modal');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('backlog-issue-panel')).toBeNull();
+  });
+
+  it('does not claim that nothing changed when the server gives no answer', async () => {
+    mount();
+    const aside = await openRow('A-2');
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('network'));
+    fireEvent.click(within(aside).getByRole('button', { name: 'Not needed' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('may or may not be saved')));
+    await waitFor(() => expect(reads.filter((url) => url === '/api/backlog/sequence').length).toBeGreaterThan(1));
+  });
+
+  it('adds the issue to the picked project\'s order book in the chosen lane', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (init?.method !== 'POST' && String(input).startsWith('/api/orders')
+      ? Response.json({ books: [{ id: 'b1', name: 'December', status: 'ready', phase: 'queued', items: [] }] }) : answer(input, init)));
+    mount();
+    fireEvent.click(await within(await openRow('A-4')).findByRole('button', { name: 'One at a time' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/orders/b1/items?project=demo', body: { item: { issue: 'A-4', lane: 'B' } } }]));
+  });
+
+  it('closes an issue that could be closed, after a confirmation', async () => {
+    mount();
+    fireEvent.click(within(await openRow('A-6')).getByRole('button', { name: 'Close issue…' }));
+    expect(posts).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close the issue' }));
+    await waitFor(() => expect(posts.map((post) => post.url)).toEqual(['/api/issues/A-6/close']));
   });
 
   it('releases a planned issue', async () => {

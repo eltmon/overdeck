@@ -143,15 +143,16 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 | `place` | 1-based place in pickup order among the issues that are neither epics nor in flight. It is the `#` a person sees; the stored rank is not shown. |
 | `line` | 1-based place among the issues that only a free agent slot holds back, else null. |
 | `wait` | The `blocked-by` or `zone-busy` reason, judged as if every issue had a slot, so never `no-slot`. An issue that only waits for a slot stays in **Starts next** with its number in line (operator decision with the mockup). `verdict` still says `no-slot`, as `pan backlog next` does. |
+| `bookHeld` | The active order book's own lane or prereq rule holds it back, however many slots are free. |
 | `blockers` | The open enforced blockers, an epic's included, also for an issue that is not pickable yet. |
 | `heldZones` | Its effective zones that another issue holds or takes first, with that holder. |
-| `frees` | The waiting issues that nothing but a slot would hold back once this issue lands. |
+| `frees` | The waiting issues that nothing but a slot would hold back once this issue lands. An issue held by an order book's own rule is not counted. |
 
 The answer also has `slots: { inUse, free }`.
 
 - **Words.** `list/rowStatus.ts` words a row, `page/whyNotRunning.ts` the panel's sentences. Both take "where the other issue stands" from the lane or the group that issue shows in.
 - **Map.** `page/focusGraph.ts` picks the boxes: one issue with its blockers, dependents and zone-mates, or one epic with its children. `DagRenderer` draws them through its `rows` prop (`xbrief/dagRows.ts`): top to bottom, wrapped to the width, with a lane of its own for each line that passes a row, so no line crosses a box. A zone is a band and an epic a frame, never lines.
-- **Corrections.** `page/useSequenceEdits.ts` calls the three correction routes. A dependency from the sequencer or an issue body is dismissed, so no pass brings it back; one the operator added is removed. Undo shows only where it restores exactly what was there.
+- **Corrections.** `page/useSequenceEdits.ts` calls the three correction routes. A dependency from the sequencer or an issue body is dismissed, so no pass brings it back; one the operator added is removed. Undo shows only for the operator's own entries, because a write drops the sequencer's copy.
 - **Reads.** The page adds no polling. Its lanes read the entries that the sidebar keeps fresh (`useDeckProjects({ poll: false })`).
 
 ## The version 2 schema

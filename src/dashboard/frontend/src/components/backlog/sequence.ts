@@ -40,7 +40,6 @@ export interface SequenceNode {
   /** The stored zone entries: sequencer guesses and operator entries. */
   zones?: Array<{ zone: string; source: string; confidence: number; excluded?: boolean }>;
   why: string;
-  rationale?: string;
   gate: string;
   planning: string;
   inPipeline: boolean;
@@ -51,11 +50,13 @@ export interface SequenceNode {
   effectiveZones?: Array<{ zone: string; source: string }>;
   /** Weak sequencer guesses: shown, never enforced. */
   suggestedZones?: Array<{ zone: string; confidence: number }>;
-  verdict?: { kind: string };
+  verdict?: { kind: string; reason?: SequenceWait | { kind: 'no-slot' } };
   /** PAN-6396: the server's one answer to "why is this not running", see `NodePickupDetails`. */
   place?: number | null;
   line?: number | null;
   wait?: SequenceWait | null;
+  /** The active order book's own rule holds it back, however many slots are free. */
+  bookHeld?: boolean;
   frees?: string[];
   blockers?: string[];
   heldZones?: Array<{ zone: string; holder: string }>;

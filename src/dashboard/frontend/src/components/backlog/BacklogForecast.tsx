@@ -113,7 +113,7 @@ export function BacklogForecast({ project = null, agents = 5, selectedIssueId = 
         <div className={`${styles.empty} ${styles.wave}`} data-testid="forecast-empty">
           {notReleased > 0
             ? `Nothing is due to start. ${notReleased} planned ${notReleased === 1 ? 'issue waits' : 'issues wait'} for your release.`
-            : 'Nothing is due to start. No issue is planned and released.'}
+            : 'Nothing is due to start. No issue is free to start, and none waits for your release.'}
           {notReleased > 0 && <button type="button" className={`${styles.button} ${styles.strong}`} onClick={onShowNotReleased}>Show {notReleased === 1 ? 'it' : 'them'}</button>}
         </div>
       )}

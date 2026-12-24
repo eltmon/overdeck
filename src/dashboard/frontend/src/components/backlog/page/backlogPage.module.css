@@ -668,7 +668,7 @@
   }
 }
 
-@container backlog-page (max-width: 760px) {
+@container backlog-page (max-width: 759.98px) {
   .head {
     padding: 10px 12px 0;
   }

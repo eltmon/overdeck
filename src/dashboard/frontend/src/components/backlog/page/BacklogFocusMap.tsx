@@ -56,7 +56,7 @@ export function BacklogFocusMap({ index, focus, selected, deep, titleOf, statusO
       <div ref={hostRef} aria-hidden />
       {graph.alone && (
         <p className={styles.quiet}>
-          {epic ? 'No open child issue is linked to this epic.' : 'No issue must land before it, none waits for it, and it shares no code area.'}
+          {epic ? 'This epic has no open child issue, and no other issue is linked to it.' : 'No issue must land before it, none waits for it, and it shares no code area.'}
         </p>
       )}
       {width > 0 && !(epic && graph.alone) && (

@@ -16,6 +16,8 @@ export interface BacklogIndex {
   blockers: (issueId: string) => Dependency[];
   /** Dependencies the sequencer only guessed; they hold nothing back. */
   guesses: (issueId: string) => Guess[];
+  /** The operator rejected this dependency before. */
+  isDismissed: (from: string, to: string) => boolean;
   dependents: (issueId: string) => string[];
   guessedDependents: (issueId: string) => string[];
   epicOf: (issueId: string) => string | null;
@@ -37,19 +39,28 @@ const byPlace = (a: SequenceNode, b: SequenceNode) =>
 
 export function buildBacklogIndex(data: Pick<SequenceResponse, 'edges' | 'zones'> & { nodes: readonly SequenceNode[] }): BacklogIndex {
   const nodes = new Map(data.nodes.map((node) => [node.issueId, node]));
-  const epics = new Map<string, string>();
+  /** Every epic that contains an issue; the first one names it. */
+  const parents = new Map<string, string[]>();
   const children = new Map<string, string[]>();
   for (const edge of data.edges) {
     if (edge.type !== 'contains' || edge.dismissed || !nodes.has(edge.from) || !nodes.has(edge.to)) continue;
-    if (!epics.has(edge.to)) epics.set(edge.to, edge.from);
+    push(parents, edge.to, edge.from);
     push(children, edge.from, edge.to);
   }
   const ancestors = (issueId: string): string[] => {
-    const found: string[] = [];
-    for (let at = epics.get(issueId); at && !found.includes(at); at = epics.get(at)) found.push(at);
-    return found;
+    const found = new Set<string>();
+    const visit = (id: string) => {
+      for (const epic of parents.get(id) ?? []) {
+        if (found.has(epic)) continue;
+        found.add(epic);
+        visit(epic);
+      }
+    };
+    visit(issueId);
+    return [...found];
   };
   const unblocks = data.edges.filter((edge) => edge.type === 'unblocks' && !edge.dismissed && nodes.has(edge.from));
+  const dismissed = new Set(data.edges.filter((edge) => edge.type === 'unblocks' && edge.dismissed).map((edge) => `${edge.from}>${edge.to}`));
   const edgesInto = new Map<string, typeof unblocks>();
   for (const edge of unblocks) edgesInto.set(edge.to, [...(edgesInto.get(edge.to) ?? []), edge]);
 
@@ -80,9 +91,10 @@ export function buildBacklogIndex(data: Pick<SequenceResponse, 'edges' | 'zones'
     node: (issueId) => nodes.get(issueId),
     blockers,
     guesses,
+    isDismissed: (from, to) => dismissed.has(`${from}>${to}`),
     dependents: (issueId) => dependents.get(issueId) ?? [],
     guessedDependents: (issueId) => guessed.get(issueId) ?? [],
-    epicOf: (issueId) => epics.get(issueId) ?? null,
+    epicOf: (issueId) => parents.get(issueId)?.[0] ?? null,
     children: (epicId) => children.get(epicId) ?? [],
     inZone: (zone) => [...(zones.get(zone) ?? [])].sort(byPlace).map((node) => node.issueId),
     zoneTitle: (zone) => titles.get(zone) ?? zone,

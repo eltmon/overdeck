@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Search } from 'lucide-react';
-import { isPickupOrder, type IssueSort, type IssueSortKey } from './backlogRows';
+import { isPickupOrder, type IssueOrder, type IssueSort, type IssueSortKey } from './backlogRows';
 import styles from './issueTable.module.css';
 
 export interface IssueTableHeadProps {
@@ -15,6 +15,8 @@ export interface IssueTableHeadProps {
   sort: IssueSort;
   onSort: (key: IssueSortKey) => void;
   onResetSort: () => void;
+  /** A Sort menu of named orders, shown at every width, in place of the narrow Sort select. */
+  orders?: { list: readonly IssueOrder[]; onPick: (sort: IssueSort) => void };
   /** Extra controls after the filter box. */
   children?: ReactNode;
 }
@@ -37,7 +39,30 @@ const SELECT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'age', label: 'Age' },
 ];
 
-export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, onResetSort, children }: IssueTableHeadProps) {
+/** PAN-6981: the visible Sort menu. A sort that only a column header can set shows as its column. */
+function OrderMenu({ orders, sort }: { orders: NonNullable<IssueTableHeadProps['orders']>; sort: IssueSort }) {
+  const current = orders.list.find((order) => order.sort.key === sort.key && order.sort.desc === sort.desc);
+  const column = COLUMNS.find((entry) => entry.key === sort.key)?.label ?? sort.key;
+  return (
+    <label className={styles.orderMenu}>
+      Sort
+      <select
+        data-testid="backlog-sort-select"
+        aria-label="Sort issues"
+        value={current?.id ?? 'column'}
+        onChange={(event) => {
+          const picked = orders.list.find((order) => order.id === event.target.value);
+          if (picked) orders.onPick(picked.sort);
+        }}
+      >
+        {!current && <option value="column" disabled>{`${column}, ${sort.desc ? 'reversed' : 'in order'}`}</option>}
+        {orders.list.map((order) => <option key={order.id} value={order.id}>{order.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, onResetSort, orders, children }: IssueTableHeadProps) {
   const custom = !isPickupOrder(sort);
   return (
     <div className={styles.stick} data-testid="issue-table-head">
@@ -58,7 +83,7 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
             Back to pickup order
           </button>
         )}
-        <label className={`${styles.sortSelect} ml-auto items-center gap-[6px] text-[12px] text-muted-foreground`}>
+        {orders ? <OrderMenu orders={orders} sort={sort} /> : <label className={`${styles.sortSelect} ml-auto items-center gap-[6px] text-[12px] text-muted-foreground`}>
           Sort
           <select
             aria-label="Sort issues"
@@ -72,7 +97,7 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
           >
             {SELECT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
       <div className={`${styles.cols} ${styles.head}`} role="row">
         {COLUMNS.map((column) => {

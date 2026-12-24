@@ -12,7 +12,7 @@ import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
 import { writePickupLabels } from '../components/backlog/list/BacklogPickupMenuItems';
-import { PICKUP_ORDER, isPickupOrder, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
+import { BACKLOG_ORDERS, PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
 import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
 import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
 import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components/backlog/list/useProjectBacklog';
@@ -73,11 +73,24 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   // PAN-1999 FR-17: one project at a time, kept in ?project=. No key is the dashboard project.
   const [projectParam, setProjectParam] = useState<string | null>(() => readBacklogProjectParam());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [trail, setTrail] = useState<string[]>([]);
+  const [fullMap, setFullMap] = useState(false);
   useEffect(() => {
-    const onPopState = () => setProjectParam(readBacklogProjectParam());
+    // The open issue belongs to the project the page leaves.
+    const onPopState = () => {
+      const next = readBacklogProjectParam();
+      if (next === projectParam) return;
+      setProjectParam(next);
+      setSelected(null);
+      setPanelOpen(false);
+      setTrail([]);
+      setFullMap(false);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [projectParam]);
   const sequence = useBacklogSequence(projectParam);
   const data = sequence.data;
   const project = projectParam ?? data?.project ?? null;
@@ -107,11 +120,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [filter, setFilter] = useState('');
   const [condition, setCondition] = useState<Condition>('');
   const [chip, setChip] = useState<BacklogGroupKey | 'all'>('all');
-  const [sort, setSort] = useStoredIssueSort(data ? project : undefined);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [trail, setTrail] = useState<string[]>([]);
-  const [fullMap, setFullMap] = useState(false);
+  const [sort, setSort, showSort] = useStoredIssueSort(data ? project : undefined);
   const [wholeEpic, setWholeEpic] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [areasOpen, setAreasOpen] = useState(false);
@@ -153,7 +162,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     setFullMap(false);
     setFilter('');
     setCondition('');
-    setSort(PICKUP_ORDER);
+    showSort(PICKUP_ORDER);
     setChip(group);
     setJump({ target });
   };
@@ -199,6 +208,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
         sort={sort}
         onSort={(key) => setSort(nextIssueSort(sort, key))}
         onResetSort={() => setSort(PICKUP_ORDER)}
+        orders={{ list: BACKLOG_ORDERS, onPick: setSort }}
       >
         {ranked && (
           <select className={styles.filter} aria-label="Show" value={condition} onChange={(event) => setCondition(event.target.value as Condition)}>
@@ -207,9 +217,6 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               <option key={value} value={value}>{label} ({backlog.rows.filter((row) => conditionOf(row.issueId) === value).length})</option>
             ))}
           </select>
-        )}
-        {isPickupOrder(sort) && ranked && (
-          <button type="button" className={`${tableStyles.lnk} ${styles.wideOnly}`} onClick={() => setSort({ key: 'id', desc: true })}>Newest first</button>
         )}
       </IssueTableHead>
       {!condition && (
@@ -225,9 +232,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           selectedIssueId={panelOpen ? selected : null}
         />
       )}
-      {sequence.isPending || (data && backlog.state === 'loading') ? (
+      {!sequence.isError && (sequence.isPending || backlog.state === 'loading') ? (
         <div className={tableStyles.state} data-testid="backlog-loading">Loading the backlog…</div>
-      ) : backlog.state === 'error' ? (
+      ) : (sequence.isError && !data) || backlog.state === 'error' ? (
         <div className={tableStyles.state} role="alert" data-testid="backlog-error">
           <span>The backlog could not be read.</span>
           <button type="button" className={tableStyles.linkButton} onClick={backlog.refetch}>Retry</button>
@@ -375,6 +382,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               issues={nodes.filter((node) => !node.unranked).map((node) => ({ issueId: node.issueId, title: titleOf(node.issueId) }))}
               zones={data?.zones ?? []}
               projectKey={project}
+              books={backlog.books}
               edits={edits}
               map={fullMap && view === 'list' ? null : index.node(selected) && !index.node(selected)!.unranked ? map(selected, false) : null}
               previous={trail.at(-1) ?? null}

@@ -41,6 +41,10 @@ describe('whyNotRunning', () => {
     expect(why([node('A-1')], [], { group: 'next', position: 1, slots: { inUse: 2, free: 3 } })).toEqual(['Nothing holds it back. It starts when the Flywheel looks again.']);
   });
 
+  it('does not promise a start when the issues ahead take the free slots', () => {
+    expect(why([node('A-1')], [], { group: 'next', position: 2, slots: { inUse: 9, free: 1 } })).toEqual(['Nothing holds it back. It is number 2 to start, and the issues ahead of it take the free agent slots first.']);
+  });
+
   it('gives the operator\'s gate first, then what it waits for after that', () => {
     const nodes = [node('A-1', { blockers: ['A-2'], state: { released: false } }), node('A-2')];
     expect(why(nodes, [needs('A-2', 'A-1')], { group: 'notReleased' })).toEqual([

@@ -2,7 +2,7 @@ import type { PipelineState, SequenceNode, SequenceResponse } from '../../sequen
 
 export const PICKABLE: PipelineState = {
   ready: true, planned: true, parked: false, vetoed: false, blocksMain: false,
-  inPipeline: false, released: true, objection: false, gate: 'auto',
+  inPipeline: false, released: true, objection: false, gate: 'auto', epic: false,
 };
 
 export function node(issueId: string, extra: Partial<Omit<SequenceNode, 'state'>> & { state?: Partial<PipelineState> } = {}): SequenceNode {

@@ -3,13 +3,24 @@
 // sorts them by a column and lays them out as group headers and rows for the
 // virtualized region. Pure: no React, no fetch.
 
-import type { SequenceNode } from '../sequence';
+import type { SequenceNode, SequenceWait } from '../sequence';
 import type { PickupFacts, PickupStage } from '../pickupStatus';
 import { BACKLOG_GROUPS, type BacklogStatusInput, NEXT_IN_LINE, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
 
-export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age';
+export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age' | 'score';
 export interface IssueSort { key: IssueSortKey; desc: boolean }
 export const PICKUP_ORDER: IssueSort = { key: 'rank', desc: false };
+
+/** A named order in the Backlog page's Sort menu (PAN-6981). Score has no column, so only the menu sets it. */
+export interface IssueOrder { id: string; label: string; sort: IssueSort }
+export const BACKLOG_ORDERS: readonly IssueOrder[] = [
+  { id: 'pickup', label: 'Pickup order', sort: PICKUP_ORDER },
+  { id: 'newest', label: 'Newest issue first', sort: { key: 'id', desc: true } },
+  { id: 'oldest', label: 'Oldest issue first', sort: { key: 'id', desc: false } },
+  { id: 'title', label: 'Title', sort: { key: 'title', desc: false } },
+  { id: 'size', label: 'Size', sort: { key: 'size', desc: false } },
+  { id: 'score', label: 'Score', sort: { key: 'score', desc: true } },
+];
 
 export function isPickupOrder(sort: IssueSort): boolean {
   return sort.key === PICKUP_ORDER.key && sort.desc === PICKUP_ORDER.desc;
@@ -30,6 +41,8 @@ export interface SortableRow {
   headline: string;
   sizeOrder: number;
   ageMs: number | null;
+  /** The sequencer's 0 to 100 score; null when the issue is not ranked. */
+  score: number | null;
 }
 
 const SIZE_ORDER: Record<string, number> = { XS: 0, S: 1, M: 2, L: 3, XL: 4 };
@@ -51,7 +64,8 @@ function nullable(a: number | null, b: number | null, desc: boolean): number {
 function tieBreak(a: SortableRow, b: SortableRow): number {
   const byRank = nullable(a.rank, b.rank, false);
   if (byRank !== 0) return byRank;
-  return a.number - b.number;
+  // Issues the sequencer has not ranked: the newest first (PAN-6981).
+  return a.rank === null ? b.number - a.number : a.number - b.number;
 }
 
 /** Sort by one column. Rows with no rank, size or age sort last in both directions; ties go by rank, then number. */
@@ -79,6 +93,9 @@ export function compareSortable(a: SortableRow, b: SortableRow, sort: IssueSort)
     }
     case 'age':
       primary = nullable(a.ageMs, b.ageMs, sort.desc);
+      break;
+    case 'score':
+      primary = nullable(a.score, b.score, sort.desc);
       break;
   }
   return primary !== 0 ? primary : tieBreak(a, b);
@@ -149,7 +166,14 @@ export interface BuildBacklogRowsInput {
   now: number;
 }
 
-interface Draft { row: BacklogRow; promote: boolean; input: BacklogStatusInput }
+interface Draft { row: BacklogRow; promote: boolean; line: number | null; input: BacklogStatusInput }
+
+/** The node's wait. A server older than PAN-6396 sends it only inside the verdict. */
+function waitOf(node: SequenceNode): SequenceWait | null {
+  if (node.wait !== undefined) return node.wait;
+  const reason = node.verdict?.reason;
+  return reason && reason.kind !== 'no-slot' ? reason : null;
+}
 
 /** The backlog rows in pickup order. Starts next rows carry their position in line. */
 export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
@@ -163,14 +187,14 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     const stage = input.stageOf(issueId);
     if (stage === 'picked-up' || stage === 'finished') continue;
 
-    const pickupFacts: PickupFacts = { ...facts, epic: facts.epic ?? node.isEpic ?? false };
+    const pickupFacts: PickupFacts = { ...facts, epic: facts.epic === true || node.isEpic === true };
     const activeBookName = input.activeBook?.issues.has(issueId.toUpperCase()) ? input.activeBook.name : null;
     const statusInput: BacklogStatusInput = {
       facts: pickupFacts,
       autoPickupBacklog: input.autoPickupBacklog,
       activeBookName,
-      wait: node.wait ?? null,
-      bookHeld: node.verdict?.kind === 'book-held',
+      wait: waitOf(node),
+      bookHeld: node.bookHeld ?? node.verdict?.kind === 'book-held',
     };
     const { group, status } = backlogRowStatus(statusInput);
     const shown = node.place === undefined ? node.rank : node.place;
@@ -180,6 +204,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     const size = node.size ? node.size : null;
     drafts.push({
       promote: pickupFacts.gate === 'promote',
+      line: node.line ?? null,
       input: statusInput,
       row: {
         issueId,
@@ -190,6 +215,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
         headline: status.headline,
         sizeOrder: sizeOrderOf(size),
         ageMs: Number.isFinite(created) ? Math.max(0, input.now - created) : null,
+        score: !node.unranked && Number.isFinite(node.score) ? node.score : null,
         group,
         status,
         size,
@@ -197,7 +223,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
         ageTitle: age.title,
         facts: pickupFacts,
         why: node.why ?? '',
-        waitKind: group === 'waiting' ? (node.wait?.kind === 'zone-busy' ? 'area' : 'issue') : null,
+        waitKind: group === 'waiting' ? (statusInput.wait?.kind === 'zone-busy' ? 'area' : 'issue') : null,
       },
     });
   }
@@ -205,6 +231,8 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
   drafts.sort((a, b) => {
     const byGroup = a.row.statusOrder - b.row.statusOrder;
     if (byGroup !== 0) return byGroup;
+    // The server's line puts the active order book first; an older server sends none.
+    if (a.row.group === 'next' && a.line !== null && b.line !== null) return a.line - b.line;
     if (a.row.group === 'next' && a.promote !== b.promote) return a.promote ? -1 : 1;
     return tieBreak(a.row, b.row);
   });
@@ -239,6 +267,7 @@ export function wordsForRow(row: BacklogRow): string {
   if (row.facts.vetoed) return 'ruled out';
   if (row.facts.parked) return 'parked';
   if (row.facts.objection) return 'waiting for your decision';
+  if (row.group === 'queued' && row.facts.planned) return 'waiting for its turn in the order book';
   return GROUP_WORDS[row.group];
 }
 

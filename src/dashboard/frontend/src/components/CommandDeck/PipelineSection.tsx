@@ -67,6 +67,7 @@ interface LaneRow {
   status: ReturnType<typeof pipelineRowStatus>;
   rank: number | null;
   size: string | null;
+  score: number | null;
   last: number;
 }
 
@@ -108,6 +109,7 @@ export function PipelineSection({
             // An issue in flight has left the line, so it has no number (PAN-6396).
             rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
+            score: node?.score ?? null,
             last: lastActivityAt(entry),
           };
         });
@@ -120,6 +122,7 @@ export function PipelineSection({
           headline: row.status.headline,
           sizeOrder: sizeOrderOf(row.size),
           ageMs: row.last > 0 ? Math.max(0, now - row.last) : null,
+          score: row.score,
         });
         rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
       }

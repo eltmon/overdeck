@@ -98,6 +98,20 @@ describe('layoutDagRows', () => {
     expectSound(layout, 720);
   });
 
+  it('keeps every box readable when many lines pass a row', () => {
+    const many = names('b', 16);
+    const layout = layoutDagRows([{ ids: ['a'] }, { ids: many }], many.map((id) => edge('a', id)), 340);
+    expect(Math.min(...layout.boxes.map((box) => box.width))).toBeGreaterThan(180);
+    expectSound(layout, 340);
+  });
+
+  it('starts a line that leaves a group at the bottom of the group', () => {
+    const layout = layoutDagRows([{ ids: ['a', 'b', 'c'], group: 'epic' }, { ids: ['d'] }], [edge('epic', 'd')], 720);
+    const [group] = layout.groups;
+    expect(layout.lines[0]!.d).toMatch(new RegExp(`^M[\\d.]+,${group!.y + group!.height}C`));
+    expectSound(layout, 720);
+  });
+
   it('returns nothing for no levels', () => {
     expect(layoutDagRows([], [], 500)).toEqual({ boxes: [], lines: [], groups: [], height: 0 });
   });

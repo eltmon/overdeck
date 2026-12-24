@@ -88,6 +88,13 @@ export function findScrollParent(el: HTMLElement | null): HTMLElement | null {
 // With getListElement, report how far the list's top has scrolled above the
 // scroll element's top (0 while the list starts lower in the viewport).
 function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolling: boolean) => void) {
+  // The attach write is skipped for a list inside an ancestor, so an ancestor that
+  // is already scrolled reports its position here.
+  const ownList = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
+  if (ownList && instance.scrollElement) {
+    const start = instance.scrollElement.getBoundingClientRect().top - ownList.getBoundingClientRect().top;
+    if (start > 0) cb(start, false);
+  }
   return observeElementOffset(instance, (offset, isScrolling) => {
     const list = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
     const scroller = instance.scrollElement;

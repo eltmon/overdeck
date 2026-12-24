@@ -1,9 +1,9 @@
 /**
  * PAN-6396: the operator's corrections of the sequence (PAN-6394 routes):
  * dependencies, an issue's code areas and the catalog. Each write toasts its
- * outcome and refreshes the sequence. Undo is offered only when it restores
- * exactly what was there; a guess that was confirmed or dismissed has none,
- * because the write drops the sequencer's own copy.
+ * outcome and refreshes the sequence. Undo is offered only for the operator's
+ * own entries. Dismissing or confirming the sequencer's entry drops its copy,
+ * so there is nothing to restore it from.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -24,14 +24,17 @@ export interface SequenceEdits {
   catalog: (edit: ZoneCatalogEdit, said: string) => Promise<boolean>;
 }
 
-async function send(path: string, body: unknown): Promise<string | null> {
+type Outcome = { kind: 'done' } | { kind: 'refused'; error: string } | { kind: 'unknown' };
+
+/** `unknown`: no answer arrived, so the server may have written the change. */
+async function send(path: string, body: unknown): Promise<Outcome> {
   try {
     const res = await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
-    if (res.ok) return null;
+    if (res.ok) return { kind: 'done' };
     const answer = await res.json().catch(() => null) as { error?: unknown } | null;
-    return typeof answer?.error === 'string' ? answer.error : `HTTP ${res.status}`;
-  } catch (cause) {
-    return cause instanceof Error ? cause.message : 'the request failed';
+    return { kind: 'refused', error: typeof answer?.error === 'string' ? answer.error : `HTTP ${res.status}` };
+  } catch {
+    return { kind: 'unknown' };
   }
 }
 
@@ -40,19 +43,20 @@ export function useSequenceEdits(project: string | null): SequenceEdits {
   const [pending, setPending] = useState(false);
   const write = async (path: string, body: unknown, said: string, undoBody?: unknown): Promise<boolean> => {
     setPending(true);
-    const error = await send(path, body);
+    const outcome = await send(path, body);
     setPending(false);
-    if (error !== null) {
-      toast.error(`Nothing changed: ${error}`);
+    if (outcome.kind === 'refused') {
+      toast.error(`Nothing changed: ${outcome.error}`);
       return false;
     }
-    toast.success(said, undoBody === undefined ? undefined : {
+    if (outcome.kind === 'unknown') toast.error('The server did not answer, so the change may or may not be saved. The page reads the backlog again; check it before you repeat the change.');
+    else toast.success(said, undoBody === undefined ? undefined : {
       action: { label: 'Undo', onClick: () => { void write(path, undoBody, 'Undone'); } },
     });
     void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
     void queryClient.invalidateQueries({ queryKey: ['backlog-forecast'] });
     void queryClient.invalidateQueries({ queryKey: ['backlog-issue-state'] });
-    return true;
+    return outcome.kind === 'done';
   };
   return {
     pending,
