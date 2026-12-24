@@ -43,7 +43,7 @@ export const PR_LISTING_MAX_STALE_MS = 2 * 60_000;
  * PAN-7164: how long one shared listing read may run before it counts as
  * failed. Two `gh pr list` calls and two `git` checks stop after 50 s at most.
  */
-const PR_LISTING_LIMIT_MS = 60_000;
+export const PR_LISTING_LIMIT_MS = 60_000;
 
 export interface GhPrRow {
   number?: number;

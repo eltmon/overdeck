@@ -470,7 +470,7 @@ function notifyConnection(edge: keyof BackendConnectionListener): void {
 export const INVENTORY_TTL_MS = 5_000;
 
 /** PAN-7164: how long one shared listing may run before it is given up. */
-const INVENTORY_READ_LIMIT_MS = 30_000;
+export const INVENTORY_READ_LIMIT_MS = 30_000;
 
 /**
  * The read door every route and service uses. Serves the cached snapshot until
@@ -483,12 +483,17 @@ export async function getBackendPanes(deps: BackendInventoryDeps = {}): Promise<
 
   inFlight = (async () => {
     try {
-      const panes = await settleWithin(listBackendPanes(deps, cache ?? undefined), INVENTORY_READ_LIMIT_MS, () => {
-        // PAN-7164: every waiting caller is answered; the next one reads again.
-        const error = new Error(`the pane listing did not answer within ${INVENTORY_READ_LIMIT_MS / 1000} s`);
-        console.warn(`[backend-inventory] ${error.message}`);
-        return error;
-      });
+      const limitError = new Error('no answer');
+      const panes = await settleWithin(listBackendPanes(deps, cache ?? undefined), INVENTORY_READ_LIMIT_MS, () => limitError)
+        .catch((error: unknown) => {
+          if (error !== limitError) throw error;
+          return null;
+        });
+      if (panes === null) {
+        // PAN-7164: like any failed read, a lost one serves the last-known panes; the next caller reads again.
+        console.warn(`[backend-inventory] the pane listing did not answer within ${INVENTORY_READ_LIMIT_MS / 1000} s; serving last-known panes`);
+        return cache?.list() ?? [];
+      }
       const next = new BackendPaneCache(panes);
       publishDelta(cache, next);
       cache = next;

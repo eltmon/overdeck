@@ -20,7 +20,7 @@ import { settleWithin } from '../time-limit.js';
 const execFileAsync = promisify(execFile);
 
 /** PAN-7164: one shared listing is given up after this; its git calls stop after 45 s at most. */
-const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
+export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
 
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;

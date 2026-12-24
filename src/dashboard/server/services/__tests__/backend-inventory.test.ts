@@ -6,6 +6,7 @@ import {
   BackendPaneCache,
   TMUX_IDLE_THRESHOLD_MS,
   _resetBackendInventoryForTests,
+  INVENTORY_READ_LIMIT_MS,
   getBackendPanes,
   getBackendPanesForIssue,
   isBackendInventoryDegraded,
@@ -414,6 +415,33 @@ describe('getBackendPanes — TTL refresh deltas compare panes shallowly (PAN-64
       },
     };
   }
+
+  it('serves the last panes to every caller of a listing that never answers, then lists again (PAN-7164)', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let list: TerminalBackend['list'] = () => Effect.succeed(HERDR_SNAPSHOT);
+      let clock = NOW;
+      const deps = {
+        backend: { name: 'herdr', list: () => list() } as unknown as TerminalBackend,
+        now: () => clock,
+      };
+      await getBackendPanes(deps);
+
+      clock += 6_000; // past INVENTORY_TTL_MS
+      list = () => Effect.never;
+      const callers = [getBackendPanes(deps), getBackendPanes(deps)];
+      await vi.advanceTimersByTimeAsync(INVENTORY_READ_LIMIT_MS);
+      for (const panes of await Promise.all(callers)) expect(panes).toHaveLength(3);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not answer'));
+
+      list = () => Effect.succeed(HERDR_SNAPSHOT.slice(0, 1));
+      await expect(getBackendPanes(deps)).resolves.toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 
   it('publishes nothing when a refresh returns equal panes as new objects', async () => {
     const r = refreshingBackend();
