@@ -1,6 +1,6 @@
 /**
- * DockerStatsCollector — polls `docker stats` every 5 seconds and maintains
- * a rolling 5-minute history (60 samples) per container.
+ * DockerStatsCollector — polls `docker stats` and `docker ps` every 10 seconds and
+ * maintains a rolling 5-minute history (30 samples) per container.
  */
 
 import { Effect, Schedule, Duration, Stream } from 'effect';
@@ -58,7 +58,12 @@ interface DockerPsRaw {
   Labels?: string;
 }
 
-const HISTORY_MAX = 60; // 5 min at 5s intervals
+/**
+ * PAN-5972: 10 s, so a listing (recorded about 2 s after it began) stays under the 15 s after which
+ * `readDockerContainerNames` starts its own `docker ps`.
+ */
+export const DOCKER_POLL_INTERVAL_MS = 10_000;
+const HISTORY_MAX = 5 * 60_000 / DOCKER_POLL_INTERVAL_MS;
 let cachedContainerLifecycleSnapshot: DockerContainerLifecycle[] = [];
 let cachedContainerLifecycleObservedAt: string | null = null;
 
@@ -307,7 +312,7 @@ export class DockerStatsCollector {
     this.current = next;
   }
 
-  start(intervalMs = 5000): Effect.Effect<void, never, ChildProcessSpawner> {
+  start(intervalMs = DOCKER_POLL_INTERVAL_MS): Effect.Effect<void, never, ChildProcessSpawner> {
     const self = this;
     return Effect.gen(function* () {
       yield* self.collect();

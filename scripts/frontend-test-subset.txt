@@ -262,6 +262,7 @@ src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
 src/components/__tests__/NeedsYouSync.test.tsx
+src/components/__tests__/HttpsAddressBanner.test.tsx
 src/components/__tests__/RestartRecoveryDialog.test.tsx
 src/components/__tests__/StoppedAgentsBanner.test.tsx
 src/components/dock/__tests__/activeDock.test.ts

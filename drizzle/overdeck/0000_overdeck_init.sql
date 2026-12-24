@@ -87,7 +87,8 @@ CREATE TABLE `transcript_index` (
 	`ino` integer NOT NULL,
 	`byte_offset` integer NOT NULL,
 	`prefix_hash` text,
-	`version` integer NOT NULL
+	`version` integer NOT NULL,
+	`epoch` integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `transcript_outline` (

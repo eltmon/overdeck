@@ -34,7 +34,7 @@ import {
 } from '../../lib/agents/transcript-resolver.js';
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
-import { getRuntimeCensus } from '../../lib/runtime-census.js';
+import { readTmuxSessions } from '../../lib/tmux-sessions.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
@@ -568,9 +568,9 @@ function startSharedPresencePoller(): void {
 
   const tick = async () => {
     try {
-      const census = await getRuntimeCensus();
-      if (!census.available) return;
-      const current = new Set(census.sessionNames);
+      const { available, names } = await readTmuxSessions();
+      if (!available) return;
+      const current = new Set(names);
       for (const s of sharedPresencePoller.knownSessions) {
         if (!current.has(s)) {
           const issueId = extractIssueIdFromSession(s);
