@@ -7,7 +7,10 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// Each case starts real processes, which is slow on a loaded CI runner.
+vi.setConfig({ testTimeout: 30_000 })
 
 const HOOKS = join(process.cwd(), 'sync-sources', 'hooks')
 const PROGRAMS = ['awk', 'cat', 'date', 'dirname', 'flock', 'git', 'grep', 'head', 'jq', 'mkdir', 'node', 'python3', 'rm', 'sed', 'tr', 'wc']

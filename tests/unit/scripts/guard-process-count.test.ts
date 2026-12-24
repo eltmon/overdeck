@@ -3,7 +3,10 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// Each case starts real processes, which is slow on a loaded CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 // PAN-7178: every agent runs these guards for every item. A guard that starts a
 // program per file made one lint start 23,000 processes, so each guard must

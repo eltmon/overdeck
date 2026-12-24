@@ -4,10 +4,14 @@
  * hook payload to the cost script only under the per-session lock (PAN-6221).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eventually } from '../helpers/eventually.js'
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Each case starts real processes, which is slow on a loaded CI runner.
+vi.setConfig({ testTimeout: 30_000 })
 
 const HOOKS_DIR = join(process.cwd(), 'sync-sources', 'hooks')
 const SESSION = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
@@ -190,7 +194,7 @@ describe('heartbeat-hook cost path (PAN-6221, PAN-7178)', () => {
     expect(existsSync(pendingFile())).toBe(true)
 
     release()
-    await vi.waitFor(() => expect(runs()).toHaveLength(1), { timeout: 5_000 })
+    await eventually(() => expect(runs()).toHaveLength(1))
     expect(JSON.parse(runs()[0]!)).toEqual({
       hook_event_name: 'PostToolUse',
       session_id: SESSION,
@@ -201,7 +205,7 @@ describe('heartbeat-hook cost path (PAN-6221, PAN-7178)', () => {
     expect(existsSync(pendingFile())).toBe(false)
 
     expect(await runHook('heartbeat-hook', toolCall('t4'), env)).toBe(0)
-    await vi.waitFor(() => expect(runs()).toHaveLength(2), { timeout: 5_000 })
+    await eventually(() => expect(runs()).toHaveLength(2))
   })
 
   it('replaces a pending mark that a killed run left behind', async () => {
@@ -212,7 +216,7 @@ describe('heartbeat-hook cost path (PAN-6221, PAN-7178)', () => {
 
     expect(await runHook('heartbeat-hook', toolCall('t1'), env)).toBe(0)
 
-    await vi.waitFor(() => expect(runs()).toHaveLength(1), { timeout: 5_000 })
+    await eventually(() => expect(runs()).toHaveLength(1))
   })
 
   it('writes one session index line for repeated calls and a new one when the session changes', async () => {

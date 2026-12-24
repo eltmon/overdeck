@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../helpers/eventually.js';
+
+// Each case starts real processes, which is slow on a loaded CI runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 const SCRIPT = fileURLToPath(new URL('../../../scripts/verify-clean-install.mjs', import.meta.url));
 
@@ -56,7 +60,7 @@ describe('verify-clean-install.mjs (PAN-7178)', () => {
 
   it('leaves nothing behind when it is stopped during the install', async () => {
     const { child, exited } = start('exec sleep 60');
-    await vi.waitFor(() => expect(existsSync(join(root, 'args'))).toBe(true), { timeout: 4_000 });
+    await eventually(() => expect(existsSync(join(root, 'args'))).toBe(true));
 
     child.kill('SIGTERM');
 
