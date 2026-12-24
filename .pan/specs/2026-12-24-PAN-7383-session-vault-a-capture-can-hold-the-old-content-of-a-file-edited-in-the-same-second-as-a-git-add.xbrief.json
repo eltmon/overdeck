@@ -4,17 +4,17 @@
     "created": "2026-12-24T19:05:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7383: Session Vault: a capture can hold the old content of a file edited in the same second as a git add",
-    "updated": "2026-12-24T19:03:33.039Z"
+    "updated": "2026-12-24T19:03:59.053Z"
   },
   "plan": {
     "id": "pan-7383",
     "title": "Session Vault: a capture can hold the old content of a file edited in the same second as a git add",
-    "status": "proposed",
+    "status": "running",
     "uid": "b67bc601-c5a5-44ce-90ff-44368b09181e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T19:05:00.000Z",
-    "updated": "2026-12-24T19:03:33.039Z",
+    "updated": "2026-12-24T19:03:59.053Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7383",
@@ -207,5 +207,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
