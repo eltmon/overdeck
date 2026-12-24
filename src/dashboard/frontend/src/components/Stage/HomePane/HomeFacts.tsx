@@ -1,5 +1,5 @@
 import { countNeedsYou } from '@overdeck/contracts'
-import { SCAN_WORDS } from '../../CommandDeck/projectScan'
+import { keptWords, SCAN_WORDS } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import { useMoneyFormat } from '../../../lib/displayCurrency'
@@ -48,7 +48,7 @@ export interface HomeFactsProps {
   /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
   needsYouGap?: 'waiting' | 'failed'
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
-  inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed' }
+  inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed'; keptAt?: string }
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
   spend: { week: number; today: number } | null
   /** No issue prefix is known, so spend cannot be scoped to the project. */
@@ -213,9 +213,9 @@ export function HomeFacts({
       <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap)} onClick={onNeedsYou} />
       <Fact
         label="In review"
-        value={inReview.count === 0 && inReview.scan ? '–' : inReview.count}
+        value={inReview.count === 0 && inReview.scan && !inReview.keptAt ? '–' : inReview.count}
         word="in review"
-        caption={inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReviewSub(inReview.prNumbers)}
+        caption={inReview.scan && inReview.keptAt ? keptWords(inReview.scan, inReview.keptAt) : inReview.count === 0 && inReview.scan ? SCAN_WORDS[inReview.scan].short : inReviewSub(inReview.prNumbers)}
         color={zeroMuted(inReview.count)}
         onClick={onInReview}
       />

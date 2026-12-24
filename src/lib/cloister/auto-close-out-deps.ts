@@ -151,6 +151,10 @@ export function productionAutoCloseOutDeps(
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
       return withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
     },
+    async writeRefusal(issueId) {
+      const { githubIssueWriteRefusal } = await import('../tracker/github-issue-write.js');
+      return withGitHubCaller('close-out', () => githubIssueWriteRefusal(issueId));
+    },
     async runCloseOut(ctx) {
       const { closeOut } = await import('../lifecycle/index.js');
       return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR }));

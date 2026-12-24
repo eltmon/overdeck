@@ -440,12 +440,33 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'live', headline: 'Building', rest: ': in a conversation' });
     });
 
+    it('says that a planned issue is in a conversation when only a conversation works on it', () => {
+      const planned = { ...started(1, { sessions: [], ...details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }) }), derived: derivedState('planned'), phase: 'plan' as const };
+      expect(pipelineRowStatus(groupPipelineEntries([planned])[0].entries[0], false)).toMatchObject({ headline: 'Planning', rest: ': in a conversation' });
+    });
+
+    it('never calls a row from before the start stalled, unattended or waiting for a decision (PAN-7251)', () => {
+      const old = started(400, { kept: true, hasPrd: true, pipelineBucket: 'planned_backlog' });
+      expect(laneOf(old)).toBe('building');
+      expect(pipelineRowStatus(old, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': not checked yet' });
+      expect(isNeedsYouFeature(old.feature, old.derived)).toBe(false);
+      expect(laneByIssue(groupPipelineEntries([old])).get('PAN-1')).toBe('unchecked');
+      const epic = { ...started(400, { kept: true, sessions: [], epic: { childTotal: 3, childDone: 3 } }), phase: 'work' as const };
+      const [row] = groupPipelineEntries([epic]).find(g => g.key === 'parents')!.entries;
+      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Parent ticket', rest: ': not checked yet' });
+      expect(sublineFor(row)).toBe('parent ticket before the server started; not checked yet');
+      // A live agent confirms it at once.
+      expect(pipelineRowStatus({ ...old, derived: derivedState('working', { agentLive: true }) }, false)).toMatchObject({ tone: 'live', rest: ': sonnet-5' });
+    });
+
     it('uses the same words in the tooltip and for the backlog, and names no ended model once stalled', () => {
       const recent = started(1);
       expect(sublineFor(recent)).toBe('started, but no agent is working on it');
       expect(laneByIssue(groupPipelineEntries([recent])).get('PAN-1')).toBe('unattended');
       expect(laneByIssue(groupPipelineEntries([recent], { agentsPending: true }), { agentsPending: true }).get('PAN-1')).toBe('building');
-      expect(pipelineRowStatus(started(48), false)).toMatchObject({ headline: 'Stalled', rest: ': no agent' });
+      // As the pages do it: the row of the group, not the entry that went in.
+      const [row] = groupPipelineEntries([started(48)]).find(g => g.key === 'stalled')!.entries;
+      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Stalled', rest: ': no agent' });
     });
 
     it('does not count an ended conversation or a closed pull request', () => {

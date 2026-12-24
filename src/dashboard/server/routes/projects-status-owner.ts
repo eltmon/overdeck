@@ -4,6 +4,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
+import { trackerConflict } from '../../../lib/project-tracker-type.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import {
   projectStatusOwner,
@@ -26,6 +27,7 @@ const getProjectStatusOwnerRoute = HttpRouter.add(
     return jsonResponse({
       value: projectStatusOwner(key, project),
       tracker: projectStatusOwnerTracker(key, project),
+      ...(trackerConflict(project) ? { issuesOnGitHub: project.github_repo } : {}), // PAN-7293
     });
   })),
 );
@@ -57,9 +59,11 @@ const postProjectStatusOwnerRoute = HttpRouter.add(
         }
         throw error;
       }
+      const saved = getProjectSync(key) ?? project;
       return jsonResponse({
         value: v,
-        tracker: projectStatusOwnerTracker(key, project),
+        tracker: projectStatusOwnerTracker(key, saved),
+        ...(trackerConflict(saved) ? { issuesOnGitHub: saved.github_repo } : {}),
       });
     });
   })),

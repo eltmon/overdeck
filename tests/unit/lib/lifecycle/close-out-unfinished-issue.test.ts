@@ -181,6 +181,7 @@ describe('the 02:52 case', () => {
       workspacePath: () => null,
       checkDeploy: vi.fn(),
       readHolds: (ctx: typeof CTX) => readCloseOutHolds(ctx, github([PR_7227], { branches: { 'feature/pan-7176': '5ce196df' } })),
+      writeRefusal: async () => null,
       runCloseOut,
       notifyClosed: vi.fn(),
       announce,
