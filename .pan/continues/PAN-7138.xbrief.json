@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:42:39.963Z",
+  "updated": "2026-12-24T12:42:44.747Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -330,9 +330,18 @@
       "doneAt": "2026-12-24T12:42:38.754Z"
     },
     "wait-never-blocks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7138",
-      "claimedAt": "2026-12-24T12:42:39.963Z"
+      "claimedAt": "2026-12-24T12:42:39.963Z",
+      "doneAt": "2026-12-24T12:42:44.747Z"
+    },
+    "wait-never-blocks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:42:44.747Z"
+    },
+    "wait-never-blocks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:42:44.747Z"
     }
   }
 }
