@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7175",
   "created": "2026-12-24T06:37:58.769Z",
-  "updated": "2026-12-24T09:17:42.361Z",
+  "updated": "2026-12-24T09:17:43.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -95,6 +95,11 @@
     "census-seed.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T09:17:42.361Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7175",
+      "claimedAt": "2026-12-24T09:17:43.409Z"
     }
   },
   "feedback": [
