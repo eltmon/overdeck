@@ -100,8 +100,8 @@ export default defineConfig({
     // Without an explicit cap, the threads pool defaults to CPU count (~24 on
     // the dev box). Several agents run this suite concurrently during
     // verification, so unbounded threads multiply into a machine-wide CPU
-    // storm. Mirror the root vitest.config.ts cap.
-    maxWorkers: process.env.CI ? 2 : 4,
+    // storm. Mirror the root vitest.config.ts cap. CI's runners have four cores.
+    maxWorkers: 4,
     // PAN-3847 (FR-12): vitest refuses .only in every gate run.
     allowOnly: false,
     globalSetup: [path.resolve(__dirname, '../../../tests/vitest-cpu-admission.ts')],

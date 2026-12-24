@@ -325,7 +325,7 @@ failure surfaces.
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
-| CI | `lint-group` (`core`, `effect`, `skills`, `state`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all four groups. |
+| CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
 
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
 and `lint:slash-commands` — because each one dominates a per-item wall clock on its
@@ -602,7 +602,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
 The repo is public, so it gets GitHub's free-tier concurrency of about 20
 jobs at once, which is roughly one full `CI` run. A run works in two stages:
 
-1. **`dist` builds once.** It runs `npm run build`, uploads every file the
+1. **`dist` builds once.** It runs `npm run build` without the frontend's type
+   check (`SKIP_FRONTEND_TYPECHECK=1`; `build (22)` checks the same tsconfig, and
+   `clean-install` runs the full build), uploads every file the
    build wrote as the `build-output` artifact, and packs the bare-host subject.
    Jobs that need no build (`mobile-android`, `integrations`, `prompt-gate`,
    `bare-host-changes`, `clean-install`) run beside it.
@@ -618,10 +620,17 @@ type check (PAN-6111).
 
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
-two-machine test) concluded `success`. `test-frontend (N/2)` runs the frontend
-subset in two shards; the first also runs the desktop suite and the
-resource-discovery benchmark. How the Playwright shards are balanced is in
+two-machine test) concluded `success`. `test-frontend` runs the frontend
+subset, the desktop suite and the resource-discovery benchmark. How the Playwright shards are balanced is in
 [TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
+
+More jobs are not always faster: jobs over the limit wait for a free runner.
+Before you split a job, look for work it repeats or cores it leaves idle.
+
+The `CI time budget` workflow runs daily (`scripts/ci/job-budget.mjs`). It
+compares each job's median time over the last 8 successful main runs with its
+budget (8 minutes, 9 for `bare-host-linux`) and names the jobs over it in one
+open issue, "CI: jobs over their time budget".
 
 Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
 a path filter or an `if:` condition; only a failed `dist` skips them. The aggregator requires each one to

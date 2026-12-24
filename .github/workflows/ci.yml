@@ -55,6 +55,8 @@ jobs:
   dist:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SKIP_FRONTEND_TYPECHECK: '1' # `build (22)` checks the frontend's types.
     steps:
       - uses: actions/checkout@v4
 
@@ -446,7 +448,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, effect, skills, state]
+        group: [core, effect, skills]
 
     steps:
       - uses: actions/checkout@v4
@@ -476,9 +478,7 @@ jobs:
           sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
           rg --version
 
-      # lint:no-state-layer is a source grep and needs no build.
       - name: Restore the shared build
-        if: matrix.group != 'state'
         uses: ./.github/actions/restore-build
 
       - name: Lint (${{ matrix.group }})
@@ -514,11 +514,11 @@ jobs:
       - name: Check Prompt-Change trailer for roles/ and the flywheel skill
         run: bash scripts/check-prompt-change-trailer.sh --fetch
 
-  # The root vitest suite (~1,300 files) is split across four parallel jobs.
+  # The root vitest suite (~1,300 files) is split across five parallel jobs.
   # Each shard runs four workers on the runner's four cores. Most of the
   # suite's time is per-file module import, which splits evenly.
   test-shard:
-    name: test-shard (${{ matrix.shard }}/4)
+    name: test-shard (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
     needs: dist
     # PAN-1651: every job caps its wall-clock so a hang fails fast.
@@ -526,7 +526,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
 
     steps:
       - uses: actions/checkout@v4
@@ -558,23 +558,18 @@ jobs:
 
       # PAN-3847 (FR-13): CI runs vitest on every push. The overdeck/test commit
       # status only records that the verification gate passed; it is never read here.
-      - name: Test (shard ${{ matrix.shard }}/4)
-        run: npx vitest run --configLoader runner --shard=${{ matrix.shard }}/4
+      - name: Test (shard ${{ matrix.shard }}/5)
+        run: npx vitest run --configLoader runner --shard=${{ matrix.shard }}/5
 
   # Everything `test` ran after the root suite, in parallel with the shards,
   # split into jobs that run side by side (PAN-6765, PAN-7199): `test-frontend`
-  # runs the frontend subset from `npm test` in two shards, the first also the
-  # desktop suite and the benchmark; `test-e2e-anywhere` and `test-e2e-shard`
+  # runs the frontend subset from `npm test`, the desktop suite and the
+  # benchmark; `test-e2e-anywhere` and `test-e2e-shard`
   # feed the `test-e2e` check below.
   test-frontend:
-    name: test-frontend (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     needs: dist
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
 
     steps:
       - uses: actions/checkout@v4
@@ -605,16 +600,14 @@ jobs:
         uses: ./.github/actions/restore-build
 
       - name: Frontend test subset
-        run: npm run test:frontend-subset -- --shard=${{ matrix.shard }}/2
+        run: npm run test:frontend-subset
 
       # PAN-5702: the root vitest include skips apps/desktop, so run its suite here.
       - name: Desktop app tests
-        if: matrix.shard == 1
         working-directory: apps/desktop
         run: npx vitest run --configLoader runner
 
       - name: Resource discovery benchmark
-        if: matrix.shard == 1
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 
   # The Anywhere two-machine test (PAN-4774). Its own job, so that its failure
