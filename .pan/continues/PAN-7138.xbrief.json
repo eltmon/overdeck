@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:18:01.139Z",
+  "updated": "2026-12-24T12:18:01.774Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "registered-repositories.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T12:18:01.138Z"
+    },
+    "epic-items-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7138",
+      "claimedAt": "2026-12-24T12:18:01.773Z"
     }
   }
 }
