@@ -272,13 +272,22 @@ export async function readCountingPullRequests(
     }
   }
 
+  return { pullRequests: newestFirst([...byUrl.values()]), incomplete, sources: own.sources };
+}
+
+/** Newest number first within a repository; the repositories keep their order. */
+export function newestFirst(pullRequests: readonly EpicPullRequest[]): EpicPullRequest[] {
   const byRepository = new Map<string, EpicPullRequest[]>();
-  for (const pr of byUrl.values()) {
+  for (const pr of pullRequests) {
     const repository = pr.repository.toLowerCase();
     byRepository.set(repository, [...(byRepository.get(repository) ?? []), pr]);
   }
-  const pullRequests = [...byRepository.values()].flatMap((prs) => prs.sort((a, b) => b.number - a.number));
-  return { pullRequests, incomplete, sources: own.sources };
+  return [...byRepository.values()].flatMap((prs) => prs.sort((a, b) => b.number - a.number));
+}
+
+/** A counting PR that only the key search found (D-12). The search reads no checks and no review. */
+export function countingFromSearch(pr: TicketPrMatch): EpicPullRequest {
+  return counting({ url: pr.url, number: pr.number, title: pr.title, isDraft: false, headRef: pr.headRef, adopted: false }, pr.state, NOT_READ);
 }
 
 /** D-12: a search result on an own source's exact repository and branch is Overdeck's own PR. */

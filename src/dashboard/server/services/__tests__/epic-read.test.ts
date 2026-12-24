@@ -4,6 +4,7 @@ import type { DerivedIssueState, EpicPullRequest, EpicReadResponse, EpicTicket }
 
 import { LinearApiError } from '../../../../lib/errors.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import type { TicketKeysSourceWork, TicketPrMatch, TicketWorkSource } from '../../../../lib/tickets/ticket-work-search.js';
 import { IssueNotFoundError, TrackerAuthError, type AnyTrackerError, type Issue, type IssueTracker } from '../../../../lib/tracker/interface.js';
 import { createEpicReader, type EpicReadDeps, type EpicReadResult } from '../epic-read.js';
 
@@ -46,6 +47,9 @@ function setup(type: TrackerType = 'jira', over: Partial<EpicReadDeps> = {}) {
     gitHubRepos: () => [{ owner: 'Known', repo: 'Repo', prefix: 'KNOWN' }],
     loadStates: vi.fn<EpicReadDeps['loadStates']>(async () => new Map()),
     readCounting: vi.fn<EpicReadDeps['readCounting']>(async () => ({ pullRequests: [], incomplete: false, sources: [] })),
+    buildSources: vi.fn<EpicReadDeps['buildSources']>(async () => []),
+    findWork: vi.fn<EpicReadDeps['findWork']>(async () => []),
+    isOwnSearchResult: vi.fn<EpicReadDeps['isOwnSearchResult']>(async () => false),
     ...over,
   } satisfies Partial<EpicReadDeps>;
   const { read } = createEpicReader(deps);
@@ -335,5 +339,194 @@ describe('createEpicReader: holds', () => {
 
     expect(readsOf('ABC-1')).toBe(1);
     expect(readsOf('ABC-2')).toBe(2);
+  });
+});
+
+describe('createEpicReader: the key search', () => {
+  const source = (name: string) => ({ projectKey: name, repoKey: name, forge: 'github', repository: `acme/${name}`, repoPath: `/code/${name}` }) as TicketWorkSource;
+  const match = (number: number, over: Partial<TicketPrMatch> = {}): TicketPrMatch => ({
+    number, url: `https://github.com/acme/web/pull/${number}`, title: `PR ${number}`, state: 'open', headRef: `branch-${number}`, headSha: 's',
+    baseRef: 'main', isCrossRepository: false, matchedBy: ['title'], ...over,
+  });
+  const work = (name: string, prs: Record<string, TicketPrMatch[]>, over: Partial<TicketKeysSourceWork> = {}): TicketKeysSourceWork => ({
+    projectKey: name, repoKey: name, forge: 'github', repository: `acme/${name}`, repoPath: `/code/${name}`,
+    prsByKey: new Map(Object.entries(prs)), unsearchedKeys: [], ...over,
+  });
+  /** A search whose sources finish only when the test says so. */
+  function heldSearch(reader: ReturnType<typeof setup>, ...names: string[]) {
+    reader.deps.buildSources.mockResolvedValue(names.map(source));
+    const calls: Array<{ keys: readonly string[]; finish: (work: TicketKeysSourceWork) => void; end: () => Promise<void>; fail: (error: Error) => Promise<void> }> = [];
+    reader.deps.findWork.mockImplementation((keys, { onProgress }) => new Promise((resolve, reject) => {
+      let done = 0;
+      onProgress?.({ done, total: names.length });
+      calls.push({
+        keys,
+        finish: (latest) => onProgress?.({ done: ++done, total: names.length, latest }),
+        end: async () => { resolve([]); await vi.advanceTimersByTimeAsync(0); },
+        fail: async (error) => { reject(error); await vi.advanceTimersByTimeAsync(0); },
+      });
+    }));
+    return calls;
+  }
+  const refresh = { refresh: true };
+
+  it('answers at once while a search runs, shows finds as sources finish, and starts one search for concurrent reads', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web', 'api');
+
+    const [first] = await Promise.all([reader.read('ABC-1'), reader.read('ABC-1')]);
+    expect(epicOf(first)).toMatchObject({ foundCount: 0, prSearch: { state: 'running', done: 0, total: 2 } });
+    calls[0]!.finish(work('web', { 'ABC-2': [match(5)] }));
+    expect(epicOf(await reader.read('ABC-1'))).toMatchObject({ foundCount: 1, prSearch: { state: 'running', done: 1, total: 2 } });
+    await reader.read('ABC-1', refresh);
+    expect(calls).toHaveLength(1);
+
+    calls[0]!.finish(work('api', {}));
+    await calls[0]!.end();
+    expect(epicOf(await reader.read('ABC-1')).prSearch).toEqual({ state: 'done', done: 2, total: 2, errors: [], unsupportedKeys: [] });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a found pull request changes no state and no count', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web');
+    const before = epicOf(await reader.read('ABC-1'));
+    calls[0]!.finish(work('web', {
+      'ABC-2': [match(5), match(6, { state: 'merged' })],
+      'ABC-3': [match(7, { state: 'closed', matchedBy: ['branch', 'body'] })],
+    }));
+
+    const after = epicOf(await reader.read('ABC-1'));
+
+    expect(after.foundCount).toBe(3);
+    expect(after.counts).toEqual(before.counts);
+    expect((after.children as EpicTicket[]).map(({ state, stateText }) => [state, stateText])).toEqual(
+      (before.children as EpicTicket[]).map(({ state, stateText }) => [state, stateText]));
+    expect((after.children as EpicTicket[])[1]!.found).toEqual([{
+      url: 'https://github.com/acme/web/pull/7', repository: 'acme/web', number: 7, title: 'PR 7', state: 'closed', headRef: 'branch-7',
+      matchedBy: ['branch', 'body'], confirmed: false,
+    }]);
+  });
+
+  it('puts each pull request of a ticket into exactly one list', async () => {
+    const reader = setup();
+    const adopted = countingPr(40, { adopted: true, headRef: 'their-branch' });
+    const own = { forge: 'github' as const, repoPath: '/code/web', branch: 'feature/abc-2' };
+    reader.deps.readCounting.mockImplementation(async (key) => (key === 'ABC-2'
+      ? { pullRequests: [adopted], incomplete: false, sources: [own] }
+      : { pullRequests: [], incomplete: false, sources: [] }));
+    reader.deps.isOwnSearchResult.mockImplementation(async (_work, pr, sources) => sources.includes(own) && pr.headRef === own.branch);
+    const calls = heldSearch(reader, 'web');
+    await reader.read('ABC-1');
+    calls[0]!.finish(work('web', { 'ABC-2': [
+      match(40, { url: `${adopted.url}/`, headRef: 'their-branch', matchedBy: ['branch', 'title'] }),
+      match(41, { headRef: 'feature/abc-2', state: 'open', matchedBy: ['branch'] }),
+      match(42, { headRef: 'spike/ABC-2-try', matchedBy: ['branch'] }),
+      match(43, { matchedBy: ['body', 'commit'] }),
+    ] }));
+
+    const [ticket] = ticketsOf(await reader.read('ABC-1'));
+
+    expect(ticket!.pullRequests.map(({ number, checks }) => [number, checks])).toEqual([[41, 'unknown'], [40, 'passing']]);
+    expect(ticket!.found.map((pr) => pr.number)).toEqual([42]);
+    expect(ticket!.mentions).toEqual([expect.objectContaining({ number: 43, matchedBy: ['body', 'commit'] })]);
+    expect(ticket!.mentions[0]).not.toHaveProperty('confirmed');
+  });
+
+  it('searches again after 10 minutes and for a new child, and shows the previous finds meanwhile', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web');
+    await reader.read('ABC-1');
+    calls[0]!.finish(work('web', { 'ABC-2': [match(5)], 'ABC-3': [] }));
+    await calls[0]!.end();
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
+    await reader.read('ABC-1');
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(epicOf(await reader.read('ABC-1'))).toMatchObject({ foundCount: 1, prSearch: { state: 'running', done: 0, total: 1 } });
+    expect(calls).toHaveLength(2);
+    calls[1]!.finish(work('web', { 'ABC-2': [], 'ABC-3': [] }));
+    await calls[1]!.end();
+    expect(epicOf(await reader.read('ABC-1')).foundCount).toBe(0);
+
+    reader.getChildIssues.mockReturnValue(Effect.succeed([issue('ABC-2'), issue('ABC-9')]));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await reader.read('ABC-1');
+    expect(calls.map((call) => call.keys)).toEqual([['ABC-2', 'ABC-3'], ['ABC-2', 'ABC-3'], ['ABC-2', 'ABC-9']]);
+  });
+
+  it('a key that no source reached starts no search, keeps its finds, and comes first in the next one', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web');
+    await reader.read('ABC-1');
+    calls[0]!.finish(work('web', { 'ABC-2': [match(5)], 'ABC-3': [match(6)] }));
+    await calls[0]!.end();
+    await reader.read('ABC-1', refresh);
+    calls[1]!.finish(work('web', { 'ABC-2': [], 'ABC-3': [] }, { error: 'timed out after 20s', unsearchedKeys: ['ABC-3'] }));
+    await calls[1]!.end();
+
+    const epic = epicOf(await reader.read('ABC-1'));
+
+    expect(calls).toHaveLength(2);
+    expect((epic.children as EpicTicket[]).map((ticket) => ticket.found.map((pr) => pr.number))).toEqual([[], [6]]);
+    expect(epic.prSearch.errors).toEqual([{ repository: 'acme/web', message: 'timed out after 20s' }]);
+    await reader.read('ABC-1', refresh);
+    expect(calls[2]!.keys).toEqual(['ABC-3', 'ABC-2']);
+  });
+
+  it('searches 30 keys in rounds of 24 and 6, and counts a repository when every round finished it', async () => {
+    const reader = setup();
+    reader.getChildIssues.mockReturnValue(Effect.succeed(Array.from({ length: 30 }, (_, i) => issue(`ABC-${i + 2}`))));
+    const calls = heldSearch(reader, 'web', 'api');
+    await reader.read('ABC-1');
+
+    calls[0]!.finish(work('web', {}));
+    calls[0]!.finish(work('api', {}));
+    await calls[0]!.end();
+    expect(epicOf(await reader.read('ABC-1')).prSearch).toMatchObject({ state: 'running', done: 1, total: 2 });
+    calls[1]!.finish(work('web', {}));
+    calls[1]!.finish(work('api', {}));
+    await calls[1]!.end();
+
+    expect(calls.map((call) => call.keys.length)).toEqual([24, 6]);
+    expect(reader.deps.buildSources).toHaveBeenCalledTimes(1);
+    expect(epicOf(await reader.read('ABC-1')).prSearch).toMatchObject({ state: 'done', done: 2, total: 2 });
+  });
+
+  it('names a failed repository and shows what the others found', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web', 'api');
+    await reader.read('ABC-1');
+    calls[0]!.finish(work('web', { 'ABC-2': [match(5)] }));
+    calls[0]!.finish(work('api', { 'ABC-2': [] }, { error: 'HTTP 502', unsearchedKeys: ['ABC-2', 'ABC-3'] }));
+    await calls[0]!.end();
+
+    expect(epicOf(await reader.read('ABC-1'))).toMatchObject({
+      foundCount: 1, prSearch: { state: 'done', done: 2, total: 2, errors: [{ repository: 'acme/api', message: 'HTTP 502' }] },
+    });
+  });
+
+  it('ends a search that fails as a whole with one error, and answers the epic', async () => {
+    const reader = setup();
+    const calls = heldSearch(reader, 'web');
+    await reader.read('ABC-1');
+    await calls[0]!.fail(new Error('the registry is damaged'));
+
+    expect(epicOf(await reader.read('ABC-1')).prSearch).toMatchObject({ state: 'done', errors: [{ repository: 'all repositories', message: 'the registry is damaged' }] });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never searches Rally keys or GitHub issues of an unregistered repository', async () => {
+    const rally = setup('rally');
+    rally.getChildIssues.mockReturnValue(Effect.succeed([issue('US7')]));
+    expect(epicOf(await rally.read('F1')).prSearch).toEqual({ state: 'done', done: 0, total: 0, errors: [], unsupportedKeys: ['US7'] });
+    expect(rally.deps.buildSources).not.toHaveBeenCalled();
+
+    const github = setup('github');
+    github.getChildIssues.mockReturnValue(Effect.succeed([issue('#12'), issue('other/repo#7')]));
+    const calls = heldSearch(github, 'web');
+    expect(epicOf(await github.read('ABC-1')).prSearch.unsupportedKeys).toEqual(['other/repo#7']);
+    expect(calls.map((call) => call.keys)).toEqual([['ABC-12']]);
   });
 });

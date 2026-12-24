@@ -6,32 +6,47 @@
  * requests that count for each ticket; `epicTicketState` decides from those.
  * Nothing is written: every result is held in memory and a restart drops it.
  *
+ * The search for other pull requests that name a ticket runs in the background,
+ * in rounds of 24 keys, and a read never waits for it. What it finds decides
+ * nothing: it is shown as `found` or `mentions`, unless it is on the ticket's
+ * own repository and branch.
+ *
  * Holds, per epic: the tracker read 60 s, or 15 s after a failure; the derived
- * states and counting pull requests 15 s. All reads of one epic share one
- * flight. A tracker failure answers 502 with the last good answer, when there
- * is one, marked stale.
+ * states and counting pull requests 15 s; the key search 10 minutes. All reads
+ * of one epic share one flight. A tracker failure answers 502 with the last
+ * good answer, when there is one, marked stale.
  */
 import { Effect } from 'effect';
-import type { DerivedIssueState, EpicReadError, EpicReadResponse, EpicTicket, EpicTracker } from '@overdeck/contracts';
+import type {
+  DerivedIssueState, EpicMention, EpicPrSearch, EpicPullRequest, EpicReadError, EpicReadResponse, EpicTicket, EpicTracker,
+} from '@overdeck/contracts';
 
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { epicCounts, epicTicketState } from '../../../lib/epics/epic-state.js';
+import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
+import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
-import { ticketHomeFor } from '../../../lib/tickets/ticket-work-search.js';
+import {
+  findTicketWorkForKeys, ticketHomeFor,
+  type TicketKeysSourceWork, type TicketKeysWorkDeps, type TicketPrMatch, type TicketWorkSource,
+} from '../../../lib/tickets/ticket-work-search.js';
 import { parseGitHubRepos } from '../../../lib/tracker-utils.js';
 import { createJiraTrackerForProject, createTracker } from '../../../lib/tracker/factory.js';
 import type { AnyTrackerError, Issue, IssueTracker } from '../../../lib/tracker/interface.js';
 import { loadIssueStatesForIssues } from './derived-issue-state.js';
-import { readCountingPullRequests } from './epic-pull-requests.js';
+import { countingFromSearch, isOwnSearchResult, newestFirst, pullRequestUrlKey, readCountingPullRequests } from './epic-pull-requests.js';
 import { classifyTrackerError, resolveProjectTracker, TRACKER_TIMEOUT, type ProjectTrackerDeps } from './project-tracker.js';
 
 const TRACKER_HOLD_MS = 60_000;
 const TRACKER_FAILURE_HOLD_MS = 15_000;
 const STATES_HOLD_MS = 15_000;
+const SEARCH_HOLD_MS = 10 * 60_000;
+/** Four GitHub searches; more would not fit in one source's 20 s budget (D-13). */
+const EPIC_KEYS_PER_ROUND = 24;
 const MAX_EPICS = 50;
 const MAX_CHILDREN = 100;
 const COUNTING_CONCURRENCY = 8;
@@ -52,6 +67,9 @@ export interface EpicReadDeps {
   gitHubRepos: typeof parseGitHubRepos;
   loadStates: (keys: readonly string[], issues: Record<string, TrackerIssueFacts>) => Promise<Map<string, DerivedIssueState>>;
   readCounting: (key: string, derived: DerivedIssueState | undefined) => ReturnType<typeof readCountingPullRequests>;
+  buildSources: () => Promise<TicketWorkSource[]>;
+  findWork: (keys: readonly string[], deps: TicketKeysWorkDeps) => Promise<TicketKeysSourceWork[]>;
+  isOwnSearchResult: typeof isOwnSearchResult;
 }
 
 const liveDeps: EpicReadDeps = {
@@ -61,6 +79,9 @@ const liveDeps: EpicReadDeps = {
   gitHubRepos: parseGitHubRepos,
   loadStates: (keys, issues) => loadIssueStatesForIssues(keys, { issues, readStoredMergedPrs }),
   readCounting: (key, derived) => readCountingPullRequests(key, derived),
+  buildSources: () => buildTicketWorkSources(),
+  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
+  isOwnSearchResult,
 };
 
 interface EpicChild {
@@ -94,8 +115,32 @@ interface StatesRead {
   at: number;
 }
 
+/** One key search over all registered repositories. */
+interface KeySearch {
+  /** The keys it was asked for, whether or not every source reached them. */
+  asked: ReadonlySet<string>;
+  /** Null while it runs. */
+  finishedAt: number | null;
+  sources: number;
+  rounds: number;
+  /** Sources finished, summed over the rounds. */
+  finished: number;
+  /** Repository to its last error. */
+  errors: Map<string, string>;
+  /** Keys that a source did not reach; the next search starts with them. */
+  unsearched: Set<string>;
+}
+
+/** What one repository's searches found, by key. It outlives the search that found it. */
+interface RepositoryFinds {
+  source: Pick<TicketKeysSourceWork, 'forge' | 'repository' | 'repoPath'>;
+  prsByKey: Map<string, TicketPrMatch[]>;
+}
+
 /** Everything held for one epic. */
 interface HeldEpic {
+  search?: KeySearch;
+  finds?: Map<string, RepositoryFinds>;
   good?: TrackerRead;
   failure?: TrackerFailure;
   states?: StatesRead;
@@ -139,6 +184,10 @@ function trackerStatusOf(tracker: EpicTracker, issue: Issue): string | null {
   if (issue.state === 'closed') return 'Closed';
   return issue.state === 'in_progress' ? 'In progress' : 'Open';
 }
+
+const sourceId = (source: Pick<TicketWorkSource, 'projectKey' | 'repoKey' | 'forge'>) => `${source.forge}:${source.projectKey}/${source.repoKey}`;
+
+const searchableKeys = (children: readonly EpicChild[]) => children.map((child) => child.key).filter((key) => parseTicketKey(key));
 
 export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
   const deps: EpicReadDeps = { ...liveDeps, ...overrides };
@@ -247,11 +296,104 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     return held.states;
   }
 
-  function ticketOf(child: EpicChild, tracker: EpicTracker, states: StatesRead): EpicTicket {
+  /** Search `keys` in rounds. Every finished source is shown at once. Never rejects. */
+  async function runSearch(held: HeldEpic, search: KeySearch, keys: readonly string[]): Promise<void> {
+    const finds = (held.finds ??= new Map());
+    const pending = new Set(keys);
+    try {
+      const sources = await deps.buildSources();
+      search.sources = sources.length;
+      const current = new Set(sources.map(sourceId));
+      for (const id of finds.keys()) if (!current.has(id)) finds.delete(id);
+
+      for (let start = 0; start < keys.length; start += EPIC_KEYS_PER_ROUND) {
+        const round = keys.slice(start, start + EPIC_KEYS_PER_ROUND);
+        await deps.findWork(round, {
+          sources: async () => sources,
+          onProgress: ({ latest }) => {
+            if (!latest) return;
+            search.finished += 1;
+            if (latest.error) search.errors.set(latest.repository, latest.error);
+            const { forge, repository, repoPath } = latest;
+            const kept = finds.get(sourceId(latest))?.prsByKey ?? new Map<string, TicketPrMatch[]>();
+            const missed = new Set(latest.unsearchedKeys);
+            for (const [key, prs] of latest.prsByKey) {
+              if (missed.has(key)) search.unsearched.add(key);
+              // An earlier search's answer for a missed key is better than half of this one's.
+              if (!missed.has(key) || !kept.has(key)) kept.set(key, prs);
+            }
+            finds.set(sourceId(latest), { source: { forge, repository, repoPath }, prsByKey: kept });
+          },
+        });
+        for (const key of round) pending.delete(key);
+      }
+    } catch (error) {
+      search.errors.set('all repositories', classifyTrackerError(error).message);
+      for (const key of pending) search.unsearched.add(key);
+    } finally {
+      search.finishedAt = deps.now();
+    }
+  }
+
+  /** Start a search when none is held, it is old, a new child appeared, or on refresh. A running one is joined. */
+  function ensureSearch(held: HeldEpic, children: readonly EpicChild[], refresh: boolean): void {
+    const keys = searchableKeys(children);
+    const last = held.search;
+    if (keys.length === 0 || (last && last.finishedAt === null)) return;
+    if (last && !refresh && deps.now() - last.finishedAt! < SEARCH_HOLD_MS && keys.every((key) => last.asked.has(key))) return;
+
+    const missed = keys.filter((key) => last?.unsearched.has(key));
+    const ordered = [...missed, ...keys.filter((key) => !last?.unsearched.has(key))];
+    held.search = {
+      asked: new Set(ordered), finishedAt: null, sources: 0, rounds: Math.ceil(ordered.length / EPIC_KEYS_PER_ROUND), finished: 0,
+      errors: new Map(), unsearched: new Set(),
+    };
+    void runSearch(held, held.search, ordered).catch(() => {});
+  }
+
+  function prSearchOf(held: HeldEpic, children: readonly EpicChild[]): EpicPrSearch {
+    const unsupportedKeys = children.map((child) => child.key).filter((key) => !parseTicketKey(key));
+    const { search } = held;
+    if (!search || searchableKeys(children).length === 0) return { state: 'done', done: 0, total: 0, errors: [], unsupportedKeys };
+    return {
+      state: search.finishedAt === null ? 'running' : 'done',
+      done: Math.floor(search.finished / search.rounds),
+      total: search.sources,
+      errors: [...search.errors].map(([repository, message]) => ({ repository, message })),
+      unsupportedKeys,
+    };
+  }
+
+  /** Put every search result of a ticket into exactly one list. */
+  async function withFinds(held: HeldEpic, key: string, counting: Counting | undefined): Promise<Pick<EpicTicket, 'pullRequests' | 'found' | 'mentions'>> {
+    const pullRequests: EpicPullRequest[] = [...(counting?.pullRequests ?? [])];
+    const found: EpicTicket['found'] = [];
+    const mentions: EpicMention[] = [];
+    const listed = new Set(pullRequests.map((pr) => pullRequestUrlKey(pr.url)));
+    for (const { source, prsByKey } of held.finds?.values() ?? []) {
+      for (const pr of prsByKey.get(key) ?? []) {
+        const urlKey = pullRequestUrlKey(pr.url);
+        if (listed.has(urlKey)) continue;
+        listed.add(urlKey);
+        if (await deps.isOwnSearchResult(source, pr, counting?.sources ?? [])) {
+          pullRequests.push(countingFromSearch(pr));
+          continue;
+        }
+        const mention: EpicMention = {
+          url: pr.url, repository: source.repository, number: pr.number, title: pr.title, state: pr.state, headRef: pr.headRef, matchedBy: pr.matchedBy,
+        };
+        if (pr.matchedBy.includes('branch') || pr.matchedBy.includes('title')) found.push({ ...mention, confirmed: false });
+        else mentions.push(mention);
+      }
+    }
+    return { pullRequests: newestFirst(pullRequests), found, mentions };
+  }
+
+  async function ticketOf(child: EpicChild, tracker: EpicTracker, states: StatesRead, held: HeldEpic): Promise<EpicTicket> {
     const { key, issue, projectKey } = child;
     const derived = states.derived.get(key);
     const counting = states.counting.get(key);
-    const pullRequests = counting?.pullRequests ?? [];
+    const lists = await withFinds(held, key, counting);
     const status = trackerStatusOf(tracker, issue);
     // Only `agentLive` proves an agent: a leftover branch derives `working` too (PAN-7130).
     const agentLive = derived?.agentLive === true;
@@ -263,7 +405,8 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         started: issue.state === 'in_progress' || issue.state === 'in_review',
         status,
       },
-      pullRequests,
+      // Found pull requests and mentions decide nothing.
+      pullRequests: lists.pullRequests,
       agentLive,
       overdeckReady: derived?.state === 'ready',
       attention: derived?.attention,
@@ -271,14 +414,14 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     return {
       key, title: issue.title, url: issue.url, projectKey, trackerStatus: status, assignee: issue.assignee ?? null,
       state, stateText: text, agentLive,
-      pullRequests, pullRequestsIncomplete: counting?.incomplete ?? false,
-      found: [], mentions: [],
+      ...lists, pullRequestsIncomplete: counting?.incomplete ?? false,
     };
   }
 
   async function answer(epic: EpicKey, held: HeldEpic, read: TrackerRead, refresh: boolean, staleReason?: string): Promise<EpicReadResponse> {
+    ensureSearch(held, read.children, refresh);
     const states = await readStates(held, read, refresh);
-    const children = read.children.map((child) => ticketOf(child, read.tracker, states));
+    const children = await Promise.all(read.children.map((child) => ticketOf(child, read.tracker, states, held)));
     return {
       key: epic.key,
       tracker: read.tracker,
@@ -290,7 +433,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       childrenTruncated: read.truncated,
       counts: epicCounts(children.map((child) => child.state)),
       foundCount: children.reduce((sum, child) => sum + child.found.length, 0),
-      prSearch: { state: 'done', done: 0, total: 0, errors: [], unsupportedKeys: [] },
+      prSearch: prSearchOf(held, read.children),
       readAt: new Date(read.at).toISOString(),
       stale: staleReason !== undefined,
       ...(staleReason !== undefined ? { staleReason } : {}),
