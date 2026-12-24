@@ -1,0 +1,341 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:55:05.313Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7390: pan done finds a merge conflict only after minutes of checks, and repeats checks that just passed",
+    "updated": "2026-12-24T18:56:54.394Z"
+  },
+  "plan": {
+    "id": "pan-7390",
+    "title": "pan done finds a merge conflict only after minutes of checks, and repeats checks that just passed",
+    "status": "proposed",
+    "uid": "6d0a773a-8e00-43ee-8006-97bc078874ab",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T18:55:05.313Z",
+    "updated": "2026-12-24T18:56:54.394Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7390",
+        "label": "PAN-7390",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "pan-done",
+      "pipeline-speed"
+    ],
+    "metadata": {
+      "sizeJustification": "About 800 changed lines in one code path. 12 of the 27 files are tests of that path and 8 are its docs, the changelog entry and the work prompt; the code is 6 files plus one .gitignore line. The three items build on each other, so sibling issues would only serialize them.",
+      "canonicalFilename": "2026-12-24-PAN-7390-pan-done-finds-a-merge-conflict-only-after-minutes-of-checks-and-repeats-checks-that-just-passed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan done runs its contract checks, related tests included, before it fetches the target branch, so a conflict throws minutes of checks away and a clean run checked a tree that is not the one pushed.",
+      "Proposal": "pan done probes for a conflict first, merges the target into the branch, runs the contract checks on that tree, pushes that commit last, and skips a check already recorded as passed for the same command, tree and merge base.",
+      "NonGoals": "- No change to which checks exist, what they select or their thresholds; CI and the verification gate run everything they run today and never read the record.\n- No reuse of the typecheck or lint runs of an agent, and no change to pan review request.\n- pan done does not wait for a check an agent still has running for the same tree; it runs its own.\n- No change for operator-push issues except that a check already passed for the same tree is skipped: no conflict probe, no update, no push there.\n- No update, probe or push of an adopted member branch.\n- No second update of the branch between the checks and the push.\n- pan task push stays unforced; the merge rebase in src/lib/cloister/merge-rebase.ts stays a rebase.\n- No new flag, setting or environment variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "pan done updates the branch by merging the target instead of rebasing onto it.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The push stays last, after the contract checks.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Operator-push issues, adopted members and --force get no conflict probe.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "pan done installs dependencies when the update changed a lockfile.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The record is keyed by command, HEAD tree and merge base, needs a clean working tree, and lives in .overdeck/passed-checks.json.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Only npm run test:related records a run an agent starts; every contract check records a run pan done starts.",
+        "rationale": "It is the one contract check agents are told to run themselves, and the slow one in the issue (PRD WI-3 step 4)."
+      }
+    ],
+    "items": [
+      {
+        "id": "update-by-merge",
+        "title": "Split the rebase helper: update the branch by merging the target, and push as its own step",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:55:05.313Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7390",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "inspectionDepth": "fast",
+          "requiresInspection": true,
+          "foundationFor": [
+            "checks-after-update",
+            "reuse-passed-checks"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/lib/rebase-helper.ts",
+            "src/cli/commands/done.ts",
+            "tests/unit/lib/rebase-helper.test.ts",
+            "tests/unit/lib/rebase-helper-state.test.ts",
+            "tests/unit/lib/workspace-git-dir.test.ts",
+            "tests/unit/lib/member-adopt.test.ts",
+            "tests/unit/lib/merge-set-members.test.ts",
+            "src/lib/work/__tests__/branch-push-policy.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/AGENT-ISOLATION.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/rebase-helper.test.ts tests/unit/lib/rebase-helper-state.test.ts tests/unit/lib/workspace-git-dir.test.ts tests/unit/lib/member-adopt.test.ts tests/unit/lib/merge-set-members.test.ts src/lib/work/__tests__/branch-push-policy.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors",
+            "lint:docs reports no broken link"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7390.md: replace rebaseAndPushRepos with updateBranches (merge in a private tree, no push) and pushBranches (push exactly the checked commit), and call both in a row from done.ts."
+        },
+        "items": [
+          {
+            "id": "update-by-merge.ac1",
+            "title": "Given a published branch behind its target, when updateBranches runs, then the workspace HEAD contains the target commit and the old branch tip, origin still has the old tip, and a plain git push of the branch is accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-by-merge.ac2",
+            "title": "Given a conflict in a file outside .pan/ and .planning/, when updateBranches runs, then it returns outcome conflict with only those files, and the workspace HEAD and files are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-by-merge.ac3",
+            "title": "Given conflicts only in planning files, when updateBranches runs, then the result commit contains the feature side of each file (its edit or its deletion), and the target side for paths in PROJECT_LEVEL_PAN_PATHS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-by-merge.ac4",
+            "title": "Given the workspace HEAD differs from the head updateBranches returned, when pushBranches runs, then it returns outcome error with the \"new commit meanwhile\" text and origin is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-by-merge.ac5",
+            "title": "Given a rebase in progress, a replaced .git file, an adopted member or an operator-push issue, when updateBranches runs, then it refuses or blocks with the same message as before and origin receives nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checks-after-update",
+        "title": "pan done stops on a conflict before any check, and runs the contract checks on the updated branch before the push",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:55:05.313Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7390",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "src/cli/commands/done.ts",
+            "src/lib/rebase-helper.ts",
+            "src/lib/work/done-preflight.ts",
+            "src/lib/work/contract-gates.ts",
+            "src/cli/commands/__tests__/done-check-order.test.ts",
+            "src/cli/commands/__tests__/done.test.ts",
+            "src/lib/work/__tests__/done-preflight.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "features/issue-pipeline.mdx",
+            "sync-sources/skills/pan-done/SKILL.md",
+            "src/lib/cloister/prompts/work.md",
+            "changelog.d/pan-7390.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/done-check-order.test.ts src/cli/commands/__tests__/done.test.ts src/cli/commands/__tests__/done-operator-push.test.ts src/lib/work/__tests__/done-preflight.test.ts tests/cli/commands/done-review-request.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs reports no error in features/issue-pipeline.mdx or changelog.d/pan-7390.md"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7390.md: probe every repository for a conflict first, then run the cheap checks, update the branch, run the contract checks on it, and push last."
+        },
+        "items": [
+          {
+            "id": "checks-after-update.ac1",
+            "title": "Given a branch that conflicts with its target in a source file, when pan done runs, then it prints that file name, exits 1, starts no preflight or contract check, and the workspace HEAD and origin are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-after-update.ac2",
+            "title": "Given a clean branch behind its target, when pan done runs, then each matching contract check runs exactly once on a HEAD that contains the target commit, and origin then has that same HEAD.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-after-update.ac3",
+            "title": "Given a contract check that fails after the update, when pan done exits 1, then origin still has the old branch tip, no pull request is opened, and the output prints that nothing was pushed and pan done must be run again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-after-update.ac4",
+            "title": "Given an update that changes a lockfile, when pan done continues, then the dependency install runs before the first contract check; without a lockfile change no install runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checks-after-update.ac5",
+            "title": "Given --force, when pan done runs, then it starts no probe and no check, and updates and pushes the branch; an operator-push issue records its push wait and origin receives nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reuse-passed-checks",
+        "title": "A contract check that passed for the same command, tree and merge base is not run again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T18:55:05.313Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7390",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "inspectionDepth": "fast",
+          "requiresInspection": false,
+          "traces": [
+            "FR-5"
+          ],
+          "files_scope": [
+            "src/lib/work/passed-checks.ts",
+            "src/lib/work/contract-gates.ts",
+            "scripts/test-related.mjs",
+            ".gitignore",
+            "src/lib/work/__tests__/passed-checks.test.ts",
+            "src/lib/work/__tests__/contract-gates.test.ts",
+            "tests/unit/scripts/test-related.test.ts",
+            "src/cli/commands/__tests__/done-check-order.test.ts",
+            "docs/TESTING.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/work/__tests__/passed-checks.test.ts src/lib/work/__tests__/contract-gates.test.ts tests/unit/scripts/test-related.test.ts src/cli/commands/__tests__/done-check-order.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:docs reports no broken link"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7390.md: record passed checks in .overdeck/passed-checks.json from the contract-gate runner and from test-related.mjs, and drop matching rows before the gates start."
+        },
+        "items": [
+          {
+            "id": "reuse-passed-checks.ac1",
+            "title": "Given an agent ran npm run test:related green on a clean tree, when the contract checks run on the same tree and merge base, then the related-tests row does not start and the output prints that it already passed, with the time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reuse-passed-checks.ac2",
+            "title": "Given a pan done whose checks passed or partly passed, when pan done runs again on the same tree, then only the rows without a recorded pass start; after a new commit or a moved target every matching row starts again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reuse-passed-checks.ac3",
+            "title": "Given a dirty or untracked file, a commit made during the run, another merge base, an unreadable record or a symlinked .overdeck, then no pass is recorded or used and the check runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reuse-passed-checks.ac4",
+            "title": "Given npm run test:related fails, runs with --list, or compares with a ref other than origin/main, then it records nothing and its exit code is the same as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "update-by-merge",
+        "to": "checks-after-update",
+        "type": "blocks"
+      },
+      {
+        "from": "checks-after-update",
+        "to": "reuse-passed-checks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
