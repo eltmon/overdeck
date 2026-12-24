@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T05:50:16.184Z",
+  "updated": "2026-12-24T05:52:15.808Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,9 +82,10 @@
       "doneAt": "2026-12-24T05:49:00.764Z"
     },
     "outline-claude-index": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T05:50:16.183Z"
+      "claimedAt": "2026-12-24T05:50:16.183Z",
+      "doneAt": "2026-12-24T05:52:15.807Z"
     },
     "marks-logic": {
       "status": "completed",
@@ -338,6 +339,22 @@
     "long-conversation-guard.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T05:49:06.283Z"
+    },
+    "outline-claude-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:15.807Z"
+    },
+    "outline-claude-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:15.807Z"
+    },
+    "outline-claude-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:15.807Z"
+    },
+    "outline-claude-index.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:15.807Z"
     }
   },
   "agentModel": "claude-opus-5-6"
