@@ -112,6 +112,7 @@ src/components/PrdViewer.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
 src/components/Stage/HomePane/TimelapseHomeCard.test.tsx
+src/components/Stage/cockpit/TasksRail.evidence.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
 src/components/Settings/browser/__tests__/PasswordEntryDialog.test.tsx

@@ -161,7 +161,7 @@ export async function runTaskRead(
     const item = doc.plan.items.find(({ id }) => id === itemId);
     if (!item) throw new Error(`Task ${itemId} does not exist in the immutable xBRIEF for ${issueId}. Return the issue to planning to change scope.`);
     const state = readContinueState(planHome, issueId)?.items?.[item.id];
-    print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt }, options.json);
+    print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt, ...(state?.evidence ? { evidence: state.evidence } : {}) }, options.json);
     return;
   }
   const releases = await resolveTaskReleaseEvidence(issueId, doc, { workspacePath });
