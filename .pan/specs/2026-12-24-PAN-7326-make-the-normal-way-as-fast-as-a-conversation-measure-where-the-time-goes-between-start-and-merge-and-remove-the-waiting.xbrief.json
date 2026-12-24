@@ -1,0 +1,849 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T13:43:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7326: Make the normal way as fast as a conversation",
+    "updated": "2026-12-24T13:47:52.207Z"
+  },
+  "plan": {
+    "id": "pan-7326",
+    "title": "Make the normal way as fast as a conversation: measure where the time goes between start and merge, and remove the waiting",
+    "status": "proposed",
+    "uid": "803cb886-4743-415a-94bf-6b5dd450615f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T13:43:47Z",
+    "updated": "2026-12-24T13:47:52.207Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7326",
+        "label": "PAN-7326",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "planning",
+      "substrate-improvement"
+    ],
+    "metadata": {
+      "sizeJustification": "27 files, two over the limit: 8 are tests and 6 are docs. The start, prompt, guard and finalize changes only work together; the separable half, the Analytics view, is already a sibling issue.",
+      "canonicalFilename": "2026-12-24-PAN-7326-make-the-normal-way-as-fast-as-a-conversation-measure-where-the-time-goes-between-start-and-merge-and-remove-the-waiting.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Work in a conversation reaches a pull request faster than pan start. Measured over 115 and 66 issues: at equal change size the model works about equally long, but the normal way spends 3 to 4 times as long in local gates and 17.5 minutes in a separate planning session. Review, CI and merge take the same time.",
+      "Proposal": "Publish the measurement, file the five largest wastes as issues with proposals, file the Analytics view as a sibling issue, and build the small path: for a small issue the work agent plans and builds in one session, with a real plan, the same checks, tests and review.",
+      "NonGoals": "- Removing or weakening any test, review, CI check or verification gate\n- Fixing the five wastes in this issue\n- Building the Analytics view in this issue\n- Changing --plan skip, --plan auto or --plan interactive\n- Small path for remote starts, swarms, Deft issues, spanning issues, operator-push projects or issues with a critic label\n- A new environment variable or configuration key\n- Changing roles/*.md or the pan-flywheel skill"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The measurement was made during planning and is final; the work agent only publishes it.",
+        "rationale": "The event store keeps 7 days, so a later run would lose issues. The table is on the branch in .pan/drafts/PAN-7326-measurement.md."
+      },
+      {
+        "summary": "The Analytics view (expected point 4) becomes a sibling issue, filed by this plan with its design.",
+        "rationale": "Measurement storage, Analytics and the small path together exceed the 25-file plan limit, and the two halves ship on their own."
+      },
+      {
+        "summary": "The small path is a new planning mode, inline, and the work agent plans in its own session.",
+        "rationale": "The work agent already has the issue page, checklist, tests and review; a provisional spec and one tag are enough, with no new state."
+      },
+      {
+        "summary": "The size limit is 3 items and 6 files in the plan; only backlog size XS with planning auto starts it automatically.",
+        "rationale": "Such plans had a p90 of 135 changed lines. XS issues had a median of 200 lines; S had 558."
+      },
+      {
+        "summary": "A plan over the limit stays in the same session but needs a PRD.",
+        "rationale": "The hand-over takes 0.6 min, so a second session would only read the same code again."
+      },
+      {
+        "summary": "Dashboard planning buttons and tracker triggers keep using a planner.",
+        "rationale": "The issue names pan start; the triggers pass --plan auto explicitly."
+      }
+    ],
+    "items": [
+      {
+        "id": "publish-measurement",
+        "title": "Publish the measurement on the issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7326 --json comments"
+          ],
+          "expected_outputs": [
+            "a comment that contains \"where the time goes between start and merge\""
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-1. Post the full text of .pan/drafts/PAN-7326-measurement.md as one comment on issue 7326. Do not measure again. Makes no commit: close with --evidence .pan/drafts/PAN-7326-measurement.md."
+        },
+        "items": [
+          {
+            "id": "publish-measurement.ac1",
+            "title": "Given issue 7326, when its comments are read, then one comment shows the summary table, the same-size table, the per-issue tables and the method",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-measurement.ac2",
+            "title": "The comment contains the section \"What the data does not support\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-waste-issues",
+        "title": "File the five largest wastes as issues",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue list --label performance --state open --limit 30"
+          ],
+          "expected_outputs": [
+            "the five issues are listed or named in the result"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-2 and Appendix A. Search the open issues first; where one already covers a waste, comment the numbers there instead. Otherwise create the issue with the Appendix A title and text and the label performance. Link the measurement comment. Comment the list on 7326. Makes no commit: close with --result and the five URLs."
+        },
+        "items": [
+          {
+            "id": "file-waste-issues.ac1",
+            "title": "Given Appendix A, when the item closes, then its result records five issue URLs, one per waste",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-waste-issues.ac2",
+            "title": "Each of the five issues shows the minutes per issue, a proposal and what the proposal does not touch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-waste-issues.ac3",
+            "title": "A comment on issue 7326 shows links to all five issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-analytics-issue",
+        "title": "File the Analytics view as a sibling issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue list --label performance --state open --limit 30"
+          ],
+          "expected_outputs": [
+            "the Analytics issue is listed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-3 and Appendix B. Create one issue titled \"Work, Analytics shows where the time goes per issue and per week\" with the Appendix B text, the label performance and a link to 7326. Makes no commit: close with --result and the URL."
+        },
+        "items": [
+          {
+            "id": "file-analytics-issue.ac1",
+            "title": "Given Appendix B, when the item closes, then its result records the URL of the created issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-analytics-issue.ac2",
+            "title": "The created issue contains the goal, store, trigger, steps and view of Appendix B and a link to issue 7326",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inline-mode",
+        "title": "Accept inline as a planning mode",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/planning-mode.ts",
+            "src/cli/commands/__tests__/planning-mode.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/planning-mode.test.ts"
+          ],
+          "expected_outputs": [
+            "planning-mode.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-4. Extend PlanningMode and resolvePlanningMode in planning-mode.ts with inline (flag only) and the explicit field. Do not change src/lib/config-yaml/schema.ts."
+        },
+        "items": [
+          {
+            "id": "inline-mode.ac1",
+            "title": "Given --plan inline, when the mode is resolved, then it returns mode inline and explicit true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-mode.ac2",
+            "title": "Given planning.default_mode inline, when the mode is resolved, then it throws an error that names interactive, auto and skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-mode.ac3",
+            "title": "Given no flag and no setting, when the mode is resolved, then it returns mode auto and explicit false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inline-rules",
+        "title": "Decide the small path and mark its provisional spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/inline-plan.ts",
+            "src/lib/planning/__tests__/inline-plan.test.ts",
+            "src/lib/xbrief/auto-synthesize.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/inline-plan.test.ts src/lib/xbrief/__tests__/auto-synthesize.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "start-inline",
+            "inline-prompt",
+            "task-guard",
+            "finalize-cli",
+            "finalize-server"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-5. New src/lib/planning/inline-plan.ts with the constants, decideInlinePlanning (pure), gatherInlineFacts, inlinePlanSize, withinInlineLimit, isInlineProvisional, inlinePlanPending and stagedOutsidePan; the inline option in auto-synthesize.ts adds the inline-plan tag."
+        },
+        "items": [
+          {
+            "id": "inline-rules.ac1",
+            "title": "Given backlog size XS, planning auto, no critic label and an automatic start, when the decision runs, then it returns use true; for another size, planning skip or interactive, or an unlisted issue it returns use false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-rules.ac2",
+            "title": "Given any blocking fact of FR-6, when the mode is requested explicitly, then the decision returns use false and a reason that names that fact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-rules.ac3",
+            "title": "Given a plan with 3 active items and 6 distinct files, withinInlineLimit returns true; with 4 items or 7 files it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-rules.ac4",
+            "title": "Given the inline option, writeAutoStartXBrief persists a spec whose tags contain inline-plan, and without the option the tags stay as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-rules.ac5",
+            "title": "Given no canonical spec or an unreadable one, inlinePlanPending returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-inline",
+        "title": "Let pan start take the small path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start.ts",
+            "src/cli/commands/start-register.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/commands/__tests__/start-inline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/start-inline.test.ts src/cli/commands/__tests__/start-running-noop.test.ts src/cli/commands/__tests__/start-remote-planned.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "the manifest check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-6. Wire the decision into start.ts after findIssuePlan, pass the inline option to writeAutoStartXBrief, name the mode in the start-register.ts option text and regenerate the slash-command manifest with node scripts/generate-slash-commands.mjs --from-source. Test the wiring in the new start-inline.test.ts with the mocks of start-remote-planned.test.ts. Keep the added code in start.ts under 40 lines."
+        },
+        "items": [
+          {
+            "id": "start-inline.ac1",
+            "title": "Given an unplanned XS issue, when pan start <id> --dry-run runs, then it prints that the issue would start on the small path and the reason, and creates no planning session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-inline.ac2",
+            "title": "Given --plan auto on the same issue, when pan start runs, then it posts start-planning as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-inline.ac3",
+            "title": "Given --plan inline on an issue with a critic label, when pan start runs, then it exits 1 and prints the label reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-inline.ac4",
+            "title": "Given the regenerated manifest, scripts/lint-slash-commands.sh --from-source exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inline-prompt",
+        "title": "Tell the work agent to plan first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/cloister/prompts/work.md",
+            "src/lib/cloister/__tests__/work-agent-prompt-inline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/work-agent-prompt-inline.test.ts src/lib/cloister/__tests__/work-agent-prompt-operator-push.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-7. Add the INLINE_PLAN variable and block to prompts/work.md before \"## Your Task\", and set it in buildWorkAgentPrompt from inlinePlanPending for LOCAL only."
+        },
+        "items": [
+          {
+            "id": "inline-prompt.ac1",
+            "title": "Given a provisional spec, when the prompt is built, then it contains \"plan this issue yourself, then build it\" before \"## Your Task\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-prompt.ac2",
+            "title": "Given a finalized spec, when the prompt is built, then the block is absent and the text contains the same steps as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-prompt.ac3",
+            "title": "The JSON example in the block contains every field lintPlanQuality needs: the lint returns no error for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-prompt.ac4",
+            "title": "Given the REMOTE environment, when the prompt is built, then the block is absent and the prompt still renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-guard",
+        "title": "Refuse checklist work on the provisional spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/task.ts",
+            "src/cli/commands/__tests__/task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/task.test.ts"
+          ],
+          "expected_outputs": [
+            "task.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-8. runTaskClaim and runTaskDone in task.ts throw right after resolveTaskContext when isInlineProvisional(doc)."
+        },
+        "items": [
+          {
+            "id": "task-guard.ac1",
+            "title": "Given a provisional spec, when pan task claim or pan task done runs, then it fails with a message that names pan plan finalize and records nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-guard.ac2",
+            "title": "Given a finalized spec or a --plan skip spec, when pan task claim runs, then it records the claim as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-cli",
+        "title": "Finalize a short plan without a PRD",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "src/cli/commands/__tests__/plan-finalize-inline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/plan-finalize-inline.test.ts src/cli/commands/__tests__/plan-finalize-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-11",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-9. In plan-finalize.ts derive inline from OVERDECK_AGENT_ID and inlinePlanPending, apply the 3-item and 6-file limit to the PRD gate, send inline in the request body and print the next step."
+        },
+        "items": [
+          {
+            "id": "finalize-cli.ac1",
+            "title": "Given the work agent and a draft within the limit, when finalize runs without a PRD, then it posts noPrd true and inline true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac2",
+            "title": "Given a draft with 4 items and no PRD, when finalize runs, then it exits 4 and prints the item count, the file count and the limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac3",
+            "title": "Given a missing draft, a staged file outside .pan/ or a workflow with operatorStartRequired, when an inline finalize runs, then it exits 1, prints the cause and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac4",
+            "title": "Given the work agent and a finalized spec, when finalize runs, then it exits 1 and sends no request; given a planner id and a leftover provisional spec, it exits 4 without a PRD as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac5",
+            "title": "Given an inline draft that breaks the quality lint, when finalize runs, then it exits 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-server",
+        "title": "Accept the work agent's own plan once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7326",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-inline.test.ts",
+            "src/dashboard/server/routes/self-or-internal.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/__tests__/self-or-internal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-inline.test.ts src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts src/dashboard/server/routes/__tests__/self-or-internal.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "finalize-cli",
+            "small-path-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-10 with checkpoints CP-1 and CP-2. Parallel-safe after inline-rules: no other item touches these five files. completePlanningForIssue handles body.inline; refuseCompletePlanning takes inlinePlanPending; issues.ts passes it. No second agent, no kill, spec committed as active and running, journal entry with the work agent id."
+        },
+        "items": [
+          {
+            "id": "finalize-server.ac1",
+            "title": "Given a provisional spec and a valid inline request, when completion runs, then it commits one spec file with a Plan-Finalized trailer, without the inline-plan tag; the committed blob contains status active and plan.status running, and git status shows no change under .pan/specs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac2",
+            "title": "Given that request, completion spawns no agent, closes no session and records planning.finalized with agentId agent-<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac3",
+            "title": "Given a second inline request, when the spec is already finalized, then the server rejects it with 409 for local callers and 403 for an agent token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac4",
+            "title": "Given a plan over the limit with noPrd true and no PRD, when completion runs, then it returns 422; given a workflow with operatorStartRequired or a staged file outside .pan/, it returns 409 and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac5",
+            "title": "Given an inline finalize, resolvePlanReference returns kind trailer for that commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "small-path-docs",
+        "title": "Document the small path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T13:43:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/issue-pipeline.mdx",
+            "features/planning.mdx",
+            "docs/XBRIEF.md",
+            "sync-sources/skills/pan-start/SKILL.md",
+            "changelog.d/pan-7326.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7326.md WI-11. features/issue-pipeline.mdx, features/planning.mdx, docs/XBRIEF.md, the pan-start skill and changelog.d/pan-7326.md."
+        },
+        "items": [
+          {
+            "id": "small-path-docs.ac1",
+            "title": "features/issue-pipeline.mdx shows the inline mode, when pan start chooses it and how to force a planner with --plan auto",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-docs.ac2",
+            "title": "features/planning.mdx shows the limit of 3 items and 6 files and names the checks that still run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-docs.ac3",
+            "title": "docs/XBRIEF.md contains the inline-plan tag, who writes the provisional spec and who replaces it, and CLAUDE.md shows inline in the --plan list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-docs.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-7326.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "publish-measurement",
+        "to": "file-waste-issues",
+        "type": "blocks"
+      },
+      {
+        "from": "publish-measurement",
+        "to": "file-analytics-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-mode",
+        "to": "start-inline",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-server",
+        "to": "finalize-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-rules",
+        "to": "start-inline",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-rules",
+        "to": "inline-prompt",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-rules",
+        "to": "task-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-rules",
+        "to": "finalize-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-rules",
+        "to": "finalize-server",
+        "type": "blocks"
+      },
+      {
+        "from": "start-inline",
+        "to": "small-path-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-cli",
+        "to": "small-path-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-server",
+        "to": "small-path-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
