@@ -8,7 +8,7 @@
  * tests/profiling/pan-7110-compare-shots.spec.ts (local only).
  */
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { boxesInOneFrame } from './fixtures/one-frame-boxes.js';
@@ -55,11 +55,34 @@ async function openDesktop(page: Page, rows: ConversationPayload[], height = 140
   const archivedReads = await routeReads(page, rows);
   await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-component="conversation-list-rows"] [data-conversation-name]').first()).toBeVisible({ timeout: 30_000 });
+  // With `/ws/rpc` closed, the 35 px "Live updates are delayed" banner mounts 3 s after load and pushes
+  // every row down. A row hovered just before that is no longer under the mouse (PAN-7174).
+  await expect(page.locator('[data-component="degraded-mode-banner"][data-phase="delayed"]')).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   return archivedReads;
 }
 
 const row = (page: Page, name: string) => page.locator(`[data-conversation-name="${name}"]`);
+
+/**
+ * Hovers a row until it stands still under the mouse with its actions on, then clicks its menu button.
+ * The actions take no pointer events unless the row is hovered, and Playwright checks what lies at the
+ * click point before it moves the mouse, so a click on a row that moved away never succeeds (PAN-7174).
+ */
+async function openRowMenu(target: Locator) {
+  await expect(async () => {
+    await target.hover();
+    await expect(target.getByTestId('conversation-actions')).toHaveCSS('opacity', '1', { timeout: 1_000 });
+    const settled = await target.evaluate((el) => new Promise<boolean>((resolve) => {
+      const top = el.getBoundingClientRect().top;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        resolve(el.getBoundingClientRect().top === top && el.matches(':hover'));
+      }));
+    }));
+    expect(settled, 'the row stands still under the mouse').toBe(true);
+  }).toPass({ timeout: 10_000 });
+  await target.getByRole('button', { name: /^More actions for / }).click();
+}
 
 async function setColumn(page: Page, width: number) {
   await page.getByTestId('left-column').evaluate((el, w) => {
@@ -166,8 +189,7 @@ for (const look of ['broadsheet', 'ledger'] as const) {
     for (const width of [264, 420]) {
       await setColumn(page, width);
       const lane = row(page, 'expB');
-      await lane.hover();
-      await lane.getByRole('button', { name: /^More actions for / }).click();
+      await openRowMenu(lane);
       await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
       const input = lane.getByRole('textbox', { name: 'Rename expB' });
       await expect(input).toBeFocused();
