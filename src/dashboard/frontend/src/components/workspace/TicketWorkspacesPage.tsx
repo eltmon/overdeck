@@ -8,15 +8,24 @@
  * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
  * it is a list of cards. Selecting a row opens the workspace page. Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
+ *
+ * Above the tickets stand all the epics that the operator keeps (PAN-7139),
+ * because the left column shows four rows at most. A field opens any ticket key
+ * as an epic.
  */
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import type { EpicSummary } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { cn } from '../../lib/utils';
-import { useTicketTitle } from '../frame/TicketWorkspacesList';
+import { epicSignalView } from '../epics/epicText';
+import { navigateToEpic } from '../epics/openEpic';
+import { useEpicAsking } from '../epics/useEpicAsking';
+import { useEpicList } from '../epics/useEpicList';
+import { epicCountsText, useTicketTitle } from '../frame/TicketWorkspacesList';
 import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { groupTicketWorkspaces, SIGNAL_DOT_CLASSES, ticketProjects, ticketWorkspaceSummary } from '../frame/ticketWorkspaces';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
@@ -94,12 +103,56 @@ function CardRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter:
   );
 }
 
+function EpicRow({ epic, filter }: { epic: EpicSummary; filter: string }) {
+  const title = useTicketTitle({ title: epic.title, issueId: epic.key });
+  const signal = epicSignalView(epic.signal, useEpicAsking(epic));
+  const wanted = filter.trim().toLowerCase();
+  if (wanted && ![epic.key, title ?? ''].some((text) => text.toLowerCase().includes(wanted))) return null;
+  return (
+    <li className="border-t border-border first:border-t-0">
+      <button type="button" data-testid={`ticket-workspaces-epic-${epic.key}`} onClick={() => navigateToEpic(epic.key)} className="list-row flex w-full flex-wrap items-baseline gap-x-3 gap-y-[2px] px-3 py-2 text-left text-[13px]">
+        <span className="shrink-0 font-mono-ui text-[12px] text-foreground">{epic.key}</span>
+        <span className="min-w-0 flex-[1_1_200px] font-medium text-foreground [overflow-wrap:anywhere]">{title ?? ''}</span>
+        <span className="shrink-0 text-[12px] text-muted-foreground">{epicCountsText(epic)}</span>
+        <span className="inline-flex shrink-0 items-center gap-[6px] text-[12px] text-foreground">
+          <span aria-hidden className={cn('inline-block h-[6px] w-[6px] rounded-full', SIGNAL_DOT_CLASSES[signal.tone])} />
+          {signal.text}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function OpenEpicForm() {
+  const [key, setKey] = useState('');
+  const open = (event: FormEvent) => {
+    event.preventDefault();
+    if (key.trim()) navigateToEpic(key);
+  };
+  return (
+    <form onSubmit={open} data-testid="ticket-workspaces-open-epic" className="flex items-center gap-2 text-[12px] text-muted-foreground @[720px]:ml-auto">
+      <label htmlFor="open-epic-key">Open a ticket as an epic</label>
+      <input
+        id="open-epic-key"
+        value={key}
+        onChange={(event) => setKey(event.target.value)}
+        placeholder="ABC-123"
+        autoCapitalize="characters"
+        className="h-8 w-[120px] min-w-0 rounded-md border border-input bg-background px-2.5 font-mono-ui text-[12px] text-foreground placeholder:text-muted-foreground"
+      />
+      <button type="submit" className="h-8 shrink-0 rounded-md border border-border px-2.5 text-foreground hover:bg-accent">Open</button>
+    </form>
+  );
+}
+
 export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: TicketWorkspacesPageProps) {
   const [tab, setTab] = useState<ListTab>('active');
   const [filter, setFilter] = useState('');
   const { data, isPending, isError, error } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, ...usePageStatusPolling('workspaceRegistry', 10_000) });
   const groups = groupTicketWorkspaces(Array.isArray(data) ? data : []);
   const rows = tab === 'active' ? groups.active : groups.finished;
+  const epics = useEpicList().filter((epic) => (epic.finished === true) === (tab === 'finished'));
+  const failed = isError && data === undefined;
 
   return (
     <div data-testid="ticket-workspaces-page" className="@container h-full w-full overflow-y-auto">
@@ -146,14 +199,24 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
             data-testid="ticket-workspaces-filter"
             className="h-8 w-full max-w-[240px] rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
           />
+          <OpenEpicForm />
         </div>
 
-        <div className="mt-3 overflow-hidden rounded-md border border-border bg-card">
+        {epics.length > 0 ? (
+          <section aria-label="Epics" className="mt-4">
+            <h2 className="eyebrow mb-1.5">Epics</h2>
+            <ul className="overflow-hidden rounded-md border border-border bg-card empty:hidden">
+              {epics.map((epic) => <EpicRow key={epic.key} epic={epic} filter={filter} />)}
+            </ul>
+          </section>
+        ) : null}
+
+        <div className={cn('mt-3 overflow-hidden rounded-md border border-border bg-card', !isPending && !failed && rows.length === 0 && epics.length > 0 && 'hidden')}>
           {isPending ? <p className="px-3 py-3 text-[13px] text-muted-foreground">Loading workspaces…</p> : null}
-          {isError && data === undefined ? (
+          {failed ? (
             <p data-testid="ticket-workspaces-error" role="alert" className="px-3 py-3 text-[13px] text-destructive-foreground">{error.message}</p>
           ) : null}
-          {!isPending && !(isError && data === undefined) && rows.length === 0 ? (
+          {!isPending && !failed && rows.length === 0 && epics.length === 0 ? (
             <p data-testid="ticket-workspaces-empty" className="px-3 py-3 text-[13px] text-muted-foreground">
               {tab === 'active' ? 'No active workspaces. A ticket shows here when it spans several projects or you gather its pull requests: open the issue, then press Gather PRs from other projects.' : 'No finished workspaces yet.'}
             </p>

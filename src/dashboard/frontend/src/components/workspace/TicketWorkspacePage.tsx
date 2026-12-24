@@ -14,6 +14,8 @@
  * Data: `GET /api/issues/:id/members` (members, PR review and mergeability,
  * blockers, counts), `useTicketConversations`, the tracker issue from the
  * dashboard store and the issue's cost record. Nothing here reads a flag.
+ * The kept epics (PAN-7139) say which epic the ticket is part of and what its
+ * PRs wait for; both are changed on the epic's page.
  */
 import { useState, type ReactNode } from 'react';
 import { CheckCircle2, ChevronLeft, ExternalLink, GitMerge, Plus, Search } from 'lucide-react';
@@ -23,6 +25,9 @@ import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { cn } from '../../lib/utils';
+import { waitsOfPullRequests } from '../epics/epicModel';
+import { navigateToEpic } from '../epics/openEpic';
+import { useEpicList } from '../epics/useEpicList';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { AddRepositoryPanel, useIssueMembers } from '../issue-detail/AddMemberRepository';
 import type { MemberChangesResponse, MemberChangesRow } from '../issue-detail/MemberChanges';
@@ -175,6 +180,9 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
   });
   const conversations = useTicketConversations(issueId, workspace.path);
   const costs = useIssueCostsQuery(issueId);
+  const epics = useEpicList();
+  const ownEpics = epics.filter((epic) => epic.ticketKeys?.some((key) => key.toUpperCase() === issueId.toUpperCase()));
+  const waits = waitsOfPullRequests(epics, members.flatMap((member) => member.pr?.url ?? member.prUrl ?? []));
   const [panel, setPanel] = useState<'gather' | 'add' | null>(gather ? 'gather' : null);
 
   const tracker = trackerName(issue?.source);
@@ -204,6 +212,15 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
               <span> · {tracker === 'the tracker' ? 'Tracker' : tracker}</span>
               {trackerStatus ? <span> · {trackerStatus}</span> : null}
             </div>
+            {ownEpics.length > 0 ? (
+              <div data-testid="ticket-epics" className="mt-[2px] flex flex-wrap gap-x-3 text-[12px] text-muted-foreground">
+                {ownEpics.map((epic) => (
+                  <button key={epic.key} type="button" title={epic.title ?? undefined} onClick={() => navigateToEpic(epic.key)} className="hover:text-foreground hover:underline">
+                    Part of <span className="font-mono-ui">{epic.key}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <h1 className="mt-1 text-[26px] font-medium leading-tight tracking-tight text-foreground">{title}</h1>
             <p data-testid="ticket-workspace-summary" className="mt-1 font-mono-ui text-[12px] text-muted-foreground">{summary}</p>
           </div>
@@ -250,7 +267,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
                     <AddRepositoryPanel issueId={issueId} onDone={() => setPanel(null)} />
                   </div>
                 ) : null}
-                {members.length > 0 ? <TicketRepositoryTable members={members} /> : null}
+                {members.length > 0 ? <TicketRepositoryTable members={members} waits={waits} /> : null}
                 {prCount === 0 && !allMerged && panel !== 'gather' ? (
                   <div data-testid="ticket-workspace-empty" className="rounded-md border border-dashed border-border px-5 py-4">
                     <h3 className="text-[14px] font-medium text-foreground">No pull requests are gathered yet</h3>

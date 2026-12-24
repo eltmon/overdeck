@@ -5,7 +5,7 @@
  * is in none of it: it counts only after the operator confirms it.
  */
 import type {
-  EpicAttachedPullRequest, EpicFoundPullRequest, EpicListedPullRequest, EpicReadResponse, EpicTicket, EpicTicketStateName, EpicWait,
+  EpicAttachedPullRequest, EpicFoundPullRequest, EpicListedPullRequest, EpicReadResponse, EpicSummary, EpicTicket, EpicTicketStateName, EpicWait,
 } from '@overdeck/contracts';
 
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
@@ -216,4 +216,20 @@ export function closesLoop(from: string, to: string, entries: readonly EpicWorkE
     for (const wait of waits) if (prKey(wait.waitingUrl) === reached) seen.add(prKey(wait.pullRequest.url));
   }
   return false;
+}
+
+/** A wait as another page shows it, with the epic where it can be changed. */
+export type EpicKeyedWait = EpicWait & { epicKey: string };
+
+/** What these pull requests wait for in the kept epics, each once. */
+export function waitsOfPullRequests(epics: readonly EpicSummary[], urls: readonly string[]): EpicKeyedWait[] {
+  const wanted = new Set(urls.map(prKey));
+  const waits = new Map<string, EpicKeyedWait>();
+  for (const { key: epicKey, waits: own } of epics) {
+    for (const wait of own) {
+      const id = `${prKey(wait.waitingUrl)} ${prKey(wait.pullRequest.url)} ${wait.until}`;
+      if (wanted.has(prKey(wait.waitingUrl)) && !waits.has(id)) waits.set(id, { ...wait, epicKey });
+    }
+  }
+  return [...waits.values()];
 }
