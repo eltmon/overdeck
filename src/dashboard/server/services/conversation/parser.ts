@@ -8,6 +8,7 @@ import { findLastCompactBoundary } from './compact-boundary.js';
 import { provisionalKind, renderableUserText } from './message-filters.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { providerFromModel } from './provider.js';
+import { toolPictures } from './tool-pictures.js';
 import {
   MAX_FALLBACK_BYTES,
   MAX_READ_BYTES,
@@ -15,6 +16,7 @@ import {
   type JsonlEntry,
   type ParseResult,
   type ParseState,
+  type UnresolvedToolResult,
 } from './types.js';
 
 // ─── JSONL parsing ────────────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ export async function parseConversationMessages(
   // Map tool_use id → WorkLogEntry (waiting for tool_result)
   const pendingToolUse = priorState?.pendingToolUse ?? new Map<string, WorkLogEntry>();
   // Map tool_use id → pre-arrived tool_result (waiting for tool_use)
-  const unresolvedResults = priorState?.unresolvedResults ?? new Map<string, { resultText?: string; isError: boolean; rawContent: unknown }>();
+  const unresolvedResults = priorState?.unresolvedResults ?? new Map<string, UnresolvedToolResult>();
   // A row's sequence is the byte offset of its JSONL line (PAN-7155), so a record has the same
   // sequence whether the parse started at byte 0 or in the middle of the file.
   let sequence = priorState?.lastSequence ?? 0;
@@ -268,6 +270,7 @@ export async function parseConversationMessages(
                 }
               }
             } else {
+              const pictures = toolPictures(block.content, entry.toolUseResult);
               const pending = pendingToolUse.get(block.tool_use_id);
               if (pending) {
                 pendingToolUse.delete(block.tool_use_id);
@@ -278,12 +281,14 @@ export async function parseConversationMessages(
                     : pending.detail,
                   result: resultText,
                   tone: block.is_error ? 'error' : pending.tone,
+                  ...(pictures ? { pictures } : {}),
                 });
               } else {
                 unresolvedResults.set(block.tool_use_id, {
                   resultText,
                   isError: block.is_error ?? false,
                   rawContent: block.content,
+                  ...(pictures ? { pictures } : {}),
                 });
               }
             }
@@ -453,6 +458,7 @@ export async function parseConversationMessages(
                   : toolEntry.detail,
                 result: unresolved.resultText,
                 tone: unresolved.isError ? 'error' : toolEntry.tone,
+                ...(unresolved.pictures ? { pictures: unresolved.pictures } : {}),
               });
             } else {
               pendingToolUse.set(block.id, toolEntry);

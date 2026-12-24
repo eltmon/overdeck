@@ -20,8 +20,9 @@
 
 import { readFile, stat } from 'node:fs/promises';
 import { startConversationWork } from '../../../lib/conversation-work.js';
-import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
+import type { ChatMessage, CompactBoundary, ToolPicture, WorkLogEntry } from '@overdeck/contracts';
 import type { ParseResult } from './conversation/types.js';
+import { toolPictures } from './conversation/tool-pictures.js';
 import { boundToolResultText } from './conversation/tool-result-bounds.js';
 import { summarizeKimiEntries } from '../../../lib/cost-parsers/kimi-parser.js';
 
@@ -151,9 +152,11 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
       const callId = event.toolCallId ?? '';
       // PAN-5211: image data URLs become placeholders and long text keeps its head and tail.
       const output = boundToolResultText(extractToolOutput(event.result)).text;
+      const pictures = toolPictures(event.result?.output);
       const wl = callId ? toolCallsByCallId.get(callId) : undefined;
       if (wl) {
         if (output) (wl as { result?: string }).result = output;
+        if (pictures) (wl as { pictures?: ToolPicture[] }).pictures = pictures;
         if (callId) toolCallsByCallId.delete(callId);
       } else if (output) {
         sequence += 1;
@@ -164,6 +167,7 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
           result: output,
           tone: 'tool',
           sequence,
+          ...(pictures ? { pictures } : {}),
         });
       }
       continue;

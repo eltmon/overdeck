@@ -108,6 +108,15 @@ export interface FailedMessage {
   heldOffline?: boolean;
 }
 
+/** PAN-7375: one picture inside a tool result; the picture route serves its data. */
+export interface ToolPicture {
+  mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  bytes?: number;
+  /** Original size in pixels, when the transcript names it. */
+  width?: number;
+  height?: number;
+}
+
 export interface WorkLogEntry {
   id: string;
   createdAt: string;
@@ -126,6 +135,8 @@ export interface WorkLogEntry {
   resultBytes?: number;
   /** PAN-4558: the wire projection removed or cut a tool body; fetch the full entry on expand. */
   bodyOmitted?: boolean;
+  /** PAN-7375: the pictures in the tool result, in order; absent when there are none. */
+  pictures?: readonly ToolPicture[];
 }
 
 /** PAN-4558: where a windowed response or page sits in the whole transcript. */
