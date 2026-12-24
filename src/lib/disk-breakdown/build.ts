@@ -51,7 +51,7 @@ export interface MeasuredSource {
   /** Docker sources: items the prune removes. */
   count?: number | null;
   candidateAction?: ResourceActionId | null;
-  /** Docker volumes that outlived their workspace: when they go. */
+  /** Docker volumes that outlived their workspace: when they go, or null when only a person removes them. */
   keptUntil?: string | null;
 }
 
@@ -170,7 +170,7 @@ function toEntry(source: MeasuredSource, input: DiskBreakdownBuildInput): DiskBr
     protectedReason: isProtected ? (root?.reason ?? null) : null,
     actionId,
     issueId,
-    ...(source.keptUntil ? { keptUntil: source.keptUntil } : {}),
+    ...(source.keptUntil !== undefined ? { keptUntil: source.keptUntil } : {}),
     closedIssue,
     reclaimBytes,
     count: source.count ?? null,
@@ -193,7 +193,7 @@ export function buildDiskBreakdown(input: DiskBreakdownBuildInput): DiskBreakdow
     filesystem: input.filesystem,
     entries,
     measuredBytes: entries.reduce((sum, entry) => (entry.kind === 'venv' ? sum : sum + entry.bytes), 0),
-    reclaimableBytes: entries.reduce((sum, entry) => (entry.actionId === null || entry.keptUntil ? sum : sum + (entry.reclaimBytes ?? 0)), 0),
+    reclaimableBytes: entries.reduce((sum, entry) => (entry.actionId === null || entry.keptUntil !== undefined ? sum : sum + (entry.reclaimBytes ?? 0)), 0),
     collectors: input.collectors,
     updatedAt: input.now,
   };

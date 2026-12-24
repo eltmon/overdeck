@@ -1590,12 +1590,15 @@ and the activity feed names the workspace that was kept, and why.
 (merge, close-out, reaper, slot clean-up, `pan close`, the clean-up button, **Tear
 down** on the Resources page, `pan workspace reap --apply`, `pan workspace migrate`) keeps every other named volume for 7 days
 (`src/lib/workspace-manager/kept-volumes.ts`). The images and mount paths of the
-containers, read before the stack goes down, say what is in a volume. What is not
-clearly a cache is kept, and so is everything when Docker cannot be read.
+containers, read before the stack goes down, say what is in a volume. Only the
+volume's own name or the folder it is mounted on can say "cache" (`/app/dist/media`
+is none), and a word for data in either keeps it. What is not clearly a cache is
+kept, and so is everything when Docker cannot be read twice.
 
 - The date is a file per volume in `~/.overdeck/kept-volumes/`. A later clean-up
   does not move it; a close-out starts the 7 days again. A volume without a
-  readable file stays.
+  readable file stays. So does one whose stack names no issue, or whose issue has
+  no project here: it shows "until you remove it" instead of a date.
 - An hourly pass (`removeExpiredVolumes` in `hygiene-scheduler.ts`) removes what is
   due. Right before that the tracker must say "closed", no workspace folder may be
   back and no container may use the volume. If the issue is open, the folder is back
