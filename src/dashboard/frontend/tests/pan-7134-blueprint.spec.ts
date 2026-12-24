@@ -5,8 +5,6 @@
  * navy top bar, focus rings, the choice in Settings, the meaning of the colors, and the terminal.
  * Runs against its own isolated dashboard, whose config.yaml selects Blueprint; `npm run build` first.
  */
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DESIGN_LANGUAGES } from '@overdeck/contracts';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
@@ -26,11 +24,7 @@ const LITERAL_COLORS: ReadonlyArray<{ page: string; selector: string; reason: st
 
 let dashboard: IsolatedDashboard;
 test.setTimeout(120_000);
-test.beforeAll(async ({ request }) => {
-  dashboard = await startLookDashboard();
-  writeFileSync(join(dashboard.home, 'config.yaml'), 'ui:\n  theme: blueprint\n');
-  await expect.poll(async () => (await (await request.get(`${dashboard.baseUrl}/api/settings`)).json()).ui?.theme).toBe('blueprint');
-});
+test.beforeAll(async () => { dashboard = await startLookDashboard('blueprint'); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
 /** Opens a theme page in Blueprint. The store has the theme from the server; `setLook` sets the mode. */

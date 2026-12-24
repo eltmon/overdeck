@@ -9,7 +9,7 @@
  * is closed (the store comes from a seeded snapshot), the server runs with an empty `HOME`, and
  * each read that reports on the machine itself gets a fixed answer (`HOST_READS`).
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Browser, type Page } from '@playwright/test';
@@ -45,10 +45,17 @@ async function atFixedNow(run: () => Promise<void>): Promise<void> {
   try { await run(); } finally { Date.now = real; }
 }
 
-/** An isolated dashboard with an empty `HOME`, so no login or tool setting of this machine shows. */
-export async function startLookDashboard(): Promise<IsolatedDashboard> {
+/**
+ * An isolated dashboard with an empty `HOME`, so no login or tool setting of this machine shows.
+ * With `theme`, its config.yaml selects that theme, so a page gets it from the server as well.
+ */
+export async function startLookDashboard(theme?: string): Promise<IsolatedDashboard> {
   const home = mkdtempSync(join(tmpdir(), 'overdeck-look-home-'));
   const dashboard = await startIsolatedDashboard({ env: { HOME: home } });
+  if (theme) {
+    writeFileSync(join(dashboard.home, 'config.yaml'), `ui:\n  theme: ${theme}\n`);
+    await expect.poll(async () => ((await (await fetch(`${dashboard.baseUrl}/api/settings`)).json()) as { ui?: { theme?: string } }).ui?.theme).toBe(theme);
+  }
   return {
     ...dashboard,
     stop: async (opts) => {
