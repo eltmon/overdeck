@@ -56,6 +56,9 @@ export interface EpicTicket {
   found: EpicFoundPullRequest[]
   mentions: EpicMention[]
   leftOut: EpicLeftOutPullRequest[]
+  /** The operator's marks. A marked ticket is not in `needed`. */
+  optional: { id: number } | null
+  replaced: { id: number; by: string } | null
 }
 
 export interface EpicPrSearch {
@@ -84,6 +87,13 @@ export interface EpicReadResponse {
   children: EpicTicket[] | "unsupported"
   childrenTruncated: boolean
   counts: EpicCounts
+  /** `counts` without optional and replaced tickets. */
+  needed: EpicCounts
+  signal: EpicSignal
+  /** The row that keeps the epic in the list of epics. */
+  kept: { id: number } | null
+  /** Loose PRs that name none of the tickets. */
+  attached: EpicAttachedPullRequest[]
   foundCount: number
   prSearch: EpicPrSearch
   /** When the tracker was read, ISO. */
@@ -158,3 +168,12 @@ export interface EpicListedPullRequest extends EpicPullRequest {
 
 /** A found PR the operator said does not belong to the ticket. */
 export interface EpicLeftOutPullRequest extends EpicPullRequestPreview { itemId: number }
+
+/** A PR the operator attached to the epic. */
+export interface EpicAttachedPullRequest {
+  id: number
+  author: string | null
+  pullRequest: EpicListedPullRequest
+  state: EpicTicketStateName
+  stateText: string
+}

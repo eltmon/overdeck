@@ -7,7 +7,8 @@
  * Nothing is written: every result is held in memory and a restart drops it.
  * The operator's answers about found pull requests (PAN-7138) are read from
  * `epic_items` for each answer: a confirmed one counts, a refused one is in
- * `leftOut`, both also when no search has found them.
+ * `leftOut`, both also when no search has found them. So are its attached pull
+ * requests, waits and marks (`epic-overlay.ts`).
  *
  * The search for other pull requests that name a ticket runs in the background,
  * in rounds of 24 keys, and a read never waits for it. What it finds decides
@@ -26,12 +27,12 @@ import type {
 
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { epicTicketSubject, parseEpicKey, type EpicKey } from '../../../lib/epics/epic-key.js';
-import { epicCounts, epicTicketState } from '../../../lib/epics/epic-state.js';
+import { epicCounts, epicSignal, epicTicketState } from '../../../lib/epics/epic-state.js';
 import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
-import { listAnswers, type StoredEpicItem } from '../../../lib/overdeck/epic-items.js';
+import { listAnswers, listEpicItems, type StoredEpicItem } from '../../../lib/overdeck/epic-items.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
@@ -44,10 +45,10 @@ import { parseGitHubRepos } from '../../../lib/tracker-utils.js';
 import { createJiraTrackerForProject, createTracker } from '../../../lib/tracker/factory.js';
 import type { AnyTrackerError, Issue, IssueTracker } from '../../../lib/tracker/interface.js';
 import { loadIssueStatesForIssues } from './derived-issue-state.js';
-import {
-  countingFromSearch, isOwnSearchResult, newestFirst, pullRequestUrlKey, readConfirmedPullRequest, readCountingPullRequests,
-} from './epic-pull-requests.js';
-import { pullRequestPreview } from './epic-waits.js';
+import { noteEpicFinished } from './epic-finished.js';
+import { loadEpicOverlay, looseAttachments, pullRequestId, waitsBySubject, type EpicAttachment, type EpicOverlay } from './epic-overlay.js';
+import { countingFromSearch, isOwnSearchResult, newestFirst, readConfirmedPullRequest, readCountingPullRequests } from './epic-pull-requests.js';
+import { createDeployProofs, pullRequestPreview, ticketNamedBy, type DeployProofs } from './epic-waits.js';
 import { classifyTrackerError, resolveProjectTracker, TRACKER_TIMEOUT, type ProjectTrackerDeps } from './project-tracker.js';
 
 const TRACKER_HOLD_MS = 60_000;
@@ -81,7 +82,11 @@ export interface EpicReadDeps {
   isOwnSearchResult: typeof isOwnSearchResult;
   /** The operator's answers for these tickets, whichever epic they were given in. */
   listAnswers: (ticketKeys: readonly string[]) => StoredEpicItem[];
+  /** Every other row of an epic. */
+  listEpicItems: (epicKey: string) => StoredEpicItem[];
   readConfirmed: (...args: Parameters<typeof readConfirmedPullRequest>) => ReturnType<typeof readConfirmedPullRequest>;
+  deployProofs: DeployProofs;
+  ticketNamedBy: (snapshot: StoredEpicItem['snapshot']) => string | null;
 }
 
 const liveDeps: EpicReadDeps = {
@@ -95,7 +100,10 @@ const liveDeps: EpicReadDeps = {
   findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
   isOwnSearchResult,
   listAnswers,
+  listEpicItems,
   readConfirmed: (ref, stored) => readConfirmedPullRequest(ref, stored),
+  deployProofs: createDeployProofs(),
+  ticketNamedBy: (snapshot) => ticketNamedBy(snapshot),
 };
 
 interface EpicChild {
@@ -177,8 +185,7 @@ export const epicPairKey = (ticket: string, ref: string) => `${ticket} ${ref}`;
 /** The stored form of a child's key. */
 const subjectOf = (key: string) => epicTicketSubject(key) ?? key;
 
-/** One PR, whatever its address looks like. */
-const pullRequestId = (url: string) => pullRequestRefOf(url) ?? pullRequestUrlKey(url);
+type PullRequestLists = Pick<EpicTicket, 'pullRequests' | 'found' | 'mentions' | 'leftOut'>;
 
 type Settled<A> = { ok: true; value: A } | { ok: false; notFound: boolean; message: string };
 
@@ -385,14 +392,19 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     };
   }
 
-  /** Put every pull request of a ticket into exactly one list. Overdeck's own comes first, then the operator's answer. */
-  async function listsOf(held: HeldEpic, key: string, counting: Counting | undefined, answers: readonly StoredEpicItem[]):
-    Promise<Pick<EpicTicket, 'pullRequests' | 'found' | 'mentions' | 'leftOut'>> {
+  /**
+   * Put every pull request of a ticket into exactly one list. Overdeck's own
+   * comes first, then the operator's answer, then an attached one that names the ticket.
+   */
+  async function listsOf(
+    held: HeldEpic, key: string, counting: Counting | undefined, answers: readonly StoredEpicItem[], attached: readonly EpicAttachment[],
+  ): Promise<PullRequestLists> {
     const pullRequests: EpicListedPullRequest[] = (counting?.pullRequests ?? []).map((pr) => ({ ...pr, waits: [] }));
     const found: EpicTicket['found'] = [];
     const mentions: EpicMention[] = [];
     const listed = new Set(pullRequests.map((pr) => pullRequestId(pr.url)));
     const answered = new Set(answers.map((item) => item.target));
+    const attachedRefs = new Set(attached.map((item) => item.ref));
     const finds = new Map<string, TicketPrMatch>();
     for (const { source, prsByKey } of held.finds?.values() ?? []) {
       for (const pr of prsByKey.get(key) ?? []) {
@@ -407,6 +419,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
           finds.set(id, pr);
           continue;
         }
+        if (attachedRefs.has(id)) continue;
         listed.add(id);
         const mention: EpicMention = {
           url: pr.url, repository: source.repository, number: pr.number, title: pr.title, state: pr.state, headRef: pr.headRef, matchedBy: pr.matchedBy,
@@ -432,17 +445,17 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         itemId,
       });
     }));
+    for (const { id: itemId, ref, pullRequest } of attached) {
+      if (!listed.has(ref) && !answered.has(ref)) pullRequests.push({ ...pullRequest, itemId, waits: [] });
+    }
     return { pullRequests: newestFirst(pullRequests), found, mentions, leftOut };
   }
 
-  async function ticketOf(
-    child: EpicChild, tracker: EpicTracker, states: StatesRead, held: HeldEpic, answers: readonly StoredEpicItem[],
-  ): Promise<EpicTicket> {
+  function ticketOf(child: EpicChild, tracker: EpicTracker, states: StatesRead, lists: PullRequestLists, overlay: EpicOverlay): EpicTicket {
     const { key, issue, projectKey } = child;
     const derived = states.derived.get(key);
-    const counting = states.counting.get(key);
-    const lists = await listsOf(held, key, counting, answers);
     const status = trackerStatusOf(tracker, issue);
+    const marks = overlay.marksOf(subjectOf(key));
     // Only `agentLive` proves an agent: a leftover branch derives `working` too (PAN-7130).
     const agentLive = derived?.agentLive === true;
     const { state, text } = epicTicketState({
@@ -454,38 +467,69 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         status,
       },
       // Found pull requests and mentions decide nothing.
-      pullRequests: lists.pullRequests,
+      pullRequests: lists.pullRequests.map((pr) => ({ ...pr, waiting: pr.waits.some((wait) => !wait.done) })),
       agentLive,
       overdeckReady: derived?.state === 'ready',
       attention: derived?.attention,
+      ...(marks.replaced ? { replacedBy: marks.replaced.by } : {}),
     });
     return {
       key, title: issue.title, url: issue.url, projectKey, trackerStatus: status, assignee: issue.assignee ?? null,
       state, stateText: text, agentLive,
-      ...lists, pullRequestsIncomplete: counting?.incomplete ?? false,
+      ...lists, pullRequestsIncomplete: states.counting.get(key)?.incomplete ?? false,
+      ...marks,
     };
   }
 
+  /** The lists of all tickets first, then what is attached to none, then the waits, which name a ticket from the lists. */
   async function answer(epic: EpicKey, held: HeldEpic, read: TrackerRead, refresh: boolean, staleReason?: string): Promise<EpicReadResponse> {
     ensureSearch(held, read.children, refresh);
     const states = await readStates(held, read, refresh);
     const answers = deps.listAnswers(read.children.map((child) => subjectOf(child.key)));
-    const children = await Promise.all(read.children.map((child) =>
-      ticketOf(child, read.tracker, states, held, answers.filter((item) => item.subject === subjectOf(child.key)))));
+    const overlay = loadEpicOverlay(epic.key, deps.listEpicItems);
+    const lists = await Promise.all(read.children.map(({ key }) => {
+      const subject = subjectOf(key);
+      return listsOf(held, key, states.counting.get(key), answers.filter((item) => item.subject === subject), overlay.attachedTo(subject));
+    }));
+
+    const countedBy = new Map<string, string>();
+    lists.forEach(({ pullRequests }, index) => {
+      for (const { url } of pullRequests) if (!countedBy.has(pullRequestId(url))) countedBy.set(pullRequestId(url), read.children[index]!.key);
+    });
+    const waits = waitsBySubject(overlay, deps.deployProofs, (ref, snapshot) => countedBy.get(ref) ?? deps.ticketNamedBy(snapshot));
+    const attached = looseAttachments(overlay, waits, countedBy);
+    const attachedIds = new Set(attached.map((item) => pullRequestId(item.pullRequest.url)));
+
+    const children = read.children.map((child, index) => {
+      const { pullRequests, found, mentions, leftOut } = lists[index]!;
+      return ticketOf(child, read.tracker, states, {
+        pullRequests: pullRequests.map((pr) => ({ ...pr, waits: waits.get(pullRequestId(pr.url)) ?? [] })),
+        found,
+        mentions: mentions.filter((pr) => !attachedIds.has(pullRequestId(pr.url))),
+        leftOut,
+      }, overlay);
+    });
     held.pairs = new Map(children.flatMap((ticket) => [...ticket.found, ...ticket.mentions].flatMap((pr): Array<[string, EpicMention]> => {
       const ref = pullRequestRefOf(pr.url);
       return ref ? [[epicPairKey(subjectOf(ticket.key), ref), pr]] : [];
     })));
+
+    const finished = read.epic.state === 'closed';
+    const needed = epicCounts(children.filter((ticket) => !ticket.optional && !ticket.replaced).map((ticket) => ticket.state));
     return {
       key: epic.key,
       tracker: read.tracker,
       title: read.epic.title,
       url: read.epic.url,
       trackerStatus: trackerStatusOf(read.tracker, read.epic),
-      finished: read.epic.state === 'closed',
+      finished,
       children,
       childrenTruncated: read.truncated,
       counts: epicCounts(children.map((child) => child.state)),
+      needed,
+      signal: epicSignal({ finished, needed, states: [...children, ...attached].map((item) => item.state) }),
+      kept: overlay.kept,
+      attached,
       foundCount: children.reduce((sum, child) => sum + child.found.length, 0),
       prSearch: prSearchOf(held, read.children),
       readAt: new Date(read.at).toISOString(),
@@ -495,9 +539,15 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
   }
 
   function unsupportedAnswer(epic: EpicKey): EpicReadResponse {
+    const overlay = loadEpicOverlay(epic.key, deps.listEpicItems);
+    const waits = waitsBySubject(overlay, deps.deployProofs, (_ref, snapshot) => deps.ticketNamedBy(snapshot));
+    const attached = looseAttachments(overlay, waits, new Map());
+    const none = epicCounts([]);
     return {
       key: epic.key, tracker: 'gitlab', title: null, url: null, trackerStatus: null, finished: false,
-      children: 'unsupported', childrenTruncated: false, counts: epicCounts([]), foundCount: 0,
+      children: 'unsupported', childrenTruncated: false, counts: none, needed: none,
+      signal: epicSignal({ finished: false, needed: none, states: attached.map((item) => item.state) }),
+      kept: overlay.kept, attached, foundCount: 0,
       prSearch: { state: 'done', done: 0, total: 0, errors: [], unsupportedKeys: [] },
       readAt: new Date(deps.now()).toISOString(), stale: false,
     };
@@ -519,6 +569,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       } else {
         held.good = read;
         held.failure = undefined;
+        noteEpicFinished(epic.key, read.epic.state === 'closed');
       }
     }
 

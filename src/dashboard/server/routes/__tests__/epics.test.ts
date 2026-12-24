@@ -16,6 +16,8 @@ const epic: EpicReadResponse = {
   key: 'ABC-1', tracker: 'jira', title: 'The epic', url: 'https://jira.test/browse/ABC-1', trackerStatus: 'To Do', finished: false,
   children: [], childrenTruncated: false,
   counts: { total: 0, byState: { unknown: 0, finished: 0, blocked: 0, 'needs-you': 0, 'in-progress': 0, 'merged-not-finished': 0, 'not-started': 0 } },
+  needed: { total: 0, byState: { unknown: 0, finished: 0, blocked: 0, 'needs-you': 0, 'in-progress': 0, 'merged-not-finished': 0, 'not-started': 0 } },
+  signal: { name: 'in-progress', count: 0 }, kept: { id: 1 }, attached: [],
   foundCount: 0, prSearch: { state: 'done', done: 0, total: 0, errors: [], unsupportedKeys: [] },
   readAt: '2026-12-24T10:00:00.000Z', stale: false,
 };

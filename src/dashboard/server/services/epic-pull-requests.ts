@@ -239,6 +239,18 @@ function fromSnapshot(identity: Identity, snapshot: PullRequestSnapshot, read = 
   );
 }
 
+/** A PR as `epic_items` holds it. A stored GitLab snapshot never says what its pipeline did. */
+export function pullRequestFromStored(ref: ParsedPullRequestRef, stored: StoredSnapshot | null): EpicPullRequest & { stale?: true } {
+  const identity: Identity = { url: ref.url, number: ref.number, title: null, isDraft: false, headRef: null, adopted: false };
+  if (!stored) return counting(identity, 'unknown', NOT_READ);
+  const pr = fromSnapshot(identity, stored);
+  return {
+    ...pr,
+    ...(ref.forge === 'gitlab' && pr.state === 'open' ? { checks: 'unknown' as const } : {}),
+    ...(stored.stale ? { stale: true as const } : {}),
+  };
+}
+
 /** The PR in the cached listing of its registered repository; null when it is not there or was not read. */
 async function readFromListing(ref: ParsedPullRequestRef, deps: EpicPullRequestDeps): Promise<EpicPullRequest | null> {
   const registered = await deps.registeredRepository(ref).catch(() => null);
