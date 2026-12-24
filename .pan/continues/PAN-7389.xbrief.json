@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7389",
   "created": "2026-12-24T18:46:39Z",
-  "updated": "2026-12-24T18:46:39Z",
+  "updated": "2026-12-24T18:57:46Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -11,6 +11,11 @@
       "id": "D1",
       "summary": "Forget the cached facts instead of reading them at the push: GitHub may still answer with the old head right after a push, and that answer would be cached for another 60 s.",
       "recordedAt": "2026-12-24T18:46:39Z"
+    },
+    {
+      "id": "D2",
+      "summary": "An approval time in the future is ignored, not taken as now: one tick later now is newer than the row too.",
+      "recordedAt": "2026-12-24T18:57:46Z"
     }
   ],
   "hazards": [
@@ -20,5 +25,38 @@
       "mitigation": "The test runs in auto-merge-window.test.ts, with the real eligibility and gate."
     }
   ],
-  "items": {}
+  "items": {
+    "forget-facts-at-push": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "forget-facts-at-push.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "forget-facts-at-push.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "forget-facts-at-push.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "forget-facts-at-push.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "future-approval": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "future-approval.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    },
+    "future-approval.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:57:46Z"
+    }
+  }
 }
