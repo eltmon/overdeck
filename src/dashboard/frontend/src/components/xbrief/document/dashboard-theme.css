@@ -17,7 +17,8 @@
   --x-ink: var(--foreground);
   --x-body: var(--body-foreground, var(--foreground));
   --x-muted: var(--muted-foreground);
-  --x-soft: var(--muted-foreground);
+  /* Stands on chips and tints, where plain muted text misses 4.5 to 1. */
+  --x-soft: color-mix(in srgb, var(--muted-foreground) 85%, var(--foreground));
   --x-line: var(--border);
   --x-line-soft: var(--border);
   --x-line-strong: var(--input);
@@ -32,8 +33,9 @@
 
   --x-accent: var(--primary-ink, var(--primary));
   --x-accent-line: var(--primary);
-  --x-fill: var(--primary);
-  --x-fill-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  /* Darker than --primary, on which the button text misses 4.5 to 1 in the dark modes. */
+  --x-fill: color-mix(in srgb, var(--primary) 92%, black);
+  --x-fill-hover: color-mix(in srgb, var(--primary) 80%, black);
   --x-on-fill: var(--primary-foreground);
   --x-mint: color-mix(in srgb, var(--primary) 12%, var(--background));
   --x-tint: color-mix(in srgb, var(--primary) 12%, var(--background));
@@ -55,7 +57,7 @@
   --x-broken: var(--destructive);
 
   --x-warn-bg: color-mix(in srgb, var(--warning) 12%, var(--background));
-  --x-warn-ink: var(--warning-foreground);
+  --x-warn-ink: color-mix(in srgb, var(--warning-foreground) 85%, var(--foreground));
   --x-warn-line: var(--warning-foreground);
   --x-del-bg: color-mix(in srgb, var(--destructive) 12%, var(--background));
   --x-del-ink: var(--destructive-foreground);
@@ -70,6 +72,11 @@
 .mark.mark.running,
 .mark.mark.in_progress {
   color: var(--x-live);
+}
+
+/* A status tints its box, and muted text misses 4.5 to 1 on a tint. */
+.diagram text.fill-muted-foreground {
+  fill: var(--x-body);
 }
 
 /* In a pane the map takes the pane's height, not the window's. */
