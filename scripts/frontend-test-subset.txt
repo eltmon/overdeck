@@ -36,6 +36,7 @@ src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
+src/__tests__/index-css-theme-scopes.test.ts
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
 src/__tests__/reactCompilerCoverage.test.ts

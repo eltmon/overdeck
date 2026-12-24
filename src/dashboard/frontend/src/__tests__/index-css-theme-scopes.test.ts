@@ -1,8 +1,10 @@
-// PAN-3706 — mechanical no-loss gate for the Broadsheet/Ledger four-scope
-// selector contract (see index.css:296-337 for the contract's own writeup).
+// PAN-3706, PAN-7134 — mechanical no-loss gate for the theme scope contract
+// (see "The combined form" in index.css for the contract's own writeup). Every
+// theme of the registry has a light scope and a dark scope in two forms;
+// Ledger and Broadsheet are in index.css, Blueprint in themes/blueprint.css.
 //
 // This is a PARSE-AND-ASSERT test, not a rendered-DOM test: it reads
-// index.css as text, parses it with postcss, and reasons about the parsed
+// both files as text, in the order main.tsx imports them, parses it with postcss, and reasons about the parsed
 // selector/declaration AST directly. It deliberately does not mount a
 // stylesheet into happy-dom/jsdom and read getComputedStyle() — neither
 // implements color-mix(), oklch(), or the real CSS cascade faithfully, so a
@@ -20,15 +22,17 @@
 // [data-theme="X"]) plus custom-property inheritance — it is not a general
 // CSS engine, and does not need to be one to prove this contract.
 
+import { DESIGN_LANGUAGE_IDS, type DesignLanguage } from '@overdeck/contracts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
 import type { Rule } from 'postcss';
 
-const CSS_PATH = path.resolve(__dirname, '../index.css');
+/** In the import order of main.tsx: a later file wins at equal specificity. */
+const CSS_PATHS = ['../index.css', '../themes/blueprint.css'].map((file) => path.resolve(__dirname, file));
 
-type ThemeKind = 'ledger' | 'broadsheet';
+type ThemeKind = DesignLanguage;
 
 interface ScopeEntry {
   /** Normalized selector text for one selector in a (possibly comma-separated) rule. */
@@ -39,27 +43,18 @@ interface ScopeEntry {
   offset: number;
 }
 
-/** The eight selector shapes the four-scope contract is built from, plus the two unscoped baselines. */
-type Category =
-  | 'root'
-  | 'dark'
-  | 'ledger-light'
-  | 'broadsheet-light'
-  | 'ledger-dark-combined'
-  | 'ledger-dark-descendant'
-  | 'broadsheet-dark-combined'
-  | 'broadsheet-dark-descendant';
+/** The two unscoped baselines, and three selector shapes for each theme. */
+type Category = 'root' | 'dark' | `${ThemeKind}-light` | `${ThemeKind}-dark-combined` | `${ThemeKind}-dark-descendant`;
 
 function classify(selector: string): Category | null {
   const s = selector.replace(/\s+/g, ' ').trim();
   if (s === ':root') return 'root';
   if (s === '.dark') return 'dark';
-  if (s === '[data-theme="ledger"]') return 'ledger-light';
-  if (s === '[data-theme="broadsheet"]') return 'broadsheet-light';
-  if (s === '.dark[data-theme="ledger"]') return 'ledger-dark-combined';
-  if (s === '.dark [data-theme="ledger"]') return 'ledger-dark-descendant';
-  if (s === '.dark[data-theme="broadsheet"]') return 'broadsheet-dark-combined';
-  if (s === '.dark [data-theme="broadsheet"]') return 'broadsheet-dark-descendant';
+  for (const theme of DESIGN_LANGUAGE_IDS) {
+    if (s === `[data-theme="${theme}"]`) return `${theme}-light`;
+    if (s === `.dark[data-theme="${theme}"]`) return `${theme}-dark-combined`;
+    if (s === `.dark [data-theme="${theme}"]`) return `${theme}-dark-descendant`;
+  }
   return null;
 }
 
@@ -70,7 +65,7 @@ let contractRules: { selectors: string[]; offset: number; props: string[] }[];
 let darkBlockOffset: number;
 
 beforeAll(() => {
-  cssText = readFileSync(CSS_PATH, 'utf8');
+  cssText = CSS_PATHS.map((file) => readFileSync(file, 'utf8')).join('\n');
   const root = postcss.parse(cssText);
 
   entries = [];
@@ -132,44 +127,45 @@ function propsIn(category: Category): Map<string, string> {
   return map;
 }
 
-describe('index.css — Broadsheet/Ledger four-scope contract (PAN-3706)', () => {
-  describe('completeness: every Broadsheet override has a Ledger counterpart', () => {
-    it('every prop set under [data-theme="broadsheet"] (light) is also set under [data-theme="ledger"] (light) with a non-empty value', () => {
-      const broadsheetLight = propsIn('broadsheet-light');
-      const ledgerLight = propsIn('ledger-light');
-      expect(broadsheetLight.size).toBeGreaterThan(0);
+describe('theme scope contract (PAN-3706, PAN-7134)', () => {
+  /** The properties of `props` that `other` leaves out or sets to nothing. */
+  const missingIn = (props: Iterable<string>, other: Map<string, string>) => [...props].filter((prop) => !other.get(prop));
 
-      const missing: string[] = [];
-      for (const prop of broadsheetLight.keys()) {
-        const ledgerValue = ledgerLight.get(prop);
-        if (ledgerValue === undefined || ledgerValue.length === 0) missing.push(prop);
+  describe('completeness: every theme covers what the others cover', () => {
+    it('has a light scope and both dark forms for each registered theme', () => {
+      for (const theme of DESIGN_LANGUAGE_IDS) {
+        expect(propsIn(`${theme}-light`).size, `[data-theme="${theme}"]`).toBeGreaterThan(0);
+        expect(propsIn(`${theme}-dark-combined`).size, `.dark[data-theme="${theme}"]`).toBeGreaterThan(0);
+        expect(propsIn(`${theme}-dark-descendant`).size, `.dark [data-theme="${theme}"]`).toBeGreaterThan(0);
       }
+    });
+
+    it('sets the same properties in the light scope of every theme', () => {
+      const missing = DESIGN_LANGUAGE_IDS.flatMap((theme) => DESIGN_LANGUAGE_IDS.flatMap((other) =>
+        missingIn(propsIn(`${theme}-light`).keys(), propsIn(`${other}-light`)).map((prop) => `${other} lacks ${prop}, which ${theme} sets`)));
       expect(missing).toEqual([]);
     });
 
-    it('every prop set under the Broadsheet dark scope is also set under the Ledger dark scope with a non-empty value', () => {
-      const broadsheetDark = new Map([...propsIn('broadsheet-dark-combined'), ...propsIn('broadsheet-dark-descendant')]);
-      const ledgerDark = new Map([...propsIn('ledger-dark-combined'), ...propsIn('ledger-dark-descendant')]);
-      expect(broadsheetDark.size).toBeGreaterThan(0);
+    it('sets in Blueprint\'s dark scope every property the unscoped .dark block sets', () => {
+      // --color-* aliases and --pan-color-scheme follow the mode, not the theme.
+      const themed = [...propsIn('dark').keys()].filter((prop) => !prop.startsWith('--color-') && prop !== '--pan-color-scheme');
+      expect(themed.length).toBeGreaterThan(0);
+      expect(missingIn(themed, propsIn('blueprint-dark-combined'))).toEqual([]);
+    });
 
-      const missing: string[] = [];
-      for (const prop of broadsheetDark.keys()) {
-        const ledgerValue = ledgerDark.get(prop);
-        if (ledgerValue === undefined || ledgerValue.length === 0) missing.push(prop);
-      }
+    it('sets in every dark scope what the Broadsheet and Blueprint dark scopes set', () => {
+      // Blueprint's dark scope leaves out a token whose value is the same in both modes.
+      const missing = (['broadsheet', 'blueprint'] as const).flatMap((theme) => (['ledger', 'broadsheet'] as const).flatMap((other) =>
+        missingIn(propsIn(`${theme}-dark-combined`).keys(), propsIn(`${other}-dark-combined`)).map((prop) => `${other} dark lacks ${prop}, which ${theme} sets`)));
       expect(missing).toEqual([]);
     });
 
     it('the combined (.dark[data-theme=X]) and descendant (.dark [data-theme=X]) forms declare identical prop/value pairs for each theme', () => {
       // The contract requires BOTH forms so a nested specimen resolves
-      // regardless of whether the themed element is the document root
-      // itself or a descendant of it (index.css:320-326). If the two forms
-      // ever drift apart, that symmetry silently breaks for one of the two
-      // cases.
-      for (const theme of ['ledger', 'broadsheet'] as ThemeKind[]) {
-        const combined = propsIn(`${theme}-dark-combined` as Category);
-        const descendant = propsIn(`${theme}-dark-descendant` as Category);
-        expect(Object.fromEntries(descendant)).toEqual(Object.fromEntries(combined));
+      // regardless of whether the themed element is the document root itself
+      // or a descendant of it.
+      for (const theme of DESIGN_LANGUAGE_IDS) {
+        expect(Object.fromEntries(propsIn(`${theme}-dark-descendant`))).toEqual(Object.fromEntries(propsIn(`${theme}-dark-combined`)));
       }
     });
   });
@@ -283,37 +279,9 @@ describe('index.css — Broadsheet/Ledger four-scope contract (PAN-3706)', () =>
           // "carries the .dark class itself" (see the isRoot call sites
           // below) — the root has no ancestor to inherit .dark from.
           candidates.push({ value: entry.value, tier: 1, offset: entry.offset });
-        } else if (category === 'ledger-light' && element.theme === 'ledger') {
+        } else if (category === `${element.theme}-light`) {
           candidates.push({ value: entry.value, tier: 1, offset: entry.offset });
-        } else if (category === 'broadsheet-light' && element.theme === 'broadsheet') {
-          candidates.push({ value: entry.value, tier: 1, offset: entry.offset });
-        } else if (
-          category === 'ledger-dark-combined' &&
-          element.isRoot &&
-          element.hasDarkAncestor &&
-          element.theme === 'ledger'
-        ) {
-          candidates.push({ value: entry.value, tier: 2, offset: entry.offset });
-        } else if (
-          category === 'broadsheet-dark-combined' &&
-          element.isRoot &&
-          element.hasDarkAncestor &&
-          element.theme === 'broadsheet'
-        ) {
-          candidates.push({ value: entry.value, tier: 2, offset: entry.offset });
-        } else if (
-          category === 'ledger-dark-descendant' &&
-          !element.isRoot &&
-          element.hasDarkAncestor &&
-          element.theme === 'ledger'
-        ) {
-          candidates.push({ value: entry.value, tier: 2, offset: entry.offset });
-        } else if (
-          category === 'broadsheet-dark-descendant' &&
-          !element.isRoot &&
-          element.hasDarkAncestor &&
-          element.theme === 'broadsheet'
-        ) {
+        } else if (element.hasDarkAncestor && category === `${element.theme}-dark-${element.isRoot ? 'combined' : 'descendant'}`) {
           candidates.push({ value: entry.value, tier: 2, offset: entry.offset });
         }
       }
@@ -333,51 +301,30 @@ describe('index.css — Broadsheet/Ledger four-scope contract (PAN-3706)', () =>
       return candidates[candidates.length - 1]!.value;
     }
 
-    const sampledProps = ['--background', '--foreground', '--border', '--radius'];
+    const sampledProps = ['--background', '--foreground', '--border', '--radius', '--primary', '--chrome', '--state-done'];
+    /** What a theme sets for a mode; a theme's dark scope may leave out a token with one value for both modes. */
+    const ownValue = (theme: ThemeKind, dark: boolean, prop: string) =>
+      (dark ? propsIn(`${theme}-dark-combined`).get(prop) : undefined) ?? propsIn(`${theme}-light`).get(prop);
 
     it.each(sampledProps)('root element resolves %s to its OWN scope value in every theme x mode combination, never the other theme', (prop) => {
-      for (const theme of ['ledger', 'broadsheet'] as ThemeKind[]) {
+      for (const theme of DESIGN_LANGUAGE_IDS) {
         for (const dark of [false, true]) {
-          const resolved = resolveVarForElement(prop, { theme, isRoot: true, hasDarkAncestor: dark });
-          const expected = dark
-            ? propsIn(`${theme}-dark-combined` as Category).get(prop) ?? propsIn('dark').get(prop)
-            : propsIn(`${theme}-light` as Category).get(prop) ?? propsIn('root').get(prop);
-          expect(resolved).toBeDefined();
-          expect(resolved).toBe(expected);
+          expect(ownValue(theme, dark, prop)).toBeDefined();
+          expect(resolveVarForElement(prop, { theme, isRoot: true, hasDarkAncestor: dark })).toBe(ownValue(theme, dark, prop));
         }
       }
     });
 
-    it.each(sampledProps)(
-      'a Ledger specimen nested inside a Broadsheet document resolves %s to LEDGER\'s value, in both light and dark',
-      (prop) => {
-        for (const dark of [false, true]) {
-          const resolved = resolveVarForElement(prop, { theme: 'ledger', isRoot: false, hasDarkAncestor: dark });
-          const expected = dark
-            ? propsIn('ledger-dark-combined').get(prop)
-            : propsIn('ledger-light').get(prop);
-          expect(resolved).toBe(expected);
-          // And it must NOT equal Broadsheet's value for that mode (unless
-          // they happen to coincide, which none of the sampled tokens do).
-          const broadsheetValue = dark ? propsIn('broadsheet-dark-combined').get(prop) : propsIn('broadsheet-light').get(prop);
-          expect(resolved).not.toBe(broadsheetValue);
+    const pairs = DESIGN_LANGUAGE_IDS.flatMap((inner) => DESIGN_LANGUAGE_IDS.filter((outer) => outer !== inner).map((outer) => ({ inner, outer })));
+    it.each(pairs)('a $inner specimen inside a $outer page keeps its own values, in both modes', ({ inner, outer }) => {
+      expect(pairs).toHaveLength(6);
+      for (const dark of [false, true]) {
+        for (const prop of sampledProps) {
+          expect(resolveVarForElement(prop, { theme: inner, isRoot: false, hasDarkAncestor: dark }), prop).toBe(ownValue(inner, dark, prop));
         }
+        // Ledger and Blueprint both have a white page, so the text color tells them apart.
+        expect(ownValue(inner, dark, '--foreground')).not.toBe(ownValue(outer, dark, '--foreground'));
       }
-    );
-
-    it.each(sampledProps)(
-      'a Broadsheet specimen nested inside a Ledger document resolves %s to BROADSHEET\'s value, in both light and dark',
-      (prop) => {
-        for (const dark of [false, true]) {
-          const resolved = resolveVarForElement(prop, { theme: 'broadsheet', isRoot: false, hasDarkAncestor: dark });
-          const expected = dark
-            ? propsIn('broadsheet-dark-combined').get(prop)
-            : propsIn('broadsheet-light').get(prop);
-          expect(resolved).toBe(expected);
-          const ledgerValue = dark ? propsIn('ledger-dark-combined').get(prop) : propsIn('ledger-light').get(prop);
-          expect(resolved).not.toBe(ledgerValue);
-        }
-      }
-    );
+    });
   });
 });
