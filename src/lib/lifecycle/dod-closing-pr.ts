@@ -93,6 +93,18 @@ export async function applyClosingPullRequest(
   if (branchAbsent) merged.status = 'pass';
 }
 
+/**
+ * PAN-7265: a pull request of another branch may have finished the issue after its own one merged. The rows for
+ * green CI on main and for the deploy then read that merge.
+ */
+export function applyFinishingMerge(ctx: LifecycleContext, merged: { status: string; observed: string; mergedAt?: string; mergeCommit?: string }): void {
+  const finishing = ctx.finishingMerge;
+  if (merged.status !== 'pass' || !finishing?.mergeCommit || !(Date.parse(finishing.mergedAt) > Date.parse(merged.mergedAt ?? ''))) return;
+  merged.mergedAt = finishing.mergedAt;
+  merged.mergeCommit = finishing.mergeCommit;
+  merged.observed += `; finished by a later merge at ${finishing.mergedAt}`;
+}
+
 export async function readClosingPullRequest(
   ctx: LifecycleContext,
   deps: ClosingPullRequestDeps = defaultDeps,
