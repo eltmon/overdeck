@@ -33,7 +33,8 @@ import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
 import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
-import { buildMergeSetForIssue } from '../../lib/merge-set.js';
+import { buildMergeSetForIssue, type MergeSet } from '../../lib/merge-set.js';
+import type { RebaseResult } from '../../lib/rebase-helper.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
@@ -391,6 +392,19 @@ export function augmentCommentWithWaiver(comment: string | undefined, waiverReas
   return comment ? `${comment}\n\n${waiverText}` : waiverText;
 }
 
+/** Say why the update from the target branch stopped, and for a conflict how to resolve it. */
+function printUpdateFailure(issueId: string, mergeSet: MergeSet, failure: RebaseResult): void {
+  if (!failure.conflictFiles?.length) {
+    console.error(chalk.red(`\n${failure.message ?? 'Unknown update error'}\n`));
+    return;
+  }
+  const target = mergeSet.repos.find((repo) => repo.repoKey === failure.repoKey)?.targetBranch;
+  const prefix = mergeSet.repos.length > 1 ? `${failure.repoKey}/` : '';
+  console.error(chalk.red(`\n✖ ${issueId} conflicts with origin/${target}. No contract check ran.`));
+  for (const file of failure.conflictFiles) console.error(chalk.red(`  - ${prefix}${file}`));
+  console.error(chalk.dim(`  Run git merge origin/${target} in ${failure.dir}, resolve the files, commit, then run pan done ${issueId} again.\n`));
+}
+
 // ─── The verb ────────────────────────────────────────────────────────────────
 
 export async function doneCommand(id: string, options: DoneOptions = {}): Promise<void> {
@@ -494,32 +508,29 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   try {
     await commitPendingIssueArtifacts(workspacePath, issueId, gitRoots);
 
-    // Step 1: rebase onto the target branch and push. `pan done` is one command
-    // for the agent; the fetch/rebase/push it used to do by hand lives here.
+    // Step 1: merge the target branch into the feature branch and push. `pan done` is one
+    // command for the agent; the fetch, merge and push it used to do by hand live here.
     const mergeSet = buildMergeSetForIssue(issueId);
     if (mergeSet && mergeSet.repos.length > 0) {
-      const { rebaseAndPushRepos } = await import('../../lib/rebase-helper.js');
-      spinner.text = 'Rebasing onto target branch and pushing...';
-      const rebaseResult = await rebaseAndPushRepos(workspacePath, mergeSet);
-      if (!rebaseResult.success) {
-        const failure = rebaseResult.firstFailure!;
-        spinner.fail(`Rebase failed in ${failure.repoKey}`);
-        console.error('');
-        if (failure.conflictFiles?.length) {
-          console.error(chalk.red('Rebase conflicts in non-planning files:'));
-          for (const file of failure.conflictFiles) console.error(chalk.red(`  - ${file}`));
-          console.error('');
-          console.error(chalk.dim(`Resolve the conflicts manually, commit, then re-run: pan done ${issueId}`));
-        } else {
-          console.error(chalk.red(failure.message || 'Unknown rebase error'));
-        }
-        console.error('');
+      const { pushBranches, updateBranches } = await import('../../lib/rebase-helper.js');
+      spinner.text = 'Updating the branch from its target...';
+      const update = await updateBranches(workspacePath, mergeSet);
+      if (update.firstFailure) {
+        spinner.fail(`Updating the branch failed in ${update.firstFailure.repoKey}`);
+        printUpdateFailure(issueId, mergeSet, update.firstFailure);
         return exitCli(1);
       }
-      const rebased = rebaseResult.results.filter((r) => r.outcome === 'rebased');
-      console.log(rebased.length > 0
-        ? chalk.green(`  ✓ Rebased and pushed ${rebased.length} repo(s)`)
-        : chalk.dim('  Branch already current with target — pushed any local commits'));
+      spinner.text = 'Pushing...';
+      const push = await pushBranches(workspacePath, mergeSet, update.results);
+      if (push.firstFailure) {
+        spinner.fail(`Push failed in ${push.firstFailure.repoKey}`);
+        console.error(chalk.red(`\n${push.firstFailure.message}\n`));
+        return exitCli(1);
+      }
+      const updated = update.results.filter((r) => r.outcome === 'updated').length;
+      console.log(updated > 0
+        ? chalk.green(`  ✓ Updated ${updated} repo(s) with the target branch and pushed`)
+        : chalk.dim('  Branch already current with target, pushed any local commits'));
     }
 
     // Step 2: open or update the PR, and mark it ready for review.

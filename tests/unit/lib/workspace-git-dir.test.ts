@@ -40,7 +40,7 @@ const { syncMainIntoWorkspace } = await import('../../../src/lib/cloister/merge-
 const { runPreflightChecks } = await import('../../../src/lib/work/done-preflight.js');
 const { commitPendingIssueArtifacts } = await import('../../../src/lib/overdeck/plan-artifact-commit.js');
 const { registeredWorktreeGitEnv, resolveTrustedWorkspaceRepoRoots } = await import('../../../src/lib/git/trusted-git-env.js');
-const { rebaseAndPushRepos } = await import('../../../src/lib/rebase-helper.js');
+const { updateBranches } = await import('../../../src/lib/rebase-helper.js');
 const { openOrUpdatePullRequests } = await import('../../../src/cli/commands/done.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
@@ -324,15 +324,15 @@ describe('nested repository in a workspace repository (PAN-6747)', () => {
       expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
     });
 
-    it(`pan done refuses it in the preflight and the rebase, and runs no filter (${name})`, async () => {
+    it(`pan done refuses it in the preflight and the update, and runs no filter (${name})`, async () => {
       commitNestedGitlink(file);
 
       await expect(runPreflightChecks(workspace, 'PAN-1')).rejects.toThrow(/nested git repository at sub/);
-      const rebased = await rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+      const updated = await updateBranches(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
 
       expect(existsSync(marker)).toBe(false);
-      expect(rebased.success).toBe(false);
-      expect(rebased.firstFailure?.message).toMatch(/nested git repository at sub/);
+      expect(updated.success).toBe(false);
+      expect(updated.firstFailure?.message).toMatch(/nested git repository at sub/);
     });
   }
 
@@ -480,21 +480,21 @@ describe('promisor remote of a nested repository at a registered submodule path 
     expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
   });
 
-  it('the pan done rebase runs no command, reports the conflict and puts the branch back', async () => {
+  it('the pan done update runs no command, reports the conflict and puts the branch back', async () => {
     const head = git(member, 'rev-parse', 'HEAD');
 
-    const rebased = await rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+    const updated = await updateBranches(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
 
     expect(existsSync(marker)).toBe(false);
-    expect(rebased.success).toBe(false);
-    expect(rebased.firstFailure).toMatchObject({ outcome: 'conflict', conflictFiles: ['sub'] });
+    expect(updated.success).toBe(false);
+    expect(updated.firstFailure).toMatchObject({ outcome: 'conflict', conflictFiles: ['sub'] });
     expect(git(member, 'symbolic-ref', '--short', 'HEAD')).toBe('feature/pan-1');
     expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
   });
 
   // A partial clone keeps its on-demand fetches; the merge runs in a private tree (PAN-6855).
   describe('when the registered checkout is a partial clone', () => {
-    const rebase = () => rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+    const update = () => updateBranches(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
 
     beforeEach(() => {
       git(checkout, 'config', 'remote.origin.promisor', 'true');
@@ -503,7 +503,7 @@ describe('promisor remote of a nested repository at a registered submodule path 
 
     for (const [name, run] of [
       ['pan sync-main', () => syncMainIntoWorkspace(workspace, 'PAN-1')],
-      ['the pan done rebase', rebase],
+      ['the pan done update', update],
     ] as const) {
       it(`${name} runs no command of an unpopulated submodule, which git opens in the git dir`, async () => {
         commitFile(member, '.gitmodules', '[submodule "sub"]\n\tpath = sub\n\turl = https://git.example/sub\n', 'gitmodules');
@@ -517,12 +517,12 @@ describe('promisor remote of a nested repository at a registered submodule path 
       });
     }
 
-    it('the pan done rebase runs no command of a submodule the branch moved and then deleted', async () => {
+    it('the pan done update runs no command of a submodule the branch moved and then deleted', async () => {
       git(member, 'rm', '-q', '--cached', 'sub');
       git(member, 'commit', '-q', '-m', 'delete sub');
       expect(git(member, 'ls-files', '-s')).not.toContain('160000');
 
-      const result = await rebase();
+      const result = await update();
 
       expect(existsSync(marker)).toBe(false);
       expect(result.success).toBe(false);

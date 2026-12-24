@@ -269,7 +269,7 @@ describe('doneCommand with push_policy (PAN-7128)', () => {
     expect(existsSync(join(env.workspace, '.overdeck', 'pipeline.jsonl')) ? journal() : []).toEqual([]);
   });
 
-  it('takes the ordinary rebase, push and pull-request path in an ordinary project (ac5)', async () => {
+  it('takes the ordinary update, push and pull-request path in an ordinary project (ac5)', async () => {
     env.policy = 'agent';
     commitWork('a');
     mocks.commitPending.mockRejectedValue(new Error('ordinary path reached'));

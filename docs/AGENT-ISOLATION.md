@@ -274,10 +274,10 @@ per request — a stdio server serves one caller for its whole life.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
     and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
     the same way.
-- **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
-  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. It reads the
-  workspace's HEAD and rebase state there, runs the fetch, rebase, conflict resolution, merge fallback and push in
-  a private tree (above), and moves the workspace to the result. The `.git` file is mounted read-only, but in a
+- **`pan done` update and push (PAN-6692).** `updateBranches` and `pushBranches` (`src/lib/rebase-helper.ts`) resolve each
+  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. They read the
+  workspace's HEAD and rebase state there and run the fetch, merge, conflict resolution and push in a private tree
+  (above). The update moves the workspace to its result, and the push sends only that commit (PAN-7390). The `.git` file is mounted read-only, but in a
   polyrepo workspace the agent can rename its repository directory and create a new `.git` beside the moved mount
   (probed with bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is
   refused before any git runs.

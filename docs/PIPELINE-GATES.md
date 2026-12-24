@@ -4689,7 +4689,7 @@ Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
 | Door | For an operator-push issue |
 | --- | --- |
 | `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal |
-| `rebaseAndPushRepos` (`pan done`) | every repository `blocked` |
+| `updateBranches`, `pushBranches` (`pan done`) | every repository `blocked` |
 | `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one |
 | Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` |
 | `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction |
