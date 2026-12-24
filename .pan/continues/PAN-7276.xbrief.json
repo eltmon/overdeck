@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-7276",
+  "created": "2026-12-24T18:38:01.793Z",
+  "updated": "2026-12-24T18:38:01.793Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "seed-from-own-index": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    }
+  }
+}
