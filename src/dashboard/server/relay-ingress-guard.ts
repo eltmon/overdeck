@@ -14,7 +14,8 @@
  * registered after it is wrapped and skipped for a relay socket. Its own `upgrade`
  * listener, added through the original `on`, answers the relay socket with 403.
  *
- * It must be the first call in `installRawNodeHandlers`. A listener added before it, or
+ * It must be the first call in `installRawNodeHandlers` that adds a listener (`guardConnections`
+ * runs before it and adds none). A listener added before it, or
  * with `prependListener`, would bypass it. Plain `request` events are not filtered here,
  * because the Effect app must still receive relay requests; its remote request gate
  * admits them only to Public MCP, and the two raw `request` interceptors (the wake host

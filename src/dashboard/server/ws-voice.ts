@@ -6,6 +6,7 @@ import type { ITurnEmitter } from '../../voice/transcription.js';
 import { createTranscriptionManager, type TranscriptionManager } from '../../voice/transcription-manager.js';
 import { createTurnQueue, type TurnQueue } from '../../voice/turn-queue.js';
 import { loadVoiceSettings, subscribeVoiceSettings } from './routes/voice.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
 
 function sendJson(ws: WebSocket, payload: unknown): void {
@@ -60,6 +61,7 @@ export function setupVoiceWebSocket(server: http.Server): void {
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
       trackDeviceSocket(auth.credential, ws);
+      guardSocket(ws); // PAN-7249
       wss.emit('connection', ws, request);
     });
   });

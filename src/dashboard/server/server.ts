@@ -40,6 +40,7 @@ import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js'
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
 import { layer as BrowserExtensionsBaseLive } from '../../lib/browser/extensions/service.js';
 import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
+import { guardConnections } from '../../lib/connection-guard.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -278,7 +279,9 @@ import { buildDashboardHealthResponse } from './health-response.js';
  * declarations do not account for.
  */
 export function installRawNodeHandlers(nodeServer: NodeServer): void {
-  // PAN-5492 D-6: first of all, so no upgrade listener registered after it runs for an MCP relay socket.
+  // PAN-7249: before everything, so each connection keeps an error listener whatever takes it.
+  guardConnections(nodeServer);
+  // PAN-5492 D-6: the first listener, so no upgrade listener registered after it runs for an MCP relay socket.
   setupRelayIngressGuard(nodeServer);
   // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
   setupWorkspaceWakeHost(nodeServer);

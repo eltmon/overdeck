@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { PostHog } from 'posthog-node';
 import type { TelemetryEventName, TelemetryPropertiesFor } from '@overdeck/contracts';
+import { describeDroppedConnection, isDroppedConnectionError, trackSockets, watchPipes } from '../dropped-connection.js';
 import { packageRoot } from '../paths.js';
 import { resolveTelemetryEnabled } from './config.js';
 import { getOrCreateInstallId } from './install-id.js';
@@ -15,6 +16,9 @@ const DEFAULT_POSTHOG_API_KEY = 'phc_pwvHeDutnCmAm8tZh5hRaQ7mMoho3T9gb4t4qRjK2Zj
 const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 const SHUTDOWN_TIMEOUT_MS = 2_000;
 const FLAG_TIMEOUT_MS = 500;
+/** PAN-7249: the net gives up when it catches more than this many dropped connections within the window. */
+export const MAX_SURVIVED_ERRORS = 20;
+const SURVIVED_ERRORS_WINDOW_MS = 1_000;
 
 /** PAN-5100: the PostHog key and host this install sends to, shared with the phone's client config. */
 export function resolvePostHogTarget(): { key: string; host: string } {
@@ -73,6 +77,11 @@ export class AnalyticsService {
     unhandledRejection: (reason: unknown) => void;
   } | undefined;
   private fatalExceptionInFlight = false;
+  private reportingDroppedConnection = false;
+  /** When the last survived errors came, newest last; see `MAX_SURVIVED_ERRORS`. */
+  private readonly survivedAt: number[] = [];
+  /** PAN-7249: set by `installProcessExceptionHandlers`; the handlers then outlive `shutdown()`. */
+  private processOwner: { onDroppedConnection?: (error: NodeJS.ErrnoException) => void } | undefined;
 
   constructor(
     private readonly clientType: AnalyticsClientType,
@@ -183,12 +192,47 @@ export class AnalyticsService {
     }
   }
 
+  /**
+   * PAN-7249: attach the process exception handlers now and for good, whether or not telemetry is on.
+   * A dropped connection that no listener handled is logged and reported to `onDroppedConnection`, and
+   * the process goes on; every other error is written to stderr and ends the process, as before.
+   */
+  installProcessExceptionHandlers(onDroppedConnection?: (error: NodeJS.ErrnoException) => void): void {
+    this.processOwner = { onDroppedConnection };
+    trackSockets();
+    this.attachProcessExceptionHandlers();
+  }
+
+  /** True when `error` is only a peer that went away: it is logged, never fatal. */
+  private survivesDroppedConnection(error: unknown): boolean {
+    if (!isDroppedConnectionError(error)) return false;
+    // An error raised while reporting is never reported again, so a report cannot feed itself.
+    if (this.reportingDroppedConnection) return true;
+    // More than this in one second is a loop, not clients going away: end as for any other error.
+    const now = Date.now();
+    this.survivedAt.push(now);
+    if (this.survivedAt.length > MAX_SURVIVED_ERRORS && now - this.survivedAt.shift()! < SURVIVED_ERRORS_WINDOW_MS) return false;
+    this.reportingDroppedConnection = true;
+    try {
+      console.error(describeDroppedConnection(error));
+      this.processOwner?.onDroppedConnection?.(error);
+    } catch {
+      // Reporting must not turn a survivable error into a fatal one.
+    } finally {
+      this.reportingDroppedConnection = false;
+    }
+    return true;
+  }
+
   private attachProcessExceptionHandlers(): void {
     if (!this.options.captureProcessExceptions || this.processExceptionHandlers) return;
+    watchPipes();
     const uncaughtException = (error: Error): void => {
+      if (this.survivesDroppedConnection(error)) return;
       this.captureFatalProcessException(error, 'uncaught_exception');
     };
     const unhandledRejection = (reason: unknown): void => {
+      if (this.survivesDroppedConnection(reason)) return;
       this.captureFatalProcessException(reason, 'unhandled_rejection');
     };
     this.processExceptionHandlers = { uncaughtException, unhandledRejection };
@@ -211,7 +255,11 @@ export class AnalyticsService {
     } catch {
       // Local logging failure must not prevent the bounded fatal flush and exit.
     }
-    this.captureException(error, { action });
+    try {
+      this.captureException(error, { action });
+    } catch {
+      // Nothing here may throw: Node would end the process with its own code 7 and no report.
+    }
     void this.shutdown().finally(() => {
       const exit = this.options.fatalProcessExit ?? process.exit;
       exit(1);
@@ -220,7 +268,7 @@ export class AnalyticsService {
 
   private detachProcessExceptionHandlers(): void {
     const handlers = this.processExceptionHandlers;
-    if (!handlers) return;
+    if (!handlers || this.processOwner) return;
     process.off('uncaughtException', handlers.uncaughtException);
     process.off('unhandledRejection', handlers.unhandledRejection);
     this.processExceptionHandlers = undefined;
