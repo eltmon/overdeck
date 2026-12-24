@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7175",
   "created": "2026-12-24T06:37:58.769Z",
-  "updated": "2026-12-24T06:40:45.020Z",
+  "updated": "2026-12-24T06:40:45.782Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "freeze-old-list.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T06:40:45.019Z"
+    },
+    "census-seed": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7175",
+      "claimedAt": "2026-12-24T06:40:45.782Z"
     }
   }
 }
