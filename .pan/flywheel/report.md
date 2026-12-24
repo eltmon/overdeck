@@ -24,7 +24,7 @@
 | One CI run | 28 to 30 min | 11 to 15 min plus the queue |
 
 ## Went wrong
-- The dashboard crashed once at 01:59, down 35 s, nothing lost (PAN-7249). Fixed and live since 04:19. Version 0.100.0 still has the fault, so the next release matters.
+- The dashboard crashed once at 01:59, down 35 s, nothing lost (PAN-7249). Fixed and live since 04:19.
 - main was red from 03:16 to 03:50: two changes to the top bar, each green alone (PAN-7263).
 - #7257 (restart notices) merged by the scheduler before the operator's yes. Drafts are now used for whatever waits for the operator.
 - The automatic close-out archived a conversation in the middle of its work (PAN-7259); brought back, nothing lost; fixed, live with the next restart.
