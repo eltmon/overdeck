@@ -69,7 +69,8 @@ export type DashboardDbOperation =
   | 'indexConversationFile'
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
-  | 'listDeliveryCostRows';
+  | 'listDeliveryCostRows'
+  | 'transcriptOutline';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
@@ -345,7 +346,8 @@ function coalescingKey(operation: DashboardDbOperation, payload: unknown): strin
 export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (isPollingSnapshot(operation)) return 'poll';
   if (operation === 'searchSessionsSemantic') return 'semantic';
-  if (operation === 'parseTranscriptSnapshot') return 'parse';
+  // PAN-7161: one outline step reads at most as much as one bounded parse.
+  if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
   if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
@@ -576,6 +578,10 @@ async function executeInline(
     case 'listDeliveryCostRows': {
       const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    }
+    case 'transcriptOutline': {
+      const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');
+      return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
     }
   }
 }

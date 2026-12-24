@@ -5,10 +5,9 @@
  * before caching; getOverdeckDatabaseSync also reports other schema drift.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isMainThread } from 'node:worker_threads';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 
 import { Context, Effect, Layer, Queue, Stream } from 'effect';
 import { asc, gt, sql } from 'drizzle-orm';
@@ -151,8 +150,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   // PAN-6944: the project merge slots a spanning issue holds while it merges (`merge-slots.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
-  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
-  for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
+  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency). PAN-7204: message senders.
+  for (const ddl of [...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL]) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');
@@ -186,7 +185,9 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`)');
   // PAN-4498: operator bookmarks on transcript messages. Mirrors the init migration.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_bookmarks` (`conversation_id` text NOT NULL, `message_id` text NOT NULL, `label` text NOT NULL, `message_created_at` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY(`conversation_id`, `message_id`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');
-  for (const ddl of MESSAGE_ORIGINS_DDL) runSchemaTopUp(db, ddl); // PAN-7204
+  // PAN-7161: what was read of each transcript and its messages by position. Rebuildable. Mirrors the init migration.
+  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `transcript_index` (`path` text PRIMARY KEY NOT NULL, `dev` integer NOT NULL, `ino` integer NOT NULL, `byte_offset` integer NOT NULL, `prefix_hash` text, `version` integer NOT NULL)');
+  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `transcript_outline` (`path` text NOT NULL, `position` integer NOT NULL, `message_id` text NOT NULL, `at` text, `kind` text NOT NULL, `preview` text NOT NULL, PRIMARY KEY(`path`, `position`)) WITHOUT ROWID');
   // PAN-4641: operator messages held until a usage limit resets. Mirrors the init migration.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_scheduled_messages` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `conversation_id` text NOT NULL, `text` text NOT NULL, `status` text NOT NULL, `not_before` integer NOT NULL, `reset_source` text, `limit_window` text, `attempts` integer DEFAULT 0 NOT NULL, `last_error` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, `sent_at` integer, `delivered_at` integer, FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `idx_conversation_scheduled_messages_status` ON `conversation_scheduled_messages` (`status`, `not_before`)');

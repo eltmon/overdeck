@@ -1999,7 +1999,8 @@ with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. S
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
 caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
-which stops while the tab is hidden (PAN-7177).
+which stops while the tab is hidden (PAN-7177). The exception is `GET /api/resources?view=containers`
+(PAN-7176): it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -4947,6 +4948,16 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Transcript index (PAN-7161).** What needs the whole history of a Claude conversation
+  is read from its transcript once and stored in `transcript_index` and
+  `transcript_outline` (`services/conversation/transcript-index.ts`). Later updates read
+  only the added bytes, also after a restart; a replaced, shortened or rewritten file is
+  indexed again. One step reads at most 64 MiB (more only for one longer line), in the
+  `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
+  step and returns the user side's messages and the compactions after that position; ask
+  again while `complete` is false. A `pan tell` from another agent still counts as
+  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
+  rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once
