@@ -175,8 +175,8 @@ export function PrimaryButton({ children, onClick, disabled, tone = 'primary' }:
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex h-9 items-center rounded-lg px-4 text-[13.5px] font-medium text-white transition-opacity',
-        tone === 'success' ? 'bg-success text-[#04120c]' : 'bg-primary text-primary-foreground',
+        'inline-flex h-9 items-center rounded-lg px-4 text-[13.5px] font-medium transition-opacity',
+        tone === 'success' ? 'bg-success text-[color:var(--success-ink,#ffffff)]' : 'bg-primary text-primary-foreground',
         disabled ? 'cursor-not-allowed opacity-50' : 'hover:opacity-90',
       )}
     >

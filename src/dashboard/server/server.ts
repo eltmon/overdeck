@@ -84,6 +84,7 @@ import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
+import { agentQuestionsRouteLayer } from './routes/agent-questions.js'
 import { lanesRouteLayer } from './routes/lanes.js'
 import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
@@ -127,6 +128,7 @@ import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
 import { issueMembersRouteLayer } from './routes/issue-members.js'
 import { ticketWorkRouteLayer } from './routes/tickets.js'
+import { epicsRouteLayer } from './routes/epics.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
@@ -520,6 +522,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
+  agentQuestionsRouteLayer,
   lanesRouteLayer,
   workspacesRouteLayer,
   workspaceRegistryRouteLayer,
@@ -677,6 +680,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   issueWorkspaceRouteLayer,
   issueMembersRouteLayer,
   ticketWorkRouteLayer,
+  epicsRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,

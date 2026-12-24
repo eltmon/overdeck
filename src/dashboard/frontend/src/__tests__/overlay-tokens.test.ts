@@ -1,6 +1,7 @@
 // PAN-4755 FR-1/NFR-1 — the four overlay tokens (--surface-overlay,
 // --surface-overlay-field, --border-overlay, --overlay-scrim) must be
-// declared with the exact FR-1 values in all six contract selectors,
+// declared with the exact FR-1 values in every contract selector (PAN-7134
+// adds Blueprint's three),
 // Broadsheet's --surface-overlay must sit lighter than --background in
 // both modes (so a modal panel reads as raised off the page), and
 // --foreground/--muted-foreground must stay >= 4.5:1 on both overlay
@@ -17,7 +18,7 @@ import path from 'node:path';
 import postcss from 'postcss';
 import type { Rule } from 'postcss';
 
-const CSS_PATH = path.resolve(__dirname, '../index.css');
+const CSS_PATHS = ['../index.css', '../themes/blueprint.css'].map((file) => path.resolve(__dirname, file));
 
 type Rgb = [number, number, number];
 
@@ -25,7 +26,7 @@ type Rgb = [number, number, number];
 let declsBySelector: Map<string, Map<string, string>>;
 
 beforeAll(() => {
-  const root = postcss.parse(readFileSync(CSS_PATH, 'utf8'));
+  const root = postcss.parse(CSS_PATHS.map((file) => readFileSync(file, 'utf8')).join('\n'));
   declsBySelector = new Map();
   root.walkRules((rule: Rule) => {
     for (const raw of rule.selectors) {
@@ -41,7 +42,7 @@ beforeAll(() => {
 
 function tokenValue(selector: string, prop: string): string {
   const value = declsBySelector.get(selector)?.get(prop);
-  if (value === undefined) throw new Error(`index.css: ${selector} does not declare ${prop}`);
+  if (value === undefined) throw new Error(`theme CSS: ${selector} does not declare ${prop}`);
   return value;
 }
 
@@ -85,7 +86,14 @@ function contrast(a: Rgb, b: Rgb): number {
 
 const OVERLAY_PROPS = ['--surface-overlay', '--surface-overlay-field', '--border-overlay', '--overlay-scrim'] as const;
 
-/** FR-1's exact values, keyed by the six contract selectors. */
+const BLUEPRINT_DARK = {
+  '--surface-overlay': '#1c3140',
+  '--surface-overlay-field': '#132330',
+  '--border-overlay': '#38546a',
+  '--overlay-scrim': 'rgb(3 10 16 / 0.62)',
+};
+
+/** FR-1's exact values, keyed by contract selector. */
 const FR1: Record<string, Record<(typeof OVERLAY_PROPS)[number], string>> = {
   '[data-theme="ledger"]': {
     '--surface-overlay': 'var(--popover)',
@@ -123,10 +131,18 @@ const FR1: Record<string, Record<(typeof OVERLAY_PROPS)[number], string>> = {
     '--border-overlay': 'hsl(30 3% 27%)',
     '--overlay-scrim': 'hsl(0 0% 0% / 0.56)',
   },
+  '[data-theme="blueprint"]': {
+    '--surface-overlay': '#ffffff',
+    '--surface-overlay-field': '#f7fafc',
+    '--border-overlay': '#cfdae2',
+    '--overlay-scrim': 'rgb(12 36 58 / 0.42)',
+  },
+  '.dark[data-theme="blueprint"]': BLUEPRINT_DARK,
+  '.dark [data-theme="blueprint"]': BLUEPRINT_DARK,
 };
 
-/** The four scopes NFR-1's contrast requirement covers (combined selector forms only). */
-const CONTRAST_SCOPES = ['[data-theme="ledger"]', '[data-theme="broadsheet"]', '.dark [data-theme="ledger"]', '.dark [data-theme="broadsheet"]'] as const;
+/** The scopes NFR-1's contrast requirement covers (combined selector forms only). */
+const CONTRAST_SCOPES = ['[data-theme="ledger"]', '[data-theme="broadsheet"]', '[data-theme="blueprint"]', '.dark [data-theme="ledger"]', '.dark [data-theme="broadsheet"]', '.dark [data-theme="blueprint"]'] as const;
 
 describe('index.css — overlay surface tokens (PAN-4755)', () => {
   it.each(Object.keys(FR1))('declares all four overlay tokens with the FR-1 values in %s', (selector) => {

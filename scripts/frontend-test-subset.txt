@@ -40,6 +40,7 @@ src/App/topbar/Breadcrumb.test.tsx
 src/App/topbar/TokenRateCard.test.tsx
 src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
+src/__tests__/index-css-theme-scopes.test.ts
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
 src/__tests__/reactCompilerCoverage.test.ts
@@ -262,6 +263,7 @@ src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
 src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
+src/components/needsYou/__tests__/AgentQuestionCard.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
@@ -982,8 +984,10 @@ src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
+src/hooks/__tests__/useDesignLanguage.test.ts
 src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useSearch.test.ts
+src/hooks/__tests__/useTerminalPalette.test.ts
 src/hooks/__tests__/useTheme.test.ts
 src/lib/__tests__/agentPendingInputGate.test.ts
 src/lib/__tests__/appearance.test.ts
@@ -1043,6 +1047,7 @@ src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
+src/lib/__tests__/agentQuestions.test.ts
 src/lib/__tests__/needsYouTarget.test.ts
 src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts

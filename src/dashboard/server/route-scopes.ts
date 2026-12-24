@@ -45,6 +45,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
   // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
   { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
+  // PAN-7137: an epic's tickets with their state and pull requests; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/epics/:key', scope: 'read:state' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
@@ -285,6 +287,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/memory/facts', scope: 'tell' },
   { method: 'POST', path: '/api/self/memory/search', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-requests', scope: 'read:conversations' },
+  // PAN-7201: questions an agent asks without stopping. Answering and dismissing are the operator's:
+  // a conversation's agent token holds `approve`, so the handler refuses it as well.
+  { method: 'GET', path: '/api/questions', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/questions', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/resolve', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/answer', scope: 'approve' },
+  { method: 'POST', path: '/api/questions/:id/dismiss', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },

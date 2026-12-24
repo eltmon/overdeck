@@ -32,11 +32,12 @@
     </script>
     <script>
       // Flash prevention (PAN-3410): apply the Overdeck Theme design language
-      // (Ledger/Broadsheet — independent from the dark/light color scheme
-      // above) before React mounts. Default is broadsheet.
+      // (independent from the dark/light color scheme above) before React mounts.
+      // This script cannot import the theme list, so it applies any value shaped
+      // like an id; hooks/useDesignLanguage.ts replaces an unknown one.
       (function() {
         var designLanguage = localStorage.getItem('overdeck.ui.designLanguage');
-        document.documentElement.dataset.theme = designLanguage === 'ledger' ? 'ledger' : 'broadsheet';
+        document.documentElement.dataset.theme = /^[a-z][a-z0-9-]*$/.test(designLanguage || '') ? designLanguage : 'broadsheet';
       })();
     </script>
     <style>
@@ -58,7 +59,7 @@
            var() fallback keeps today's literal if the token isn't resolved
            yet; either way #pan-boot is replaced by #root the instant React
            mounts (see the PAN-1580 note above), so it never needs to reflect
-           the Ledger/Broadsheet distinction. */
+           the theme. */
         font-family: var(--font-sans, 'DM Sans', system-ui, sans-serif); font-size: 14px;
         color: #6b7280; background: inherit;
       }

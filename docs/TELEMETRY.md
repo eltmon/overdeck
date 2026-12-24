@@ -505,6 +505,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/costs/request-digest`
 - `/api/costs/summary`
 - `/api/disk-alert`
+- `/api/epics/:key`
 - `/api/explorer/download`
 - `/api/explorer/edit-workspaces/:workspaceId`
 - `/api/explorer/edit-workspaces/:workspaceId/changes`
@@ -610,6 +611,10 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/pull-requests`
 - `/api/pull-requests/conversations`
 - `/api/push/history`
+- `/api/questions`
+- `/api/questions/:id/answer`
+- `/api/questions/:id/dismiss`
+- `/api/questions/:id/resolve`
 - `/api/registered-projects`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
@@ -718,6 +723,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `disk-alert`
 - `effort`
 - `environment`
+- `epics`
 - `events`
 - `explorer`
 - `fleet`
@@ -764,6 +770,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `projects`
 - `pull-requests`
 - `push`
+- `questions`
 - `rally`
 - `registered-projects`
 - `registry`
@@ -883,6 +890,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `answer_plan`
 - `answer_question`
 - `archive_conversation`
+- `ask_operator`
 - `browser_act`
 - `browser_annotations`
 - `browser_capture`
@@ -947,6 +955,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `remove_order_book_issue`
 - `report_bot_task`
 - `request_secret`
+- `resolve_question`
 - `resume_conversation`
 - `schedule_message`
 - `schedule_recurring`

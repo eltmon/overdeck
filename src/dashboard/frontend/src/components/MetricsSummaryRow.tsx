@@ -42,7 +42,7 @@ function MetricTile({ icon, label, value, subtext, valueClass = 'text-foreground
           {label}
         </span>
         <div className="flex items-baseline gap-1">
-          {pulse && <span className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse shrink-0" style={{ color: 'var(--primary)' }} />}
+          {pulse && <span className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse shrink-0" style={{ color: 'var(--activity)' }} />}
           <span className={`text-base font-semibold tabular-nums leading-none ${valueClass}`}>
             {value}
           </span>
@@ -79,7 +79,7 @@ export function MetricsSummaryRow() {
         label="Agents"
         value={`${metrics.today.activeCount} / ${metrics.today.agentCount}`}
         subtext="active"
-        valueClass="text-primary"
+        valueClass="text-activity"
         pulse={metrics.today.activeCount > 0}
       />
       <MetricTile

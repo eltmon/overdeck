@@ -115,6 +115,8 @@ it explicitly when you work on a different project's books.
 | `done` | Signals the issue's work is complete: push, PR, tracker In Review, review started (`pan done`). | `operate` (agent tokens only) |
 | `handoff` | Hands the conversation off to a new one with a `focus` and optional `title` (`pan handoff self`). Not for work agents, which have no conversation. | `tell` (agent tokens only) |
 | `worker_report` | Records a worker's Markdown `report` with `status` `done`, `blocked` or `failed` (`pan worker report`). Workers only. | `tell` (agent tokens only) |
+| `ask_operator` | Asks the operator a question with 2 to 4 choices and returns its id at once; the choice arrives later as a message. `title`, `context` and `choices` (`label`, `effect`) are required; `recommended`, `careful`, `link` and `allowFreeAnswer` are optional. | `tell` (agent tokens only) |
+| `resolve_question` | Closes a question the agent asked, by `questionId`. | `tell` (agent tokens only) |
 | `request_secret` | Asks the operator for a secret, such as an API key, by an environment-variable-style `name` and a short `prompt`; answers a `requestId` and `next`, the `secret_wait` call to make. | `tell` (agent tokens only) |
 | `secret_wait` | Waits up to 50 s for the operator's answer. Answers `pending` with `next`, `delivered` with `file` (the path of the secret, never the value), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `watch_pull_request` | Watches a GitHub pull request (`url`); get a message in this conversation when its checks fail or pass, its review changes, it gets merge conflicts, or it is merged or closed. | `tell` (agent tokens only) |

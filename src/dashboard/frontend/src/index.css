@@ -816,6 +816,172 @@
   --overlay-scrim: hsl(0 0% 0% / 0.56);
 }
 
+/* ─── PAN-7134: action, signal and state colors, restated from :root and
+     .dark above. Blueprint (themes/blueprint.css) has its own, so a Ledger or
+     Broadsheet specimen inside a Blueprint page must not inherit them. ─── */
+[data-theme="ledger"],
+[data-theme="broadsheet"] {
+  --primary: oklch(0.488 0.217 264);
+  --primary-foreground: #ffffff;
+  --accent: color-mix(in srgb, black 4%, transparent);
+  --accent-foreground: #1f2937;
+  --ring: oklch(0.488 0.217 264);
+  --destructive: #ef4444;
+  --destructive-foreground: #b91c1c;
+  --info: #3b82f6;
+  --info-foreground: #1d4ed8;
+  --success: #10b981;
+  --success-foreground: #047857;
+  --warning: #f59e0b;
+  --warning-foreground: #b45309;
+  --signal-review: #a855f7;
+  --signal-review-foreground: #7e22ce;
+  --signal-cost: #06b6d4;
+  --signal-cost-foreground: #0e7490;
+  --state-live: #2563eb;
+  --state-live-foreground: #1d4ed8;
+  --state-needs-you: #d97706;
+  --state-needs-you-foreground: #92400e;
+  --state-stuck: #dc2626;
+  --state-stuck-foreground: #b91c1c;
+  --state-waiting: #78716c;
+  --state-waiting-foreground: #57534e;
+  --state-done: #059669;
+  --state-done-foreground: #047857;
+}
+
+.dark[data-theme="ledger"],
+.dark [data-theme="ledger"],
+.dark[data-theme="broadsheet"],
+.dark [data-theme="broadsheet"] {
+  --primary: oklch(0.588 0.217 264);
+  --primary-foreground: #ffffff;
+  --accent: color-mix(in srgb, white 8%, transparent);
+  --accent-foreground: #e5e7eb;
+  --ring: oklch(0.588 0.217 264);
+  --destructive: #f87171;
+  --destructive-foreground: #fca5a5;
+  --info: #3b82f6;
+  --info-foreground: #60a5fa;
+  --success: #10b981;
+  --success-foreground: #34d399;
+  --warning: #f59e0b;
+  --warning-foreground: #fbbf24;
+  --signal-review: #a855f7;
+  --signal-review-foreground: #c084fc;
+  --signal-cost: #06b6d4;
+  --signal-cost-foreground: #22d3ee;
+  --state-live: #3b82f6;
+  --state-live-foreground: #60a5fa;
+  --state-needs-you: #f59e0b;
+  --state-needs-you-foreground: #fbbf24;
+  --state-stuck: #ef4444;
+  --state-stuck-foreground: #f87171;
+  --state-waiting: #78716c;
+  --state-waiting-foreground: #a8a29e;
+  --state-done: #10b981;
+  --state-done-foreground: #34d399;
+}
+
+/* ─── PAN-7134: identity tokens. Each is a role that Blueprint colors on its
+     own (the header, the navigation surface, "a machine is working", a
+     selected row) and that Ledger and Broadsheet draw with an ordinary token.
+     `initial` means unset: the call site's own fallback applies. :root has them
+     too, because the phone app starts with no data-theme. The values are the
+     same in both modes; var() resolves in the scope that declares it. ─── */
+:root,
+[data-theme="ledger"],
+[data-theme="broadsheet"] {
+  --chrome: var(--background);
+  --chrome-phone: var(--card);
+  --chrome-foreground: var(--foreground);
+  --chrome-muted-foreground: var(--muted-foreground);
+  --chrome-border: var(--border);
+  --chrome-control: var(--card);
+  --chrome-field: transparent;
+  --chrome-hover: var(--accent);
+  --chrome-muted: var(--muted);
+  --chrome-ring: var(--ring);
+  --chrome-mark: var(--primary);
+  --chrome-live: var(--state-live);
+  --chrome-live-foreground: var(--state-live-foreground);
+  --chrome-waiting-foreground: var(--state-waiting-foreground);
+  --chrome-needs-you: var(--state-needs-you);
+  --chrome-success: var(--success);
+  --chrome-warning: var(--warning);
+  --chrome-warning-foreground: var(--warning-foreground);
+  --chrome-warning-ink: initial;
+  --chrome-destructive: var(--destructive);
+  --chrome-lockup: initial;
+  --chrome-lockup-mark: initial;
+  --nav: var(--card);
+  --activity: var(--primary);
+  --selection: initial;
+  --selection-foreground: initial;
+  --selection-rail: initial;
+  --selection-rail-width: initial;
+  --bubble-user: initial;
+  --success-ink: initial;
+  --destructive-ink: initial;
+  --warning-ink: initial;
+  --info-ink: initial;
+  --step-done: initial;
+  --extension-badge-ink: initial;
+  --viewer-done: initial;
+  --viewer-live: initial;
+  --viewer-warning: initial;
+  --viewer-broken: initial;
+  --viewer-head: initial;
+  --viewer-export: initial;
+}
+
+.dark[data-theme="ledger"],
+.dark [data-theme="ledger"],
+.dark[data-theme="broadsheet"],
+.dark [data-theme="broadsheet"] {
+  --chrome: var(--background);
+  --chrome-phone: var(--card);
+  --chrome-foreground: var(--foreground);
+  --chrome-muted-foreground: var(--muted-foreground);
+  --chrome-border: var(--border);
+  --chrome-control: var(--card);
+  --chrome-field: transparent;
+  --chrome-hover: var(--accent);
+  --chrome-muted: var(--muted);
+  --chrome-ring: var(--ring);
+  --chrome-mark: var(--primary);
+  --chrome-live: var(--state-live);
+  --chrome-live-foreground: var(--state-live-foreground);
+  --chrome-waiting-foreground: var(--state-waiting-foreground);
+  --chrome-needs-you: var(--state-needs-you);
+  --chrome-success: var(--success);
+  --chrome-warning: var(--warning);
+  --chrome-warning-foreground: var(--warning-foreground);
+  --chrome-warning-ink: initial;
+  --chrome-destructive: var(--destructive);
+  --chrome-lockup: initial;
+  --chrome-lockup-mark: initial;
+  --nav: var(--card);
+  --activity: var(--primary);
+  --selection: initial;
+  --selection-foreground: initial;
+  --selection-rail: initial;
+  --selection-rail-width: initial;
+  --bubble-user: initial;
+  --success-ink: initial;
+  --destructive-ink: initial;
+  --warning-ink: initial;
+  --info-ink: initial;
+  --step-done: initial;
+  --extension-badge-ink: initial;
+  --viewer-done: initial;
+  --viewer-live: initial;
+  --viewer-warning: initial;
+  --viewer-broken: initial;
+  --viewer-head: initial;
+  --viewer-export: initial;
+}
+
 /* ─── F-9: motion vocabulary — tokens only, no rewiring. Landing the
      easing/duration vocabulary so a follow-on task can adopt it
      site-by-site; the @keyframes and animation shorthand elsewhere in this
@@ -1041,6 +1207,12 @@ body::after {
   .badge-border-info {
     border-color: color-mix(in srgb, var(--info) 32%, transparent);
   }
+  .badge-bg-activity {
+    background: color-mix(in srgb, var(--activity) 8%, transparent);
+  }
+  .badge-border-activity {
+    border-color: color-mix(in srgb, var(--activity) 32%, transparent);
+  }
 
   /* PAN-4197: agent state tones (8%/32% badge tint, text, solid rail/dot). */
   .badge-bg-state-live {
@@ -1249,6 +1421,44 @@ body::after {
     background-color: color-mix(in srgb, var(--muted) 30%, transparent);
   }
 
+  /* Re-points ordinary tokens at the header's. Put it on a trigger or a leaf,
+     never on an element that contains a menu (PAN-7134 D-3). */
+  .chrome-control {
+    --background: var(--chrome);
+    --foreground: var(--chrome-foreground);
+    --muted-foreground: var(--chrome-muted-foreground);
+    --border: var(--chrome-border);
+    --card: var(--chrome-control);
+    --accent: var(--chrome-hover);
+    --muted: var(--chrome-muted);
+    --ring: var(--chrome-ring);
+    --primary: var(--chrome-mark);
+    --state-live: var(--chrome-live);
+    --state-live-foreground: var(--chrome-live-foreground);
+    --state-waiting-foreground: var(--chrome-waiting-foreground);
+    --state-needs-you: var(--chrome-needs-you);
+    --success: var(--chrome-success);
+    --warning: var(--chrome-warning);
+    --warning-foreground: var(--chrome-warning-foreground);
+    --destructive: var(--chrome-destructive);
+    --lockup-ink: var(--chrome-lockup);
+    --lockup-mark: var(--chrome-lockup-mark);
+  }
+  /* A selected navigation row. --selected-bg and --selected-fg are the caller's
+     current look; Blueprint's tokens win when set. */
+  .selected-fill,
+  .selected-row {
+    background-color: var(--selection, var(--selected-bg, var(--accent)));
+    color: var(--selection-foreground, var(--selected-fg, var(--foreground)));
+  }
+  .selected-row {
+    box-shadow: inset var(--selection-rail-width, 0px) 0 0 var(--selection-rail, transparent);
+  }
+  .list-row.selected-fill:hover,
+  .list-row.selected-row:hover {
+    background-color: var(--selection, color-mix(in srgb, var(--muted) 45%, transparent));
+  }
+
   /* Go to file / quick-open match highlight: a legible tint instead of the
      browser-default yellow <mark> with near-white text. */
   .match-mark {
@@ -1422,6 +1632,13 @@ body::after {
 [data-radix-context-menu-subcontent][data-state="closed"] {
   animation: context-menu-out 80ms ease-in;
 }
+
+/* PAN-7134: text on a solid signal color. The -foreground tokens are text shades for a page or a
+   tint; on their own solid color they are too faint. A theme may set an ink for it. */
+.bg-destructive.text-destructive-foreground { color: var(--destructive-ink, var(--destructive-foreground)); }
+.bg-success.text-success-foreground { color: var(--success-ink, var(--success-foreground)); }
+.bg-warning.text-warning-foreground { color: var(--warning-ink, var(--warning-foreground)); }
+.bg-info.text-info-foreground { color: var(--info-ink, var(--info-foreground)); }
 
 /* ─── Prose notes (review/test notes in inspector) ─────────────────────────── */
 .prose-notes p          { margin: 0 0 0.4em; line-height: 1.5; }

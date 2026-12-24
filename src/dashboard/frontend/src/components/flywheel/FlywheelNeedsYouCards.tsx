@@ -7,17 +7,22 @@
  * a two-step Start, or Open <ID>. The whole card jumps to the message when it
  * has one (PAN-5275): inner controls stop the click so they keep their own
  * action, and a click that ends a text selection does not jump.
+ *
+ * PAN-7201: the loop's own questions show first, as question cards. An item that
+ * names a question id is that question's card and has no card of its own.
  */
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { MessageSquare } from 'lucide-react';
 
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
-import { formatAge } from '../../lib/flywheelApi';
+import { type AgentQuestionFeed, EMPTY_QUESTION_FEED, namedQuestionIds } from '../../lib/agentQuestions';
+import { FLYWHEEL_CONVERSATION_NAME, formatAge } from '../../lib/flywheelApi';
 import { buildNeedsYouCards, type NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
+import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { clockTime } from './FlywheelHealthStrip';
 
 /** Shared link style for needs-you issue, PR and item-target links (PAN-5239 D6). */
@@ -149,7 +154,7 @@ function Question({ card, inFlight, onNavigateIssue }: {
   });
 }
 
-export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, onNeedsYouClick }: {
+export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, onNeedsYouClick, feed = EMPTY_QUESTION_FEED }: {
   tick: FlywheelLastTick | null | undefined;
   inFlight: readonly FlywheelInFlightRow[];
   nowMs: number;
@@ -157,9 +162,14 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
   // The item's label travels with the jump (PAN-6356) so the conversation can
   // highlight the item's own passage instead of the whole tick message.
   onNeedsYouClick?: (messageId: string, itemText?: string) => void;
+  feed?: AgentQuestionFeed;
 }) {
-  const cards = buildNeedsYouCards(tick, inFlight);
-  if (cards.length === 0) return null;
+  const all = buildNeedsYouCards(tick, inFlight);
+  const named = new Set(all.flatMap((card) => namedQuestionIds(card.text, feed)));
+  const cards = all.filter((card) => namedQuestionIds(card.text, feed).length === 0);
+  const questions = feed.questions.filter((q) => q.askerId === FLYWHEEL_CONVERSATION_NAME || named.has(q.id));
+  const count = cards.length + questions.length;
+  if (count === 0) return null;
   return (
     <div
       role="group"
@@ -167,7 +177,13 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
       data-testid="flywheel-needs-you"
       className="border-l-2 border-warning bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] px-3 py-2 text-sm text-foreground"
     >
-      <span className="text-[11px] font-medium uppercase tracking-wider text-warning-foreground">Needs you · {cards.length}</span>
+      <span className="text-[11px] font-medium uppercase tracking-wider text-warning-foreground">Needs you · {count}</span>
+      {questions.length > 0 && (
+        <div className="mt-1.5 space-y-2">
+          <AcceptRecommendations questions={questions} />
+          {questions.map((question) => <AgentQuestionCard key={question.id} question={question} />)}
+        </div>
+      )}
       <ul className="mt-1 space-y-2">
         {cards.map((card) => {
           const jumpId = card.messageId;

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { onTerminalFocusRequest, useTerminalFocusRequest } from '../lib/terminalFocusRequest';
 import { useTheme } from '../hooks/useTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
-import { useColorTheme } from '../hooks/useColorTheme';
+import { useTerminalPalette } from '../hooks/useTerminalPalette';
 import type { TerminalPalette } from '@overdeck/contracts';
 import {
   createReconnectJitter,
@@ -22,8 +22,7 @@ import { attachWebLinks } from '../lib/terminalWebLinks';
 import { XTerminalStatusBanner, type XTerminalConnectionStatus as ConnectionStatus } from './XTerminalStatusBanner';
 
 // xterm's ITheme keys are named identically to TerminalPalette's (PAN-4644),
-// so this is a direct pass-through — the active color theme's effective
-// terminal palette (useColorTheme) decides the actual colors.
+// so this is a direct pass-through — useTerminalPalette decides the colors.
 function xtermTheme(palette: TerminalPalette): ITheme {
   return { ...palette };
 }
@@ -116,7 +115,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     return stored === 'dark' || stored === 'light' ? stored : 'auto';
   });
   const effectiveIsDark = themeOverride === 'auto' ? isDark : themeOverride === 'dark';
-  const palette = useColorTheme((s) => s.terminalPalette(effectiveIsDark ? 'dark' : 'light'));
+  const palette = useTerminalPalette(effectiveIsDark ? 'dark' : 'light');
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   // Cycle auto → light → dark → auto. Without the 'auto' step the toggle was a

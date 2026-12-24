@@ -68,6 +68,8 @@
   "tests/pan-7073-side-panel-overlay.spec.ts": 19.6,
   "tests/pan-7107-successor-groups.spec.ts": 12.5,
   "tests/pan-7110-conversation-thread.spec.ts": 25,
+  "tests/pan-7134-blueprint.spec.ts": 95,
+  "tests/pan-7134-theme-parity.spec.ts": 45,
   "tests/pan-7143-first-message.spec.ts": 28.5,
   "tests/pan-7144-conversation-room.spec.ts": 87.9,
   "tests/pan-7160-attachment-upload.spec.ts": 23,

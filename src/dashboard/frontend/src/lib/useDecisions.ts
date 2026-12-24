@@ -47,6 +47,7 @@ import {
   type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
+import { type AgentQuestion, useAgentQuestionFeed } from './agentQuestions';
 import type { PendingPaneChoice } from './paneChoice';
 import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
 import { GITHUB_APP_QUERY_KEY, loadGitHubApp } from '../components/Settings/sections/githubAppApi';
@@ -199,6 +200,8 @@ export interface Decision {
   connectorRequest?: ConnectorAccessRequestRow;
   /** PAN-6517 — a work launch refused by a hard budget; BudgetHoldCard renders it. */
   budgetHold?: BudgetHoldRow;
+  /** PAN-7201 — a question the agent asked without stopping; AgentQuestionCard renders it. */
+  agentQuestion?: AgentQuestion;
   /** PAN-7128 — an operator-push wait from the derived issue state; OperatorPushCard renders it. */
   operatorPush?: DerivedOperatorPush;
 }
@@ -436,6 +439,20 @@ export function budgetHoldDecisions(rows: ReadonlyArray<BudgetHoldRow>): Decisio
     since: row.createdAt,
     blocking: true,
     budgetHold: row,
+  }));
+}
+
+/** PAN-7201 — one non-blocking decision per question; its id is the question's, never the asker's. */
+export function agentQuestionDecisions(rows: ReadonlyArray<AgentQuestion>): Decision[] {
+  return rows.map((row) => ({
+    id: row.id,
+    source: row.askerKind,
+    label: row.title,
+    // No issueId: a decision with one stands for the issue's own row. The question carries its issue.
+    kinds: ['agentQuestion'],
+    since: row.askedAt,
+    blocking: false,
+    agentQuestion: row,
   }));
 }
 
@@ -832,6 +849,7 @@ export function useDecisions(): Decision[] {
     enabled: canSeeMcpSignIns,
   });
 
+  const { questions } = useAgentQuestionFeed();
   const derivedIssueStates = useDashboardStore((s) => s.derivedIssueStateByIssueId);
 
   return useMemo(() => {
@@ -891,6 +909,7 @@ export function useDecisions(): Decision[] {
     }
 
     out.push(...agentRequestDecisions(Array.isArray(agentRequestRows) ? agentRequestRows : []));
+    out.push(...agentQuestionDecisions(questions));
     out.push(...diskAlertDecisions(diskAlert ?? null));
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
     out.push(...githubAppDecisions(githubApp ?? null));
@@ -916,7 +935,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, questions, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

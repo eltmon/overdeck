@@ -7,7 +7,7 @@ import { mergeCpuResources } from './merge-cpu.js';
 import { mergeDiskResources } from './merge-disk.js';
 import type { ModelId } from '../settings.js';
 import { BACKGROUND_AI_FEATURES } from '../background-ai/registry.js';
-import { isTerminalBackendName, KNOWN_HARNESSES } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isTerminalBackendName, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { DEFAULT_TIERED_EXECUTION_CONFIG, TieredExecutionConfigError, validateTieredExecutionConfig } from '../agents/tier-table.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import { KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
@@ -814,9 +814,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     }
 
     if (config.ui?.theme !== undefined) {
-      if (config.ui.theme !== 'ledger' && config.ui.theme !== 'broadsheet') {
-        throw new Error('config.yaml: ui.theme must be ledger or broadsheet');
-      }
+      if (!isDesignLanguage(config.ui.theme)) throw new Error(`config.yaml: ui.theme ${DESIGN_LANGUAGE_RULE}`);
       result.ui.theme = config.ui.theme;
     }
 

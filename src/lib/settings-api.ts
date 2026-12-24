@@ -38,7 +38,7 @@ import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
-import { isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
 import { effortConfigErrors } from './agents/effort-support.js';
 import { synchronizeAnalyticsServices } from './telemetry/service.js';
 import { ensureOperatorHash } from './telemetry/operator-hash.js';
@@ -164,7 +164,7 @@ export interface ApiSettingsConfig {
   };
   /** Overdeck Theme design language (PAN-3410). open_in_editor_command is config.yaml-only, not surfaced here. */
   ui?: {
-    theme?: 'ledger' | 'broadsheet';
+    theme?: DesignLanguage;
   };
   tracker_keys?: {
     linear?: string;
@@ -1327,12 +1327,8 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
     if (tieredExecutionError) errors.push(tieredExecutionError);
   }
 
-  if (
-    settings.ui?.theme !== undefined &&
-    settings.ui.theme !== 'ledger' &&
-    settings.ui.theme !== 'broadsheet'
-  ) {
-    errors.push('ui.theme must be ledger or broadsheet');
+  if (settings.ui?.theme !== undefined && !isDesignLanguage(settings.ui.theme)) {
+    errors.push(`ui.theme ${DESIGN_LANGUAGE_RULE}`);
   } else if (
     // PAN-3410 review finding (cycle 9): PUT /api/settings validated an
     // explicit theme change, then silently discarded it and reported success

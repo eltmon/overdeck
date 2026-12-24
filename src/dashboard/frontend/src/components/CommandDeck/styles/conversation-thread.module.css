@@ -26,7 +26,12 @@
   cursor: pointer;
 }
 .row:hover { background: var(--accent); }
-.selected { background: color-mix(in srgb, var(--primary) 14%, var(--card)); box-shadow: inset 2px 0 0 var(--primary); }
+.selected {
+  background: var(--selection, color-mix(in srgb, var(--primary) 14%, var(--card)));
+  color: var(--selection-foreground, var(--foreground));
+  box-shadow: inset var(--selection-rail-width, 2px) 0 0 var(--selection-rail, var(--primary));
+}
+.selected:hover { background: var(--selection, var(--accent)); }
 .multi { background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .selected, .multi { --muted-foreground: var(--body-foreground); }
 
@@ -152,7 +157,7 @@
 
 /* D-15: the hover group floats over the title's right end, so the text never moves. */
 .row { --rowbg: color-mix(in srgb, var(--foreground) 5%, var(--card)); }
-.selected { --rowbg: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.selected { --rowbg: var(--selection, color-mix(in srgb, var(--primary) 14%, var(--card))); }
 .multi { --rowbg: color-mix(in srgb, var(--primary) 8%, var(--card)); }
 .acts {
   position: absolute;

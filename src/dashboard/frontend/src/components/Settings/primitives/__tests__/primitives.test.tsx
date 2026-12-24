@@ -140,7 +140,7 @@ describe('SettingsSidebarNav', () => {
       <SettingsSidebarNav items={items} activeId="model-routing" onSelect={() => {}} />
     );
     const activeBtn = screen.getByText('Model Routing').closest('button');
-    expect(activeBtn?.className).toContain('text-primary');
+    expect(activeBtn?.className).toContain('selected-row');
   });
 });
 

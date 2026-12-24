@@ -7,6 +7,7 @@
 
 // PAN-2593: MUST stay the first import — fixes child PATH before anything spawns.
 import './path-env.js';
+import './spawn-helper-boot.js';
 import { Effect } from 'effect';
 import { announceLastCrash } from './crash-record.js';
 import { initDashboardLogFile } from './server-log-file.js';

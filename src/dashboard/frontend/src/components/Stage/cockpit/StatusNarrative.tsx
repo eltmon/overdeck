@@ -9,6 +9,8 @@ import {
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
+import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
+import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
@@ -42,8 +44,10 @@ export function deriveNarrative(args: {
   plan: PlanCounts | undefined
   workRunning: boolean
   trackerClosed?: boolean
+  /** The Flywheel or an agent asks the operator something about this issue; the question shows above (#5661). */
+  asked?: boolean
 }): NarrativeModel {
-  const { hasPlan, issue, ci, plan, workRunning, trackerClosed } = args
+  const { hasPlan, issue, ci, plan, workRunning, trackerClosed, asked = false } = args
   const summary = ci?.summary
   const ciFailing = Boolean(summary && (summary.failed || summary.cancelled))
   const progress = plan && plan.total > 0 ? `${plan.done} of ${plan.total} tasks done` : undefined
@@ -119,10 +123,9 @@ export function deriveNarrative(args: {
     headline = 'Waiting to start'
     next = 'The plan is ready; work begins when it’s picked up.'
   }
-  if (!needsYou) next = `${next} Nothing needs you yet.`
-  return { headline, next, needsYou }
+  if (!needsYou) next = asked ? `${next} A question is waiting for you.` : `${next} Nothing needs you yet.`
+  return { headline, next, needsYou: needsYou || asked }
 }
-
 
 export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = false, part = 'headline' }: {
   issueId: string
@@ -145,7 +148,12 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const items = plan.data?.plan?.items ?? []
   const counts = planCountsOf(items)
 
-  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed })
+  const id = issueId.toUpperCase()
+  const { questions } = useAgentQuestionFeed({ poll: false })
+  const flywheelRows = useFlywheelNeedsYouRows({ poll: false })
+  const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
+
+  const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, asked })
 
   const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
   if (part === 'next') return nextLine
