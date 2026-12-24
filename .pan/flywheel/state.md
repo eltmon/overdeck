@@ -1301,3 +1301,10 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - PAN-7146: with free memory just under the soft reserve, every gate waited its own 5 minutes with nothing running. This cost most of the afternoon. Check verification-workers/admission for an empty owner slot before blaming memory.
 - Three red verification rounds pause a work agent ("verification stuck after 3/3"). It looks idle, not paused, in the pipeline view: read lifecycle.log, then pan unpause.
 - PAN-7122 needs no deploy: mcp.overdeck.ai is not switched on. The runbook reserves the relay deploy for the operator.
+
+## 2026-12-24 00:47 UTC (19:47 local)
+
+- The operator had to reboot at 19:37: the machine was unusable. Causes found: up to ten agents and their tests all day; the dashboard re-reading a 1.24 GB transcript 23 times in ten minutes (PAN-7155: a viewer reconnects every 10 to 50 s, the result is over the cache cap, and the subagent list reads the whole file on the main thread); and, in the last three minutes, a full build plus a 1.24 GB benchmark by the conversation I had just started. A backup, a film encode, a game and a stream ran too. sar has no sample after 19:30, so the last minutes are not measured.
+- Free memory (17 GB) hid it. Look at CPU queue, disk pressure and swap, not only MemAvailable.
+- PAN-7156: agent work needs its own systemd slice with low CPU and I/O weight and a memory ceiling. Until it lands: at most 3 working agents on this machine, no builds or benchmarks outside the gate queue, CI proves tests, and check /proc/pressure before every start.
+- Paused by me until the machine is calm: PAN-7128, PAN-7130, PAN-7135. Resume them one at a time.

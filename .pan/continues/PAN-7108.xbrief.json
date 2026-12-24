@@ -1,0 +1,538 @@
+{
+  "version": "1",
+  "issueId": "PAN-7108",
+  "created": "2026-12-23T16:00:13.762Z",
+  "updated": "2026-12-24T00:41:13.326Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T20:56Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T20:56:55.102Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T20:59Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-23T20:59:59.448Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T22:15Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-23T22:15:13.036Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T22:17Z] verification-gate → FAILED — seq 4",
+      "timestamp": "2026-12-23T22:17:19.482Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T22:39Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-23T22:39:19.474Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T23:23Z] review-agent → CHANGES-REQUESTED — seq 6",
+      "timestamp": "2026-12-23T23:23:32.147Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T23:26Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-23T23:26:33.189Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T23:27Z] coderabbit → FINDINGS — seq 8",
+      "timestamp": "2026-12-23T23:27:12.494Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:17Z] review-agent → CHANGES-REQUESTED — seq 9",
+      "timestamp": "2026-12-24T00:17:57.192Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-24T00:41:13.325Z"
+    }
+  ],
+  "items": {
+    "status-owner-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:00:13.762Z",
+      "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "status-owner-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "status-owner-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "status-owner-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "status-owner-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:08:15.707Z"
+    },
+    "jira-seam-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:08:24.209Z",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "jira-seam-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:12:26.705Z"
+    },
+    "lifecycle-service-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:12:32.922Z",
+      "doneAt": "2026-12-23T16:19:40.555Z"
+    },
+    "lifecycle-service-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:19:40.555Z"
+    },
+    "lifecycle-service-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:19:40.555Z"
+    },
+    "lifecycle-service-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:19:40.555Z"
+    },
+    "spawn-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:19:44.662Z",
+      "doneAt": "2026-12-23T16:24:27.066Z"
+    },
+    "spawn-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:24:27.066Z"
+    },
+    "spawn-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:24:27.066Z"
+    },
+    "spawn-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:24:27.066Z"
+    },
+    "close-issue-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:24:31.562Z",
+      "doneAt": "2026-12-23T16:31:17.255Z"
+    },
+    "close-issue-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:31:17.255Z"
+    },
+    "close-issue-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:31:17.255Z"
+    },
+    "close-issue-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:31:17.255Z"
+    },
+    "close-issue-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:31:17.255Z"
+    },
+    "reset-cancel-label-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:31:24.186Z",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "reset-cancel-label-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:35:51.451Z"
+    },
+    "done-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:35:57.664Z",
+      "doneAt": "2026-12-23T16:45:32.157Z"
+    },
+    "done-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:45:32.157Z"
+    },
+    "done-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:45:32.157Z"
+    },
+    "done-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:45:32.157Z"
+    },
+    "reopen-remote-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:45:38.156Z",
+      "doneAt": "2026-12-23T16:53:17.111Z"
+    },
+    "reopen-remote-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:53:17.111Z"
+    },
+    "reopen-remote-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:53:17.111Z"
+    },
+    "reopen-remote-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T16:53:17.111Z"
+    },
+    "honest-status-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T16:53:32.795Z",
+      "doneAt": "2026-12-23T17:16:49.336Z"
+    },
+    "honest-status-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:16:49.336Z"
+    },
+    "honest-status-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:16:49.336Z"
+    },
+    "honest-status-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:16:49.336Z"
+    },
+    "honest-status-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:16:49.336Z"
+    },
+    "honest-tracker-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:16:56.762Z",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "honest-tracker-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:31:31.164Z"
+    },
+    "closed-out-signal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:31:37.294Z",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "closed-out-signal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "closed-out-signal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "closed-out-signal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "closed-out-signal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "closed-out-signal.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:44:58.503Z"
+    },
+    "membership-closed-out": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:45:05.212Z",
+      "doneAt": "2026-12-23T17:51:03.379Z"
+    },
+    "membership-closed-out.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:51:03.379Z"
+    },
+    "membership-closed-out.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:51:03.379Z"
+    },
+    "membership-closed-out.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:51:03.379Z"
+    },
+    "membership-closed-out.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:51:03.379Z"
+    },
+    "derived-ticket-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T17:51:08.005Z",
+      "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "derived-ticket-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "derived-ticket-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "derived-ticket-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "derived-ticket-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:05:43.238Z"
+    },
+    "status-owner-verb": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:05:53.265Z",
+      "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-verb.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-verb.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-verb.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-verb.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:14:12.459Z"
+    },
+    "status-owner-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:14:18.966Z",
+      "doneAt": "2026-12-23T18:20:38.585Z"
+    },
+    "status-owner-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:20:38.585Z"
+    },
+    "status-owner-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:20:38.585Z"
+    },
+    "status-owner-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:20:38.585Z"
+    },
+    "status-owner-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:20:38.585Z"
+    },
+    "issue-page-both-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:20:45.305Z",
+      "doneAt": "2026-12-23T18:27:56.160Z"
+    },
+    "issue-page-both-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:27:56.160Z"
+    },
+    "issue-page-both-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:27:56.160Z"
+    },
+    "issue-page-both-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:27:56.160Z"
+    },
+    "issue-page-both-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:27:56.160Z"
+    },
+    "close-out-action-copy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:28:02.571Z",
+      "doneAt": "2026-12-23T18:33:22.392Z"
+    },
+    "close-out-action-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:33:22.392Z"
+    },
+    "close-out-action-copy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:33:22.392Z"
+    },
+    "close-out-action-copy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:33:22.392Z"
+    },
+    "status-owner-control": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:33:28.724Z",
+      "doneAt": "2026-12-23T18:38:54.870Z"
+    },
+    "status-owner-control.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:38:54.870Z"
+    },
+    "status-owner-control.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:38:54.870Z"
+    },
+    "status-owner-control.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T18:38:54.870Z"
+    },
+    "entry-point-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T18:39:04.057Z",
+      "doneAt": "2026-12-23T19:08:45.798Z"
+    },
+    "entry-point-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:08:45.798Z"
+    },
+    "entry-point-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:08:45.798Z"
+    },
+    "entry-point-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:08:45.798Z"
+    },
+    "status-owner-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7108",
+      "claimedAt": "2026-12-23T19:09:50.927Z",
+      "doneAt": "2026-12-23T19:14:31.800Z"
+    },
+    "status-owner-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:14:31.800Z"
+    },
+    "status-owner-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:14:31.800Z"
+    },
+    "status-owner-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:14:31.800Z"
+    },
+    "status-owner-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T19:14:31.800Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T20:56:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7108\n\nPull request: https://github.com/eltmon/overdeck/pull/7142 (head `33397ca8`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158932824581/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51433664885/job/158932824581  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T20:59:59Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7108 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.overdeck/verification/2026-12-23T20-43-11-522Z-33397ca8.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.overdeck/verification/2026-12-23T20-43-11-522Z-33397ca8.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-7108 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-7108 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T22:15:13Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7108\n\nPull request: https://github.com/eltmon/overdeck/pull/7142 (head `b2b1fc52`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/158983992779/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51448504202/job/158983992779  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T22:17:19Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7108 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.overdeck/verification/2026-12-23T22-02-23-388Z-b2b1fc52.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.overdeck/verification/2026-12-23T22-02-23-388Z-b2b1fc52.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-7108 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-7108 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T22:39:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7108\n\n# Review — PAN-7108\n## Verdict: CHANGES REQUESTED — the dashboard shows ticket statuses the tracker never reported (FR-7): \"In Progress in Jira\" for an unpolled ticket in QA, and \"Jira status: Verifying\" on the ticket workspace page\n\n## Context\n- Run ID: agent-pan-7108-review-26a47d4f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-26a47d4f/context.json\n- Branch / workspace: feature/pan-7108, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108 (PR #7142)\n- HEAD reviewed: 26a47d4f6bbcd9cee21ffec3f72eb8957dad1c97\n- Base / prior cycle SHA: merge base 848b240171efec345fe03ab5a5122018e8f151e9; no prior review cycle\n- CodeRabbit: no findings (rate limited). Semgrep: absent.\n\nThe write gate itself is sound. I found no lifecycle path that still writes a kept ticket's status. Both blockers are about what Overdeck displays.\n\n## Blocking Findings\n\n### [correctness, requirements] An unpolled kept ticket shows an invented status name — `src/dashboard/server/services/issue-data-service.ts:987`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. Violates FR-7 (\"Overdeck never shows a ticket status that the tracker did not report\"), FR-8, and the honest-tracker-rows criterion \"When getTrackerIssue reads a Jira, Rally or Linear row, then it returns the status name that tracker reported\".\n- Trigger and changed-code connection: `getTrackerIssue` now returns `issue.rawTrackerState ?? issue.status`. That is right for polled rows. `findIssueByIdentifier` also returns backfilled rows, which `formatBackfilledIssue` (`src/dashboard/server/services/issue-backfill-row.ts:39`) builds with `status: displayStatusForCanonical(canonicalStatus)` and no `rawTrackerState`. The fallback then takes Overdeck's own label as the tracker's name.\n- Path: opening an issue calls `backfillIssue` (`src/dashboard/server/ws-rpc.ts:680`, `src/dashboard/server/routes/issue-read.ts:27`) when no poll covers it. `pushUpdated` schedules a derived refresh that includes backfilled rows (`issue-data-service.ts:803`), `refreshDerivedStates` passes the `getTrackerIssue` result to the batch loader, `mergedTicketFacts` copies the status, and the header, narrative and next line print it.\n- How common: the Linear poll reads the active cycle only and the Jira poll reads 100 open tickets. A merged ticket that waits in QA after its cycle ends is outside the poll.\n- Expected / observed / impact: expected `QA in Jira`, or `open in Jira` when the name is unknown (the PRD's stated fallback for unpolled tickets). Observed `In Progress in Jira`. The feature exists so that an operator can trust the tracker's own status after a merge, and here the page states a wrong one as fact.\n- Evidence: isolated probe on this HEAD, with the real `IssueDataService` and `formatJiraIssue` and a stubbed tracker lookup:\n  - backfilled Jira issue with `rawState: 'QA'` → `\"status\":\"In Progress\"`\n  - backfilled Linear issue (the lookup carries no state name) → `\"status\":\"In Progress\"`\n  - the same Jira issue as a polled row → `\"status\":\"QA\"`\n  - The steps after `getTrackerIssue` are a static trace. The new tests cover polled rows only.\n- Fix: set `rawTrackerState: issue.rawState` in `formatBackfilledIssue`. Make `getTrackerIssue` omit `status` when a backfilled row has no tracker name, so the text falls back to `open in Linear`; or have `src/lib/tracker/linear.ts` set `rawState`. Add a test for a backfilled Jira row and a backfilled Linear row.\n\n### [requirements] The ticket workspace page misstates a kept ticket's status and what Overdeck will do — `src/dashboard/server/routes/issue-members.ts:321`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-7, FR-8). The panel's use of `issue.status` is older code from PAN-6979. This PR's changed line opens it to every `status_owner: tracker` ticket that has members.\n- Trigger, case A (ticket with member repositories, merged): the changed line returns `trackerOwnsStatus: true`, so `MergeStatusPanel` renders \"Jira status: {issue.status}\" (`src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx:221`). `computeIssues` has already replaced `status` with `Verifying` for a merged, open ticket (`issue-data-service.ts:517-518`). The page says \"Jira status: Verifying\" while Jira says QA.\n- Trigger, case B (ordinary kept ticket, PR not merged): `issueMembersView` returns early with `members: []` and no `trackerOwnsStatus` (`issue-members.ts:276-280`). The page falls back to a helper that is true only for adopted members, so the footnote reads \"Overdeck closes JIR-9 in Jira when the last one merges.\" (`src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts:48`). With the setting on, Overdeck never does that.\n- Expected / observed / impact: the page should show the tracker's own name and say that Overdeck leaves the ticket alone. Case A names a Jira status that does not exist. Case B promises the exact action the operator turned off.\n- Evidence: probe on this HEAD: a polled Jira row in QA with derived state `merged` is served as `{\"status\":\"Verifying\",\"rawTrackerState\":\"QA\",\"state\":\"verifying_on_main\"}`. The render paths for both cases are a static trace; I did not drive the page in a browser.\n- Specification note: WI-10 keeps the `Verifying` projection as \"Overdeck's own state\". That is fine on the board. It is not fine under the label \"Jira status:\".\n- Fix: pass the tracker's name to the panel (`derived.ticket?.status`, else `rawTrackerState`, else the Linear state name), and return `trackerOwnsStatus` from the early return in `issueMembersView` too. Add one test per case.\n\n## Non-blocking Findings\n- `~` **Wrong reason for gathered tickets.** Reset, cancel and label cleanup use the constant `TICKET_STATUS_KEPT`, which says \"(status_owner: tracker)\" (`src/lib/lifecycle/workflows.ts:662,774`, `src/lib/lifecycle/label-cleanup.ts:54`). `trackerOwnsStatus` is also true for a ticket gathered from existing PRs, whose project may not have that setting. Use `ticketStatusKeptReason(issueId)`, as the other call sites do.\n- `~` **A failed settings read blames GitHub.** `TicketStatusOwnerSetting.tsx:18` turns any non-OK GET into `tracker: null`, so a 500 on a Jira project renders \"Issues live on GitHub or GitLab\". Throw instead, and show a load error.\n- `~` **Documentation error.** `configuration/issue-trackers.mdx` says `issue.transitioned` and `issue.closed` carry `ticketStatusKept`. Only `issue.statusChanged` does (`src/dashboard/server/event-store.ts:325`).\n- `~` **A review of an external worktree skips close-out.** `findAllWorkspacePaths` leaves out worktrees Overdeck does not own (PAN-7003). A kept ticket whose only checkout is one of those counts as closed out as soon as its PR merges, so the first `closeOut` takes the idempotent path and never runs archive or teardown. Static trace only. A custom `workspaces_dir` has the same effect, and the PRD accepts that one as a risk.\n- `?` **Stale row words.** `shipRowStatus` (`src/dashboard/frontend/src/lib/pipeline-state.ts:114`) never reads `ticket.closedOut`. A closed-out ticket that still has a live session, container or open PR keeps a tree row that says \"Merged · needs close-out\". The Pipeline page is not affected, because membership removes the ticket there.\n- `?` **Close out description.** The action's description still ends \"and close the tracker issue\" for a kept ticket (`src/dashboard/frontend/src/lib/issueActions.ts:656`). The confirmation text is correct.\n- Note: a gathered Jira ticket in a `status_owner: tracker` project gets no PR link at done or close-out, because the PAN-6979 rule runs first. The code comments state this choice. It narrows FR-4 for that overlap.\n\n## Coverage\nAll four dimensions were completed for every changed file.\n\n- **Correctness:** every caller of `transitionTo`, `transitionJiraIssue`, `updateState`, `updateIssue`, `issue.update` and `transitionIssue` in `src/` was traced to a gate, a non-goal (`pan admin tracker`) or GitHub-only code. Close-out ordering, the journal comparison, the epic rule and the open-PR precedence are correct.\n- **Security:** the POST route runs `rejectUnsafeDashboardMutationRequest` before it reads or writes. Its value is an allowlist of two strings, and the project key must already exist. No new secret, shell or path input. No finding.\n- **Performance:** the policy uses the cached `projects.yaml` loader. Per-issue file reads happen only for tickets on Jira, Linear or Rally. No child process was added to server paths. No finding.\n- **Requirements:** see the matrix.\n\n### Changed-file ledger\n| Files | Result |\n|---|---|\n| `src/lib/tracker/{status-owner,jira-lifecycle,jira-status}.ts`, `src/lib/projects.ts`, `src/lib/agents/spawn-prep.ts` | Reviewed, no defect |\n| `src/lib/lifecycle/{close-issue,label-cleanup,ticket-close-out,workflows,workspace-lookup,archive-planning}.ts` | Reviewed; two advisories |\n| `src/lib/cloister/pipeline-journal.ts`, `src/lib/flywheel/board.ts`, `src/lib/{pipeline-membership,pipeline-membership-gather}.ts` | Reviewed, no defect |\n| `src/lib/overdeck/{derived-issue-state,issue-transitions}.ts` | Reviewed; carries the bad value from blocker 1 |\n| `src/dashboard/server/services/{issue-data-service,issue-lifecycle,domain-services}.ts`, `src/dashboard/server/{event-store,server}.ts` | Reviewed; blocker 1 |\n| `src/dashboard/server/routes/{issue-members,projects-status-owner}.ts` | Reviewed; blocker 2 |\n| `src/cli/commands/{close,done,project,project-status-owner,reopen,reopen-jira,show,start-remote}.ts` | Reviewed, no defect |\n| `packages/contracts/src/{activity-feed,derived-issue-state,event-reducers,events,composer-commands.generated}.ts` | Reviewed, no defect |\n| Frontend: `CloseOutIssueButton.tsx`, `ProjectSettingsDisclosure.tsx`, `TicketStatusOwnerSetting.tsx`, `useIssueActions.ts`, `StatusNarrative.tsx`, `IssueHeaderFacts.tsx`, `useIssueView.ts`, `issueActions.ts`, `issuePipelineState.ts`, `ticketStatus.ts`, `types.ts` | Reviewed; advisories only |\n| `configuration/{issue-trackers,projects}.mdx`, `docs/MERGE-WORKFLOW.md`, `changelog.d/pan-7108.md`, `sync-sources/skills/pan-projects/SKILL.md` | Reviewed; one documentation error |\n| `scripts/frontend-test-subset.txt`, `tests/unit/lib/overdeck/no-loss-matrix.ts` | Reviewed, no defect |\n| The other changed test files under `tests/`, `src/**/__tests__/`, `src/dashboard/frontend/src/**` and `packages/contracts/src/__tests__/` | Reviewed for what they prove: most diffs read in full, the CLI, frontend and route tests by case name and selected bodies. No skips or source-reading tests seen. Gaps: backfilled rows, and the ticket workspace page for `status_owner` |\n| `.pan/{continues,drafts,specs}` for PAN-7108 | Draft read for requirements; the other two are planning artifacts, not applicable |\n\n### Acceptance criteria (numbered in manifest order, 72 in total)\n| Criteria | Result | Evidence |\n|---|---|---|\n| 1-4 policy | Met | `status-owner.ts`; `status-owner.test.ts` |\n| 5-7 Jira seam | Met | `jira-lifecycle.ts:64-76`; `jira-lifecycle.test.ts` |\n| 8-10 lifecycle service | Met | `issue-lifecycle.ts:212-262,293-320`; `issue-lifecycle-status-owner.test.ts` |\n| 11-13 spawn | Met | `spawn-prep.ts:582-589`; `in-review-transition.test.ts` |\n| 14-17 close issue | Met | `close-issue.ts:73-101`; `close-issue-status-owner.test.ts`; `close-issue-jira.test.ts` is unedited |\n| 18-20 reset, cancel, labels | Met | `workflows-status-owner.test.ts`, entry-point table |\n| 21-23 `pan done` | Met | `done-jira.test.ts`, `done.test.ts` |\n| 24-26 reopen, remote start | Met | `reopen-tracker-routing.test.ts`, `start-remote.test.ts` |\n| 27-30 status events | Met | `event-store.test.ts`, `event-reducers.test.ts`, `activity-feed.test.ts` |\n| 31 patchIssue on a kept row | Met | `issue-data-service.test.ts` |\n| 32 getTrackerIssue returns the tracker's name | **Unmet** for backfilled rows | Blocker 1 |\n| 33-34 reopen and move-status answers | Met | `issues-reopen.test.ts`, `move-issue-status.test.ts` |\n| 35-39 close-out | Met | `workflows.test.ts` \"for a kept ticket\", `ticket-close-out.test.ts` |\n| 40-43 membership | Met | `pipeline-membership.test.ts`, `pipeline-membership-gather.test.ts` |\n| 44-47 derived ticket facts | Met given a correct tracker row | `derived-issue-state.test.ts`, `derived-issue-state-batch.test.ts`, `show.test.ts` |\n| 48-51 issue page | Met given a correct tracker row | `IssueHeaderFacts`, `StatusNarrative`, `issue-pipeline-state`, `useIssueView` tests |\n| 52-54 Close out copy | Met | `issueActions.menu-by-state.test.ts`, `CloseOutIssueButton.test.tsx` |\n| 55-58 CLI verb | Met | `project-status-owner.test.ts`, `project-show-status-owner.test.ts` |\n| 59-62 HTTP route | Met | `projects-status-owner.test.ts` |\n| 63-65 settings control | Met | `TicketStatusOwnerSetting.test.tsx` |\n| 66-68 entry-point proof | Met | `status-owner-entry-points.test.ts` runs the real policy and fakes only the tracker clients |\n| 69-72 documentation | Met, with one factual error noted above | files listed in the ledger; `lint-group (core)` green |\n\n## Verification\n- `npx vitest run` on 8 named root test files (policy, entry points, close-out, close-issue, reset, lifecycle service, route, issue-data-service): 117 of 117 passed.\n- `npx vitest run --configLoader runner` on 6 named frontend test files: 71 of 71 passed.\n- Two isolated probes in the session scratch directory, with a scratch `OVERDECK_HOME`. No tracked file was edited.\n- CI on this exact HEAD (`gh pr checks 7142`, last read while writing this report): build, all lint groups (including `effect`, which covers Effect diagnostics), test shards 1 to 4, test-browser and the prompt trailer gate passed. **Pending, so unverified:** `test-frontend`, `test-e2e`, `bare-host-linux`.\n- The full suite was not run locally, by policy. No browser check was made.\n- `origin/main` is 4 commits ahead. `git merge-tree` reports no conflict.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-26a47d4f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7108 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 6,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T23:23:32Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7108\n\n# Review — PAN-7108\n## Verdict: CHANGES REQUESTED — a merged Linear ticket still shows \"Linear status: Verifying\" on the ticket workspace page, and the fix leaves `issue-members.test.ts` failing\n\n## Context\n- Run ID: agent-pan-7108-review-82d58be5\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-82d58be5/context.json\n- Branch / workspace: feature/pan-7108, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108 (PR #7142)\n- HEAD reviewed: 82d58be5f98825bb610fc4afbf8e2c263c5d736f\n- Base / prior cycle SHA: merge base 848b240171efec345fe03ab5a5122018e8f151e9; prior cycle 26a47d4f6bbcd9cee21ffec3f72eb8957dad1c97\n- CodeRabbit: no findings in the manifest; its check is pending on this HEAD. Semgrep: absent.\n\n### Prior findings\n| Prior finding | Status now |\n|---|---|\n| Blocker 1: an unpolled ticket shows an invented status name | **Fixed.** `formatBackfilledIssue` sets `rawTrackerState`, and `linear.ts` now reads the state name. The probe returns `QA` for a backfilled Jira issue; new tests cover Jira, Linear and Rally. |\n| Blocker 2, case A: the workspace page shows the \"Verifying\" projection as the tracker's status | **Fixed for Jira and Rally. Still open for polled Linear tickets.** See the first blocker. |\n| Blocker 2, case B: the footnote promises to close a kept ticket | **Fixed.** The early return now carries `trackerOwnsStatus`. It broke an existing test. See the second blocker. |\n| Advisories: wrong reason for gathered tickets, failed settings read, documentation of `ticketStatusKept` | Fixed (one wording point below) |\n| Advisories: external review worktree, stale row words, Close out description | Unchanged, still non-blocking |\n\n## Blocking Findings\n\n### [requirements] A merged, polled Linear ticket still shows \"Linear status: Verifying\" — `src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx:221`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect, incomplete fix of the prior blocker 2 case A; in_pr_scope. Violates FR-7 (\"Overdeck never shows a ticket status that the tracker did not report\") and FR-8.\n- Trigger and changed-code connection: the panel now receives `issue?.rawTrackerState ?? issue?.status`. The Linear poll formatter sets `status` to the state name and sets no `rawTrackerState` (`src/dashboard/server/services/issue-data-service.ts:1494-1515`). For a merged, open ticket `computeIssues` replaces `status` with `Verifying` (`issue-data-service.ts:517-518`). Both reads therefore miss the real name.\n- Scope: every merged Linear ticket in the active cycle of a `status_owner: tracker` project, which is the normal Linear case. The case B fix also widens it: a ticket with no member repositories now gets this panel line too.\n- Expected / observed / impact: expected \"Linear status: QA\". Observed \"Linear status: Verifying\", a status the team's Linear workspace does not have.\n- Evidence: probe on this HEAD with the real `IssueDataService`. The Linear row was built by hand to match the poll formatter's fields. `getTrackerIssue` returns `QA`, but the row served to the page is `{\"status\":\"Verifying\"}` with no `rawTrackerState`. The render step is a static trace. The new page test covers a Jira row that has `rawTrackerState`.\n- Fix: read the derived ticket first: `derived?.ticket?.status ?? issue?.rawTrackerState ?? issue?.status`. The page already reads this issue's derived state from the store, and `derived.ticket.status` is correct for all three trackers. This is better than adding `rawTrackerState` to Linear rows, because some badges label that field \"Rally\". Add a page test with a Linear row that has no `rawTrackerState`.\n- Same fix, same page: the header line at 197 prints `issue.status` after the tracker's name, so it reads \"Linear · Verifying\" or \"Jira · Verifying\" for a merged ticket.\n\n### [correctness] The new response field breaks an existing route test — `src/dashboard/server/routes/issue-members.ts:286`\n- Severity: !\n- Classification / requirement scope: regression in the test suite caused by this cycle's change; in_pr_scope.\n- Trigger: the early return now always includes `trackerOwnsStatus`. `src/dashboard/server/routes/__tests__/issue-members.test.ts:234-236` expects the exact body `{ issueId, home, members: [] }`.\n- Observed / impact: `returns no members for an ordinary issue and 409 for a corrupt record` fails every time. The file is part of the normal root suite, so the required CI test job will go red.\n- Evidence: ran the file alone on this HEAD: 1 failed, 12 passed. The diff is `+ \"trackerOwnsStatus\": false`. It also failed in a run with other files. The test file is unchanged on this branch.\n- Fix: the new field is right, so update the expected body in that test. Alternatively, include the field only when it is true.\n\n## Non-blocking Findings\n- `~` **A review of an external worktree skips close-out.** A kept ticket whose only checkout is a worktree Overdeck does not own (PAN-7003) counts as closed out as soon as its PR merges, so the first `closeOut` skips archive and teardown. Static trace only.\n- `?` **Documentation wording.** `configuration/issue-trackers.mdx` now says `issue.transitioned` and `issue.closed` \"never carried a status field\". `issue.transitioned` does carry `state` (`packages/contracts/src/events.ts:842`), and it is still emitted with the state Overdeck wanted. Say that they carry no marker.\n- `?` **A failed refetch hides a working control.** `TicketStatusOwnerSetting.tsx:44` tests `isError` before `data`, so a failed background refetch replaces a loaded control with the error line. Use `isError && !data`.\n- `?` **Stale row words.** `shipRowStatus` (`src/dashboard/frontend/src/lib/pipeline-state.ts:114`) ignores `ticket.closedOut`, so a closed-out ticket with a live session or container still reads \"Merged · needs close-out\" in the tree.\n- `?` **Close out description.** The action's description still ends \"and close the tracker issue\" for a kept ticket (`src/dashboard/frontend/src/lib/issueActions.ts:656`).\n- Note: a gathered Jira ticket in a `status_owner: tracker` project gets no PR link at done or close-out, because the PAN-6979 rule runs first. The code comments state this choice.\n\n## Coverage\nThe full change was reviewed in the prior cycle. This cycle read every line changed since 26a47d4f6bb and traced who else reads `rawState`, `rawTrackerState` and the members response.\n\n- **Correctness:** two blockers above. The gate logic is unchanged since the prior cycle.\n- **Security:** no new input, route or credential path since the prior cycle. The status-owner POST still runs the mutation guard first. No finding.\n- **Performance:** the Linear queries request one more field on a node they already read. No finding.\n- **Requirements:** see the matrix.\n\n### Changed-file ledger (101 files)\n| Files | Result |\n|---|---|\n| New or changed since the prior cycle: `issue-backfill-row.ts`, `linear.ts`, `label-cleanup.ts`, `workflows.ts` | Reviewed, no defect |\n| Changed since the prior cycle: `issue-members.ts`, `TicketWorkspacePage.tsx` | Reviewed; blockers |\n| Changed since the prior cycle: `TicketStatusOwnerSetting.tsx`, `configuration/issue-trackers.mdx` | Reviewed; advisories |\n| Changed since the prior cycle, tests: `issue-backfill-row.test.ts`, `issue-data-service.test.ts`, `issue-members-tracker-owns.test.ts`, `TicketWorkspacePage.test.tsx`, `TicketStatusOwnerSetting.test.tsx`, `tests/lib/tracker/linear.test.ts` | Reviewed. Gap: no polled Linear row on the workspace page |\n| `.pan/continues/PAN-7108.xbrief.json`, `.pan/drafts`, `.pan/specs` | Planning artifacts, not applicable |\n| All other changed files | Unchanged since 26a47d4f6bb. Reviewed there; the per-file ledger is in `.pan/review/agent-pan-7108-review-26a47d4f/review.md` |\n\n### Acceptance criteria (numbered in manifest order, 72 in total)\n| Criteria | Result | Evidence |\n|---|---|---|\n| 1-31 policy, write gates, events, patchIssue | Met | prior cycle's evidence; the code is unchanged except for skip-reason text |\n| 32 getTrackerIssue returns the tracker's name | Met, was unmet | probe and new backfill tests |\n| 33-68 answers, close-out, membership, derived facts, issue page, CLI, route, control, entry points | Met | prior cycle's evidence; the control's tests were re-run |\n| 69-72 documentation | Met, with one wording point | `lint-group (core)` green |\n\nNo numbered criterion covers the ticket workspace page. The first blocker rests on FR-7 and FR-8 in the PRD.\n\n## Verification\n- 9 named root test files (issue-members ×4, backfill row, issue-data-service, Linear tracker, reset and label cleanup, gathered tickets): 115 passed, **1 failed** (second blocker). The failing file was re-run alone with the same result.\n- 3 named frontend test files (workspace page, status-owner control, project settings): 57 of 57 passed.\n- Isolated probes in the session scratch directory with a scratch `OVERDECK_HOME`. No tracked file was edited.\n- CI on this exact HEAD when this report was written: build, all lint groups (including `effect`), test shards 2 and 3 and test-browser passed. **Pending, so unverified:** test shards 1 and 4, `test-frontend`, `test-e2e`, `bare-host-linux`, `bare-host-macos`.\n- No browser check was made. `origin/main` is 7 commits ahead; `git merge-tree` reports no conflict.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-82d58be5/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7108 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T23:26:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7108\n\nPull request: https://github.com/eltmon/overdeck/pull/7142 (head `82d58be5`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159026210080/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51461051117/job/159026210080  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 8,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-23T23:27:12Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7108 (PR #7142)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5039870447 · configuration/issue-trackers.mdx:579 [Minor]: Document the gathered-ticket exception.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870447\n- Thread 5039870454 · src/dashboard/frontend/src/components/CommandDeck/TicketStatusOwnerSetting.tsx:21 [Minor]: Do not treat a missing project as an unsupported tracker.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870454\n- Thread 5039870462 · src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx:221 [Minor]: Show the Linear reported status when a merged PR replaces the row status.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870462\n- Thread 5039870466 · src/dashboard/frontend/src/lib/ticketStatus.ts:7 [Minor]: Do not report an unknown tracker status as open.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870466\n- Thread 5039870472 · src/dashboard/server/routes/projects-status-owner.ts:47 [Minor]: Reject a null body before reading `value`.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870472\n- Thread 5039870480 · src/dashboard/server/services/issue-data-service.ts:563 [Minor]: Refresh derived state before returning from an empty filtered patch.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870480\n- Thread 5039870488 · src/dashboard/server/services/issue-data-service.ts:987 [Minor]: Do not expose synthesized backfill status as tracker-reported status.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870488\n- Thread 5039870494 · src/lib/lifecycle/ticket-close-out.ts:34 [Major]: Invalidate completion when the ticket is reopened.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870494\n- Thread 5039870502 · src/lib/lifecycle/workflows.ts:420 [Minor]: Verify that the completion entry was persisted.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870502\n- Thread 5039870514 · src/lib/pipeline-membership-gather.ts:898 [Major]: Distinguish historical merges from renewed branch work.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870514\n- Thread 5039870518 · src/lib/tracker/jira-lifecycle.ts:38 [Minor]: Check status ownership before constructing the Jira adapter.\n  https://github.com/eltmon/overdeck/pull/7142#discussion_r5039870518\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7142/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7108 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7142 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 9,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T00:17:57Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7108\n\n# Review — PAN-7108\n## Verdict: CHANGES REQUESTED — with the default settings (squash merge, feature branch kept), a closed-out kept ticket never leaves the pipeline and keeps asking for close-out\n\n## Context\n- Run ID: agent-pan-7108-review-397a12da\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-397a12da/context.json\n- Branch / workspace: feature/pan-7108, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108 (PR #7142)\n- HEAD reviewed: 397a12da2d8bf75b49c57ffa9ac4d4e18c469805\n- Base / prior cycle SHA: merge base 848b240171efec345fe03ab5a5122018e8f151e9; prior cycle 82d58be5f98825bb610fc4afbf8e2c263c5d736f\n- CodeRabbit: 12 entries, each handled below. Semgrep: absent.\n\n### Prior findings\n| Prior finding | Status now |\n|---|---|\n| Blocker: merged Linear ticket shows \"Linear status: Verifying\" | **Fixed.** The page reads `derived.ticket.status` first, in the header, the panel and the facts row. A page test covers a Linear row without `rawTrackerState`. |\n| Blocker: `issue-members.test.ts` fails | **Fixed.** The expected body is updated and the CI shards are green. |\n| Advisories: event documentation, failed refetch hiding the control | Fixed |\n| Advisories: external review worktree, stale row words, Close out description | Unchanged, non-blocking |\n\n## Blocking Findings\n\n### [correctness, requirements] A closed-out kept ticket stays in the pipeline after a squash merge — `src/lib/pipeline-membership-gather.ts:901`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect, a regression from commit 2bce279e57a in this cycle; in_pr_scope. Violates FR-9 (\"Afterward Overdeck no longer lists it as needing close-out or as stuck\") and criterion 40 (\"Given an open kept ticket with landed work and no workspace, when membership is resolved, then it returns clean_terminal and inPipeline false\").\n- Trigger and changed-code connection: the new `!unmergedBranchIssues.has(id)` now applies to tickets with a merged PR too. `unmergedBranchIssues` comes from `git for-each-ref --no-merged=<default branch>`. A squash merge puts a new commit on main, so the feature branch's own commits are never contained in main and the ref stays in that list for as long as it exists.\n- Why this is the default path: Overdeck's merge calls pass `method: 'squash'` (`src/dashboard/server/routes/workspaces/merge-ops.ts:390,836,1184`, `merge-ops-polyrepo.ts:315`), and `close_out.delete_feature_branch` defaults to `false` (`src/lib/cloister/config.ts:557`).\n- Expected / observed / impact: expected `clean_terminal`. Observed `post_merge_limbo` with \"merged but never closed out; run close-out\", which the Pipeline page shows as \"MERGED · NEEDS CLOSE-OUT\". The operator cannot clear it. The derived state already says `closedOut: true`, so Close out is unavailable, and running `pan close` again takes the idempotent path. The ticket stays until someone deletes the branch or the tracker closes the ticket.\n- Evidence: probe on this HEAD with real git repositories, the real gatherer, resolver and policy, and stubs only for the forge and tracker lists. No workspace on disk, one merged PR, ticket open:\n\n  | Merge | Branch after close-out | `branchUnmerged` | Result |\n  |---|---|---|---|\n  | squash | kept (default) | true | **`post_merge_limbo`, inPipeline true** |\n  | squash | deleted | false | `clean_terminal` |\n  | merge commit | kept | false | `clean_terminal` |\n\n  The rule at 82d58be5f98 did not have this guard on the merged-PR case, so the first row resolved to `clean_terminal` there.\n- Why CI is green: the original test asserted `ticketClosedOut: true` for a ticket with a merged PR and an unmerged branch ref, which is exactly the squash case. This cycle removed that assertion and replaced it with a fixture that has no branch.\n- Fix: remove the guard from the merged-PR case and restore the original assertion. Work that Overdeck restarts creates a workspace, which already makes `overdeckClosedOut` false. If commits pushed elsewhere with no workspace and no PR must also count, compare the branch tip with the merged PR's head SHA. CodeRabbit's own comment asked to keep squash behavior and warned against \"rejecting every divergent branch\". Add a test for a squash merge with the branch kept.\n\n## Non-blocking Findings\n- `~` **An interrupted close-out can count as complete.** If the process dies after teardown removes the workspace but before the last steps, the next run takes the idempotent path and skips the operator-gate cleanup, the post-merge reset and the registry update. The window is short, and the PR link was already attached at `pan done`. This is CodeRabbit's first architecture finding; it is real but bounded.\n- `~` **A review of an external worktree skips close-out** when Overdeck owns no workspace for the ticket (PAN-7003). Static trace only.\n- `?` **Awkward sentence.** Without a status name the narrative now reads \"The ticket is status unknown in Jira.\" The PRD specified \"open in Jira\". \"Unknown\" is the more honest word, but the sentence needs rewording and the PRD text should follow.\n- `?` **Stale row words and Close out description.** `shipRowStatus` ignores `ticket.closedOut` (`src/dashboard/frontend/src/lib/pipeline-state.ts:114`), and the Close out action's description still ends \"and close the tracker issue\" (`src/dashboard/frontend/src/lib/issueActions.ts:656`).\n\n### CodeRabbit findings\n| Finding | Disposition |\n|---|---|\n| Architecture: interrupted close-out | Confirmed as bounded, advisory above. Its journal half is fixed. |\n| Architecture: an older reducer ignores `ticketStatusKept` | Not blocking. The server, reducer and dashboard ship together; the effect on an older reader is a stale row until the next poll. |\n| Gathered-ticket exception in the documentation | Fixed in all three files |\n| 404 shown as an unsupported tracker | Fixed |\n| Linear status after a merge | Fixed |\n| Unknown status reported as \"open\" | Fixed, with the wording advisory above |\n| JSON `null` body returns 500 | Fixed, tested |\n| No derived refresh after an empty patch | Fixed, tested |\n| Synthesized status on backfilled rows | Fixed with `statusIsSynthesized`, tested |\n| Reopen does not invalidate completion | Fixed with `reopen.reset`. A missing workspace is not recreated, because `appendPipelineEntry` checks that it exists. |\n| Completion entry not verified | Fixed; the step fails when the entry is not on disk |\n| Historical merge with renewed branch work | Real but narrow. **The fix causes the blocker above.** |\n| Adapter built before the ownership check | Fixed, tested |\n\n## Coverage\nThe full change was reviewed in the first cycle and the second cycle's changes in the second. This cycle read every line changed since 82d58be5f98, in source, tests and documentation.\n\n- **Correctness:** one blocker. The reopen, journal check, Jira ordering and refresh changes are correct.\n- **Security:** the null-body fix tightens validation. No new route, credential or shell input. No finding.\n- **Performance:** one journal read-back per kept close-out and one queued refresh per stripped patch. No finding.\n- **Requirements:** see the matrix.\n\n### Changed-file ledger (104 files)\n| Files | Result |\n|---|---|\n| Changed this cycle: `pipeline-membership-gather.ts` and its test | Reviewed; blocker |\n| Changed this cycle, source: `show.ts`, `TicketStatusOwnerSetting.tsx`, `TicketWorkspacePage.tsx`, `ticketStatus.ts`, `projects-status-owner.ts`, `issue-backfill-row.ts`, `issue-data-service.ts`, `pipeline-journal.ts`, `board.ts`, `ticket-close-out.ts`, `workflows.ts`, `reopen.ts`, `jira-lifecycle.ts` | Reviewed; advisories only |\n| Changed this cycle, tests: `TicketWorkspacePage`, `issue-members`, `projects-status-owner`, `issue-backfill-row`, `issue-data-service`, `reopen`, `board`, `ticket-close-out`, `workflows`, `jira-lifecycle` | Reviewed, no defect |\n| Changed this cycle, documentation: `changelog.d/pan-7108.md`, `configuration/issue-trackers.mdx`, `pan-projects/SKILL.md` | Reviewed, accurate |\n| `.pan/continues/PAN-7108.xbrief.json`, `.pan/drafts`, `.pan/specs` | Planning artifacts, not applicable |\n| All other changed files | Unchanged since the earlier cycles; ledgers in the reports for runs 26a47d4f and 82d58be5 |\n\n### Acceptance criteria (numbered in manifest order, 72 in total)\n| Criteria | Result | Evidence |\n|---|---|---|\n| 1-39 policy, write gates, events, rows, close-out | Met | earlier cycles; re-read where changed; CI shards green |\n| 40 closed-out kept ticket leaves the pipeline | **Unmet** after a squash merge with the branch kept | probe above |\n| 41-43 other membership cases | Met | `pipeline-membership.test.ts` |\n| 44-72 derived facts, issue page, copy, CLI, route, control, entry points, documentation | Met | earlier cycles; re-read where changed; CI shards and `test-frontend` green |\n\n## Verification\n- CI on this exact HEAD (`gh pr checks 7142`): build, all lint groups (including `effect`), test shards 1 to 4, `test-frontend`, `test-browser` and the bare-host jobs passed. **Pending, so unverified:** `test-e2e`.\n- Isolated membership probe in the session scratch directory with a scratch `OVERDECK_HOME` and throwaway git repositories: 3 cases, results above. No tracked file was edited.\n- A local run of 8 changed root test files was stopped by my time limit and produced no result. The CI shards above cover those files on this HEAD.\n- No browser check was made. `origin/main` is 12 commits ahead; `git merge-tree` reports no conflict.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7108/.pan/review/agent-pan-7108-review-397a12da/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7108 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-sonnet-5"
+}

@@ -676,7 +676,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         return moveTo(state, "planning", "Planning started.", event.timestamp)
       }
       case "issue.statusChanged": {
-        const { canonicalStatus, status } = rec(event.payload)
+        const { canonicalStatus, status, ticketStatusKept } = rec(event.payload)
         const known = issues.get(issueId)
         const finishedPlan = status === "Planned" || known?.planJustFinished === true
         if (known) known.planJustFinished = false
@@ -687,7 +687,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         state.questions.clear()
         if (canonicalStatus === "canceled") return moveTo(state, "closed", "Canceled.", event.timestamp)
         const merged = state.trail.some((step) => step.stage === "merged")
-        const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged and the issue is closed.` : "Closed."
+        const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged ${ticketStatusKept ? "and Overdeck closed it out." : "and the issue is closed."}` : "Closed."
         return moveTo(state, "closed", summary, event.timestamp)
       }
       case "agent.created": {

@@ -76,6 +76,13 @@ vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => 
   return { ...actual, listRepoPullRequests: async () => prListing.rows };
 });
 
+// PAN-7108 (WI-13): the batch loader fills `ticket` through mergedTicketFacts.
+const mockMergedTicketFacts = vi.hoisted(() => vi.fn(() => null as { tracker: 'jira'; closedOut: boolean; status?: string } | null));
+vi.mock('../../../../src/lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/lifecycle/ticket-close-out.js')>()),
+  mergedTicketFacts: mockMergedTicketFacts,
+}));
+
 import {
   _resetFeatureBranchCacheForTests,
   FEATURE_BRANCH_CACHE_TTL_MS,
@@ -647,6 +654,66 @@ describe('the batch door reads a merged PR for a backfilled issue (PAN-5310)', (
     });
 
     expect(readMergedPr).not.toHaveBeenCalled();
+  });
+});
+
+describe('the batch door reads ticket facts for a merged, kept issue (PAN-7108, derived-ticket-facts)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-ticket-'));
+    git.handler = () => '';
+    mockMergedTicketFacts.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  const mergedRow = {
+    number: 9, url: 'https://example.test/pr/9', state: 'MERGED', mergedAt: '2026-10-24T00:00:00Z',
+    headRefName: 'feature/pan-1', headRefOid: sha('a'),
+  };
+
+  it('fills ticket from mergedTicketFacts for an open, merged, kept issue', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [mergedRow],
+    });
+
+    expect(states.get('PAN-1')?.state).toBe('merged');
+    expect(states.get('PAN-1')?.ticket).toEqual({ tracker: 'jira', status: 'QA', closedOut: false });
+    expect(mockMergedTicketFacts).toHaveBeenCalledWith('PAN-1', projectPath, { open: true, labels: [] });
+  });
+
+  it('leaves ticket unset when the PR has not merged', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [],
+      perIssuePrIds: new Set(['PAN-1']),
+      readMergedPr: async () => null,
+    });
+
+    expect(states.get('PAN-1')?.ticket).toBeUndefined();
+  });
+
+  it('leaves ticket unset when mergedTicketFacts answers null', async () => {
+    mockMergedTicketFacts.mockReturnValue(null);
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-1'], {
+      panes: [],
+      issues: { 'PAN-1': { open: true, labels: [] } },
+      listPullRequests: async () => [mergedRow],
+    });
+
+    expect(states.get('PAN-1')?.state).toBe('merged');
+    expect(states.get('PAN-1')?.ticket).toBeUndefined();
   });
 });
 

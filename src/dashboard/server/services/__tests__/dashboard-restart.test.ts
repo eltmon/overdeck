@@ -58,4 +58,22 @@ describe('restartDashboardDetached and the restart hold (PAN-5007)', () => {
     expect(mocks.satisfyForDirectRestart).toHaveBeenCalledWith('dashboard-ui:1');
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
   });
+
+  it('restarts the updated package root\'s CLI when given one (PAN-7119)', async () => {
+    await restartDashboardDetached('dashboard-ui:1', '/h/.overdeck/runtime/node_modules/@overdeck/core');
+
+    expect(mocks.spawn).toHaveBeenCalledWith(
+      process.execPath,
+      ['/h/.overdeck/runtime/node_modules/@overdeck/core/dist/cli/index.js', 'restart', '--dashboard'],
+      expect.objectContaining({ detached: true }),
+    );
+  });
+
+  it('restarts its own CLI without one (PAN-7119)', async () => {
+    await restartDashboardDetached('dashboard-ui:1');
+
+    const [, args] = mocks.spawn.mock.calls[0] as [string, string[]];
+    expect(args[0]).not.toContain('/h/.overdeck/runtime');
+    expect(args.slice(1)).toEqual(['restart', '--dashboard']);
+  });
 });

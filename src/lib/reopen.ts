@@ -19,6 +19,7 @@ import { appendContinueSessionEntryForIssue } from './xbrief/lifecycle-io.js';
 import { resolveProjectFromIssueSync } from './projects.js';
 import { clearIssueClosedCache } from './cloister/issue-closed.js';
 import { recordDeliveryFact } from './cloister/delivery-facts.js';
+import { appendPipelineEntry } from './cloister/pipeline-journal.js';
 
 export interface ReopenResult {
   /** True when a `reason: 'resume'` entry was appended to the continue file. */
@@ -34,7 +35,6 @@ export interface ReopenOptions {
 /** Reset a workspace's pipeline state so a closed issue can re-enter the pipeline. */
 export async function reopenWorkspaceState(
   issueId: string,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   workspacePath: string | null,
   options: ReopenOptions = {}
 ): Promise<ReopenResult> {
@@ -46,6 +46,14 @@ export async function reopenWorkspaceState(
   clearIssueClosedCache(issueId);
   // PAN-6519: measurement history for Work → Analytics; never throws.
   recordDeliveryFact({ issueId, kind: 'reopened', actor: null, at: Date.now() });
+  // PAN-7108 (CodeRabbit thread 5039870494): a kept ticket's prior close-out
+  // completion must not survive a reopen, or overdeckClosedOut stays true and
+  // another close-out takes the idempotent path. Only possible when the
+  // workspace (and so its journal) still exists — close_out.remove_workspace:
+  // false is the one case overdeckClosedOut needs this for at all.
+  if (workspacePath) {
+    appendPipelineEntry(workspacePath, { type: 'reopen.reset', issueId, source: 'reopen' });
+  }
 
   const resolved = resolveProjectFromIssueSync(issueId);
   if (resolved) {

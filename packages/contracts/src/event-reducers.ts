@@ -912,20 +912,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       }
 
     case 'issue.statusChanged': {
-      const { issueId, status, canonicalStatus, labels } = event.payload
-      const updatedIssues = (state.issuesRaw as Array<Record<string, unknown>>).map(issue => {
-        if (issue['identifier'] === issueId || issue['id'] === issueId) {
-          const patch: Record<string, unknown> = { ...issue, status, canonicalStatus, state: canonicalStatus }
-          if (labels) patch.labels = labels
-          return patch
-        }
-        return issue
-      })
-      return {
-        ...state,
-        sequence: Math.max(state.sequence, event.sequence),
-        issuesRaw: updatedIssues,
-      }
+      const { issueId, status, canonicalStatus, labels, ticketStatusKept } = event.payload
+      if (ticketStatusKept) return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      const updatedIssues = (state.issuesRaw as Array<Record<string, unknown>>).map(issue =>
+        issue['identifier'] === issueId || issue['id'] === issueId
+          ? { ...issue, status, canonicalStatus, state: canonicalStatus, ...(labels ? { labels } : {}) }
+          : issue
+      )
+      return { ...state, sequence: Math.max(state.sequence, event.sequence), issuesRaw: updatedIssues }
     }
 
     case 'activity.updated':

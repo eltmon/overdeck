@@ -24,8 +24,8 @@ import { TrackerNotConfigured, TrackerApiError, IssueNotFound, RateLimited } fro
 import { EventStoreService } from './domain-services.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { transitionJiraIssue } from '../../../lib/tracker/jira-lifecycle.js';
-import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../../../lib/tracker/ticket-status-owner.js';
 import type { JiraTransitionTarget } from '../../../lib/tracker/jira-status.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 
 // ─── Event emission helper ────────────────────────────────────────────────────
 
@@ -212,10 +212,14 @@ export const IssueLifecycleLive = Layer.effect(
       transitionTo: (issueId, state) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
-          // PAN-6979: the tracker's own workflow moves a gathered ticket, so only the
-          // tracker write is left out; the cache patch and the event still drive the pipeline.
-          if (trackerOwnsTicketStatus(issueId)) {
-            console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted ${state})`);
+          const kept = trackerOwnsStatus(issueId);
+
+          // PAN-7108/PAN-6979: one rule decides this, whether the tracker owns the
+          // status because of the project setting or because the ticket was gathered
+          // from existing PRs; only the tracker write is left out, the cache patch
+          // and the event still drive the pipeline either way.
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted ${state})`));
           } else if (trackerType === 'github') {
             // GitHub state is managed via labels
             const ghInfo = resolveGitHubIssue(issueId);
@@ -289,8 +293,10 @@ export const IssueLifecycleLive = Layer.effect(
       close: (issueId) =>
         Effect.gen(function* () {
           const trackerType = resolveTrackerType(issueId);
-          if (trackerOwnsTicketStatus(issueId)) {
-            console.log(`[issue-lifecycle] ${trackerOwnsStatusMessage(issueId)} (wanted closed)`);
+          const kept = trackerOwnsStatus(issueId);
+
+          if (kept) {
+            yield* Effect.sync(() => console.log(`[issue-lifecycle] ${ticketStatusKeptReason(issueId)} (wanted closed)`));
           } else if (trackerType === 'github') {
             const ghInfo = resolveGitHubIssue(issueId);
             if (!ghInfo.isGitHub) return;

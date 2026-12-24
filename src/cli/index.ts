@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
-import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
+import { maybePrintVersionAndExit, preparseYoloFlag, runEarlyCliSteps } from './cli-preflight.js';
 import { ignoreClosedReaders } from './stdio.js';
 
 // PAN-6907: `pan … | head` ends quietly; the command still runs to its end.
@@ -62,7 +62,7 @@ preparseYoloFlag();
 if (process.argv.length === 2) {
   process.argv.push('serve');
 }
-await maybeForwardIsolatedVerbEarly();
+await runEarlyCliSteps();
 
 const program = new Command();
 program.enablePositionalOptions();

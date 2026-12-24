@@ -10,7 +10,8 @@
  */
 
 import { Effect } from 'effect';
-import { loadProjectsConfig, resolveProjectFromIssue } from '../projects.js';
+import { loadProjectsConfig, resolveProjectFromIssue, type ProjectConfig } from '../projects.js';
+import { TICKET_STATUS_KEPT } from './status-owner.js';
 import { createJiraTrackerForProject } from './factory.js';
 import type { JiraTracker } from './jira.js';
 import type { JiraTransitionOutcome, JiraTransitionTarget } from './jira-status.js';
@@ -27,14 +28,26 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-/** The JiraTracker for an issue's project, or null when the project is not `tracker: jira`. */
-async function jiraTrackerForIssue(issueId: string): Promise<JiraTracker | null> {
+/** An issue's project, or null when the project is not `tracker: jira`. Never constructs the tracker, so it cannot throw on bad credentials. */
+async function resolveJiraProject(issueId: string): Promise<{ projectKey: string; project: ProjectConfig } | null> {
   const resolved = await Effect.runPromise(resolveProjectFromIssue(issueId));
   if (!resolved) return null;
   const { projects } = await Effect.runPromise(loadProjectsConfig());
   const project = projects[resolved.projectKey];
   if (project?.tracker !== 'jira') return null;
-  return createJiraTrackerForProject(resolved.projectKey, project);
+  return { projectKey: resolved.projectKey, project };
+}
+
+/** An issue's project and tracker, or null when the project is not `tracker: jira`. */
+async function jiraProjectForIssue(issueId: string): Promise<{ project: ProjectConfig; tracker: JiraTracker } | null> {
+  const resolved = await resolveJiraProject(issueId);
+  if (!resolved) return null;
+  return { project: resolved.project, tracker: createJiraTrackerForProject(resolved.projectKey, resolved.project) };
+}
+
+/** The JiraTracker for an issue's project, or null when the project is not `tracker: jira`. */
+async function jiraTrackerForIssue(issueId: string): Promise<JiraTracker | null> {
+  return (await jiraProjectForIssue(issueId))?.tracker ?? null;
 }
 
 async function runWrite(
@@ -58,8 +71,16 @@ async function runWrite(
 /** Move a Jira issue toward `target`. Never rejects. */
 export async function transitionJiraIssue(issueId: string, target: JiraTransitionTarget): Promise<JiraTransitionOutcome> {
   try {
-    const tracker = await jiraTrackerForIssue(issueId);
-    if (!tracker) return { kind: 'error', message: NOT_JIRA };
+    const resolved = await resolveJiraProject(issueId);
+    if (!resolved) return { kind: 'error', message: NOT_JIRA };
+    if (resolved.project.status_owner === 'tracker') {
+      console.log(`[jira] ${issueId}: status not moved to ${target}: ${TICKET_STATUS_KEPT}`);
+      return { kind: 'kept', message: `${issueId}: status left to Jira` };
+    }
+    // Credentials are resolved only once the ticket is confirmed not kept, so
+    // a disconnected or misconfigured Jira project never turns a skipped
+    // transition into a reported error (CodeRabbit thread 5039870518).
+    const tracker = createJiraTrackerForProject(resolved.projectKey, resolved.project);
     const outcome = await Effect.runPromise(tracker.transitionToCanonical(issueId, target));
     if (outcome.kind === 'no-transition') console.warn(`[jira] ${outcome.message}`);
     else console.log(`[jira] ${issueId}: transition to ${target} ok (${outcome.kind})`);

@@ -66,7 +66,7 @@ interface RawListedIssueNode {
   dueDate?: string | null;
   createdAt: string;
   updatedAt: string;
-  state?: { type?: string | null } | null;
+  state?: { type?: string | null; name?: string | null } | null;
   assignee?: { name?: string | null } | null;
   labels?: { nodes?: Array<{ name?: string | null }> | null } | null;
 }
@@ -75,7 +75,7 @@ interface RawListedIssueNode {
 const GET_ISSUE_QUERY = `query GetIssue($id: String!) {
   issue(id: $id) {
     id identifier title description url priority dueDate createdAt updatedAt
-    state { type } assignee { name } labels { nodes { name } }
+    state { type name } assignee { name } labels { nodes { name } }
   }
 }`;
 
@@ -159,7 +159,7 @@ export class LinearTracker implements IssueTracker {
         issues(filter: $filter, first: $first, after: $after) {
           nodes {
             id identifier title description url priority dueDate createdAt updatedAt
-            state { type } assignee { name } labels { nodes { name } }
+            state { type name } assignee { name } labels { nodes { name } }
           }
           pageInfo { hasNextPage endCursor }
         }
@@ -477,6 +477,8 @@ export class LinearTracker implements IssueTracker {
       title: node.title,
       description: node.description ?? '',
       state: this.mapState(node.state?.type ?? 'backlog'),
+      // PAN-7108: the tracker's own status name, for a kept ticket's honest display.
+      ...(node.state?.name ? { rawState: node.state.name } : {}),
       labels: node.labels?.nodes?.flatMap((label) => (label.name ? [label.name] : [])) ?? [],
       assignee: node.assignee?.name ?? undefined,
       url: node.url,
@@ -507,6 +509,8 @@ export class LinearTracker implements IssueTracker {
       title: linearIssue.title,
       description: linearIssue.description ?? '',
       state: this.mapState(state?.type ?? 'backlog'),
+      // PAN-7108: the tracker's own status name, for a kept ticket's honest display.
+      ...(state?.name ? { rawState: state.name } : {}),
       labels: labels?.nodes?.map((l: any) => l.name) ?? [],
       assignee: assignee?.name,
       url: linearIssue.url,

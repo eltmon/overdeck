@@ -27,6 +27,7 @@ import { shouldSkipTrackerUpdate } from '../../lib/shadow-mode.js';
 import { createShadowState, updateShadowState } from '../../lib/shadow-state.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { isGitHubIssue, resolveGitHubIssue } from '../../lib/tracker-utils.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { exitCli } from '../exit.js';
 import { NEEDS_PAN_UP, NOT_RUNNING } from './machines-call.js';
 import { type PostOutcome, postWithoutTimeout } from './machines-fly.js';
@@ -103,7 +104,12 @@ async function updateLinearToInProgress(apiKey: string, issueIdentifier: string)
 }
 
 /** D-12: the tracker update `pan start --remote` always made, after the agent started. */
-async function markInProgress(issueId: string, shadow: boolean | undefined): Promise<void> {
+export async function markInProgress(issueId: string, shadow: boolean | undefined): Promise<void> {
+  if (trackerOwnsStatus(issueId)) {
+    console.log(chalk.dim('  Ticket status left to the tracker'));
+    return;
+  }
+
   const skipTrackerUpdate = await shouldSkipTrackerUpdate(issueId, shadow);
 
   if (skipTrackerUpdate) {

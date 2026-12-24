@@ -21,6 +21,7 @@ import { formatBackfilledIssue } from './issue-backfill-row.js';
 import { resolveMissingIssue } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
+import { trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -555,6 +556,18 @@ export class IssueDataService {
    */
   patchIssue(identifier: string, patch: Record<string, any>): void {
     const id = identifier.toLowerCase();
+    if (trackerOwnsStatus(identifier)) {
+      // PAN-7108: the tracker owns this ticket's status — never cache a status Overdeck meant to write.
+      const { status, state: _state, stateType, canonicalStatus, targetCanonicalState, completedAt, labels, ...rest } = patch;
+      patch = rest;
+      if (Object.keys(patch).length === 0) {
+        // CodeRabbit (thread 5039870480): the caller (close-out) still needs a
+        // derived-state refresh even though every field it sent was stripped,
+        // or cached ticket.closedOut facts go stale and Close Out stays offered.
+        this.scheduleDerivedStateRefreshForIssues([{ identifier }]);
+        return;
+      }
+    }
     for (const state of Object.values(this.trackers)) {
       const idx = state.lastFetchedIssues.findIndex(
         (i: any) => (i.identifier || '').toLowerCase() === id
@@ -971,12 +984,22 @@ export class IssueDataService {
   }
 
   /** The cached tracker row the FR-6 derivation reads; null = no tracker has it (unknown, never "open"). */
-  getTrackerIssue(identifier: string): { open: boolean; labels: readonly string[]; title?: string } | null {
+  getTrackerIssue(identifier: string): { open: boolean; labels: readonly string[]; title?: string; status?: string } | null {
     const issue = this.findIssueByIdentifier(identifier.toUpperCase());
     if (!issue) return null;
     const canonical = getCanonicalStatus(issue.state ?? issue.canonicalStatus ?? issue.status, issue.stateType);
     const raw: any[] = Array.isArray(issue.labels) ? issue.labels : [];
-    return { open: canonical !== 'done' && canonical !== 'canceled', labels: raw.map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean), ...(typeof issue.title === 'string' && issue.title ? { title: issue.title } : {}) };
+    // PAN-7108: the tracker's own status name — rawTrackerState for Jira/Rally,
+    // the Linear state name otherwise. statusIsSynthesized (CodeRabbit thread
+    // 5039870488) marks a backfilled row whose status is Overdeck's own label,
+    // not the tracker's — omit it rather than report it as tracker-reported.
+    const status = issue.rawTrackerState ?? (issue.statusIsSynthesized ? undefined : issue.status);
+    return {
+      open: canonical !== 'done' && canonical !== 'canceled',
+      labels: raw.map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean),
+      ...(typeof issue.title === 'string' && issue.title ? { title: issue.title } : {}),
+      ...(typeof status === 'string' && status ? { status } : {}),
+    };
   }
 
   /** The cached tracker row for an identifier, across every tracker. */

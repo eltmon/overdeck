@@ -618,6 +618,7 @@ export interface StateTransitionResult {
 export type {
   BackendPane,
   DerivedIssueState,
+  DerivedTicket,
   IssueAttention,
   IssueState as DerivedIssueStateName,
   AgentRole as BackendPaneRole,

@@ -63,6 +63,40 @@ To recover:
    write`), and it still pushes the earlier sequence commit, so that output is
    not a failure.
 
+## The dashboard's files changed while it was running
+
+A request to the dashboard, such as starting or forking a conversation, fails with:
+
+> The dashboard's files were replaced on disk after it started, so it can no longer load the code for this request. Restart the dashboard to fix it: run "pan restart", or "npx --yes @overdeck/core@latest restart" if pan is not installed. A restart that an agent starts waits for the operator's approval.
+
+The running dashboard loads parts of its code only when a request first needs them. If
+something replaced the installed package after the dashboard started (a later `npx`, an
+`npm install -g @overdeck/core`, or an update of the `pan connect` runtime), those files
+are gone, so the dashboard answers this error instead of a bare HTTP 500. The CLI, the MCP
+tools and the dashboard all show this text, and a conversation that failed to start stores it
+as its error.
+
+Restart the dashboard to fix it:
+
+```bash
+pan restart
+# or, when the CLI is not on your PATH:
+npx --yes @overdeck/core@latest restart
+```
+
+The desktop app shows "Quit and reopen the Overdeck app to fix it." instead.
+
+Since PAN-7119 this should not happen to a dashboard started by `serve`, `up`, `restart`,
+`connect` or `join` from an npx folder, a global npm install or the `pan connect` runtime.
+Those commands first copy the package to `~/.overdeck/dashboard-copies/<version>-<fingerprint>/`
+(hard links, so the copy costs no extra disk space when it is on the same disk and you own the
+install; a root-owned global install or another disk gets a full copy) and run the
+dashboard from there, where no later npx or npm run can replace it. A dashboard started before
+that change, or from pnpm, yarn, bun or a project-local install, still runs in place and shows
+this error. The running dashboard removes a copy once nothing uses it: no running process and
+no Overdeck file (the `pan` shim, the supervisor's systemd unit or launch agent) names it, and
+it is more than an hour old. It checks 60 seconds after it starts and then once a day.
+
 ## pan: command not found
 
 `pan install`, `pan sync`, `pan up` and `npx @overdeck/core` (which runs `pan serve`) each write a `pan`/`overdeck` exec shim to `~/.overdeck/cli-bin`, then add that directory to your shell's own PATH by appending one guarded line to a startup file. A terminal that was already open when this ran still has the old PATH — open a new terminal, or run `pan doctor` to check what it found instead of guessing.

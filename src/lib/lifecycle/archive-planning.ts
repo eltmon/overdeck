@@ -10,7 +10,7 @@
  *   3. Rotate previous archives to prevent overwrite
  */
 
-import { existsSync, readdirSync } from 'fs';
+import { existsSync } from 'fs';
 import { mkdir, cp, rename } from 'fs/promises';
 import { join, dirname } from 'path';
 import { exec } from 'child_process';
@@ -32,48 +32,14 @@ import {
   PAN_SPEC_FILENAME,
 } from '../pan-dir/index.js';
 import { findPrdAtStatus, canonicalPrdSubdir } from '../prd-locations.js';
-import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
 import type { LifecycleContext, StepResult, ArchiveOptions } from './types.js';
 import { stepOk, stepSkipped, stepFailed } from './types.js';
+// PAN-7108: split out so a read-only lookup doesn't drag this module's
+// child_process dependency into callers that only need the lookup.
+import { findAllWorkspacePaths, findWorkspacePath } from './workspace-lookup.js';
+export { findAllWorkspacePaths, findWorkspacePath };
 
 const execAsync = promisify(exec);
-
-/**
- * Find ALL workspace paths matching an issue across canonical and legacy
- * naming conventions. Returns every candidate that exists on disk, so callers
- * (especially teardown) can clean up drift where the same issue ended up with
- * both `feature-pan-XXXX` and `feature-XXXX` directories. Order is canonical
- * → legacy, so first-match callers still prefer the canonical form.
- */
-export function findAllWorkspacePaths(projectPath: string, issueLower: string): string[] {
-  // e.g. "pan-488" → "488" for legacy workspaces named feature-488
-  const numericSuffix = issueLower.replace(/^[a-z]+-/, '');
-  const workspaceRoot = join(projectPath, 'workspaces');
-  const slotWorkspaces = existsSync(workspaceRoot)
-    ? readdirSync(workspaceRoot).filter(name => name.startsWith(`feature-${issueLower}-slot-`)).map(name => join(workspaceRoot, name))
-    : [];
-  const candidates = [
-    join(projectPath, 'workspaces', `feature-${issueLower}`),
-    // Strike worktrees (`pan strike`) use the `-strike` suffix (PAN-1721)
-    join(projectPath, 'workspaces', `feature-${issueLower}-strike`),
-    join(projectPath, 'workspaces', `feature-${numericSuffix}`),
-    join(projectPath, 'workspaces', issueLower),
-    join(projectPath, '.worktrees', issueLower),
-    join(dirname(projectPath), `feature-${issueLower}`),
-    ...slotWorkspaces,
-  ];
-  // PAN-7003: teardown deletes what this returns; a worktree Overdeck does not own is never one.
-  return candidates.filter((p) => existsSync(p) && !isExternalReviewWorktree(p));
-}
-
-/**
- * Find the workspace path for an issue.
- * Checks multiple conventional locations, including legacy numeric-suffix naming.
- * Prefer findAllWorkspacePaths when cleaning up — this only returns the first match.
- */
-export function findWorkspacePath(projectPath: string, issueLower: string): string | null {
-  return findAllWorkspacePaths(projectPath, issueLower)[0] ?? null;
-}
 
 /**
  * Move PRD from active/ to completed/ directory.

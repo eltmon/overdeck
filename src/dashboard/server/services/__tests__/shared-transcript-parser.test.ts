@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({ stat: vi.fn(), job: vi.fn() }));
 vi.mock('node:fs/promises', () => ({ stat: mocks.stat }));
 vi.mock('../dashboard-db-task.js', () => ({ runDashboardDbJob: mocks.job }));
-import { sharedTranscriptParser, parseStateFromSnapshot } from '../shared-transcript-parser.js';
+import { OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS, sharedTranscriptParser, parseStateFromSnapshot } from '../shared-transcript-parser.js';
 import type { ParseResult } from '../conversation/types.js';
 import type { WorkLogEntry } from '@overdeck/contracts';
 
@@ -167,14 +167,59 @@ describe('shared transcript parser retained-character budget (PAN-5211)', () => 
 
   const message = (text: string) => ({ id: 'm', role: 'user' as const, text, createdAt: '2026-11-13T00:00:00.000Z' });
 
-  it('returns an over-cap result but dispatches again on the next call with an unchanged signature', async () => {
+  const MI = 1024 * 1024;
+
+  it('reuses an over-cap result for a viewer who reconnects while the file is unchanged (PAN-7155)', async () => {
     mocks.stat.mockResolvedValue({ dev: 9, ino: 9, size: 100, mtimeMs: 1 });
-    const huge = { messages: [message('h'.repeat(17 * 1024 * 1024))], workLog: [] };
-    mocks.job.mockResolvedValue(huge);
-    const parse = sharedTranscriptParser('codex');
+    const huge = { messages: [message('h'.repeat(17 * MI))], workLog: [] };
+    const grown = { messages: [message('g'.repeat(17 * MI))], workLog: [] };
+    mocks.job.mockResolvedValueOnce(huge).mockResolvedValue(grown);
+    const parse = sharedTranscriptParser('claude-initial');
 
     expect(await parse('/huge.jsonl')).toBe(huge);
     expect(await parse('/huge.jsonl')).toBe(huge);
+    expect(await parse('/huge.jsonl')).toBe(huge);
+    expect(mocks.job).toHaveBeenCalledTimes(1);
+
+    // Size, mtime and inode are each part of the signature.
+    for (const changed of [{ size: 101 }, { mtimeMs: 2 }, { ino: 10 }]) {
+      mocks.job.mockClear();
+      mocks.stat.mockResolvedValue({ dev: 9, ino: 9, size: 100, mtimeMs: 1, ...changed });
+      expect(await parse('/huge.jsonl')).toBe(grown);
+      expect(mocks.job).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('keeps ordinary snapshots when an over-cap result arrives', async () => {
+    mocks.stat.mockResolvedValue({ dev: 12, ino: 12, size: 100, mtimeMs: 1 });
+    mocks.job.mockResolvedValueOnce({ messages: [message('small')], workLog: [] })
+      .mockResolvedValueOnce({ messages: [message('h'.repeat(40 * MI))], workLog: [] });
+    const parse = sharedTranscriptParser('claude-initial');
+
+    await parse('/ordinary.jsonl');
+    await parse('/over-cap.jsonl');
+    await parse('/ordinary.jsonl');
+
+    expect(mocks.job).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops the oldest over-cap results past their own budget, and never keeps one larger than it', async () => {
+    mocks.stat.mockResolvedValue({ dev: 13, ino: 13, size: 100, mtimeMs: 1 });
+    mocks.job.mockImplementation(async (_operation: string, payload: { sessionFile: string }) => ({
+      messages: [message('h'.repeat(payload.sessionFile === '/giant.jsonl' ? OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS : 40 * MI))],
+      workLog: [],
+    }));
+    const parse = sharedTranscriptParser('claude-initial');
+
+    await parse('/first.jsonl');
+    await parse('/second.jsonl');
+    await parse('/giant.jsonl');
+    mocks.job.mockClear();
+
+    await parse('/second.jsonl');
+    expect(mocks.job).toHaveBeenCalledTimes(0);
+    await parse('/giant.jsonl');
+    await parse('/first.jsonl');
     expect(mocks.job).toHaveBeenCalledTimes(2);
   });
 
@@ -182,7 +227,7 @@ describe('shared transcript parser retained-character budget (PAN-5211)', () => 
     mocks.stat.mockResolvedValue({ dev: 11, ino: 11, size: 100, mtimeMs: 1 });
     const waiting = {
       messages: [], workLog: [],
-      unresolvedResults: new Map([['toolu_1', { isError: false, rawContent: [{ type: 'text', text: 'w'.repeat(17 * 1024 * 1024) }] }]]),
+      unresolvedResults: new Map([['toolu_1', { isError: false, rawContent: [{ type: 'text', text: 'w'.repeat(OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS) }] }]]),
     };
     mocks.job.mockResolvedValue(waiting);
     const parse = sharedTranscriptParser('claude-initial');
