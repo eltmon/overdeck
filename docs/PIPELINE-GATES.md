@@ -597,24 +597,34 @@ main's CI treat a commit without a decisive run as "keep looking," not
   where a candidate was built, and the green check itself is judged
   separately.
 
-#### CI job layout and runner cost (PAN-6765)
+#### CI job layout and runner cost (PAN-6765, PAN-7199)
 
 The repo is public, so it gets GitHub's free-tier concurrency of about 20
-jobs at once, which is roughly one full `CI` run. Measured on 2026-12-19
-(run 50429486879 on `main`), one run had 22 jobs and took 113 runner-minutes
-and 32 minutes of wall time, and `test-e2e` alone took 27.6 minutes: the
-frontend vitest subset (11.7 minutes) and the Command Deck Playwright spec
-(11.4 minutes) ran one after the other. They now run as two jobs side by
-side. `test-frontend` runs the frontend subset, the desktop suite and the
-resource-discovery benchmark. `test-e2e` keeps the Anywhere AC-1
-two-machine test and the Playwright spec. The `test` aggregator requires
-both. The split costs about 3 more runner-minutes per run (one more
-checkout, install and build) and cuts the critical path from ~28 to ~15
-minutes, so the run's wall time is set by the test shards and the bare-host
-jobs instead.
+jobs at once, which is roughly one full `CI` run. A run works in two stages:
+
+1. **`dist` builds once.** It runs `npm run build`, uploads every file the
+   build wrote as the `build-output` artifact, and packs the bare-host subject.
+   Jobs that need no build (`mobile-android`, `integrations`, `prompt-gate`,
+   `bare-host-changes`, `clean-install`) run beside it.
+2. **Every other job needs `dist`** and unpacks its output with
+   `.github/actions/restore-build` instead of building again. Add a job that
+   needs built files the same way. `clean-install` builds by itself, because
+   the clean build is what it tests.
+
+`build (22)` is a required check on main. It keeps the type check and the CLI
+smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
+skipped job. The bare-host jobs need only `dist`, so they do not wait for the
+type check (PAN-6111).
+
+`test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
+jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
+two-machine test) concluded `success`. `test-frontend (N/2)` runs the frontend
+subset in two shards; the first also runs the desktop suite and the
+resource-discovery benchmark. How the Playwright shards are balanced is in
+[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
-a path filter or a `needs:` condition: the aggregator requires each one to
+a path filter or an `if:` condition; only a failed `dist` skips them. The aggregator requires each one to
 conclude `success`, so a skipped job fails it, and DoD row 6 requires both
 names on main. The workflow-level `paths-ignore` must equal
 `BOOKKEEPING_PATH_GLOBS` in `cloister/bookkeeping-paths.ts`, so docs-only pushes
