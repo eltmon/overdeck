@@ -86,7 +86,7 @@ files to a later npm run; every failed request then answers this error with code
 
 ```bash
 pan restart
-# or, without pan installed:
+# or, when the CLI is not on your PATH:
 npx --yes @overdeck/core@latest restart
 ```
 

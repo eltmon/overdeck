@@ -67,9 +67,7 @@ To recover:
 
 A request to the dashboard, such as starting or forking a conversation, fails with:
 
-```
-The dashboard's files were replaced on disk after it started, so it can no longer load the code for this request. Restart the dashboard to fix it: run "pan restart", or "npx --yes @overdeck/core@latest restart" if pan is not installed. A restart that an agent starts waits for the operator's approval.
-```
+> The dashboard's files were replaced on disk after it started, so it can no longer load the code for this request. Restart the dashboard to fix it: run "pan restart", or "npx --yes @overdeck/core@latest restart" if pan is not installed. A restart that an agent starts waits for the operator's approval.
 
 The running dashboard loads parts of its code only when a request first needs them. If
 something replaced the installed package after the dashboard started (a later `npx`, an
@@ -82,7 +80,7 @@ Restart the dashboard to fix it:
 
 ```bash
 pan restart
-# or, without pan installed:
+# or, when the CLI is not on your PATH:
 npx --yes @overdeck/core@latest restart
 ```
 
