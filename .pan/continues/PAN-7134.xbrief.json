@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T05:52:34.140Z",
+  "updated": "2026-12-24T05:52:39.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -255,19 +255,58 @@
       "doneAt": "2026-12-24T05:52:30.400Z"
     },
     "activity-deck": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:52:31.400Z"
+      "claimedAt": "2026-12-24T05:52:31.400Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
     },
     "activity-pages": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:52:32.769Z"
+      "claimedAt": "2026-12-24T05:52:32.769Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
     },
     "appearance-picker": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:52:34.140Z"
+      "claimedAt": "2026-12-24T05:52:34.140Z",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-deck.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "activity-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
+    },
+    "appearance-picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:39.061Z"
     }
   },
   "agentModel": "claude-opus-5-6"
