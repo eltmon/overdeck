@@ -834,6 +834,7 @@ src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
 src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
 src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
+src/components/mobile/__tests__/MobileTokenRate.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
