@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:34:40.265Z",
+  "updated": "2026-12-24T04:34:41.640Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -69,6 +69,9 @@
       "claimedAt": "2026-12-24T04:30:22.569Z"
     },
     "outline-route": {
+      "status": "blocked"
+    },
+    "outline-claude-index": {
       "status": "blocked"
     }
   }
