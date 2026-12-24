@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { removeAbandonedTestRoots } from './helpers/abandoned-test-roots.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -25,6 +26,7 @@ function distEntryComplete(entryPath: string): boolean {
 }
 
 export default function setup() {
+  removeAbandonedTestRoots(tmpdir());
   const overdeckTestRoot = mkdtempSync(join(tmpdir(), 'pt-'));
   process.env.OVERDECK_TEST_HOME_ROOT = overdeckTestRoot;
   // PAN-7192: `os.tmpdir()` of every test is this folder, so what a test forgets

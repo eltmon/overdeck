@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { readClosingPullRequest, type ClosingPullRequest, type ClosingPullRequestDeps, type ClosingPullRequestRef } from '../../../../src/lib/lifecycle/dod-closing-pr.js';
+import { applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest, type ClosingPullRequestDeps, type ClosingPullRequestRef } from '../../../../src/lib/lifecycle/dod-closing-pr.js';
 import { checkMergedRow, checkReviewRow, checkTestsRow, evaluateDodGate } from '../../../../src/lib/lifecycle/dod-gate.js';
 import { BRANCH_ABSENT_MERGE_ERROR, dodRowResult } from '../../../../src/lib/lifecycle/dod.js';
 import { PR_READ_PAUSE_MS } from '../../../../src/lib/lifecycle/dod-pr-read.js';
@@ -267,5 +267,23 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
 
     expect((await evaluated).passed).toBe(true);
     expect(readClosing).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyFinishingMerge (PAN-7265)', () => {
+  const own = { status: 'pass', observed: 'PR #1 MERGED', mergedAt: '2026-12-24T05:00:00Z', mergeCommit: 'aaa' };
+  const read = (finishingMerge: { mergedAt: string; mergeCommit?: string } | undefined, row = own) => {
+    const merged = { ...row };
+    applyFinishingMerge({ issueId: 'PAN-1', projectPath: '/repo', finishingMerge }, merged);
+    return merged;
+  };
+
+  it('uses a later merge of a proven row, and nothing else', () => {
+    const later = { mergedAt: '2026-12-24T06:00:00Z', mergeCommit: 'bbb' };
+    expect(read(later)).toMatchObject({ ...later, observed: 'PR #1 MERGED; finished by a later merge at 2026-12-24T06:00:00Z' });
+    expect(read(undefined)).toEqual(own);
+    expect(read({ mergedAt: later.mergedAt })).toEqual(own);
+    expect(read({ mergedAt: own.mergedAt, mergeCommit: 'aaa' })).toEqual(own);
+    expect(read(later, { ...own, status: 'miss' })).toMatchObject({ mergeCommit: 'aaa' });
   });
 });

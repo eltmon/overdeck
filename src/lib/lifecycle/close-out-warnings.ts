@@ -4,8 +4,12 @@
  * work in the workspace that teardown deletes, and the conversations that stay
  * open because they are not finished. Warnings only: the operator decides.
  */
-import { loadCloisterConfig } from '../cloister/config.js';
+import { existsSync } from 'node:fs';
+
 import { Effect } from 'effect';
+
+import { loadCloisterConfig } from '../cloister/config.js';
+import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../project-repos.js';
 import { findWorkspacePath } from './archive-planning.js';
 import { readCloseOutHolds, type CloseOutHold } from './close-out-holds.js';
 import { unfinishedHandoffSuccessors } from './handoff-successors.js';
@@ -14,17 +18,22 @@ import type { LifecycleContext } from './types.js';
 
 export interface CloseOutWarningDeps {
   readHolds: (ctx: LifecycleContext) => Promise<CloseOutHold[]>;
-  /** The workspace folder close-out would delete, or null. */
-  deletedWorkspace: (ctx: LifecycleContext) => Promise<string | null>;
+  /** The repositories in the workspace folder close-out would delete: the folder itself, or each member's folder. */
+  deletedRepositories: (ctx: LifecycleContext) => Promise<string[]>;
   git: (args: string[], cwd: string) => Promise<string>;
   unfinishedConversations: (issueId: string) => Promise<Array<{ name: string; reason: string }>>;
 }
 
 const defaultDeps: CloseOutWarningDeps = {
   readHolds: readCloseOutHolds,
-  deletedWorkspace: async (ctx) => {
+  deletedRepositories: async (ctx) => {
     const config = await Effect.runPromise(loadCloisterConfig());
-    return config.close_out?.remove_workspace ?? true ? findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase()) : null;
+    const workspace = config.close_out?.remove_workspace ?? true ? findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase()) : null;
+    if (!workspace) return [];
+    // Host git is refused in the wrapper folder of a project with several repositories.
+    const repos = resolveProjectReposForIssue(ctx.issueId);
+    if ((repos?.length ?? 0) <= 1) return [workspace];
+    return computeWorkspaceRepoRoots(repos, ctx.issueId, workspace).map(({ dir }) => dir).filter((dir) => existsSync(dir));
   },
   git: worktreeGit,
   unfinishedConversations: unfinishedHandoffSuccessors,
@@ -42,10 +51,12 @@ export async function closeOutWarnings(ctx: LifecycleContext, issueClosed = fals
   const [holds, workspace, conversations] = await Promise.all([
     check('whether the issue is finished', async () => (issueClosed ? [] : await deps.readHolds(ctx)).map((hold) => hold.text)),
     check('the workspace', async () => {
-      const path = await deps.deletedWorkspace(ctx);
-      if (!path) return [];
-      const lost = [await uncommittedReason(path, deps.git), await unpushedReason(path, deps.git)];
-      return lost.filter((reason) => reason !== null).map((reason) => `the workspace ${path}, which close-out deletes, has ${reason}`);
+      const lost: string[] = [];
+      for (const path of await deps.deletedRepositories(ctx)) {
+        const reasons = [await uncommittedReason(path, deps.git), await unpushedReason(path, deps.git)].filter((reason) => reason !== null);
+        lost.push(...reasons.map((reason) => `the workspace ${path}, which close-out deletes, has ${reason}`));
+      }
+      return lost;
     }),
     check('the conversations of the issue', async () => (await deps.unfinishedConversations(ctx.issueId))
       .map(({ name, reason }) => `the conversation ${name} is not finished and stays open: ${reason}`)),

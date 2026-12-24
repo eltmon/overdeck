@@ -4908,6 +4908,15 @@ running is skipped and logged, never stacked.
       GitHub repo in `projects.yaml` (`gh issue list`, quota caller
       `close-out`, which a quota pause skips). Other trackers do not state
       the phase as a label, so their issues are closed out by hand.
+      Every 30 minutes also the open issues that a merged pull request of
+      **another** issue closes by reference (`Closes #7192` in the pull
+      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). The
+      branch of that pull request must name an issue of the same project, so
+      a registered repository that others run is never touched. An
+      issue with work of its own is left out: an epic, a label such as
+      `planned`, `in-progress` or `in-review`, or a workspace. All steps
+      below apply. The delay counts from the merge, and the close comment
+      names the pull request.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -4948,7 +4957,9 @@ running is skipped and logged, never stacked.
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
-        event). An issue with registered member projects, or adopted from an
+        event) or before someone reopened it. A reopen within 5 minutes after
+        the label `verifying-on-main` is the post-merge step's own and does
+        not count. An issue with registered member projects, or adopted from an
         existing pull request, is exempt: its member set says when it is
         complete.
       - Another pull request of the issue is open: its branch or title names
@@ -4959,7 +4970,7 @@ running is skipped and logged, never stacked.
         branch that was kept does not count.
       - One of these reads failed.
 
-      GitHub itself does not close these issues: a merge by the App's bot
+      GitHub itself closes none of these issues: a merge by the App's bot
       leaves the issues its pull request says it closes open. The App needs
       only `issues: read` (see `configuration/github-app.mdx`), and in this
       repository none of 221 such merges closed one.

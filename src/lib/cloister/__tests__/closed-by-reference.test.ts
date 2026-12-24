@@ -1,0 +1,78 @@
+/**
+ * PAN-7265. The real case: #7230, the pull request of PAN-7191, says "Closes
+ * #7192. Closes #7193. Part of #7191 and #7178". The app merged it, GitHub
+ * closed neither issue, and Overdeck looked only at PAN-7191.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests } from '../closed-by-reference.js';
+
+interface Ref { number: number; branch: string; state?: string; repository?: string }
+const issue = (number: number, refs: Ref[], labels: string[] = [], state = 'OPEN') => ({
+  number, state,
+  labels: { nodes: labels.map((name) => ({ name })) },
+  closedByPullRequestsReferences: {
+    nodes: refs.map(({ number: pr, branch, state = 'MERGED', repository = 'eltmon/overdeck' }) => ({
+      number: pr, state, mergedAt: '2026-12-24T06:41:15Z', headRefName: branch, repository: { nameWithOwner: repository },
+    })),
+  },
+});
+const PR_7230: Ref = { number: 7230, branch: 'feature/pan-7191' };
+const page = (nodes: unknown[], endCursor: string | null = null) => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: endCursor !== null, endCursor }, nodes } } });
+const overdeck = { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' };
+
+function deps(gh: (args: string[]) => Promise<string>, extra: { repos?: typeof overdeck[]; workspaces?: string[] } = {}) {
+  return { repos: () => extra.repos ?? [overdeck], gh, hasWorkspace: (id: string) => extra.workspaces?.includes(id) ?? false };
+}
+const ids = async (nodes: unknown[], workspaces?: string[]) =>
+  (await listClosedByReferenceIssues(0, deps(async () => page(nodes), { workspaces }))).map(({ issueId }) => issueId);
+
+beforeEach(resetClosedByReferenceForTests);
+
+describe('listClosedByReferenceIssues', () => {
+  it('finds both further issues of #7230, with their labels', async () => {
+    const found = await listClosedByReferenceIssues(0, deps(async () => page([
+      issue(7193, [PR_7230], ['performance']),
+      issue(7192, [PR_7230], ['performance']),
+    ])));
+    expect(found).toEqual([{ issueId: 'PAN-7193', labels: ['performance'] }, { issueId: 'PAN-7192', labels: ['performance'] }]);
+  });
+
+  it('leaves out an issue whose own branch delivered the pull request: its label decides', async () => {
+    expect(await ids([issue(7191, [PR_7230]), issue(5972, [{ number: 7245, branch: 'feature/pan-5972' }, PR_7230])])).toEqual([]);
+  });
+
+  it('leaves out an issue with work of its own', async () => {
+    const labelled = ['epic', 'verifying-on-main', 'planned', 'planning', 'in-planning', 'in-progress', 'in-review'];
+    expect(await ids([...labelled.map((label, n) => issue(100 + n, [PR_7230], [label])), issue(200, [PR_7230])], ['PAN-200'])).toEqual([]);
+  });
+
+  it("counts only a merged pull request of the issue's own repository", async () => {
+    expect(await ids([issue(1, [{ ...PR_7230, state: 'OPEN' }]), issue(2, [{ ...PR_7230, state: 'CLOSED' }]), issue(3, [{ ...PR_7230, repository: 'stranger/overdeck' }])])).toEqual([]);
+  });
+
+  it('leaves out work that Overdeck did not do, and an issue that was closed a moment ago', async () => {
+    const others = ['main', 'fix/scroll', 'feature/orc-12'].map((branch, n) => issue(300 + n, [{ number: 9, branch }]));
+    expect(await ids([...others, issue(310, [PR_7230], [], 'CLOSED')])).toEqual([]);
+  });
+
+  it('reads every page, and each repository once', async () => {
+    const gh = vi.fn(async (args: string[]) => (args.includes('after=p2') ? page([issue(2, [PR_7230])]) : page([issue(1, [PR_7230])], 'p2')));
+    const found = await listClosedByReferenceIssues(0, deps(gh, { repos: [overdeck, { ...overdeck, owner: 'Eltmon' }] }));
+    expect(found.map(({ issueId }) => issueId)).toEqual(['PAN-1', 'PAN-2']);
+    expect(gh).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips a repository that fails, and lists again only after half an hour', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const gh = vi.fn(async (args: string[]) => {
+      if (args.some((arg) => arg.includes('repo:eltmon/gone'))) throw new Error('HTTP 404');
+      return page([issue(1, [PR_7230])]);
+    });
+    const both = deps(gh, { repos: [{ owner: 'eltmon', repo: 'gone', prefix: 'GON' }, overdeck] });
+    expect(await listClosedByReferenceIssues(0, both)).toHaveLength(1);
+    expect(await listClosedByReferenceIssues(CLOSED_BY_REFERENCE_SCAN_MS - 1, both)).toEqual([]);
+    expect(await listClosedByReferenceIssues(CLOSED_BY_REFERENCE_SCAN_MS, both)).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+});
