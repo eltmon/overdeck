@@ -4620,6 +4620,14 @@ running is skipped and logged, never stacked.
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
+   Overdeck's own notes and the 5-minute cache only decide whether the tracker is
+   asked; it must say "closed" at that moment (`closed-issue-stop.ts`, PAN-7311).
+   No clear answer stops nothing, and the activity feed says so after an hour. An
+   agent with work in the last 10 minutes gets one line first, and the Flywheel
+   one; it is stopped at a pass at least 2 minutes later, and until then the
+   panes, containers and files of the issue stay. A `conv-*` session is never
+   stopped. In shadow mode the ticket stays open in the tracker, so this routine
+   stops nothing there; close-out stops the agents itself.
    It runs beside the patrol as a single-flight pass started by each tick
    and never awaited, so a long pass cannot delay the other routines
    (PAN-6066).

@@ -42,6 +42,7 @@ vi.mock('../../src/lib/activity-logger.js', async (original) => ({
   emitActivityEntry: () => undefined,
   emitActivityEntryOncePortable: async (entry: { message: string }) => { fake.feed.push(entry.message); return 'appended'; },
 }));
+vi.mock('../../src/lib/overdeck/issue-transitions.js', async (original) => ({ ...(await original<object>()), isOrphanedIssue: () => true, getIssueForCleanup: (id: string) => ({ identifier: id }) }));
 vi.mock('../../src/lib/workspace-manager/docker.js', async (original) => ({ ...(await original<object>()), teardownWorkspaceDockerByName: async () => ({ networkRemoved: true, steps: [] }) }));
 vi.mock('../../src/lib/agents/liveness.js', async (original) => ({ ...(await original<object>()), isAlive: async () => ({ alive: false, reason: 'no-session' }), isConfirmedDead: () => true }));
 
@@ -54,6 +55,8 @@ const { detachAndRemoveSlotWorkspace, runSwarmGitCommand } = await import('../..
 const { cleanupClosedIssueWorkspaces } = await import('../../src/lib/workspaces/closed-issue-workspaces.js');
 const { clearIssueClosedCache, confirmClosedForRemoval, isTrackerIssueClosed, readLiveTrackerIssueState } = await import('../../src/lib/cloister/issue-closed.js');
 const { workLostByRemoval } = await import('../../src/lib/workspaces/removal-guard.js');
+const { closeOut } = await import('../../src/lib/lifecycle/index.js');
+const { cleanupWorkspaceForIssue } = await import('../../src/lib/overdeck/workspace-hygiene.js');
 const { defaultHygieneRunner } = await import('../../src/lib/hygiene.js');
 const { _resetGitHubIssueWriteForTests } = await import('../../src/lib/tracker/github-issue-write.js');
 
@@ -167,6 +170,34 @@ describe('unsaved work is never deleted by itself (PAN-7304)', () => {
     mkdirSync(join(ws(), name, '..'), { recursive: true });
     writeFileSync(join(ws(), name), 'x\n');
     expect(await workLostByRemoval(ws(), 'LIN-1', 'merged')).toBeNull();
+  });
+
+  it.each(['-strike', '-slot-1'])('keeps a merged %s worktree with a commit on no branch, and removes it once a branch holds it (PAN-7311)', async (suffix) => {
+    const branch = suffix === '-strike' ? 'strike/lin-1' : 'feature/lin-1-slot-1';
+    landed(worktree(suffix, branch), branch);
+    git(ws(suffix), 'checkout', '-q', '--detach');
+    commit(ws(suffix), 'loose.txt');
+    expect(await workLostByRemoval(ws(suffix), 'LIN-1', 'judged')).toContain('1 commit(s) on no branch');
+    git(ws(suffix), 'branch', 'rescue');
+    expect(await workLostByRemoval(ws(suffix), 'LIN-1', 'judged')).toBeNull();
+  });
+
+  it('the clean-up of one workspace by hand answers with the reason instead (PAN-7311)', async () => {
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    writeFileSync(join(ws(), 'new.txt'), 'new\n');
+    const answer = await cleanupWorkspaceForIssue('LIN-1', { append: () => Effect.void, appendAsync: () => Effect.void } as never);
+    expect(answer.status).toBe(409);
+    expect(new TextDecoder().decode((answer.body as unknown as { body: Uint8Array }).body)).toMatch(/Kept the workspace: uncommitted changes in .*new\.txt.*pan workspace destroy LIN-1/);
+    expect(existsSync(join(ws(), 'new.txt'))).toBe(true);
+  });
+
+  it('close-out stops before any clean-up when the tracker does not answer (PAN-7311)', async () => {
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    fake.github = null;
+    const result = await Effect.runPromise(closeOut(ctx(), { abandonDisposition: { reason: 'test', by: 'operator' } }));
+    expect(result.success).toBe(false);
+    expect(result.steps.at(-1)).toMatchObject({ step: 'close-out:ticket', error: expect.stringContaining('gave no clear answer about LIN-1') });
+    expect(existsSync(join(ws(), 'work.txt'))).toBe(true);
   });
 
   it('close-out removes a workspace whose work is saved, and an explicit wipe removes any', async () => {
