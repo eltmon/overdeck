@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7353",
   "created": "2026-12-24T16:04:19.062Z",
-  "updated": "2026-12-24T16:04:19.062Z",
+  "updated": "2026-12-24T16:07:00.927Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "merge-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7353",
-      "claimedAt": "2026-12-24T16:04:19.062Z"
+      "claimedAt": "2026-12-24T16:04:19.062Z",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
     }
   }
 }
