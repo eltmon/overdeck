@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getAllActiveQueuesMock } = vi.hoisted(() => ({
+const { getAllActiveQueuesMock, state } = vi.hoisted(() => ({
   getAllActiveQueuesMock: vi.fn(),
+  state: { peer: false, draining: false },
 }));
+vi.mock('../../../../../src/lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => state.peer }));
+vi.mock('../../../../../src/lib/shutdown/drain-record.js', () => ({ isShutdownDrainingSync: () => state.draining }));
 
 vi.mock('../../../../../src/lib/overdeck/merge-sync.js', () => ({
   getAllActiveQueues: getAllActiveQueuesMock,
@@ -10,7 +13,10 @@ vi.mock('../../../../../src/lib/overdeck/merge-sync.js', () => ({
 
 import {
   resumeQueuedMerges,
+  MERGE_QUEUE_TICK_MS,
   setMergeQueueAdvanceHandler,
+  startMergeQueueTick,
+  stopMergeQueueTick,
 } from '../../../../../src/dashboard/server/services/merge-queue-service.js';
 
 describe('merge-queue-service', () => {
@@ -56,5 +62,38 @@ describe('merge-queue-service', () => {
     await resumeQueuedMerges();
 
     expect(advanceHandler).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-7238: after a restart three entries waited until the next `pan merge`.
+describe('startMergeQueueTick (PAN-7238)', () => {
+  const advanceHandler = vi.fn();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    Object.assign(state, { peer: false, draining: false });
+    setMergeQueueAdvanceHandler(advanceHandler);
+    getAllActiveQueuesMock.mockReturnValue([{ projectKey: 'pan', current: null, queue: ['PAN-1'], queueLength: 1 }]);
+  });
+  afterEach(() => {
+    stopMergeQueueTick();
+    vi.useRealTimers();
+  });
+
+  it('walks the queue at boot and then by itself', async () => {
+    await expect(startMergeQueueTick()).resolves.toBe(true);
+    expect(advanceHandler).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * MERGE_QUEUE_TICK_MS);
+    expect(advanceHandler).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts nothing while a shutdown drains, and never in a peer dashboard', async () => {
+    await startMergeQueueTick();
+    state.draining = true;
+    await vi.advanceTimersByTimeAsync(MERGE_QUEUE_TICK_MS);
+    expect(advanceHandler).toHaveBeenCalledTimes(1);
+    stopMergeQueueTick();
+    state.peer = true;
+    await expect(startMergeQueueTick()).resolves.toBe(false);
   });
 });

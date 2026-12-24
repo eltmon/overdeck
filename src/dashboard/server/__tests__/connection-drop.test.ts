@@ -17,6 +17,8 @@ import { Effect, Exit, Scope } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { atPath, onUpgrade } from '../upgrade-dispatcher.js';
+
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
 const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 const uncaught: Error[] = [];
@@ -185,11 +187,22 @@ describe('a dropped connection (PAN-7249)', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { client, closed } = await dial();
     const answer = new Promise<string>((resolve) => client.once('data', (chunk) => resolve(chunk.toString())));
-    client.write(upgrade('/ws/rpc', { Host: 'not a host' }));
+    onUpgrade(server, { name: 'throws', takes: atPath('/ws/throws'), handle: () => { throw new Error('handler bug'); } });
+    client.write(upgrade('/ws/throws'));
     expect(await answer).toMatch(/^HTTP\/1\.1 500 /);
     await closed;
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('[connection-guard]'), expect.any(Error));
     logged.mockRestore();
+    await assertAlive();
+  });
+
+  it.each(['/ws/rpc', '/ws/terminal?session=x', '/ws/nobody', '//'])('answers an upgrade of %s with a malformed Host header', async (path) => {
+    const { client, closed } = await dial();
+    const answer = new Promise<string>((resolve) => client.once('data', (chunk) => resolve(chunk.toString())));
+    client.write(upgrade(path, { Host: 'not a host' }));
+    expect(await answer).toMatch(/^HTTP\/1\.1 \d{3} /);
+    client.end();
+    await closed;
     await assertAlive();
   });
 

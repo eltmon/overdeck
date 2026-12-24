@@ -44,6 +44,13 @@ event without a listener is an uncaught exception, so every socket needs a liste
   catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
   the socket it names, not a normal event.
 
+**Crash record** (PAN-7249): an error that ends the dashboard is written to dashboard.log as
+`[crash] <time> <cause> ended Overdeck <version> (pid, uptime):` with its stack, and to
+`~/.overdeck/last-crash.json` (`crash-record.ts`). Both writes are synchronous, because the process is
+ending. The next start puts the time, version and cause in the activity feed and then removes the
+file. A killed process and one that runs out of memory leave no record, and neither does one that ends
+because nothing reads its stdout or stderr any more, as when the desktop app quits.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
@@ -66,6 +73,13 @@ cap, bounds the memory of idle worker isolates (PAN-6437).
 - `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
   CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
   `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
+
+The server has one `upgrade` listener (`upgrade-dispatcher.ts`, PAN-7249). A raw WebSocket handler
+registers a named route with `onUpgrade(server, { name, takes, handle })`. The first route that takes
+the request is the only code that sees the socket; every other upgrade goes to Effect's handler, or
+gets a 503 while that one is not attached yet. The MCP relay guard is the first route, so no other
+handler sees a relay socket. Declare each new route in `RAW_NODE_HANDLERS` (`route-auth-policy.ts`), in
+the same order. Do not add an `upgrade` listener or replace `server.on` for upgrades.
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).

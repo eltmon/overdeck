@@ -17,6 +17,9 @@ import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
  */
 export type ActivityAudience = "feed" | "timeline" | "diagnostic"
 
+/** PAN-7259: opens the id of the entry that says why automatic close-out leaves a merged issue open. */
+export const CLOSE_OUT_HOLD_ACTIVITY_PREFIX = "auto-close-out-hold:"
+
 /** A row stored before PAN-6732, or with an unknown value, is diagnostic (D-5). */
 export function audienceOf(entry: { readonly audience?: unknown } | null | undefined): ActivityAudience {
   const audience = entry?.audience

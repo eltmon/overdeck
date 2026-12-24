@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { PostHog } from 'posthog-node';
 import type { TelemetryEventName, TelemetryPropertiesFor } from '@overdeck/contracts';
-import { describeDroppedConnection, isDroppedConnectionError, trackSockets, watchPipes } from '../dropped-connection.js';
+import { describeDroppedConnection, isDroppedConnectionError, isOwnOutputError, trackSockets, watchPipes } from '../dropped-connection.js';
 import { packageRoot } from '../paths.js';
 import { resolveTelemetryEnabled } from './config.js';
 import { getOrCreateInstallId } from './install-id.js';
@@ -47,6 +47,26 @@ export type TelemetryExceptionAction =
   | 'uncaught_exception'
   | 'unhandled_rejection';
 
+/** PAN-7249: what ended the process. `detail` is the stack, or the inspected value when it is not an Error. */
+export interface FatalReport {
+  readonly at: string;
+  readonly cause: 'uncaught_exception' | 'unhandled_rejection';
+  readonly version: string;
+  readonly uptimeSeconds: number;
+  readonly pid: number;
+  readonly message: string;
+  readonly detail: string;
+  /** True when the process ends only because nothing reads its stdout or stderr any more: an end, not a crash. */
+  readonly outputClosed: boolean;
+}
+
+export interface ProcessExceptionHooks {
+  /** A dropped connection that nothing handled was caught and logged; the process goes on. */
+  onDroppedConnection?: (error: NodeJS.ErrnoException) => void;
+  /** The process is about to end. Runs before the report is written to stderr; it must be synchronous. */
+  onFatal?: (report: FatalReport) => void;
+}
+
 export interface TelemetryExceptionContext {
   action: TelemetryExceptionAction;
 }
@@ -81,7 +101,7 @@ export class AnalyticsService {
   /** When the last survived errors came, newest last; see `MAX_SURVIVED_ERRORS`. */
   private readonly survivedAt: number[] = [];
   /** PAN-7249: set by `installProcessExceptionHandlers`; the handlers then outlive `shutdown()`. */
-  private processOwner: { onDroppedConnection?: (error: NodeJS.ErrnoException) => void } | undefined;
+  private processOwner: ProcessExceptionHooks | undefined;
 
   constructor(
     private readonly clientType: AnalyticsClientType,
@@ -195,10 +215,10 @@ export class AnalyticsService {
   /**
    * PAN-7249: attach the process exception handlers now and for good, whether or not telemetry is on.
    * A dropped connection that no listener handled is logged and reported to `onDroppedConnection`, and
-   * the process goes on; every other error is written to stderr and ends the process, as before.
+   * the process goes on; every other error goes to `onFatal` and stderr and ends the process.
    */
-  installProcessExceptionHandlers(onDroppedConnection?: (error: NodeJS.ErrnoException) => void): void {
-    this.processOwner = { onDroppedConnection };
+  installProcessExceptionHandlers(hooks: ProcessExceptionHooks = {}): void {
+    this.processOwner = hooks;
     trackSockets();
     this.attachProcessExceptionHandlers();
   }
@@ -248,10 +268,24 @@ export class AnalyticsService {
     this.fatalExceptionInFlight = true;
     process.exitCode = 1;
     try {
-      const detail = error instanceof Error
-        ? error.stack ?? `${error.name}: ${error.message}`
-        : inspect(error);
-      process.stderr.write(`${detail}\n`);
+      const report: FatalReport = {
+        at: new Date().toISOString(),
+        cause: action,
+        version: getOverdeckVersion(),
+        uptimeSeconds: Math.round(process.uptime()),
+        pid: process.pid,
+        message: error instanceof Error ? `${error.name}: ${error.message}` : inspect(error),
+        detail: error instanceof Error
+          ? error.stack ?? `${error.name}: ${error.message}`
+          : inspect(error),
+        outputClosed: isOwnOutputError(error),
+      };
+      try {
+        this.processOwner?.onFatal?.(report);
+      } catch {
+        // The report below must be written whatever the hook does.
+      }
+      process.stderr.write(`[crash] ${report.at} ${action} ended Overdeck ${report.version} (pid ${report.pid}, up ${report.uptimeSeconds} s):\n${report.detail}\n`);
     } catch {
       // Local logging failure must not prevent the bounded fatal flush and exit.
     }

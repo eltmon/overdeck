@@ -59,10 +59,11 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
   const step = run?.step ?? car.step;
   const notes = run?.notes ?? car.notes;
   const shown = { ...car, step };
+  const waitsFor = car.state === 'merging' && run?.waiting ? run.notes : null;
 
   const cancel = useMutation({
     mutationFn: () => deleteJson(`/api/merge-train/auto-merge/${encodeURIComponent(car.issueId)}`),
-    onSuccess: () => { toast.success(`Cancelled the auto-merge of ${car.issueId}`); invalidate(); },
+    onSuccess: () => { toast.success(`Cancelled the merge of ${car.issueId}`); invalidate(); },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Cancel failed'),
   });
   const retry = useMutation({
@@ -75,6 +76,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
     onSuccess: (data) => {
       const first = data.outcomes?.[0];
       if (first?.result === 'merged') toast.success(`Merged ${first.issueId} to main`);
+      else if (first?.result === 'queued') toast.info(`${first.issueId}: ${first.reason}`);
       else toast.warning(`${first?.issueId ?? car.issueId} did not merge: ${first?.reason ?? 'unknown'}`);
       invalidate();
     },
@@ -90,7 +92,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
   };
 
   let action: ReactNode = null;
-  if (car.state === 'cooldown') {
+  if (car.state === 'cooldown' || waitsFor) {
     action = (
       <button type="button" className={ACTION_CLASS} disabled={cancel.isPending} onClick={() => cancel.mutate()} data-testid={`car-cancel-${car.issueId}`}>
         {cancel.isPending ? 'Cancelling…' : 'Cancel'}
@@ -134,7 +136,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
           <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">{car.issueId}</span>
           <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={car.title}>{car.title}</span>
         </button>
-        <CarStatusPill car={shown} />
+        <CarStatusPill car={shown} waitsFor={waitsFor} />
         {action}
       </div>
       {expanded && (

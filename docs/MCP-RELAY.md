@@ -60,7 +60,7 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | --- | --- |
 | `src/lib/config-yaml/mcp-config.ts`, `src/lib/mcp/public-mcp.ts`, `public-mcp-write.ts` | `mcp.public.relay: { enabled, hostname }`; the hostname is lowercased and kept only when it matches `RELAY_HOSTNAME_RE`. `isPublicIngressOpen('relay')` holds when `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname all hold. `savePublicMcpRelay` writes the block; enabling also sets `mcp.public.enabled: true`. |
 | `src/dashboard/server/public-ingress.ts` | The relay socket tag (`markRelaySocket`) and `publicIngressOf`, which reads the tag before any header. |
-| `src/dashboard/server/relay-ingress-guard.ts` | `setupRelayIngressGuard`, the first raw Node handler: every upgrade on a relay socket gets 403 and reaches no other upgrade listener. |
+| `src/dashboard/server/relay-ingress-guard.ts` | `setupRelayIngressGuard`, the first upgrade route (`upgrade-dispatcher.ts`): every upgrade on a relay socket gets 403 and reaches no other handler. |
 | `src/lib/mcp/relay/client-hello.ts` | `readClientHello`: SNI and ALPN from the first bytes (at most 16 KiB and 64 records). |
 | `src/lib/mcp/relay/tls-ingress.ts` | `acceptRelayStream` and the certificate slot. |
 | `src/lib/mcp/relay/tunnel-client.ts` | `RelayTunnelClient`, `resolveRelayControlUrl`, `defaultRelaySocketFactories`. |

@@ -33,6 +33,7 @@ const {
   AUTO_CLOSE_OUT_MAX_PER_PASS,
   AUTO_CLOSE_OUT_RETRY_MS,
   AUTO_CLOSE_OUT_SCAN_INTERVAL_MS,
+  CLOSE_OUT_HOLD_REPOST_MS,
   __resetAutoCloseOutPatrolForTests,
   autoCloseOutVerifiedIssues,
 } = await import('../auto-close-out-patrol.js');
@@ -98,6 +99,7 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     })),
     workspacePath: vi.fn(() => workspace),
     checkDeploy: vi.fn(async () => row('deploy', 8, 'pass', `build contains merge ${MERGE_COMMIT.slice(0, 8)}`)),
+    readHolds: vi.fn(async () => []),
     runCloseOut: vi.fn(async (ctx: LifecycleContext) => passedCloseOut(ctx.issueId)),
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
@@ -159,7 +161,7 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.notifyClosed).toHaveBeenCalledWith(ISSUE);
     expect(actions).toContain(`auto-close-out: closed out ${ISSUE}`);
     expect(deps.checkDeploy).toHaveBeenCalledTimes(1); // the journal entry answers later scans
-    expect(deps.readMerge).toHaveBeenCalledTimes(1); // a merge is read once per issue
+    expect(deps.readMerge).toHaveBeenCalledTimes(2); // once per issue, and once more just before close-out
     expect(posted.size).toBe(0);
   });
 
@@ -432,5 +434,52 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     vi.advanceTimersByTime(AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
     await pass(deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the delay again when a later pull request finished the issue (PAN-7259)', async () => {
+    const readMerge = vi.fn(async () => ({ mergedAt: new Date(MERGED_AT).toISOString() }));
+    const deps = makeDeps({ readMerge, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) });
+    at(10);
+    await pass(deps);
+    readMerge.mockResolvedValue({ mergedAt: new Date(MERGED_AT + 60 * MINUTE).toISOString() });
+    at(61);
+    await pass(deps);
+    at(100);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+    at(121);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('posts why an issue is held when the reasons change, also back, and again before the entry expires (PAN-7259)', async () => {
+    const part = { kind: 'partial' as const, text: '#7 merged without closing it' };
+    const open = { kind: 'open-pr' as const, text: 'pull request #8 of the issue is still open' };
+    const readHolds = vi.fn(async () => [part] as Awaited<ReturnType<AutoCloseOutDeps['readHolds']>>);
+    const deps = makeDeps({ readHolds, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) });
+    const messages = () => [...posted.values()].map(({ message }) => message.replace(/^.* open: /, ''));
+
+    at(61);
+    await pass(deps);
+    at(95);
+    await pass(deps);
+    expect(messages()).toEqual([part.text]);
+    __resetAutoCloseOutPatrolForTests(); // a deacon restart
+    at(130);
+    await pass(deps);
+    expect(messages()).toEqual([part.text]);
+
+    readHolds.mockResolvedValue([part, open]);
+    at(165);
+    await pass(deps);
+    readHolds.mockResolvedValue([part]);
+    at(200);
+    await pass(deps);
+    expect(messages()).toEqual([part.text, `${part.text}; ${open.text}`, part.text]);
+
+    vi.advanceTimersByTime(CLOSE_OUT_HOLD_REPOST_MS);
+    await pass(deps);
+    expect(messages()).toHaveLength(4);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
   });
 });

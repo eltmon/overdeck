@@ -100,6 +100,8 @@ export interface PrFacts {
   mergeable: boolean | null;
   mergeableState: string | null;
   checks: ChecksVerdict;
+  /** PAN-7238: how many checks on the head have not finished. GitHub only. */
+  pendingChecks?: number;
   /** PAN-5637: read from a member repo that declares `ci: none`; `none` checks pass (`checksPass`). */
   ciNone?: boolean;
   /** PAN-6070: a GitLab MR's head pipeline as `glab mr view` reports it; the automatic merge-set gate reads it. */
@@ -252,6 +254,14 @@ function summarizeStatusCheckRollup(
   if (failed) return 'red';
   if (pending) return 'pending';
   return 'green';
+}
+
+/** PAN-7238: the checks that make {@link summarizeStatusCheckRollup} answer `pending`. */
+function countPendingChecks(rollup: IssuePullRequestData['statusCheckRollup'] | null | undefined): number {
+  return (rollup ?? []).filter((check) => {
+    const status = normalize(check.status);
+    return (status && status !== 'COMPLETED') || ['PENDING', 'EXPECTED'].includes(normalize(check.state));
+  }).length;
 }
 
 /** PAN-3965: the verdict over only the CI test job's checks. */
@@ -434,6 +444,7 @@ function gitHubFacts(
     mergeable: mergeable === 'MERGEABLE' ? true : mergeable === 'CONFLICTING' ? false : null,
     mergeableState: pr.mergeable ? pr.mergeable.toLowerCase() : null,
     checks: summarizeStatusCheckRollup(pr.statusCheckRollup),
+    pendingChecks: countPendingChecks(pr.statusCheckRollup),
     testChecks: summarizeTestChecks(pr.statusCheckRollup),
     checkFailures: listFailedChecks(pr.statusCheckRollup),
     testCheckFailures: listFailedTestChecks(pr.statusCheckRollup),

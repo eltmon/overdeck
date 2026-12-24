@@ -114,6 +114,12 @@ describe('deriveNarrative', () => {
     expect(model.headline).toBe('Shipped — this change is on main')
   })
 
+  it('says why a merged issue stays open, and still names a waiting question (PAN-7259)', () => {
+    const held = { hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' as const }, ci: undefined, plan: undefined, workRunning: false, closeOutHold: { text: 'Held: #7 merged without closing it', details: 'Run pan close.' } }
+    expect(deriveNarrative(held)).toEqual({ headline: 'Merged, but the issue is not finished', next: 'Held: #7 merged without closing it. Run pan close.', needsYou: false })
+    expect(deriveNarrative({ ...held, asked: true })).toMatchObject({ next: 'Held: #7 merged without closing it. Run pan close. A question is waiting for you.', needsYou: true })
+  })
+
   // PAN-7108 (WI-14, issue-page-both-facts.ac2/ac4): the merged branch names
   // the ticket's own status instead of assuming Overdeck will close it.
   it('ac2: names the ticket and says nothing needs you once Overdeck closed it out', () => {

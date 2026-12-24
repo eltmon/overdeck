@@ -46,4 +46,12 @@ describe('shipMergeBatch (PAN-1691 ship UAT candidate / merge next N)', () => {
   it('returns empty for an empty batch', async () => {
     expect(await shipMergeBatch([], deps({}))).toEqual([]);
   });
+
+  it('reports a queued merge as queued, never as merged, and goes on (PAN-7238)', async () => {
+    const merge = async (id: string) => (id === 'PAN-1' ? { ok: true as const, queued: 'Queued for merge: waits for the checks of #7' } : { ok: true as const });
+    expect(await shipMergeBatch(['PAN-1', 'PAN-2'], { merge })).toEqual([
+      { issueId: 'PAN-1', result: 'queued', reason: 'Queued for merge: waits for the checks of #7' },
+      { issueId: 'PAN-2', result: 'merged' },
+    ]);
+  });
 });
