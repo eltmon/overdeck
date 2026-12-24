@@ -9,9 +9,11 @@
  *
  * Queueing and retries live in `composerUploads.ts`.
  */
+import { bucketRequestStatus, type TelemetryRequestStatus } from '@overdeck/contracts';
 import { attachmentEndpoint } from './attachmentEndpoint';
 import { inferAttachmentMime, type AttachmentKind } from './attachmentTypes';
 import { isNativeShell } from './nativeShell';
+import { reportRequestFailure } from './requestFailures';
 
 export const UPLOAD_STALL_MS = 15_000;
 
@@ -96,15 +98,25 @@ export async function uploadAttachmentOnce(
     if (total > 0) onProgress(Math.min(100, Math.floor((sent / total) * 100)));
   };
 
+  const native = isNativeShell();
+  const url = `${attachmentEndpoint(key)}/upload-image`;
+  // The phone's `fetch` is observed already; a user's own cancel is not a failure.
+  const reportFailure = (status: TelemetryRequestStatus) => {
+    if (!native) reportRequestFailure(url, 'POST', status);
+  };
+
   let reply: HttpReply;
   try {
     arm();
-    const post = isNativeShell() ? postWithFetch : postWithXhr;
-    const url = `${attachmentEndpoint(key)}/upload-image`;
+    const post = native ? postWithFetch : postWithXhr;
     reply = await Promise.race([post(url, formData, attempt.signal, onBytes), aborted]);
   } catch {
-    if (!attempt.signal.aborted) throw new UploadError('connection', 'The connection to Overdeck was lost');
+    if (!attempt.signal.aborted) {
+      reportFailure('network');
+      throw new UploadError('connection', 'The connection to Overdeck was lost');
+    }
     if ((attempt.signal.reason as DOMException).name === 'TimeoutError') {
+      reportFailure('timeout');
       throw new UploadError('stalled', 'No progress for 15 seconds');
     }
     throw new UploadError('cancelled', 'The upload was cancelled');
@@ -115,6 +127,7 @@ export async function uploadAttachmentOnce(
 
   const body = parseJson(reply.text);
   if (reply.status < 200 || reply.status > 299) {
+    if (reply.status >= 400) reportFailure(bucketRequestStatus(reply.status));
     throw new UploadError('http', stringField(body, 'error') ?? `The server answered ${reply.status}`, reply.status);
   }
   const path = stringField(body, 'path');

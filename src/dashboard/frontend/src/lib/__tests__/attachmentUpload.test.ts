@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UploadError, uploadAttachmentOnce } from '../attachmentUpload';
+import { installRequestFailureObserver, reportRequestFailure } from '../requestFailures';
 import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr';
+
+vi.mock('../requestFailures', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../requestFailures')>();
+  return { ...actual, reportRequestFailure: vi.fn(actual.reportRequestFailure) };
+});
 
 const file = new File(['png-bytes'], 'shot.png', { type: 'image/png' });
 
@@ -18,6 +24,7 @@ function start(signal: AbortSignal = new AbortController().signal) {
 beforeEach(() => {
   vi.useFakeTimers();
   FakeUploadXhr.instances = [];
+  vi.mocked(reportRequestFailure).mockClear();
   vi.stubGlobal('XMLHttpRequest', FakeUploadXhr);
 });
 
@@ -158,5 +165,45 @@ describe('uploadAttachmentOnce in the phone app', () => {
     expect(state.error).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(state.error?.kind).toBe('stalled');
+    expect(reportRequestFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe('telemetry for browser uploads', () => {
+  const report = vi.fn();
+  let uninstall: () => void;
+
+  beforeEach(() => {
+    report.mockClear();
+    const target = { fetch: vi.fn() as unknown as typeof fetch, location: { host: 'overdeck.localhost' } };
+    uninstall = installRequestFailureObserver({ client: 'desktop', target, report });
+  });
+
+  afterEach(() => uninstall());
+
+  it('reports a stall once, as a timeout', async () => {
+    start();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', status: 'timeout' }));
+  });
+
+  it.each([
+    ['network', (xhr: FakeUploadXhr) => xhr.fail()],
+    ['500', (xhr: FakeUploadXhr) => xhr.respond(500, '')],
+  ])('reports %s', async (status, end) => {
+    end(start().xhr);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ status }));
+  });
+
+  it("reports nothing for a user's own cancel", async () => {
+    const controller = new AbortController();
+    const { state } = start(controller.signal);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.error?.kind).toBe('cancelled');
+    expect(report).not.toHaveBeenCalled();
   });
 });
