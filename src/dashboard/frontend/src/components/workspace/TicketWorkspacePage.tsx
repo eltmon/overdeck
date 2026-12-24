@@ -21,7 +21,7 @@ import { CheckCircle2, ChevronLeft, ExternalLink, GitMerge, Plus, Search } from 
 import { formatCost } from '../../lib/displayCurrency';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
-import { useDashboardStore } from '../../lib/store';
+import { useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { AddRepositoryPanel, useIssueMembers } from '../issue-detail/AddMemberRepository';
@@ -157,6 +157,12 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
   const membersFailed = !isPending && data == null;
   const response = (data ?? { issueId, home: null }) as MemberChangesResponse;
   const derivedPr = useDashboardStore((state) => state.derivedIssueStateByIssueId[issueId.toUpperCase()]?.pr) as HomePrFacts | undefined;
+  const derived = useDerivedIssueState(issueId.toUpperCase());
+  // PAN-7108: the tracker's own status, from the derived state the issue page
+  // already reads. Correct for all three trackers, unlike issue.rawTrackerState
+  // (Rally-only on some badges) or issue.status (Overdeck's own "Verifying"
+  // projection for a merged, open ticket).
+  const trackerStatus = derived?.ticket?.status ?? issue?.rawTrackerState ?? issue?.status;
   const listed = [...(response.members ?? [])].sort((a, b) => Number(b.isHome) - Number(a.isHome));
   // An ordinary ticket has no membership record: its one row is the workspace's own branch and PR.
   const homeKey = response.home ?? workspace.projectId ?? null;
@@ -196,7 +202,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
             <div className="text-[12px] text-muted-foreground">
               <span className="font-mono-ui text-foreground">{issueId}</span>
               <span> · {tracker === 'the tracker' ? 'Tracker' : tracker}</span>
-              {issue?.status ? <span> · {issue.status}</span> : null}
+              {trackerStatus ? <span> · {trackerStatus}</span> : null}
             </div>
             <h1 className="mt-1 text-[26px] font-medium leading-tight tracking-tight text-foreground">{title}</h1>
             <p data-testid="ticket-workspace-summary" className="mt-1 font-mono-ui text-[12px] text-muted-foreground">{summary}</p>
@@ -220,7 +226,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
               </p>
             ) : null}
             {!isPending && !membersFailed && prCount > 0 ? (
-              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={issue?.status} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
+              <MergeStatusPanel issueId={issueId} tracker={tracker} trackerStatus={trackerStatus} ownsStatus={response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members)} members={members} landed={landed} required={required} response={response} />
             ) : null}
             {!isPending && !membersFailed ? (
               <section aria-label="Repositories" className="space-y-2">
@@ -268,7 +274,7 @@ export function TicketWorkspacePage({ workspace, onBack, headerActions, gather =
             <TicketConversationsPanel issueId={issueId} members={members} />
             <FactsPanel
               rows={[
-                { label: `${tracker === 'the tracker' ? 'Tracker' : tracker} status`, value: issue?.status ?? 'Unknown' },
+                { label: `${tracker === 'the tracker' ? 'Tracker' : tracker} status`, value: trackerStatus ?? 'Unknown' },
                 { label: 'Assignee', value: issue?.assignee?.name ?? 'Unassigned' },
                 { label: 'Home project', value: <span className="font-mono-ui">{homeKey ?? 'Unknown'}</span> },
                 { label: 'Projects', value: <span className="font-mono-ui">{Math.max(members.length, 1)}</span> },

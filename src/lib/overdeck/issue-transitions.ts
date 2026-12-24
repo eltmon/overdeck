@@ -13,7 +13,7 @@ import { getGitHubConfig, getRallyConfig } from '../../dashboard/server/services
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../../dashboard/server/services/agent-projection.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
-import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
@@ -555,9 +555,10 @@ export function reopenIssueTransition(options: {
     let newState = reopenToVerifying ? 'Verifying on Main' : 'In Progress';
     let issueIdentifier = id;
 
-    // PAN-6979: decided once, before the lifecycle runs: a gathered ticket on Jira, Linear or Rally
-    // keeps its tracker status, so neither the cache nor the answer may claim a tracker move.
-    const trackerKept = trackerOwnsTicketStatus(id);
+    // PAN-7108/PAN-6979: decided once, before the lifecycle runs, by the one rule (trackerOwnsStatus)
+    // that covers both a per-project status_owner: tracker setting and a ticket gathered from
+    // existing PRs, so neither the cache nor the answer may claim a tracker move.
+    const trackerKept = trackerOwnsStatus(id);
     yield* lifecycle.transitionTo(id, targetState).pipe(Effect.catch(() => Effect.void));
 
     if (issueSource === 'jira') {
@@ -654,7 +655,7 @@ export function reopenIssueTransition(options: {
     return jsonResponse({
       success: true,
       message: trackerKept
-        ? `Issue ${id} reopened in Overdeck. ${trackerOwnsStatusMessage(issueIdentifier)}.`
+        ? `Issue ${id} reopened in Overdeck. ${ticketStatusKeptReason(issueIdentifier)}.`
         : `Issue ${id} reopened and moved to ${newState}`,
       trackerStatusKept: trackerKept,
       issueId: issueIdentifier,
@@ -750,12 +751,15 @@ export function moveIssueStatus(options: {
 
     try { issueDataService.patchIssue(id, { status: displayStatus, canonicalStatus: targetStatus }); } catch { /* non-fatal */ }
 
+    const kept = syncToTracker && trackerOwnsStatus(id);
     return jsonResponse({
       success: true,
-      message: `Issue ${id} moved to ${targetStatus}`,
+      message: kept
+        ? `Issue ${id} moved to ${targetStatus} in Overdeck; its ticket status was left to the tracker`
+        : `Issue ${id} moved to ${targetStatus}`,
       issueId: id,
       newStatus: targetStatus,
-      syncToTracker,
+      syncToTracker: kept ? false : syncToTracker,
       shadowState: shadowResult,
     });
   });

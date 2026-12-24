@@ -1,0 +1,210 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
+import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
+import {
+  setProjectStatusOwner,
+  StatusOwnerUnsupportedError,
+  trackerOwnsStatus,
+} from '../../../../src/lib/tracker/status-owner.js';
+
+// PAN-7108: the one policy that decides whether Overdeck or the tracker owns a ticket's status.
+describe('status-owner', () => {
+  beforeEach(() => {
+    mkdirSync(OVERDECK_HOME, { recursive: true });
+    saveProjectsConfig({ projects: {} });
+  });
+
+  afterEach(() => {
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+  });
+
+  function writeProjects(yaml: string) {
+    writeFileSync(PROJECTS_CONFIG_FILE, yaml, 'utf-8');
+  }
+
+  describe('trackerOwnsStatus', () => {
+    it('is true for a Jira project set to status_owner: tracker', () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+    status_owner: tracker
+`);
+      expect(trackerOwnsStatus('JIR-1')).toBe(true);
+    });
+
+    it('is true for a Linear project set to status_owner: tracker', () => {
+      writeProjects(`
+projects:
+  linearApp:
+    name: Linear App
+    path: /p/linear
+    tracker: linear
+    issue_prefix: MIN
+    status_owner: tracker
+`);
+      expect(trackerOwnsStatus('MIN-1')).toBe(true);
+    });
+
+    it('is true for a Rally project set to status_owner: tracker', () => {
+      writeProjects(`
+projects:
+  rallyApp:
+    name: Rally App
+    path: /p/rally
+    tracker: rally
+    issue_prefix: RAL
+    rally_project: /project/822404704163
+    status_owner: tracker
+`);
+      expect(trackerOwnsStatus('RAL-1')).toBe(true);
+    });
+
+    it('is false when status_owner is unset', () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+`);
+      expect(trackerOwnsStatus('JIR-1')).toBe(false);
+    });
+
+    it('is false for a GitHub project even with status_owner: tracker', () => {
+      writeProjects(`
+projects:
+  ghApp:
+    name: GitHub App
+    path: /p/gh
+    github_repo: acme/gh-app
+    issue_prefix: GH
+    status_owner: tracker
+`);
+      expect(trackerOwnsStatus('GH-1')).toBe(false);
+    });
+
+    it('is false for tracker: linear with a github_repo, even with status_owner: tracker', () => {
+      writeProjects(`
+projects:
+  hybridApp:
+    name: Hybrid App
+    path: /p/hybrid
+    tracker: linear
+    github_repo: acme/hybrid-app
+    issue_prefix: HYB
+    status_owner: tracker
+`);
+      expect(trackerOwnsStatus('HYB-1')).toBe(false);
+    });
+
+    it('is false for an issue whose prefix matches no registered project', () => {
+      expect(trackerOwnsStatus('ZZZ-1')).toBe(false);
+    });
+  });
+
+  describe('setProjectStatusOwner', () => {
+    it('writes status_owner: tracker for a Jira project', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+`);
+      await setProjectStatusOwner('jiraApp', 'tracker');
+      expect(trackerOwnsStatus('JIR-1')).toBe(true);
+    });
+
+    // status-owner-policy.ac3: the raw YAML itself carries the key, and nothing else moves.
+    it('ac3: the raw YAML gets status_owner: tracker, with every other field unchanged', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+`);
+      await setProjectStatusOwner('jiraApp', 'tracker');
+      const raw = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      expect(raw).toMatch(/status_owner:\s*tracker/);
+      expect(raw).toMatch(/name:\s*Jira App/);
+      expect(raw).toMatch(/path:\s*\/p\/jira/);
+      expect(raw).toMatch(/issue_prefix:\s*JIR/);
+    });
+
+    it('removes status_owner when set to overdeck', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+    status_owner: tracker
+`);
+      await setProjectStatusOwner('jiraApp', 'overdeck');
+      expect(trackerOwnsStatus('JIR-1')).toBe(false);
+    });
+
+    // status-owner-policy.ac3: the raw YAML's status_owner key is gone, not merely falsy.
+    it('ac3: the raw YAML has no status_owner key at all once removed', async () => {
+      writeProjects(`
+projects:
+  jiraApp:
+    name: Jira App
+    path: /p/jira
+    tracker: jira
+    issue_prefix: JIR
+    status_owner: tracker
+`);
+      await setProjectStatusOwner('jiraApp', 'overdeck');
+      const raw = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      expect(raw).not.toMatch(/status_owner/);
+      expect(raw).toMatch(/name:\s*Jira App/);
+    });
+
+    it('throws StatusOwnerUnsupportedError naming GitHub for a GitHub project, leaving projects.yaml unwritten', async () => {
+      writeProjects(`
+projects:
+  ghApp:
+    name: GitHub App
+    path: /p/gh
+    github_repo: acme/gh-app
+    issue_prefix: GH
+`);
+      await expect(setProjectStatusOwner('ghApp', 'tracker')).rejects.toThrow(StatusOwnerUnsupportedError);
+      await expect(setProjectStatusOwner('ghApp', 'tracker')).rejects.toThrow(/GitHub/);
+      expect(trackerOwnsStatus('GH-1')).toBe(false);
+    });
+
+    // status-owner-policy.ac4: GitLab is refused the same way GitHub is, and nothing is written.
+    it('ac4: throws StatusOwnerUnsupportedError naming GitLab for a GitLab project, leaving projects.yaml unwritten', async () => {
+      writeProjects(`
+projects:
+  glApp:
+    name: GitLab App
+    path: /p/gl
+    tracker: gitlab
+    gitlab_repo: acme/gl-app
+    issue_prefix: GL
+`);
+      const before = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
+      await expect(setProjectStatusOwner('glApp', 'tracker')).rejects.toThrow(StatusOwnerUnsupportedError);
+      await expect(setProjectStatusOwner('glApp', 'tracker')).rejects.toThrow(/GitLab/);
+      expect(trackerOwnsStatus('GL-1')).toBe(false);
+      expect(readFileSync(PROJECTS_CONFIG_FILE, 'utf-8')).toBe(before);
+    });
+
+    it('throws for an unknown project key', async () => {
+      await expect(setProjectStatusOwner('nope', 'tracker')).rejects.toThrow('Unknown project: nope');
+    });
+  });
+});

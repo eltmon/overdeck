@@ -205,6 +205,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
 import { mergeTrainLanesRouteLayer } from './routes/merge-train-lanes.js';
@@ -594,6 +595,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   eventsRouteLayer,
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
+  projectsStatusOwnerRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,

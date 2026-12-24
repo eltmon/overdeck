@@ -52,7 +52,8 @@ export type PipelineJournalEntryType =
   | 'members.adopted'
   | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
   | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted'
-  | 'close-out.deploy-observed'
+  | 'close-out.deploy-observed' | 'close-out.completed'
+  | 'reopen.reset'
   | 'release.accepted';
 
 export interface PipelineJournalEntry {
