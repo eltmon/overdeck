@@ -140,7 +140,15 @@ export function XBriefFullscreen() {
   if (editing) {
     return (
       <Suspense fallback={<div role="status">Opening xBRIEF…</div>}>
-        <DocumentEditor key={issueId} issueId={issueId} onClose={() => setEditing(false)} />
+        <DocumentEditor
+          key={issueId}
+          issueId={issueId}
+          onClose={() => setEditing(false)}
+          onMoved={() => {
+            setEditing(false);
+            closeXbriefViewer();
+          }}
+        />
       </Suspense>
     );
   }

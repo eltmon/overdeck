@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspacePlanQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useDashboardStore } from '../../lib/store';
 import { XBriefFullscreen } from './XBriefFullscreen';
 import type { XBriefDocument, XBriefInspectionPolicy } from './types';
+
+const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastMock }));
 
 // Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
 await import('./document/DashboardDocument');
@@ -109,6 +112,46 @@ describe('XBriefFullscreen', () => {
     fireEvent.keyDown(host, { key: 'Escape' });
     expect(await screen.findByTestId('xbrief-viewer')).toBeInTheDocument();
     expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');
+  });
+
+  describe('Edit a copy in its own window (PAN-7200)', () => {
+    async function openCopy() {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ source: JSON.stringify(doc) })));
+      useDashboardStore.getState().openXbriefViewer('PAN-3231');
+      renderViewer();
+      fireEvent.click(screen.getByRole('button', { name: 'Edit a copy' }));
+      const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
+      await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+      return within(host.shadowRoot as unknown as HTMLElement);
+    }
+
+    it('opens the copy editor and closes full screen', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+      const copy = await openCopy();
+      fireEvent.click(copy.getByRole('button', { name: 'Open in its own window' }));
+      const { searchParams } = new URL(String(open.mock.calls[0]![0]), 'http://localhost');
+      expect(JSON.parse(searchParams.get('plan')!)).toEqual({ issue: 'PAN-3231', view: 'copy' });
+      expect(useDashboardStore.getState().xbriefViewerIssueId).toBeNull();
+      // The next plan opens in full screen, not in the editor.
+      act(() => useDashboardStore.getState().openXbriefViewer('PAN-3231'));
+      expect(screen.getByTestId('xbrief-viewer')).toBeInTheDocument();
+      open.mockRestore();
+    });
+
+    it('opens nothing over an edited copy, and keeps the edit', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+      const copy = await openCopy();
+      fireEvent.click(copy.getByRole('button', { name: 'Edit item' }));
+      fireEvent.change(copy.getByLabelText('Title'), { target: { value: 'Mine' } });
+      fireEvent.click(copy.getByRole('button', { name: 'Apply changes' }));
+      fireEvent.click(copy.getByRole('button', { name: 'Open in its own window' }));
+      expect(open).not.toHaveBeenCalled();
+      expect(toastMock.error).toHaveBeenCalledWith(
+        'Export your edited copy, or choose Review edits and Reset draft, before opening it in a new window.',
+      );
+      expect(copy.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+      open.mockRestore();
+    });
   });
 
   it('renders the shared List, DAG, and Raw viewer in a focused modal dialog', () => {

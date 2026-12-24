@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Toaster } from 'sonner';
 import { NewBuildBanner } from '../NewBuildBanner';
+import DashboardDocument from './document/DashboardDocument';
 import XBriefFile from './XBriefFile';
 import type { PlanTarget } from './planWindow';
 
@@ -16,6 +17,8 @@ export default function PlanWindowPage({ target }: { target: PlanTarget | null }
       <div className="min-h-0 flex-1">
         {target && 'file' in target ? (
           <XBriefFile inWindow target={{ path: target.file }} onClose={() => window.close()} />
+        ) : target?.view === 'copy' ? (
+          <DashboardDocument issueId={target.issue} />
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
             This plan link is not valid.
