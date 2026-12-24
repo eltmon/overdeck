@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T01:55:49.082Z",
+  "updated": "2026-12-24T01:55:49.823Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -105,6 +105,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7160",
       "claimedAt": "2026-12-24T01:55:49.082Z"
+    },
+    "upload-telemetry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T01:55:49.823Z"
     }
   }
 }
