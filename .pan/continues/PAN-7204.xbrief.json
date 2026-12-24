@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:34:41.640Z",
+  "updated": "2026-12-24T04:35:15.826Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -73,6 +73,11 @@
     },
     "outline-claude-index": {
       "status": "blocked"
+    },
+    "marks-logic": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T04:35:15.825Z"
     }
   }
 }
