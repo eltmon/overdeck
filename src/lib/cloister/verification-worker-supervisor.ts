@@ -1,7 +1,9 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { basename, join } from 'node:path';
 
+import { withConcurrencyLimit } from '../concurrency.js';
 import { loadConfigSync } from '../config-yaml/load.js';
 import { getOverdeckHome, packageRoot } from '../paths.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
@@ -47,6 +49,7 @@ export type WorkerState = {
 };
 
 const POLL_MS = 250;
+const STATE_READ_CONCURRENCY = 16;
 const MAX_RUN_MS = 65 * 60 * 1000;
 const WORKER_EXIT_POLL_MS = 50;
 const WORKER_EXIT_GRACE_MS = 1_000;
@@ -89,7 +92,15 @@ async function killWorkerProcessGroup(pid: number): Promise<boolean> {
 
 export function readVerificationWorkerState(issueId: string): WorkerState | null {
   try {
-    const parsed = JSON.parse(readFileSync(statePath(issueId), 'utf8')) as Partial<WorkerState>;
+    return parseWorkerState(readFileSync(statePath(issueId), 'utf8'), issueId);
+  } catch {
+    return null;
+  }
+}
+
+function parseWorkerState(content: string, issueId: string): WorkerState | null {
+  try {
+    const parsed = JSON.parse(content) as Partial<WorkerState>;
     if (
       typeof parsed.issueId !== 'string' || parsed.issueId.toUpperCase() !== issueId.toUpperCase()
       || !Number.isInteger(parsed.pid)
@@ -125,36 +136,34 @@ export function isVerificationWorkerActive(issueId: string): boolean {
  * waiter consumed. An `error` result is never adopted. PAN-4622: a consumed
  * pass whose review dispatch is still owed is listed too.
  */
-export function listAdoptableVerificationWorkers(logPrefix: string): WorkerState[] {
+export async function listAdoptableVerificationWorkers(logPrefix: string): Promise<WorkerState[]> {
   const root = join(getOverdeckHome(), 'verification-workers');
   let entries: string[];
   try {
-    entries = readdirSync(root);
+    entries = await readdir(root);
   } catch {
     return [];
   }
-  const adoptable: WorkerState[] = [];
-  for (const entry of entries) {
-    let issueId: unknown;
+  // PAN-7176: over a thousand folders at a start, so nothing on this path reads synchronously.
+  const found = await withConcurrencyLimit(entries.map((entry) => async (): Promise<WorkerState | null> => {
+    let state: WorkerState | null;
     try {
-      issueId = (JSON.parse(readFileSync(join(root, entry, 'state.json'), 'utf8')) as { issueId?: unknown }).issueId;
+      const content = await readFile(join(root, entry, 'state.json'), 'utf8');
+      const { issueId } = JSON.parse(content) as { issueId?: unknown };
+      if (typeof issueId !== 'string' || basename(verificationWorkerDir(issueId)) !== entry) return null;
+      state = parseWorkerState(content, issueId);
     } catch {
-      continue;
+      return null;
     }
-    if (typeof issueId !== 'string' || basename(verificationWorkerDir(issueId)) !== entry) continue;
-    const state = readVerificationWorkerState(issueId);
-    if (!state || state.logPrefix !== logPrefix) continue;
-    const finished = existsSync(state.resultPath);
-    if (!finished && isProcessAlive(state.pid)) {
-      adoptable.push(state);
-    } else if (finished && !state.resultConsumedAt) {
-      const result = readResult(state.resultPath);
-      if (result && result.outcome !== 'error') adoptable.push(state);
-    } else if (finished && state.dispatchOwed && readResult(state.resultPath)?.outcome === 'passed') {
-      adoptable.push(state);
-    }
-  }
-  return adoptable;
+    if (!state || state.logPrefix !== logPrefix) return null;
+    const finished = await access(state.resultPath).then(() => true, () => false);
+    if (!finished) return isProcessAlive(state.pid) ? state : null;
+    if (state.resultConsumedAt && !state.dispatchOwed) return null;
+    const result = await readFile(state.resultPath, 'utf8').then((content) => JSON.parse(content) as VerificationRunnerOutcome).catch(() => null);
+    if (!state.resultConsumedAt) return result && result.outcome !== 'error' ? state : null;
+    return result?.outcome === 'passed' ? state : null;
+  }), STATE_READ_CONCURRENCY);
+  return found.filter((state): state is WorkerState => state !== null);
 }
 
 /**

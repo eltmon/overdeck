@@ -23,7 +23,7 @@ vi.mock('fs/promises', async (importOriginal) => {
   };
 });
 
-import { _resetAgentStateReadCacheForTests, listAgentStatesAsync } from '../../../../src/lib/agents/agent-state-read.js';
+import { _resetAgentStateReadCacheForTests, listAgentStatesAsync, listAgentStatesSync } from '../../../../src/lib/agents/agent-state-read.js';
 
 let home: string;
 let previousHome: string | undefined;
@@ -100,5 +100,32 @@ describe('listAgentStatesAsync cache (PAN-6440)', () => {
     first!.status = 'mutated';
     const [second] = await listAgentStatesAsync();
     expect(second?.status).toBe('running');
+  });
+});
+
+describe('one parse for both lists (PAN-7176)', () => {
+  const agent = (over: Record<string, unknown> = {}) => ({ id: 'agent-pan-1', issueId: 'PAN-1', role: 'work', model: 'm', status: 'running', startedAt: 'x', workspace: '/w', ...over });
+
+  it('does not read a file again that the synchronous list has parsed', async () => {
+    writeState('agent-pan-1', agent());
+    const first = listAgentStatesSync();
+    expect(await listAgentStatesAsync()).toEqual(first);
+    expect(first.map((state) => state.id)).toEqual(['agent-pan-1']);
+    expect(fsReads.readFile).toBe(0);
+  });
+
+  it('returns the new content of a file that changed after the synchronous read', async () => {
+    writeState('agent-pan-1', agent());
+    listAgentStatesSync();
+    writeState('agent-pan-1', agent({ model: 'another-model' }));
+    expect((await listAgentStatesAsync())[0]?.model).toBe('another-model');
+    expect(listAgentStatesSync()[0]?.model).toBe('another-model');
+  });
+
+  it('keeps its own object when a caller changes a returned state', async () => {
+    writeState('agent-pan-1', agent());
+    listAgentStatesSync()[0]!.model = 'changed by a caller';
+    expect((await listAgentStatesAsync())[0]?.model).toBe('m');
+    expect(listAgentStatesSync()[0]?.model).toBe('m');
   });
 });
