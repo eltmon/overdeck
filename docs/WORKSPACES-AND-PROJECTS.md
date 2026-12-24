@@ -1023,6 +1023,9 @@ repository that no project registers keeps the key `owner/repo#12`.
 - `mentions`: names the key only in its body or in a commit message.
 - `leftOut`: the operator said that it does not belong to the ticket.
 
+`found`, `mentions` and `leftOut` carry the pull request's `author`, null when
+the forge gave none.
+
 An answer moves a pull request from `found` or `mentions` to `pullRequests` or
 `leftOut`. The row decides, not the search: a confirmed one counts right after
 a restart, and also when its title no longer names the key. Its checks and
@@ -1055,6 +1058,11 @@ first row that matches wins. "Open" and "merged" mean counting pull requests.
 | 12 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
 | 13 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
 | 14 | `not-started` | None of these. | `Not started` |
+
+Row 8 is one rule, `isReadyToMerge`. Each listed pull request that meets it
+also has `ready: true`, a loose one too, so the page can offer Merge per pull
+request. A wait does not change `ready`: the ticket is `blocked` (row 4) and its
+pull request can still be ready.
 
 A closed pull request, and one that could not be read, match no row.
 What could not be read is `unknown`, never passing. The epic's own `finished`

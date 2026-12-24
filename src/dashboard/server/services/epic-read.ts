@@ -31,7 +31,7 @@ import type {
 
 import { createPromiseConcurrencyLimiter, withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { epicTicketSubject, parseEpicKey, type EpicKey } from '../../../lib/epics/epic-key.js';
-import { epicCounts, epicSignal, epicTicketState } from '../../../lib/epics/epic-state.js';
+import { epicCounts, epicSignal, epicTicketState, isReadyToMerge } from '../../../lib/epics/epic-state.js';
 import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
@@ -217,7 +217,7 @@ function pairsOf(tickets: readonly EpicTicket[], attachmentIds: ReadonlySet<numb
   for (const { key, pullRequests, found, mentions } of tickets) {
     const attached = pullRequests.flatMap(({ itemId, url, repository, number, title, state, headRef }): EpicMention[] =>
       (itemId !== undefined && attachmentIds.has(itemId) && state !== 'unknown'
-        ? [{ url, repository, number, title: title ?? '', state, headRef: headRef ?? '', matchedBy: [] }] : []));
+        ? [{ url, repository, number, title: title ?? '', state, headRef: headRef ?? '', author: null, matchedBy: [] }] : []));
     for (const pr of [...found, ...mentions, ...attached]) {
       const ref = pullRequestRefOf(pr.url);
       if (ref) pairs.set(epicPairKey(subjectOf(key), ref), pr);
@@ -482,7 +482,8 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         if (attachedRefs.has(id)) continue;
         listed.add(id);
         const mention: EpicMention = {
-          url: pr.url, repository: source.repository, number: pr.number, title: pr.title, state: pr.state, headRef: pr.headRef, matchedBy: pr.matchedBy,
+          url: pr.url, repository: source.repository, number: pr.number, title: pr.title, state: pr.state, headRef: pr.headRef, author: pr.author,
+          matchedBy: pr.matchedBy,
         };
         if (pr.matchedBy.includes('branch') || pr.matchedBy.includes('title')) found.push({ ...mention, confirmed: false });
         else mentions.push(mention);
@@ -501,7 +502,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       const find = finds.get(target!);
       leftOut.push({
         ...pullRequestPreview(target!, snapshot),
-        ...(find ? { title: find.title, state: find.state, headRef: find.headRef } : {}),
+        ...(find ? { title: find.title, state: find.state, headRef: find.headRef, author: find.author ?? snapshot?.author ?? null } : {}),
         itemId,
       });
     }));
@@ -563,7 +564,11 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     const children = read.children.map((child, index) => {
       const { pullRequests, found, mentions, leftOut } = lists[index]!;
       return ticketOf(child, read.tracker, states, {
-        pullRequests: pullRequests.map((pr) => ({ ...pr, waits: waits.get(pullRequestId(pr.url)) ?? [] })),
+        pullRequests: pullRequests.map((pr) => ({
+          ...pr,
+          waits: waits.get(pullRequestId(pr.url)) ?? [],
+          ...(isReadyToMerge(pr, states.derived.get(child.key)?.state === 'ready') ? { ready: true as const } : {}),
+        })),
         found,
         mentions: mentions.filter((pr) => !attachedIds.has(pullRequestId(pr.url))),
         leftOut,

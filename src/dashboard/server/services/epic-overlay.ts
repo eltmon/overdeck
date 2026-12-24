@@ -6,7 +6,7 @@
  */
 import type { EpicAttachedPullRequest, EpicPullRequest, EpicTicket, EpicWait } from '@overdeck/contracts';
 
-import { loosePullRequestState } from '../../../lib/epics/epic-state.js';
+import { isReadyToMerge, loosePullRequestState } from '../../../lib/epics/epic-state.js';
 import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import type { StoredEpicItem, StoredSnapshot } from '../../../lib/overdeck/epic-items.js';
 import { textNamesTicket } from '../../../lib/tickets/ticket-key.js';
@@ -75,6 +75,6 @@ export function looseAttachments(
   return overlay.attachments.filter(({ ref }) => !countedBy.has(ref)).map(({ id, ref, author, pullRequest }) => {
     const own = waits.get(ref) ?? [];
     const { state, text } = loosePullRequestState({ ...pullRequest, waiting: own.some((wait) => !wait.done) });
-    return { id, author, pullRequest: { ...pullRequest, itemId: id, waits: own }, state, stateText: text };
+    return { id, author, pullRequest: { ...pullRequest, itemId: id, waits: own, ...(isReadyToMerge(pullRequest, false) ? { ready: true as const } : {}) }, state, stateText: text };
   });
 }
