@@ -41,7 +41,7 @@ export function ResetIssueButton({ issueId, variant, issue, onClick }: ResetIssu
         <button
           onClick={handleClick}
           disabled={isPending}
-          className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground transition-colors disabled:opacity-50"
+          className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-destructive/40 text-destructive hover:bg-destructive hover:text-[color:var(--destructive-ink,var(--destructive-foreground))] transition-colors disabled:opacity-50"
           title={TOOLTIP}
         >
           {isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}

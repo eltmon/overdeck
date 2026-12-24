@@ -75,7 +75,7 @@
   word-break: break-all;
 }
 
-:global([data-theme='broadsheet']) .title {
+:global([data-theme]:not([data-theme='ledger'])) .title {
   --display-lg-size: 32px;
   --display-lg-leading: 1.15;
 }
@@ -502,7 +502,7 @@
     font-size: 19px;
   }
 
-  :global([data-theme='broadsheet']) .title {
+  :global([data-theme]:not([data-theme='ledger'])) .title {
     --display-lg-size: 28px;
   }
 }
@@ -604,7 +604,7 @@
     right: 4px;
   }
 
-  :global([data-theme='broadsheet']) .title {
+  :global([data-theme]:not([data-theme='ledger'])) .title {
     --display-lg-size: 24px;
   }
 }

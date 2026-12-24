@@ -63,7 +63,7 @@ export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpen
         title="Settings"
         aria-label="Settings"
         aria-current={activeTab === 'settings' ? 'page' : undefined}
-        className={`${ICON_BUTTON} ${activeTab === 'settings' ? 'bg-accent text-foreground' : ''}`}
+        className={`${ICON_BUTTON} ${activeTab === 'settings' ? 'selected-fill' : ''}`}
       >
         <Settings aria-hidden className="h-4 w-4" />
       </button>
@@ -79,7 +79,7 @@ export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpen
           title="Bots"
           aria-label="Bots"
           aria-current={activeTab === 'bots' ? 'page' : undefined}
-          className={`${ICON_BUTTON} ${activeTab === 'bots' ? 'bg-accent text-foreground' : ''}`}
+          className={`${ICON_BUTTON} ${activeTab === 'bots' ? 'selected-fill' : ''}`}
         >
           <Bot aria-hidden className="h-4 w-4" />
         </button>

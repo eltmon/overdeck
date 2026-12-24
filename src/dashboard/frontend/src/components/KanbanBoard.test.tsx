@@ -1810,14 +1810,14 @@ describe('CompactChildCard', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={true} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('does not apply selected primitive state when isSelected is false', () => {
     const child = createMockChild();
     const { container } = render(<CompactChildCard issue={child} agents={[]} isSelected={false} />);
     const el = container.querySelector('[data-component="issue-card"]');
-    expect(el).not.toHaveClass('ring-2', 'ring-warning/70');
+    expect(el).not.toHaveClass('ring-2', '[--tw-ring-color:var(--selection-rail,rgb(59_130_246_/_0.5))]');
   });
 
   it('shows agent pulse dot when agent is running', () => {

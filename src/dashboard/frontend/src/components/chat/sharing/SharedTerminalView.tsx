@@ -11,7 +11,7 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 
-import { useColorTheme } from '../../../hooks/useColorTheme';
+import { useTerminalPalette } from '../../../hooks/useTerminalPalette';
 import { useTheme } from '../../../hooks/useTheme';
 
 export type TerminalWatch = (listener: (payload: TerminalPayload) => void) => () => void;
@@ -30,7 +30,7 @@ function resolveMonoFontFamily(): string {
 
 export function SharedTerminalView({ watch }: { watch: TerminalWatch }) {
   const isDark = useTheme((s) => s.resolvedTheme) !== 'light';
-  const palette = useColorTheme((s) => s.terminalPalette(isDark ? 'dark' : 'light'));
+  const palette = useTerminalPalette(isDark ? 'dark' : 'light');
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   const hostRef = useRef<HTMLDivElement>(null);

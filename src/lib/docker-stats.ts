@@ -8,6 +8,7 @@ import { ChildProcess } from 'effect/unstable/process';
 import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
 
 import { noteHostToolSpawnFailed, resolveHostTool } from './host-tools.js';
+import { execFileRead, spawnHelperPid } from './spawn-helper/client.js';
 
 export interface ContainerStats {
   id: string;
@@ -157,6 +158,8 @@ function parseNetIO(s: string): { in: number; out: number } {
  */
 export type DockerCommandResult = { ok: true; stdout: string } | { ok: false };
 
+const DOCKER_MAX_BUFFER = 64 * 1024 * 1024;
+
 // Run a docker subcommand and return its stdout. A missing docker binary
 // spawns nothing (PAN-5168) and is an empty success: no Docker, no containers.
 export function runDockerCommand(
@@ -165,6 +168,16 @@ export function runDockerCommand(
 ): Effect.Effect<DockerCommandResult, never, ChildProcessSpawner> {
   const docker = resolveHostTool('docker');
   if (docker === null) return Effect.succeed({ ok: true, stdout: '' });
+  // PAN-7253: the server's polls start in the spawn helper while one runs.
+  if (spawnHelperPid() !== null) {
+    return Effect.promise(() => execFileRead(docker, args, { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: DOCKER_MAX_BUFFER }).then(
+      ({ stdout }): DockerCommandResult => ({ ok: true, stdout }),
+      (error: unknown): DockerCommandResult => {
+        noteHostToolSpawnFailed('docker', error);
+        return { ok: false };
+      },
+    ));
+  }
   return Effect.gen(function* () {
     const handle = yield* ChildProcess.make(docker, [...args], { stderr: 'ignore' });
     const chunks: Uint8Array[] = [];

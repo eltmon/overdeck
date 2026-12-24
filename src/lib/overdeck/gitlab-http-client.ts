@@ -31,18 +31,15 @@
  * - Every request goes through the rate-limit gate (PAN-5824): a 429, or an active
  *   pause, throws `GitLabRateLimitedError` and never falls back to `glab`.
  */
-import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { parse } from 'yaml';
 
 import { gitLabCall, GitLabRateLimitedError, recordGitLabBudget, recordGitLabRefusal } from '../gitlab-quota/gate.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { withRequestLimit } from '../time-limit.js';
-
-const execFileAsync = promisify(execFile);
 
 export const REQUEST_TIMEOUT_MS = 20_000;
 const TRANSPORT_BACKOFF_MS = 60_000;
@@ -203,7 +200,7 @@ export async function resolveGitLabRepoTarget(repoDir: string): Promise<GitLabTa
   let target: GitLabTarget | null = null;
   let answered = true;
   try {
-    const { stdout } = await execFileAsync('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
+    const { stdout } = await execFileRead('git', ['config', '--get-regexp', '^remote\\..*\\.url$'], {
       cwd: repoDir, encoding: 'utf-8', timeout: 5_000,
     });
     const urls = stdout.split('\n').map((line) => line.trim().split(/\s+/)[1]).filter((url): url is string => Boolean(url));

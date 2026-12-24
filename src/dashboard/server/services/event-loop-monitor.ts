@@ -22,6 +22,7 @@ import {
   formatChildSpawnCallers,
   formatChildSpawnCounts,
   startChildSpawnCounter,
+  takeHelperStarts,
   stopChildSpawnCounter,
   takeChildSpawnCallers,
   takeChildSpawnCounts,
@@ -47,6 +48,8 @@ export interface EventLoopDelaySample {
   windowMs: number;
   /** Child processes started in this window, by source (PAN-6151). */
   childSpawns: ChildSpawnCounts;
+  /** How many of them the spawn helper started, so without a fork of this process (PAN-7253). */
+  helperStarts: number;
   /** The window's busiest spawn callers, most first (PAN-6174). */
   childSpawnCallers: ChildSpawnCaller[];
 }
@@ -87,6 +90,7 @@ const EMPTY_SAMPLE: EventLoopDelaySample = {
   sampledAt: null,
   windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
   childSpawns: emptyChildSpawnCounts(),
+  helperStarts: 0,
   childSpawnCallers: [],
 };
 
@@ -174,6 +178,7 @@ export function sampleEventLoopDelay(
     sampledAt: now().toISOString(),
     windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
     childSpawns: (deps.takeChildSpawnCounts ?? takeChildSpawnCounts)(),
+    helperStarts: takeHelperStarts(),
     childSpawnCallers: (deps.takeChildSpawnCallers ?? takeChildSpawnCallers)(),
   };
 
