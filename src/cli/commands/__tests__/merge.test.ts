@@ -90,6 +90,12 @@ describe('merge CLI', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('says that a merge waiting in the queue was cancelled (PAN-7238)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await mergeCancelCommand('pan-7176', vi.fn(async () => new Response(JSON.stringify({ queued: true, remainingActionable: 0 }))) as never);
+    expect(log).toHaveBeenCalledWith('Cancelled the waiting merge of PAN-7176');
+  });
+
   it('registers pan merge cancel <id>', () => {
     const program = new Command();
     registerMergeCommands(program);

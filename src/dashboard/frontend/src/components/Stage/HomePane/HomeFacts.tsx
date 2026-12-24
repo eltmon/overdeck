@@ -44,6 +44,8 @@ function inReviewSub(prNumbers: readonly number[]): string {
 export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
+  /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
+  needsYouGap?: 'waiting' | 'failed'
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed' }
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
@@ -93,15 +95,17 @@ function Fact({ label, value, valueText = String(value), word, caption, captionN
 
 const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' : 'text-muted-foreground')
 
-function needsYouFact({ here, outside }: ProjectNeedsYou): Omit<FactProps, 'label' | 'onClick'> {
+function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap']): Omit<FactProps, 'label' | 'onClick'> {
   const elsewhere = `${outside} outside this project`
+  // PAN-7255: what is known shows at once; "+" says that there may be more.
+  const missing = gap && (gap === 'waiting' ? 'not complete, still being read' : 'not complete, could not be read')
   if (here.length === 0) {
-    return { value: 0, word: 'need you', caption: outside > 0 ? elsewhere : 'nothing waiting', color: 'text-muted-foreground' }
+    return { value: missing ? '0+' : 0, word: 'need you', caption: missing ?? (outside > 0 ? elsewhere : 'nothing waiting'), color: 'text-muted-foreground' }
   }
   const { ask } = here[0]!
   return {
-    value: here.length,
-    word: here.length === 1 ? 'needs you' : 'need you',
+    value: missing ? `${here.length}+` : here.length,
+    word: here.length === 1 && !missing ? 'needs you' : 'need you',
     caption: outside > 0 ? `and ${elsewhere}` : ask,
     detail: outside > 0 ? `${ask}, and ${elsewhere}` : ask,
     dotClass: 'bg-state-needs-you',
@@ -145,6 +149,7 @@ function QuietPart({ label, onClick, children }: { label: string; onClick: () =>
 export function HomeFacts({
   agents,
   needsYou,
+  needsYouGap,
   inReview,
   changes,
   spend,
@@ -159,7 +164,7 @@ export function HomeFacts({
   const { formatCost } = useMoneyFormat()
   const money = (usd: number) => formatCost(usd, { mode: 'compact' })
 
-  if (isQuiet({ agents, needsYou, inReview, changes })) {
+  if (!needsYouGap && isQuiet({ agents, needsYou, inReview, changes })) {
     return (
       <p role="group" aria-label="Project facts" className={styles.quiet}>
         All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
@@ -203,7 +208,7 @@ export function HomeFacts({
         color={zeroMuted(agents.count)}
         onClick={onAgents}
       />
-      <Fact label="Needs you" {...needsYouFact(needsYou)} onClick={onNeedsYou} />
+      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap)} onClick={onNeedsYou} />
       <Fact
         label="In review"
         value={inReview.count === 0 && inReview.scan ? '–' : inReview.count}

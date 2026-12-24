@@ -34,6 +34,8 @@ Posts `POST /api/issues/:id/merge` (the dashboard Merge button's route) with thi
 
 The route runs the merge inside the request, so a busy dashboard can take longer to answer than the client waits. Only a refused connection prints `The dashboard is not reachable`; then nothing was merged. Any other lost answer (a timeout or a dropped connection) prints that the merge may still be running. The command then follows the merge on the dashboard (`GET /api/merge-queue`) for up to 20 minutes and prints `Merged <id>` or `Merge failed for <id>: <reason>`. If no merge shows up within 2 minutes, the dashboard stops answering for 2 minutes, or the merge is still running at 20 minutes, it says so and exits 1. Check the issue on the dashboard before you run `pan merge` again.
 
+When the merge has to wait for CI, or for another merge, the command prints `Queued for merge: …` with what it waits for (for example `waits for the checks of #7227`) and exits 0. The merge keeps its place and starts by itself; other ready PRs merge meanwhile. Do not run `pan merge` again for it.
+
 ## Cancel
 
 ```bash
@@ -44,7 +46,7 @@ Cancels one actionable Flywheel auto-merge row for the issue id. The command cal
 
 An issue can hold duplicate rows from separate scheduling attempts. When more actionable rows remain, the success message reports the count and tells you to re-run `pan merge cancel <id>` to clear the next row; repeat until the normal success message contains no remaining-row notice.
 
-If the cooldown has already expired and the selected row transitioned to `merging`, the command exits non-zero and reports that the merge is already in progress. If there is no actionable auto-merge row for the issue, it exits non-zero with `No pending auto-merge for <id>`.
+If the cooldown has already expired and the selected row transitioned to `merging`, the command exits non-zero and reports that the merge is already in progress. If the issue has no auto-merge row but its merge waits in the queue, the command ends that wait and prints `Cancelled the waiting merge of <id>`. If there is neither, it exits non-zero with `No pending auto-merge or waiting merge for <id>`.
 
 ## Void a UAT batch
 
