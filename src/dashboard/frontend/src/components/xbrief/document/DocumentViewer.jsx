@@ -39,6 +39,7 @@ import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
 import { statusReader } from './liveStatus.ts';
+import { mapLineOf, mapStatusOf, mapTitleOf } from './planMap.ts';
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
 // `statuses` are live, by ID, and never part of the document. With `follow`, the host passes a new
@@ -696,9 +697,9 @@ export function DocumentViewer({
   }
   const dag = items.map((v, i) => ({
       id: v.id ?? '@' + i,
-      title: v.title,
-      assignee: v.id && v.id.length < 20 ? v.id : undefined,
-      status: { completed: 'done', running: 'in-progress', blocked: 'blocked' }[stateOf(v)] || 'waiting',
+      title: mapTitleOf(v.title, stateOf(v)),
+      assignee: mapLineOf(v),
+      status: mapStatusOf(stateOf(v)),
     })),
     blocks = edges.filter(
       (e) => e.type === 'blocks' && dag.some((n) => n.id === e.to) && dag.some((n) => n.id === e.from),
@@ -921,9 +922,28 @@ export function DocumentViewer({
                       nodes={dag}
                       edges={blocks}
                       showLegend={false}
+                      showStatus={false}
                       onNodeClick={(id) => (id.startsWith('@') ? jump(+id.slice(1)) : target(id))}
                     />
                   </div>
+                </div>
+                <div className="legend">
+                  <span>
+                    <i data-status="done" />
+                    done
+                  </span>
+                  <span>
+                    <i data-status="in-progress" />
+                    happening now
+                  </span>
+                  <span>
+                    <i data-status="waiting" />
+                    waiting its turn
+                  </span>
+                  <span>
+                    <i data-status="blocked" />
+                    needs attention
+                  </span>
                 </div>
                 <Fold
                   title="Relationships"

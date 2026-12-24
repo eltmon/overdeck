@@ -298,4 +298,42 @@ describe('DocumentViewer', () => {
       expect(heading()).toBe('Plan');
     });
   });
+
+  describe('the dependency map', () => {
+    const boxes = () => [...document.querySelectorAll('[data-node-id]')];
+    const criterion = (id: string) => item(id, { metadata: { kind: 'acceptance_criterion' } });
+
+    it('paints each box by its status', () => {
+      const status: Record<string, string> = {
+        draft: 'waiting', proposed: 'waiting', approved: 'waiting', pending: 'waiting', cancelled: 'waiting',
+        completed: 'done', running: 'in-progress', in_progress: 'in-progress', blocked: 'blocked', failed: 'blocked',
+      };
+      const names = Object.keys(status);
+      show(plan({ items: names.map((name) => item(name)) }), {
+        initialPage: 'map', readOnly: true, statuses: Object.fromEntries(names.map((name) => [name, name])),
+      });
+      expect(Object.fromEntries(boxes().map((box) => [box.getAttribute('data-node-id'), box.getAttribute('data-status')]))).toEqual(status);
+    });
+
+    it('says who or how hard an item is and how many checks it has, and marks a cancelled one', () => {
+      const checks = [criterion('a.1'), criterion('a.2'), criterion('a.3')];
+      show(plan({
+        items: [
+          item('a', { metadata: { difficulty: 'medium', kind: 'docs' }, items: checks }),
+          item('b', { status: 'cancelled', metadata: { kind: 'docs' }, items: [criterion('b.1')] }),
+          item('an-id-with-twenty-characters', { metadata: { model: 'claude-opus' } }),
+        ],
+      }), { initialPage: 'map' });
+      const lines = boxes().map((box) => [...box.querySelectorAll('text')].at(-1)?.textContent);
+      expect(lines).toEqual(['a · medium · 3 checks', 'b · docs · 1 check', 'claude-opus']);
+      expect(boxes()[1]).toHaveTextContent('Title b (cancelled)');
+    });
+
+    it('explains the colors', () => {
+      show(plan({ items: [item('a')] }), { initialPage: 'map' });
+      expect([...document.querySelectorAll('.legend > span')].map((entry) => entry.textContent)).toEqual([
+        'done', 'happening now', 'waiting its turn', 'needs attention',
+      ]);
+    });
+  });
 });

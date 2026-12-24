@@ -38,6 +38,8 @@ export interface DagRendererProps {
   /** Compact mode shrinks nodes for sidebar embeds. */
   compact?: boolean;
   showLegend?: boolean;
+  /** Say the status in each box. Without it, a box's second line is `assignee` alone. */
+  showStatus?: boolean;
 }
 
 const NODE_W = 176;
@@ -146,7 +148,7 @@ const STATUS_LABEL: Record<DagNode['status'], string> = {
   blocked: 'needs attention',
 };
 
-export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true }: DagRendererProps) {
+export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true, showStatus = true }: DagRendererProps) {
   const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges), [nodes, edges]);
   const byId = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
   if (nodes.length === 0) {
@@ -233,7 +235,7 @@ export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLe
                 );
               })()}
               <text x={node.x + NODE_W / 2} y={node.y + 45} textAnchor="middle" className="fill-muted-foreground" fontSize={10}>
-                {node.assignee ? `${node.assignee} · ` : ''}{STATUS_LABEL[node.status]}
+                {showStatus ? `${node.assignee ? `${node.assignee} · ` : ''}${STATUS_LABEL[node.status]}` : node.assignee}
               </text>
             </g>
           );
