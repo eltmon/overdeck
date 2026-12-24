@@ -30,7 +30,7 @@ describe('fullQueryRefresh (PAN-6720)', () => {
 
     await vi.advanceTimersByTimeAsync(1)
     expect(invalidate).toHaveBeenCalledTimes(1)
-    expect(invalidate).toHaveBeenCalledWith()
+    expect(invalidate).toHaveBeenCalledWith({})
   })
 
   it('logs one line naming the coalesced reasons', async () => {

@@ -20,6 +20,7 @@ import { useViewedConversations, withViewedRead } from '../../lib/conversationRe
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
 import { conversationListPollMs } from '../chat/sessionStartSignal';
+import { refetchWhenShown } from '../../lib/refetchWhenShown';
 import type { Conversation } from './conversation-types';
 import styles from './styles/command-deck.module.css';
 import { fetchConversations } from '../../lib/conversationListFetch';
@@ -237,7 +238,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   useEffect(() => {
     if (conversationsListRevision <= 0) return;
     const timer = setTimeout(() => {
-      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      refetchWhenShown(queryClient, { queryKey: ['conversations'] });
     }, CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [conversationsListRevision, queryClient]);

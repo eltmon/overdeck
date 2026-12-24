@@ -62,21 +62,39 @@ function applyFeeds(client: QueryClient, { feeds, issueStateGaps, list }: NeedsY
   });
 }
 
-const listWhenVisible = (): Record<string, string> => (isTabVisible() ? { list: '1' } : {});
+/** Whether the last read that began asked for the list. */
+let readAsksForList = false;
+const listWhenVisible = (): Record<string, string> => {
+  readAsksForList = isTabVisible();
+  return readAsksForList ? { list: '1' } : {};
+};
+
+/** Cancels a read that is under way and starts it again. Without the stream nothing reads now; the page reads when it is back. */
+function restartRead(client: QueryClient): void {
+  const query = { queryKey: NEEDS_YOU_FEEDS_QUERY_KEY, exact: true };
+  if (client.getQueryState(NEEDS_YOU_FEEDS_QUERY_KEY)?.fetchStatus !== 'fetching') return;
+  void client.cancelQueries(query).then(() => client.invalidateQueries(query));
+}
 
 /**
  * The server tells this page about a change of the list only while the stream is live and the tab is
  * shown. A list from before a break in either can lack a question that came meanwhile, so it goes at
- * the break, and the page builds its own until the next answer.
+ * the break, and the page builds its own until the next answer. A read that is under way at the break
+ * would bring such a list after it, so it starts again (PAN-7318). So does one that began in the hidden
+ * tab, without the list, when the tab is shown.
  */
-function useListEndsWithItsNews(): void {
+function useListEndsWithItsNews(client: QueryClient): void {
   const streamLive = useConnectionState((state) => state.streamLive);
   const visible = useTabVisible();
   const hearsChanges = streamLive && visible;
   useEffect(() => {
     if (!hearsChanges) return;
-    return () => useNeedsYouPush.setState({ list: null });
-  }, [hearsChanges]);
+    if (!readAsksForList) restartRead(client);
+    return () => {
+      useNeedsYouPush.setState({ list: null });
+      restartRead(client);
+    };
+  }, [client, hearsChanges]);
 }
 
 /** Longer than a page needs to connect, so that a normal start sends no extra request. */
@@ -110,7 +128,7 @@ function useActivityRowsWhileStreamIsDown(): void {
 export function NeedsYouSync() {
   const client = useQueryClient();
   useActivityRowsWhileStreamIsDown();
-  useListEndsWithItsNews();
+  useListEndsWithItsNews(client);
   const answer = useWatchedAnswers({
     path: '/api/needs-you/feeds',
     params: listWhenVisible,

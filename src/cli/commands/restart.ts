@@ -352,16 +352,21 @@ export function spawnDashboardDetached(config: PlatformConfig, opts?: DashboardS
         'It shares the invoking process tree\'s cgroup; restarting that unit/scope will kill it.',
     );
   }
+  return detachedServerHandle(child.pid);
+}
+
+/** A server that runs as a detached process. */
+export function detachedServerHandle(pid: number | undefined): DashboardSpawnHandle {
   return {
     stop: () => {
-      if (!child.pid) return;
+      if (!pid) return;
       try {
-        process.kill(child.pid, 'SIGTERM');
+        process.kill(pid, 'SIGTERM');
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
       }
     },
-    pid: async () => child.pid ?? null,
+    pid: async () => pid ?? null,
   };
 }
 
@@ -394,6 +399,30 @@ async function resolveSystemdMainPid(unit: string, runSystemctl: SystemctlRunner
   }
 }
 
+const runSystemctlSync: SystemctlRunner = (args) =>
+  execFileSync('systemctl', [...args], { encoding: 'utf8', timeout: SYSTEMD_QUERY_LIMIT_MS });
+
+/** A server that runs in the transient systemd unit `unit` (without `.service`). */
+export function systemdServerHandle(unit: string, runSystemctl: SystemctlRunner = runSystemctlSync): DashboardSpawnHandle {
+  const service = `${unit}.service`;
+  return {
+    unit,
+    stop: () => {
+      try {
+        execFileSync('systemctl', ['--user', 'stop', service], { stdio: 'ignore', timeout: SYSTEMD_STOP_LIMIT_MS });
+      } catch (stopError) {
+        try {
+          execFileSync('systemctl', ['--user', 'is-active', '--quiet', service], { stdio: 'ignore', timeout: SYSTEMD_QUERY_LIMIT_MS });
+        } catch {
+          return; // The unit already exited and was collected.
+        }
+        throw stopError;
+      }
+    },
+    pid: () => resolveSystemdMainPid(service, runSystemctl),
+  };
+}
+
 function spawnDashboardSystemdUnit(
   serverPath: string,
   fullEnv: Record<string, string | undefined>,
@@ -405,8 +434,6 @@ function spawnDashboardSystemdUnit(
   try {
     mkdirSync(dirname(DASHBOARD_LOG_FILE), { recursive: true });
     const unitName = `overdeck-dashboard-${Date.now()}`;
-    const runSystemctl = systemctlRunner ?? ((args: readonly string[]) =>
-      execFileSync('systemctl', [...args], { encoding: 'utf8', timeout: SYSTEMD_QUERY_LIMIT_MS }));
     const setenvArgs = Object.entries(fullEnv)
       .filter(([k, v]) => v !== undefined && ENV_NAME_RE.test(k))
       .flatMap(([k, v]) => ['--setenv', `${k}=${v}`]);
@@ -429,22 +456,7 @@ function spawnDashboardSystemdUnit(
       ],
       { stdio: 'ignore', timeout: SYSTEMD_RUN_LIMIT_MS },
     );
-    return {
-      stop: () => {
-        const unit = `${unitName}.service`;
-        try {
-          execFileSync('systemctl', ['--user', 'stop', unit], { stdio: 'ignore', timeout: SYSTEMD_STOP_LIMIT_MS });
-        } catch (stopError) {
-          try {
-            execFileSync('systemctl', ['--user', 'is-active', '--quiet', unit], { stdio: 'ignore', timeout: SYSTEMD_QUERY_LIMIT_MS });
-          } catch {
-            return; // The unit already exited and was collected.
-          }
-          throw stopError;
-        }
-      },
-      pid: () => resolveSystemdMainPid(`${unitName}.service`, runSystemctl),
-    };
+    return systemdServerHandle(unitName, systemctlRunner);
   } catch (error) {
     // A call that timed out may still have started the unit: a detached spawn would then be a second dashboard.
     if ((error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
