@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:56:41.203Z",
+  "updated": "2026-12-24T04:56:42.057Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "jump-paging.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:56:41.202Z"
+    },
+    "timeline-jump": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T04:56:42.057Z"
     }
   }
 }
