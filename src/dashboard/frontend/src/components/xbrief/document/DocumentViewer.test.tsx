@@ -379,4 +379,31 @@ describe('DocumentViewer', () => {
       expect(document.querySelector('main h1')).toHaveTextContent('First');
     });
   });
+
+  describe('the inspection policy', () => {
+    const policy = () => screen.getByRole('combobox', { name: 'Inspection policy' });
+
+    it('changes at once in a read-only plan, without a draft edit', () => {
+      const onChange = vi.fn();
+      const onDraft = vi.fn();
+      show(plan(), { readOnly: true, onDraft, inspection: { value: 'auto', disabled: false, onChange } });
+      expect(policy()).toBeEnabled();
+      expect(policy()).toHaveValue('auto');
+      fireEvent.change(policy(), { target: { value: 'never' } });
+      expect(onChange).toHaveBeenCalledWith('never');
+      expect(onDraft).not.toHaveBeenCalled();
+    });
+
+    it('says why it cannot change, and shows the policy once', () => {
+      const doc = plan({}, { inspectionPolicy: 'deep' });
+      show(doc, { readOnly: true, inspection: { value: 'deep', disabled: true, note: 'Discard your edits first', onChange: vi.fn() } });
+      expect(policy()).toBeDisabled();
+      expect(page()).toContain('Discard your edits first');
+      expect(page().match(/Inspection policy/gi)).toHaveLength(1);
+      cleanup();
+      show(doc, { readOnly: true });
+      expect(screen.queryByRole('combobox', { name: 'Inspection policy' })).toBeNull();
+      expect(page()).toContain('Inspection Policy');
+    });
+  });
 });

@@ -28,6 +28,13 @@ export function DocumentViewer(props: {
   criticalPath?: string[];
   /** Formats narratives, summaries, rationales and references. Without it, a document stays inert text. */
   rich?: { text(value: string): ReactNode; link(uri: string, label: string): ReactNode };
+  /** The plan's inspection policy, which the host saves by itself, also for a read-only document. */
+  inspection?: {
+    value: 'auto' | 'never' | 'fast' | 'deep';
+    disabled: boolean;
+    note?: string;
+    onChange(value: 'auto' | 'never' | 'fast' | 'deep'): void;
+  };
   /** The page the viewer opens on. Default: the first work item. */
   initialPage?: 'item' | 'plan' | 'map' | 'readiness';
   /**

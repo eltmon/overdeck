@@ -61,6 +61,7 @@ export function DocumentViewer({
   statuses,
   criticalPath,
   rich,
+  inspection,
   initialPage = 'item',
   follow = false,
   keepsDraft = false,
@@ -100,6 +101,8 @@ export function DocumentViewer({
   };
   // The host formats text. Without it, a document stays plain text.
   const prose = (v) => (rich ? <div className="rich">{rich.text(txt(v) ?? '')}</div> : <p>{txt(v)}</p>);
+  // The host saves the policy at once. It is not part of the draft, and not of another opened file.
+  const policy = opened ? undefined : inspection;
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
@@ -1044,7 +1047,27 @@ export function DocumentViewer({
                         <b />
                         {pen('document information', [[hp]])}
                       </h2>
-                      <Data v={uid} />
+                      <Data
+                        v={uid}
+                        only={policy ? Object.keys(uid).filter((k) => k !== 'inspectionPolicy') : undefined}
+                      />
+                      {policy && (
+                        <>
+                          <label className="input">
+                            <span>Inspection policy</span>
+                            <select
+                              value={policy.value}
+                              disabled={policy.disabled}
+                              onChange={(e) => policy.onChange(e.target.value)}
+                            >
+                              {words('auto never fast deep').map((k) => (
+                                <option key={k}>{k}</option>
+                              ))}
+                            </select>
+                          </label>
+                          {policy.note && <p className="meta">{policy.note}</p>}
+                        </>
+                      )}
                       {validate(doc).map((message) => (
                         <p key={message} className="meta">
                           {message}
