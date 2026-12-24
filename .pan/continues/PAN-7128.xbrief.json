@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-24T01:35:03.516Z",
+  "updated": "2026-12-24T01:35:04.044Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -584,6 +584,11 @@
     "planner-instructions.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T01:35:03.516Z"
+    },
+    "squash-e2e": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-24T01:35:04.044Z"
     }
   },
   "agentModel": "claude-opus-5-5"
