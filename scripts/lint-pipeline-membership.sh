@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 fail=0
 
@@ -21,9 +21,10 @@ ban_pattern() {
   fi
 }
 
+DISPOSABLE_IMPORT="from ['\"][^'\"]*(database|review-status|agents|agent-state|tmux)"
 ban_disposable_imports() {
   local file="$1"
-  if rg -n "from ['\"][^'\"]*(database|review-status|agents|agent-state|tmux)" "$file"; then
+  if rg -n "$DISPOSABLE_IMPORT" "$file"; then
     echo "✗ pipeline-membership boundary: disposable-state import in $file"
     fail=1
   fi
@@ -52,26 +53,50 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-require_reference src/dashboard/server/services/resource-discovery.ts 'readPipelineMembershipSnapshotsForProjects' 'resource discovery'
-require_reference src/dashboard/frontend/src/lib/pipeline-state.ts 'pipelineMembership' 'frontend pipeline state'
-require_reference src/lib/reconstruct/enumerate-in-flight.ts 'resolvePipelineMembership' 'in-flight reconstruction'
-# PAN-3917 D12: the flywheel's cohort machinery is deleted; the cloister's
-# membership consumer is now the merge-eligibility read, which the gate follows.
-require_reference src/lib/cloister/merge-eligibility.ts 'resolvePipelineMembership' 'merge eligibility'
-require_reference sync-sources/skills/pipeline-status/SKILL.md '/api/pipeline/membership' 'pipeline-status skill'
-
-# Named legacy predicates from the six pre-PAN-1966 membership views.
-ban_pattern src/dashboard/server/services/resource-discovery.ts 'filter\(\(issue\) => !isTerminalTrackerState' 'resource discovery'
-ban_pattern src/dashboard/frontend/src/lib/pipeline-state.ts "stateType.*in_progress.*in_review" 'frontend pipeline state'
-ban_pattern src/lib/reconstruct/enumerate-in-flight.ts 'openIssueIds|FEATURE_DIR_RE' 'in-flight reconstruction'
-ban_pattern src/lib/cloister/merge-eligibility.ts 'workspacesDir.*feature-' 'merge eligibility'
-ban_pattern sync-sources/skills/pipeline-status/SKILL.md "in_progress','in_review" 'pipeline-status skill'
-
-# The resolver and gatherer are durable-lens code. Disposable L5 state may not
-# enter through DB, review-status, agent-state, or tmux imports.
-for file in src/lib/pipeline-membership.ts src/lib/pipeline-membership-gather.ts; do
-  ban_disposable_imports "$file"
+# The rules of this guard: file | pattern | label. A required reference is a
+# plain word, which the shell finds itself. One rg looks for all banned patterns
+# in all files; only when it finds one does each ban run, and report, alone
+# (PAN-7178: one rg for each rule started 12 programs).
+required=(
+  'src/dashboard/server/services/resource-discovery.ts|readPipelineMembershipSnapshotsForProjects|resource discovery'
+  'src/dashboard/frontend/src/lib/pipeline-state.ts|pipelineMembership|frontend pipeline state'
+  'src/lib/reconstruct/enumerate-in-flight.ts|resolvePipelineMembership|in-flight reconstruction'
+  'src/lib/cloister/merge-eligibility.ts|resolvePipelineMembership|merge eligibility'
+  'sync-sources/skills/pipeline-status/SKILL.md|/api/pipeline/membership|pipeline-status skill'
+)
+for rule in "${required[@]}"; do
+  IFS='|' read -r file word label <<< "$rule"
+  if [[ ! -f "$file" ]] || [[ "$(< "$file")" != *"$word"* ]]; then
+    require_reference "$file" "$word" "$label"
+  fi
 done
+
+ban_files=(
+  src/dashboard/server/services/resource-discovery.ts
+  src/dashboard/frontend/src/lib/pipeline-state.ts
+  src/lib/reconstruct/enumerate-in-flight.ts
+  src/lib/cloister/merge-eligibility.ts
+  sync-sources/skills/pipeline-status/SKILL.md
+)
+ban_patterns=(
+  'filter\(\(issue\) => !isTerminalTrackerState'
+  "stateType.*in_progress.*in_review"
+  'openIssueIds|FEATURE_DIR_RE'
+  'workspacesDir.*feature-'
+  "in_progress','in_review"
+)
+ban_labels=('resource discovery' 'frontend pipeline state' 'in-flight reconstruction' 'merge eligibility' 'pipeline-status skill')
+durable_files=(src/lib/pipeline-membership.ts src/lib/pipeline-membership-gather.ts)
+
+search=()
+for pattern in "${ban_patterns[@]}" "$DISPOSABLE_IMPORT"; do search+=(-e "$pattern"); done
+# Exit 1 means no match in any file; a match (0) or an unreadable file (2) needs the rules one by one.
+status=0
+rg -q "${search[@]}" -- "${ban_files[@]}" "${durable_files[@]}" 2>/dev/null || status=$?
+if (( status != 1 )); then
+  for i in "${!ban_files[@]}"; do ban_pattern "${ban_files[$i]}" "${ban_patterns[$i]}" "${ban_labels[$i]}"; done
+  for file in "${durable_files[@]}"; do ban_disposable_imports "$file"; done
+fi
 
 if (( fail )); then
   exit 1

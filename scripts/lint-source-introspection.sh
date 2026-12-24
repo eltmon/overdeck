@@ -18,20 +18,23 @@ elif [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 BASELINE="scripts/source-introspection-baseline.txt"
 
 # One perl reads every file (PAN-7178): one perl per file started 5,800 processes.
 scan_current() {
-  {
+  local files=()
+  mapfile -t files < <({
     if [[ -d tests ]]; then
       find tests -type f \( -name '*.ts' -o -name '*.tsx' \)
     fi
     if [[ -d src ]]; then
       find src -type f \( -path '*/__tests__/*.ts' -o -path '*/__tests__/*.tsx' -o -name '*.test.ts' -o -name '*.test.tsx' \)
     fi
-  } | sort -u | tr '\n' '\0' | xargs -0 -r perl -e '
+  } | sort -u)
+  (( ${#files[@]} > 0 )) || return 0
+  perl -e '
       local $/;
       foreach my $path (@ARGV) {
         open(my $fh, "<", $path) or die "$path: $!\n";
@@ -76,7 +79,7 @@ scan_current() {
         }
         print "$count $path\n" if $count > 0;
       }
-    ' | sort -k2
+    ' "${files[@]}" | sort -k2
 }
 
 if [[ "$MODE" == "regen" ]]; then
@@ -96,14 +99,13 @@ while read -r count path; do
   base["$path"]=$count
 done < "$BASELINE"
 
-tmp_current=$(mktemp)
-scan_current > "$tmp_current"
+current_rows=$(scan_current)
 
 declare -A current
 while read -r count path; do
   [[ -z "${path:-}" ]] && continue
   current["$path"]=$count
-done < "$tmp_current"
+done <<< "$current_rows"
 
 if [[ "$MODE" == "update" ]]; then
   tmp=$(mktemp)
@@ -127,7 +129,7 @@ if [[ "$MODE" == "update" ]]; then
   done < "$BASELINE"
 
   sort -k2 "$tmp" > "$BASELINE"
-  rm -f "$tmp" "$tmp_current"
+  rm -f "$tmp"
   echo "✓ source-introspection baseline updated: $lowered lowered, $dropped dropped, $unchanged unchanged"
   exit 0
 fi
@@ -148,7 +150,7 @@ while read -r count path; do
     echo "✗ stale baseline: $path has $count source-introspection read(s) but is baselined at $allowed — run: bash scripts/lint-source-introspection.sh --update"
     stale=1
   fi
-done < "$tmp_current"
+done <<< "$current_rows"
 
 while read -r allowed path; do
   [[ -z "${path:-}" ]] && continue
@@ -159,8 +161,6 @@ while read -r allowed path; do
     stale=1
   fi
 done < "$BASELINE"
-
-rm -f "$tmp_current"
 
 if (( fail || stale )); then
   echo ""

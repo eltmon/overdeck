@@ -328,8 +328,8 @@ async function defaultReadOperatorDecisionOpen(workspacePath: string): Promise<b
 }
 
 async function defaultIssueCost(issueId: string): Promise<number | null> {
-  const { getCostForIssueAggregate } = await import('../overdeck/cost-sync.js');
-  return getCostForIssueAggregate(issueId)?.totalCost ?? null;
+  const { getIssueTotalCost } = await import('../overdeck/cost-sync.js');
+  return getIssueTotalCost(issueId);
 }
 
 async function defaultReadGateQueue(): Promise<QualityGateQueueSnapshot> {

@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { discoverConversationJsonlFiles } from '../../../lib/conversation-search/indexer.js';
+import { discoverConversationJsonlFiles, listConversationRoot } from '../../../lib/conversation-search/indexer.js';
 
 export type ConversationWatchEvent = 'add' | 'change' | 'unlink';
 
@@ -7,6 +7,17 @@ type FileHandler = (filePath: string) => void;
 type ErrorHandler = (error: unknown) => void;
 
 const DEFAULT_POLL_INTERVAL_MS = 15_000;
+/** PAN-7176: a project dir without a write for this long is quiet. */
+export const QUIET_PROJECT_AFTER_MS = 24 * 60 * 60_000;
+/** PAN-7176: every this many scans (5 minutes) the quiet project dirs are walked too. */
+export const FULL_SCAN_EVERY = 20;
+
+/** One project dir at its last walk: its transcripts (path → signature), its own mtime, and the newest write in it. */
+interface ProjectFiles {
+  files: Map<string, string>;
+  dirMtimeMs: number;
+  newestMs: number;
+}
 
 /**
  * PAN-4193: true for the error a `@parcel/watcher` subscription died with when a
@@ -38,12 +49,20 @@ export function isInterruptedPollError(error: unknown): boolean {
  * path on Linux, and the transcript tree has thousands of directories, which cost
  * more than a gigabyte of native watcher state. Polling holds only a path-to-stat
  * map and uses no native watcher threads.
+ *
+ * PAN-7176: a walk of the whole tree (12,700 dirs and 18,200 transcripts on the
+ * operator's machine, 98 % of them older than a day) every 15 s was one of the
+ * largest costs of an idle dashboard. Most scans therefore walk only the project
+ * dirs written to in the last 24 hours and those whose own mtime changed, which a
+ * new session does. Every 20th scan walks all of them, so an append to an old
+ * transcript in a quiet project is seen within 5 minutes.
  */
 export class ConversationDirectoryWatcher {
   readonly ready: Promise<void>;
   private readonly fileHandlers = new Map<ConversationWatchEvent, FileHandler[]>();
   private readonly errorHandlers: ErrorHandler[] = [];
-  private known = new Map<string, string>();
+  private known = new Map<string, ProjectFiles>();
+  private scans = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
 
@@ -99,24 +118,57 @@ export class ConversationDirectoryWatcher {
   }
 
   private async scan(emit: boolean): Promise<void> {
-    const seen = new Map<string, string>();
-    for (const filePath of await discoverConversationJsonlFiles([...this.roots])) {
+    const full = this.scans % FULL_SCAN_EVERY === 0;
+    this.scans += 1;
+    const quietBefore = Date.now() - QUIET_PROJECT_AFTER_MS;
+    const next = new Map<string, ProjectFiles>();
+    for (const root of this.roots) {
+      const { dirs, files } = await listConversationRoot(root);
       if (this.stopped) return;
-      const info = await stat(filePath).catch(() => null);
-      if (info) seen.set(filePath, `${info.mtimeMs}:${info.size}`);
+      next.set(root, await this.readFiles(files, 0));
+      for (const dir of dirs) {
+        if (this.stopped) return;
+        const known = this.known.get(dir);
+        const dirMtimeMs = await stat(dir).then((info) => info.mtimeMs, () => 0);
+        const quiet = known !== undefined && known.dirMtimeMs === dirMtimeMs && known.newestMs < quietBefore;
+        next.set(dir, quiet && !full ? known : await this.readFiles(await discoverConversationJsonlFiles([dir]), dirMtimeMs));
+      }
     }
     if (this.stopped) return;
-    if (emit) {
-      for (const [filePath, signature] of seen) {
-        const previous = this.known.get(filePath);
-        if (previous === undefined) this.emitFile('add', filePath);
-        else if (previous !== signature) this.emitFile('change', filePath);
-      }
-      for (const filePath of this.known.keys()) {
-        if (!seen.has(filePath)) this.emitFile('unlink', filePath);
+    if (emit) this.emitChanges(next);
+    this.known = next;
+  }
+
+  private async readFiles(paths: readonly string[], dirMtimeMs: number): Promise<ProjectFiles> {
+    const files = new Map<string, string>();
+    let newestMs = dirMtimeMs;
+    for (const path of paths) {
+      if (this.stopped) break;
+      const info = await stat(path).catch(() => null);
+      if (!info) continue;
+      files.set(path, `${info.mtimeMs}:${info.size}`);
+      newestMs = Math.max(newestMs, info.mtimeMs);
+    }
+    return { files, dirMtimeMs, newestMs };
+  }
+
+  private emitChanges(next: ReadonlyMap<string, ProjectFiles>): void {
+    for (const [dir, project] of next) {
+      const before = this.known.get(dir);
+      if (before === project) continue; // Not walked this time.
+      for (const [path, signature] of project.files) {
+        const previous = before?.files.get(path);
+        if (previous === undefined) this.emitFile('add', path);
+        else if (previous !== signature) this.emitFile('change', path);
       }
     }
-    this.known = seen;
+    for (const [dir, before] of this.known) {
+      const project = next.get(dir);
+      if (project === before) continue;
+      for (const path of before.files.keys()) {
+        if (!project?.files.has(path)) this.emitFile('unlink', path);
+      }
+    }
   }
 
   private emitFile(event: ConversationWatchEvent, filePath: string): void {
