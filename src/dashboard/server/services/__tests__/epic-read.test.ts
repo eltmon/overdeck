@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import type { DerivedIssueState, EpicPullRequest, EpicReadResponse, EpicTicket } from '@overdeck/contracts';
 
 import { LinearApiError } from '../../../../lib/errors.js';
+import type { StoredEpicItem } from '../../../../lib/overdeck/epic-items.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { TicketKeysSourceWork, TicketPrMatch, TicketWorkSource } from '../../../../lib/tickets/ticket-work-search.js';
 import { IssueNotFoundError, TrackerAuthError, type AnyTrackerError, type Issue, type IssueTracker } from '../../../../lib/tracker/interface.js';
@@ -50,10 +51,12 @@ function setup(type: TrackerType = 'jira', over: Partial<EpicReadDeps> = {}) {
     buildSources: vi.fn<EpicReadDeps['buildSources']>(async () => []),
     findWork: vi.fn<EpicReadDeps['findWork']>(async () => []),
     isOwnSearchResult: vi.fn<EpicReadDeps['isOwnSearchResult']>(async () => false),
+    listAnswers: vi.fn<EpicReadDeps['listAnswers']>(() => []),
+    readConfirmed: vi.fn<EpicReadDeps['readConfirmed']>(async (ref) => countingPr(ref.number)),
     ...over,
   } satisfies Partial<EpicReadDeps>;
-  const { read } = createEpicReader(deps);
-  return { read, getIssue, getChildIssues, createTracker, deps };
+  const { read, candidates } = createEpicReader(deps);
+  return { read, candidates, getIssue, getChildIssues, createTracker, deps };
 }
 
 function epicOf(result: EpicReadResult): EpicReadResponse {
@@ -61,6 +64,11 @@ function epicOf(result: EpicReadResult): EpicReadResponse {
   return result.epic;
 }
 const ticketsOf = (result: EpicReadResult) => epicOf(result).children as EpicTicket[];
+/** The operator's answer for ABC-2 and one pull request. */
+const answer = (kind: 'confirmed' | 'not-this-ticket', number: number, over: Partial<StoredEpicItem> = {}): StoredEpicItem => ({
+  id: 70 + number, epicKey: 'ABC-90', kind, subject: 'ABC-2', target: `github.com/acme/web#${number}`, until: null, confirmedAt: null,
+  createdAt: '', mergeCommit: null, snapshot: null, ...over,
+});
 const failing = (message: string) => Effect.fail(new LinearApiError({ operation: 'x', message }));
 const derived = (key: string, over: Partial<DerivedIssueState>): [string, DerivedIssueState] => [key, { issueId: key, state: 'backlog', ...over }];
 
@@ -528,5 +536,90 @@ describe('createEpicReader: the key search', () => {
     const calls = heldSearch(github, 'web');
     expect(epicOf(await github.read('ABC-1')).prSearch.unsupportedKeys).toEqual(['other/repo#7']);
     expect(calls.map((call) => call.keys)).toEqual([['ABC-12']]);
+  });
+
+  describe('the operator\'s answers', () => {
+    it('counts a found pull request with failing checks only once it is confirmed', async () => {
+      const reader = setup();
+      const calls = heldSearch(reader, 'web');
+      await reader.read('ABC-1');
+      calls[0]!.finish(work('web', { 'ABC-2': [match(5), match(6)] }));
+      const before = epicOf(await reader.read('ABC-1'));
+      expect(before).toMatchObject({ foundCount: 2, counts: { byState: { 'needs-you': 0, 'not-started': 2 } } });
+
+      reader.deps.listAnswers.mockReturnValue([answer('confirmed', 5)]);
+      reader.deps.readConfirmed.mockResolvedValue(countingPr(5, { checks: 'failing' }));
+      const after = epicOf(await reader.read('ABC-1'));
+
+      expect(after).toMatchObject({ foundCount: 1, counts: { byState: { 'needs-you': 1, 'not-started': 1 } } });
+      const [ticket] = after.children as EpicTicket[];
+      expect(ticket).toMatchObject({ state: 'needs-you', stateText: 'Checks failing', pullRequests: [{ number: 5, itemId: 75, waits: [] }] });
+      expect(ticket!.found.map((pr) => pr.number)).toEqual([6]);
+      expect(reader.deps.listAnswers).toHaveBeenCalledWith(['ABC-2', 'ABC-3']);
+    });
+
+    it('lists a confirmed pull request in a new reader, before any search has found it', async () => {
+      const reader = setup();
+      heldSearch(reader, 'web');
+      reader.deps.listAnswers.mockReturnValue([answer('confirmed', 5)]);
+      reader.deps.readConfirmed.mockResolvedValue({ ...countingPr(5, { title: 'Names no ticket' }), stale: true });
+
+      const [ticket, other] = ticketsOf(await reader.read('ABC-1'));
+
+      expect(ticket!.pullRequests).toEqual([{ ...countingPr(5, { title: 'Names no ticket' }), stale: true, itemId: 75, waits: [] }]);
+      expect(other!.pullRequests).toEqual([]);
+    });
+
+    it('leaves a refused pull request out of every other list, with the newest find, also after another search', async () => {
+      const reader = setup();
+      const calls = heldSearch(reader, 'web');
+      const stored = { state: 'open', title: 'Old title', headBranch: 'old', author: 'ada', isDraft: false } as StoredEpicItem['snapshot'];
+      reader.deps.listAnswers.mockReturnValue([answer('not-this-ticket', 5, { snapshot: stored })]);
+      expect(ticketsOf(await reader.read('ABC-1'))[0]!.leftOut).toEqual([expect.objectContaining({ itemId: 75, number: 5, title: 'Old title', state: 'open' })]);
+
+      for (const call of [0, 1]) {
+        calls[call]!.finish(work('web', { 'ABC-2': [match(5, { state: 'merged' })] }));
+        await calls[call]!.end();
+        const epic = epicOf(await reader.read('ABC-1'));
+        expect(epic.foundCount).toBe(0);
+        expect((epic.children as EpicTicket[])[0]).toMatchObject({
+          pullRequests: [], found: [], mentions: [], leftOut: [{ itemId: 75, title: 'PR 5', state: 'merged', headRef: 'branch-5', author: 'ada' }],
+        });
+        await reader.read('ABC-1', refresh);
+      }
+      expect(reader.deps.readConfirmed).not.toHaveBeenCalled();
+    });
+
+    it('lists Overdeck\'s own pull request once and without an answer', async () => {
+      const reader = setup();
+      const own = { forge: 'github' as const, repoPath: '/code/web', branch: 'feature/abc-2' };
+      reader.deps.readCounting.mockResolvedValue({ pullRequests: [countingPr(4)], incomplete: false, sources: [own] });
+      reader.deps.isOwnSearchResult.mockImplementation(async (_work, pr) => pr.headRef === own.branch);
+      reader.deps.listAnswers.mockReturnValue([answer('confirmed', 4), answer('not-this-ticket', 5)]);
+      const calls = heldSearch(reader, 'web');
+      await reader.read('ABC-1');
+      calls[0]!.finish(work('web', { 'ABC-2': [match(5, { headRef: own.branch })] }));
+
+      const [ticket] = ticketsOf(await reader.read('ABC-1'));
+
+      expect(ticket!.pullRequests.map((pr) => [pr.number, pr.itemId])).toEqual([[5, undefined], [4, undefined]]);
+      expect(ticket!.leftOut).toEqual([]);
+    });
+
+    it('knows the pairs of its last answer, and whether the search still runs', async () => {
+      const reader = setup();
+      const calls = heldSearch(reader, 'web');
+      expect(reader.candidates('ABC-1')).toBeNull();
+      await reader.read('ABC-1');
+      calls[0]!.finish(work('web', { 'ABC-2': [match(5), match(6, { matchedBy: ['body'] }), match(7)] }));
+      reader.deps.listAnswers.mockReturnValue([answer('confirmed', 7)]);
+      await reader.read('ABC-1');
+
+      expect(reader.candidates('ABC-1')!.searching).toBe(true);
+      expect([...reader.candidates('ABC-1')!.pairs.keys()]).toEqual(['ABC-2 github.com/acme/web#5', 'ABC-2 github.com/acme/web#6']);
+      await calls[0]!.end();
+      expect(reader.candidates('ABC-1')!.searching).toBe(false);
+      expect(reader.candidates('ABC-2')).toBeNull();
+    });
   });
 });

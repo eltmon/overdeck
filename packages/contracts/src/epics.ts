@@ -6,7 +6,7 @@ export type EpicTicketStateName =
   | "unknown" | "finished" | "blocked" | "needs-you" | "in-progress" | "merged-not-finished" | "not-started"
 export type EpicMatchField = "branch" | "title" | "body" | "commit"
 
-/** Overdeck's own PR for the ticket, or one adopted for it. */
+/** A PR that counts for the ticket: Overdeck's own, one adopted for it, or one the operator confirmed. */
 export interface EpicPullRequest {
   url: string
   /** "owner/repo", or a GitLab project path. */
@@ -35,7 +35,7 @@ export interface EpicMention {
   matchedBy: EpicMatchField[]
 }
 
-/** Matched by branch or title. Always unconfirmed until PAN-7138. */
+/** Matched by branch or title. Not answered yet. */
 export interface EpicFoundPullRequest extends EpicMention { confirmed: false }
 
 export interface EpicTicket {
@@ -50,11 +50,12 @@ export interface EpicTicket {
   state: EpicTicketStateName
   stateText: string
   agentLive: boolean
-  pullRequests: EpicPullRequest[]
+  pullRequests: EpicListedPullRequest[]
   /** One of the ticket's own repositories, or its membership record, could not be read. */
   pullRequestsIncomplete: boolean
   found: EpicFoundPullRequest[]
   mentions: EpicMention[]
+  leftOut: EpicLeftOutPullRequest[]
 }
 
 export interface EpicPrSearch {
@@ -145,3 +146,15 @@ export interface EpicWait {
   statusText: string
   confirmedAt: string | null
 }
+
+/** A counting PR as an epic lists it. */
+export interface EpicListedPullRequest extends EpicPullRequest {
+  /** The answer or attachment that made it count; absent for Overdeck's own and adopted ones. */
+  itemId?: number
+  /** Its last read failed; this is the state before it. */
+  stale?: true
+  waits: EpicWait[]
+}
+
+/** A found PR the operator said does not belong to the ticket. */
+export interface EpicLeftOutPullRequest extends EpicPullRequestPreview { itemId: number }

@@ -5,6 +5,9 @@
  * It joins the tracker's children, Overdeck's derived state and the pull
  * requests that count for each ticket; `epicTicketState` decides from those.
  * Nothing is written: every result is held in memory and a restart drops it.
+ * The operator's answers about found pull requests (PAN-7138) are read from
+ * `epic_items` for each answer: a confirmed one counts, a refused one is in
+ * `leftOut`, both also when no search has found them.
  *
  * The search for other pull requests that name a ticket runs in the background,
  * in rounds of 24 keys, and a read never waits for it. What it finds decides
@@ -18,15 +21,17 @@
  */
 import { Effect } from 'effect';
 import type {
-  DerivedIssueState, EpicMention, EpicPrSearch, EpicPullRequest, EpicReadError, EpicReadResponse, EpicTicket, EpicTracker,
+  DerivedIssueState, EpicListedPullRequest, EpicMention, EpicPrSearch, EpicReadError, EpicReadResponse, EpicTicket, EpicTracker,
 } from '@overdeck/contracts';
 
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
-import { parseEpicKey, type EpicKey } from '../../../lib/epics/epic-key.js';
+import { epicTicketSubject, parseEpicKey, type EpicKey } from '../../../lib/epics/epic-key.js';
 import { epicCounts, epicTicketState } from '../../../lib/epics/epic-state.js';
+import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
+import { listAnswers, type StoredEpicItem } from '../../../lib/overdeck/epic-items.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
@@ -39,7 +44,10 @@ import { parseGitHubRepos } from '../../../lib/tracker-utils.js';
 import { createJiraTrackerForProject, createTracker } from '../../../lib/tracker/factory.js';
 import type { AnyTrackerError, Issue, IssueTracker } from '../../../lib/tracker/interface.js';
 import { loadIssueStatesForIssues } from './derived-issue-state.js';
-import { countingFromSearch, isOwnSearchResult, newestFirst, pullRequestUrlKey, readCountingPullRequests } from './epic-pull-requests.js';
+import {
+  countingFromSearch, isOwnSearchResult, newestFirst, pullRequestUrlKey, readConfirmedPullRequest, readCountingPullRequests,
+} from './epic-pull-requests.js';
+import { pullRequestPreview } from './epic-waits.js';
 import { classifyTrackerError, resolveProjectTracker, TRACKER_TIMEOUT, type ProjectTrackerDeps } from './project-tracker.js';
 
 const TRACKER_HOLD_MS = 60_000;
@@ -71,6 +79,9 @@ export interface EpicReadDeps {
   buildSources: () => Promise<TicketWorkSource[]>;
   findWork: (keys: readonly string[], deps: TicketKeysWorkDeps) => Promise<TicketKeysSourceWork[]>;
   isOwnSearchResult: typeof isOwnSearchResult;
+  /** The operator's answers for these tickets, whichever epic they were given in. */
+  listAnswers: (ticketKeys: readonly string[]) => StoredEpicItem[];
+  readConfirmed: (...args: Parameters<typeof readConfirmedPullRequest>) => ReturnType<typeof readConfirmedPullRequest>;
 }
 
 const liveDeps: EpicReadDeps = {
@@ -83,6 +94,8 @@ const liveDeps: EpicReadDeps = {
   buildSources: () => buildTicketWorkSources(),
   findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
   isOwnSearchResult,
+  listAnswers,
+  readConfirmed: (ref, stored) => readConfirmedPullRequest(ref, stored),
 };
 
 interface EpicChild {
@@ -145,8 +158,27 @@ interface HeldEpic {
   good?: TrackerRead;
   failure?: TrackerFailure;
   states?: StatesRead;
+  /** `<ticket> <pull request ref>` of the last answer's finds and mentions. */
+  pairs?: Map<string, EpicMention>;
   flight?: { refresh: boolean; result: Promise<EpicReadResult> };
 }
+
+/** What an epic's last answer found, for the check of an answer to it. */
+export interface EpicCandidates {
+  /** The key search has not ended. */
+  searching: boolean;
+  /** By `epicPairKey`. */
+  pairs: ReadonlyMap<string, EpicMention>;
+}
+
+/** A ticket and a pull request, both in their stored forms. */
+export const epicPairKey = (ticket: string, ref: string) => `${ticket} ${ref}`;
+
+/** The stored form of a child's key. */
+const subjectOf = (key: string) => epicTicketSubject(key) ?? key;
+
+/** One PR, whatever its address looks like. */
+const pullRequestId = (url: string) => pullRequestRefOf(url) ?? pullRequestUrlKey(url);
 
 type Settled<A> = { ok: true; value: A } | { ok: false; notFound: boolean; message: string };
 
@@ -353,21 +385,29 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     };
   }
 
-  /** Put every search result of a ticket into exactly one list. */
-  async function withFinds(held: HeldEpic, key: string, counting: Counting | undefined): Promise<Pick<EpicTicket, 'pullRequests' | 'found' | 'mentions'>> {
-    const pullRequests: EpicPullRequest[] = [...(counting?.pullRequests ?? [])];
+  /** Put every pull request of a ticket into exactly one list. Overdeck's own comes first, then the operator's answer. */
+  async function listsOf(held: HeldEpic, key: string, counting: Counting | undefined, answers: readonly StoredEpicItem[]):
+    Promise<Pick<EpicTicket, 'pullRequests' | 'found' | 'mentions' | 'leftOut'>> {
+    const pullRequests: EpicListedPullRequest[] = (counting?.pullRequests ?? []).map((pr) => ({ ...pr, waits: [] }));
     const found: EpicTicket['found'] = [];
     const mentions: EpicMention[] = [];
-    const listed = new Set(pullRequests.map((pr) => pullRequestUrlKey(pr.url)));
+    const listed = new Set(pullRequests.map((pr) => pullRequestId(pr.url)));
+    const answered = new Set(answers.map((item) => item.target));
+    const finds = new Map<string, TicketPrMatch>();
     for (const { source, prsByKey } of held.finds?.values() ?? []) {
       for (const pr of prsByKey.get(key) ?? []) {
-        const urlKey = pullRequestUrlKey(pr.url);
-        if (listed.has(urlKey)) continue;
-        listed.add(urlKey);
+        const id = pullRequestId(pr.url);
+        if (listed.has(id)) continue;
         if (await deps.isOwnSearchResult(source, pr, counting?.sources ?? [])) {
-          pullRequests.push(countingFromSearch(pr));
+          listed.add(id);
+          pullRequests.push({ ...countingFromSearch(pr), waits: [] });
           continue;
         }
+        if (answered.has(id)) {
+          finds.set(id, pr);
+          continue;
+        }
+        listed.add(id);
         const mention: EpicMention = {
           url: pr.url, repository: source.repository, number: pr.number, title: pr.title, state: pr.state, headRef: pr.headRef, matchedBy: pr.matchedBy,
         };
@@ -375,14 +415,33 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         else mentions.push(mention);
       }
     }
-    return { pullRequests: newestFirst(pullRequests), found, mentions };
+
+    // An answer holds whether or not a search has found the pull request.
+    const leftOut: EpicTicket['leftOut'] = [];
+    await Promise.all(answers.map(async ({ id: itemId, kind, target, snapshot }) => {
+      const ref = parsePullRequestRefText(target ?? '');
+      if (!ref || listed.has(target!)) return;
+      if (kind === 'confirmed') {
+        pullRequests.push({ ...await deps.readConfirmed(ref, snapshot), itemId, waits: [] });
+        return;
+      }
+      const find = finds.get(target!);
+      leftOut.push({
+        ...pullRequestPreview(target!, snapshot),
+        ...(find ? { title: find.title, state: find.state, headRef: find.headRef } : {}),
+        itemId,
+      });
+    }));
+    return { pullRequests: newestFirst(pullRequests), found, mentions, leftOut };
   }
 
-  async function ticketOf(child: EpicChild, tracker: EpicTracker, states: StatesRead, held: HeldEpic): Promise<EpicTicket> {
+  async function ticketOf(
+    child: EpicChild, tracker: EpicTracker, states: StatesRead, held: HeldEpic, answers: readonly StoredEpicItem[],
+  ): Promise<EpicTicket> {
     const { key, issue, projectKey } = child;
     const derived = states.derived.get(key);
     const counting = states.counting.get(key);
-    const lists = await withFinds(held, key, counting);
+    const lists = await listsOf(held, key, counting, answers);
     const status = trackerStatusOf(tracker, issue);
     // Only `agentLive` proves an agent: a leftover branch derives `working` too (PAN-7130).
     const agentLive = derived?.agentLive === true;
@@ -410,7 +469,13 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
   async function answer(epic: EpicKey, held: HeldEpic, read: TrackerRead, refresh: boolean, staleReason?: string): Promise<EpicReadResponse> {
     ensureSearch(held, read.children, refresh);
     const states = await readStates(held, read, refresh);
-    const children = await Promise.all(read.children.map((child) => ticketOf(child, read.tracker, states, held)));
+    const answers = deps.listAnswers(read.children.map((child) => subjectOf(child.key)));
+    const children = await Promise.all(read.children.map((child) =>
+      ticketOf(child, read.tracker, states, held, answers.filter((item) => item.subject === subjectOf(child.key)))));
+    held.pairs = new Map(children.flatMap((ticket) => [...ticket.found, ...ticket.mentions].flatMap((pr): Array<[string, EpicMention]> => {
+      const ref = pullRequestRefOf(pr.url);
+      return ref ? [[epicPairKey(subjectOf(ticket.key), ref), pr]] : [];
+    })));
     return {
       key: epic.key,
       tracker: read.tracker,
@@ -488,7 +553,15 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     return result;
   }
 
-  return { read };
+  /** The pairs of an epic's last answer; null when it was not answered since boot. No I/O. */
+  function candidates(epicKey: string): EpicCandidates | null {
+    const held = epics.get(epicKey);
+    if (!held?.pairs) return null;
+    const searching = held.search ? held.search.finishedAt === null : searchableKeys(held.good?.children ?? []).length > 0;
+    return { searching, pairs: held.pairs };
+  }
+
+  return { read, candidates };
 }
 
 /** The dashboard's one reader; its holds live as long as the server. */
