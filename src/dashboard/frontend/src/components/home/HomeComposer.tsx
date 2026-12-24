@@ -17,6 +17,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertCircle, Mic, MicOff, Plus } from 'lucide-react';
 import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 
+import { useSendOutage } from '../chat/ComposerOutageLine';
 import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
 import { ComposerAttachmentStrip } from '../chat/ComposerAttachmentStrip';
 import { ComposerUploadNotice } from '../chat/ComposerUploadNotice';
@@ -247,6 +248,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   });
 
   const busy = spawn.isPending || waitingForUploads;
+  const outage = useSendOutage();
 
   // PAN-6034 FR-3: attachments upload at once to the draft routes, before any conversation exists.
   const {
@@ -500,33 +502,37 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         )}
       </div>
       {/* FR-6: the hint line names the Enter route and where it runs. */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">
-        <span>
-          <kbd className="mr-1">↵</kbd>starts a conversation{' '}
-          {selectedProjectLabel ? (
-            <b className="font-medium text-foreground">{homeWhere(selectedProjectLabel)}</b>
-          ) : (
-            homeWhere(undefined)
-          )}
-          {runsSkills && <> and runs {runsSkills}</>}
-          {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
-        </span>
-        {mode === 'advanced' && (
-          <span className="hidden gap-x-3 sm:inline-flex">
-            {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
-            {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
+      <div className="relative mt-1.5 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">
+        {/* PAN-7212: the hint keeps its room, so the outage text moves nothing. */}
+        {outage && <p role="status" data-testid="composer-outage" className={`absolute inset-x-1 top-0 truncate ${outage.tone}`}>{outage.reason} · a conversation can&apos;t start now</p>}
+        <div className={`flex flex-wrap items-center gap-x-3 ${outage ? 'invisible' : ''}`}>
+          <span>
+            <kbd className="mr-1">↵</kbd>starts a conversation{' '}
+            {selectedProjectLabel ? (
+              <b className="font-medium text-foreground">{homeWhere(selectedProjectLabel)}</b>
+            ) : (
+              homeWhere(undefined)
+            )}
+            {runsSkills && <> and runs {runsSkills}</>}
+            {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
           </span>
-        )}
-        {mode === 'simple' && (
-          <button
-            type="button"
-            className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
-            disabled={!text.trim() || busy}
-            onClick={() => send('talk')}
-          >
-            {HOME_TALK_LINK}
-          </button>
-        )}
+          {mode === 'advanced' && (
+            <span className="hidden gap-x-3 sm:inline-flex">
+              {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
+              {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
+            </span>
+          )}
+          {mode === 'simple' && (
+            <button
+              type="button"
+              className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
+              disabled={!text.trim() || busy}
+              onClick={() => send('talk')}
+            >
+              {HOME_TALK_LINK}
+            </button>
+          )}
+        </div>
       </div>
       <SkillOffWarning skills={pickedInUse} states={skillStates} projectKey={projectKey} projectLabel={selectedProjectLabel} form={skillForm} />
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}

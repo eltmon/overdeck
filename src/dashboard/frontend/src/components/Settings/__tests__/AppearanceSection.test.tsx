@@ -1,11 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { AppearanceSection } from '../sections/AppearanceSection';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
-import { type UIPreferences } from '../../../hooks/useUIPreferences';
+import { useUIPreferences, type UIPreferences } from '../../../hooks/useUIPreferences';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })) }));
 
-const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true };
+const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true, tokenRate: true };
 
 function renderSection(uiPrefs: UIPreferences, updateUIPrefs = vi.fn()) {
   return render(<AppearanceSection uiPrefs={uiPrefs} updateUIPrefs={updateUIPrefs} />);
@@ -112,5 +112,19 @@ describe('AppearanceSection', () => {
     await user.click(toggle);
 
     expect(updateUIPrefs).toHaveBeenCalledWith({ readyToMergeShimmer: false });
+  });
+
+  it('shows the token use switch on by default and turns it off (PAN-7208)', async () => {
+    const updateUIPrefs = vi.fn();
+    const user = userEvent.setup();
+    const { result } = renderHook(() => useUIPreferences());
+    renderSection(result.current.prefs, updateUIPrefs);
+
+    const toggle = screen.getByRole('switch', { name: 'Toggle token use in the top bar' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(toggle);
+
+    expect(updateUIPrefs).toHaveBeenCalledWith({ tokenRate: false });
   });
 });

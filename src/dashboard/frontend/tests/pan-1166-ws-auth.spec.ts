@@ -16,10 +16,10 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { WebSocket as WsClient } from 'ws';
+import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const SHOT_DIR = 'test-results/pan-1166';
-const BANNER = '[data-component="degraded-mode-banner"]';
 const FIRST_LOAD = '[data-component="first-load-screen"]';
 const UPGRADE_PATHS = ['/ws/terminal?session=x', '/ws/rpc', '/ws/voice', '/ws/autopreso'];
 
@@ -73,7 +73,7 @@ test('mints a session with no URL hash and reaches a live dashboard', async ({ b
     await page.goto(dashboard.baseUrl, { waitUntil: 'domcontentloaded' });
 
     await expect(page.locator(FIRST_LOAD)).toHaveCount(0, { timeout: 20_000 });
-    await expect(page.locator(`${BANNER}[data-phase="unauthorized"]`)).toHaveCount(0);
+    await expect(connectionSign(page, 'unauthorized')).toHaveCount(0);
 
     const cookies = await context.cookies();
     expect(cookies.some((c) => c.name === 'overdeck_session')).toBe(true);
@@ -123,9 +123,8 @@ test('shows the unauthorized phase loudly when the session mint is refused', asy
     );
     await page.goto(dashboard.baseUrl, { waitUntil: 'domcontentloaded' });
 
-    const unauthorizedBanner = page.locator(`${BANNER}[data-phase="unauthorized"]`);
-    const firstLoadRefusal = page.locator(FIRST_LOAD).getByText('Dashboard session could not be established');
-    await expect(unauthorizedBanner.or(firstLoadRefusal)).toBeVisible({ timeout: 20_000 });
+    await expect(connectionSign(page, 'unauthorized')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(FIRST_LOAD).getByText('Dashboard session could not be established')).toBeVisible();
 
     mkdirSync(SHOT_DIR, { recursive: true });
     await page.screenshot({ path: `${SHOT_DIR}/unauthorized.png` });

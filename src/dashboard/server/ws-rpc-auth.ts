@@ -68,6 +68,8 @@ const ISOLATED_OMIT_RPC_TAGS: readonly string[] = [
   WS_METHODS.getSnapshot,
   WS_METHODS.replayEvents,
   WS_METHODS.subscribeDomainEvents,
+  // PAN-7208: names other sessions and carries their costs.
+  WS_METHODS.subscribeTokenRate,
 ];
 
 /** The tags of `PanRpcGroup` a credential may NOT call: empty for admin. */

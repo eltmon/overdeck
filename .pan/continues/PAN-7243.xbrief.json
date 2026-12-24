@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7243",
+  "created": "2026-12-24T07:49:01.377Z",
+  "updated": "2026-12-24T07:54:12.229Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-plan-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7243",
+      "claimedAt": "2026-12-24T07:49:01.377Z",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "shared-plan-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "shared-plan-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "shared-plan-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "shared-plan-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "shared-plan-hook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "plan-map-shared-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7243",
+      "claimedAt": "2026-12-24T07:52:57.255Z",
+      "doneAt": "2026-12-24T07:53:54.980Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7243",
+      "claimedAt": "2026-12-24T07:53:55.450Z",
+      "doneAt": "2026-12-24T07:54:12.228Z"
+    },
+    "plan-map-shared-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:04.257Z"
+    },
+    "plan-map-shared-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:04.257Z"
+    },
+    "plan-map-shared-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:04.257Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:12.228Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:12.228Z"
+    }
+  }
+}
