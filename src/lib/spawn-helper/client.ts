@@ -9,6 +9,7 @@
  */
 import { execFile, spawn, type ChildProcess, type ExecFileOptions } from 'node:child_process';
 import { channel } from 'node:diagnostics_channel';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -18,7 +19,9 @@ const execFileAsync = promisify(execFile);
 export const HELPER_START_CHANNEL = 'overdeck:spawn-helper-start';
 const starts = channel(HELPER_START_CHANNEL);
 
-/** How long after a program's own time limit the helper may stay silent before it counts as hung. */
+/** A program that ignores the signal of its `timeout` is killed this long after it, so that it does not take the helper down with it. */
+const KILL_GRACE_MS = 2_000;
+/** How long after a program must have ended the helper may stay silent before it counts as hung. */
 const ANSWER_GRACE_MS = 5_000;
 /** The same for a program without a time limit. */
 const ANSWER_LIMIT_MS = 5 * 60_000;
@@ -58,10 +61,25 @@ let restartDelayMs = RESTART_DELAY_MS;
 let restartTimer: NodeJS.Timeout | null = null;
 let lastId = 0;
 
+const script = join(import.meta.dirname, 'spawn-helper.mjs');
+
 function launch(): void {
+  restartTimer = null;
   // NODE_OPTIONS is for the server: an inspector port, for example, can be opened only once.
   const { NODE_OPTIONS: _serverOnly, ...env } = process.env;
-  const child = spawn(process.execPath, ['--expose-gc', '--max-semi-space-size=1', join(import.meta.dirname, 'spawn-helper.mjs')], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, ['--expose-gc', '--max-semi-space-size=1', script], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  } catch (error) {
+    launchLater(error);
+    return;
+  }
+  // Without a free file descriptor Node gives a child without pipes, and its error comes as an event.
+  if (!child.stdin || !child.stdout) {
+    child.once('error', () => undefined);
+    launchLater('it has no pipes');
+    return;
+  }
   const current: Helper = { process: child, startedAt: Date.now(), waiting: new Map() };
   helper = current;
   const lost = (): void => {
@@ -72,18 +90,22 @@ function launch(): void {
     current.waiting.clear();
     if (!wanted) return;
     if (Date.now() - current.startedAt >= STABLE_AFTER_MS) restartDelayMs = RESTART_DELAY_MS;
-    console.warn(`[spawn-helper] ended; the server starts programs itself for ${restartDelayMs / 1000} s`);
-    restartTimer = setTimeout(launch, restartDelayMs);
-    restartTimer.unref();
-    restartDelayMs = Math.min(restartDelayMs * 2, RESTART_DELAY_MAX_MS);
+    launchLater('it ended');
   };
   child.once('error', lost).once('exit', lost);
-  child.stdin!.on('error', lost);
-  readFrames(child.stdout!, (answer, stdout, stderr) => {
+  child.stdin.on('error', lost);
+  readFrames(child.stdout, (answer, stdout, stderr) => {
     const waiting = current.waiting.get(answer.id);
     current.waiting.delete(answer.id);
     waiting?.answer(answer, stdout, stderr);
   }, lost);
+}
+
+function launchLater(reason: unknown): void {
+  console.warn(`[spawn-helper] ${reason instanceof Error ? reason.message : String(reason)}; the server starts programs itself for ${restartDelayMs / 1000} s`);
+  restartTimer = setTimeout(launch, restartDelayMs);
+  restartTimer.unref?.();
+  restartDelayMs = Math.min(restartDelayMs * 2, RESTART_DELAY_MAX_MS);
 }
 
 /** Collects the chunks of one frame and hands it over whole, so a large output is copied once. */
@@ -121,6 +143,10 @@ function readFrames(stream: NodeJS.ReadableStream, frame: (answer: Answer, stdou
 /** Start the helper for this process. For the dashboard server, first thing; a second call does nothing. */
 export function startSpawnHelper(): void {
   if (wanted) return;
+  if (!existsSync(script)) {
+    console.error(`[spawn-helper] ${script} is missing from this build; the server starts every program itself`);
+    return;
+  }
   wanted = true;
   restartDelayMs = RESTART_DELAY_MS;
   launch();
@@ -165,8 +191,8 @@ export async function execFileRead(file: string, args: readonly string[], option
   if (starts.hasSubscribers) starts.publish({ file, args });
   const id = ++lastId;
   const settled = await new Promise<{ answer: Answer; stdout: string; stderr: string } | null>((resolve) => {
-    const limit = killAfterMs ?? (plain.timeout || ANSWER_LIMIT_MS);
-    const silent = setTimeout(() => current.process.kill('SIGKILL'), limit + ANSWER_GRACE_MS);
+    const mustEndMs = killAfterMs ?? (plain.timeout ? plain.timeout + KILL_GRACE_MS : undefined);
+    const silent = setTimeout(() => current.process.kill('SIGKILL'), (mustEndMs ?? ANSWER_LIMIT_MS) + ANSWER_GRACE_MS);
     silent.unref?.();
     const settle = (result: { answer: Answer; stdout: string; stderr: string } | null): void => {
       clearTimeout(silent);
@@ -177,7 +203,7 @@ export async function execFileRead(file: string, args: readonly string[], option
       lost: () => settle(null),
     });
     // The whole environment each time: the server's own can change, and a git environment must arrive as given.
-    const json = Buffer.from(JSON.stringify({ id, file, args, killAfterMs, options: { ...sent, env: sent.env ?? process.env } }));
+    const json = Buffer.from(JSON.stringify({ id, file, args, killAfterMs: mustEndMs, options: { ...sent, env: sent.env ?? process.env } }));
     const frame = Buffer.allocUnsafe(12 + json.length);
     frame.fill(0, 0, 12).writeUInt32LE(json.length, 0);
     json.copy(frame, 12);

@@ -80,6 +80,12 @@ describe('execFileRead', () => {
       .rejects.toMatchObject({ signal: 'SIGKILL' });
   });
 
+  it('kills only the program when one without killAfterMs ignores its time limit', async () => {
+    const pid = spawnHelperPid();
+    await expect(execFileRead('sh', ['-c', 'trap "" TERM; while :; do sleep 0.05; done'], { timeout: 50 })).rejects.toMatchObject({ signal: 'SIGKILL' });
+    expect(spawnHelperPid()).toBe(pid);
+  });
+
   it('starts a program itself for an option the helper does not take', async () => {
     await execFileRead('true', [], { windowsHide: true });
     expect(direct_starts).toBe(1);
@@ -120,7 +126,7 @@ describe('the helper process', () => {
     try {
       process.kill(spawnHelperPid()!, 'SIGSTOP');
       const answer = execFileRead('echo', ['asked again'], { timeout: 1_000 });
-      await vi.advanceTimersByTimeAsync(6_000);
+      await vi.advanceTimersByTimeAsync(8_000);
       expect((await answer).stdout).toBe('asked again\n');
     } finally {
       vi.useRealTimers();
