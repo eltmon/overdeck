@@ -544,6 +544,30 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     expect(waits).toEqual([]);
   });
 
+  it('holds a ready entry while main is red, without a limit, and starts a repair behind it (PAN-7272)', async () => {
+    const { deps, triggered, queue } = harness(['PAN-1', 'PAN-2'], { 'PAN-1': 'ready', 'PAN-2': 'ready' });
+    let red = true;
+    const hold = async (issueId: string) => (red && issueId === 'PAN-1' ? 'waits because main is red' : null);
+    await advanceMergeQueue({ ...deps, hold }, 'pan');
+    expect(triggered).toEqual([['PAN-2', undefined]]);
+
+    const walk = advanceMergeQueue({ ...deps, hold }, 'pan', 'PAN-2');
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(queue).toEqual(['PAN-1']);
+    red = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await walk;
+    expect(triggered[1]).toEqual(['PAN-1', undefined]);
+  });
+
+  it.each([['nothing holds it', null], ['main is red', 'waits because main is red']])('starts and notes nothing for an entry that is cancelled while the hold is read, and %s (PAN-7272)', async (_name, answer) => {
+    const { deps, triggered, queue } = harness(['PAN-1'], { 'PAN-1': 'ready' });
+    const held = vi.fn();
+    await advanceMergeQueue({ ...deps, held, hold: async () => { queue.splice(0, 1); return answer; } }, 'pan');
+    expect(triggered).toEqual([]);
+    expect(held).not.toHaveBeenCalled();
+  });
+
   it('drops an entry whose merge is refused before it takes the slot, so no walk tries it for ever', async () => {
     const { deps, queue } = harness(['PAN-1'], { 'PAN-1': 'ready' });
     const drops: string[] = [];

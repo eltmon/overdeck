@@ -25,14 +25,14 @@ import type { OrderBookView } from '../../orders/types';
 import type { SequenceNode, SequenceResponse } from '../sequence';
 import { pickupStageFor } from '../pickupStatus';
 import { buildBacklogRows, wordsForRow, type BacklogRow } from './backlogRows';
-import { STALLED } from './rowStatus';
+import { STALLED, UNATTENDED } from './rowStatus';
 import { mergeUnrankedNodes } from '../unrankedNodes';
 
 export type ProjectBacklogState = 'loading' | 'error' | 'none' | 'ready';
 
 /** Where an issue in flight stands, by the lane it shows in. */
 const LANE_WORDS: Record<string, string> = {
-  building: 'being built now', review: 'in review', ready: 'ready to merge', stalled: STALLED, parents: 'a parent ticket',
+  building: 'being built now', review: 'in review', ready: 'ready to merge', stalled: STALLED, unattended: UNATTENDED, parents: 'a parent ticket',
 };
 /** The same for an issue in flight that shows in no lane, from its derived state. */
 const STATE_WORDS: Record<string, string> = {

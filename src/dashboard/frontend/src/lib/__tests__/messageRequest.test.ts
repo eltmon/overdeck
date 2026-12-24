@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { requestMessage, SOCKET_ANSWER_MS } from '../messageRequest';
+import { requestMessage, SERVER_BACK_POLL_MS, SOCKET_ANSWER_MS } from '../messageRequest';
 import { setMessageSocketBoot } from '../messageSocket';
 
 const requestOnOpenSocket = vi.hoisted(() => vi.fn(() => null));
+const probeServerHealth = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('../connectionState', () => ({ probeServerHealth }));
 vi.mock('../wsTransport', () => ({
   getTransport: () => ({ requestOnOpenSocket }),
 }));
@@ -17,6 +19,7 @@ beforeEach(() => {
   posts = [];
   setMessageSocketBoot('boot-1');
   requestOnOpenSocket.mockClear();
+  probeServerHealth.mockResolvedValue(true);
   vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
     posts.push({
@@ -30,29 +33,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Answer = { answered: boolean; status: number; body: string; boot: string };
+type Answer = { kind: 'received' | 'answered' | 'refused'; status: number; body: string; boot: string };
 /** A send whose socket the test answers or closes. */
 function start(payload: Record<string, unknown> = PAYLOAD) {
   let answer!: (value: Answer) => void;
   let close!: () => void;
+  let receive!: (boot: string) => void;
   let socketSignal!: AbortSignal;
-  const onSocket = vi.fn((_name: string, _payload: unknown, signal: AbortSignal) => {
+  const onSocket = vi.fn((_name: string, _payload: unknown, signal: AbortSignal, onReceivedBy: (boot: string) => void) => {
     socketSignal = signal;
+    receive = onReceivedBy;
     return new Promise<Answer>((resolve, reject) => { answer = resolve; close = () => reject(new Error('closed')); });
   });
   const controller = new AbortController();
-  const result = requestMessage(ROUTE, 'a', payload, controller.signal, onSocket);
+  const onReceived = vi.fn();
+  const result = requestMessage(ROUTE, 'a', payload, controller.signal, { onSocket, onReceived });
   result.catch(() => {});
-  return { result, controller, onSocket, answer: (value: Omit<Answer, 'boot'> & { boot?: string }) => answer({ boot: 'boot-1', ...value }), close: () => close(), socketSignal: () => socketSignal };
+  return {
+    result, controller, onSocket, onReceived, receive: (boot = 'boot-1') => receive(boot), close: () => close(), socketSignal: () => socketSignal,
+    answer: (value: Partial<Answer>) => answer({ kind: 'answered', status: 200, body: '', boot: 'boot-1', ...value }),
+  };
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 describe('requestMessage', () => {
   it('sends over the open socket and needs no HTTP connection', async () => {
     const { result, answer, onSocket } = start();
-    answer({ answered: true, status: 200, body: '{"ok":true}' });
+    answer({ kind: 'answered', status: 200, body: '{"ok":true}' });
     await expect(result).resolves.toEqual({ status: 200, body: '{"ok":true}' });
-    expect(onSocket).toHaveBeenCalledWith('a', PAYLOAD, expect.any(AbortSignal));
+    expect(onSocket).toHaveBeenCalledWith('a', PAYLOAD, expect.any(AbortSignal), expect.any(Function));
     await vi.advanceTimersByTimeAsync(SOCKET_ANSWER_MS);
     expect(posts).toEqual([]);
   });
@@ -62,10 +71,54 @@ describe('requestMessage', () => {
     ['the message goes to an agent', null, PAYLOAD, () => { throw new Error('must not be asked'); }],
     ['the message has no id', 'a', { message: 'hello' }, () => { throw new Error('must not be asked'); }],
   ])('uses the POST alone when %s', async (_when, name, payload, onSocket) => {
-    const result = requestMessage(ROUTE, name, payload, new AbortController().signal, onSocket);
+    const result = requestMessage(ROUTE, name, payload, new AbortController().signal, { onSocket });
     posts[0]!.answer(200);
     await expect(result).resolves.toMatchObject({ status: 200 });
     expect(posts.map(({ body }) => body)).toEqual([payload]);
+  });
+
+  it('sends no POST once the server has the message, however long the delivery takes (PAN-7275)', async () => {
+    const { result, answer, receive, onReceived } = start();
+    await vi.advanceTimersByTimeAsync(SOCKET_ANSWER_MS - 1);
+    expect(onReceived).not.toHaveBeenCalled();
+    receive();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onReceived).toHaveBeenCalledTimes(1);
+    expect(posts).toEqual([]);
+    answer({ status: 200, body: '{"ok":true}' });
+    await expect(result).resolves.toEqual({ status: 200, body: '{"ok":true}' });
+    expect(posts).toEqual([]);
+  });
+
+  it('keeps a received message through a restart and asks the new server by itself (PAN-7275)', async () => {
+    const { result, receive, close } = start();
+    receive('boot-0'); // the process that has it, whatever the sign-in said
+    close();
+    await settle();
+    probeServerHealth.mockResolvedValue(false);
+    posts[0]!.fail();
+    await vi.advanceTimersByTimeAsync(5 * SERVER_BACK_POLL_MS);
+    expect(posts).toHaveLength(1);
+
+    probeServerHealth.mockResolvedValue(true);
+    await vi.advanceTimersByTimeAsync(SERVER_BACK_POLL_MS);
+    posts[1]!.answer(502, '<html>Bad gateway</html>'); // the proxy is up before the server
+    await vi.advanceTimersByTimeAsync(SERVER_BACK_POLL_MS);
+    expect(posts.map(({ body }) => body)).toEqual(Array(3).fill({ ...PAYLOAD, retry: true, sentToBoot: 'boot-0' }));
+    posts[2]!.answer(200, '{"ok":true}');
+    await expect(result).resolves.toEqual({ status: 200, body: '{"ok":true}' });
+  });
+
+  it('stops asking when the caller gives up', async () => {
+    const { result, close, controller } = start();
+    close();
+    await settle();
+    posts[0]!.fail();
+    await settle();
+    controller.abort(new Error('given up'));
+    await expect(result).rejects.toThrow('given up');
+    await vi.advanceTimersByTimeAsync(10 * SERVER_BACK_POLL_MS);
+    expect(posts).toHaveLength(1);
   });
 
   it('puts the POST with the same id beside a silent socket, and the first answer ends the other', async () => {
@@ -78,7 +131,7 @@ describe('requestMessage', () => {
 
     const bySocket = start();
     await vi.advanceTimersByTimeAsync(SOCKET_ANSWER_MS);
-    bySocket.answer({ answered: true, status: 200, body: 'by socket' });
+    bySocket.answer({ kind: 'answered', status: 200, body: 'by socket' });
     await expect(bySocket.result).resolves.toEqual({ status: 200, body: 'by socket' });
     expect(posts[1]!.signal.aborted).toBe(true);
   });
@@ -88,7 +141,7 @@ describe('requestMessage', () => {
     await vi.advanceTimersByTimeAsync(SOCKET_ANSWER_MS);
     posts[0]!.fail();
     await settle();
-    answer({ answered: true, status: 200, body: 'late' });
+    answer({ kind: 'answered', status: 200, body: 'late' });
     await expect(result).resolves.toEqual({ status: 200, body: 'late' });
   });
 
@@ -120,7 +173,7 @@ describe('requestMessage', () => {
 
   it('names the server process that answered last, not the one of the sign-in', async () => {
     const first = start();
-    first.answer({ answered: true, status: 200, body: '', boot: 'boot-2' });
+    first.answer({ kind: 'answered', status: 200, body: '', boot: 'boot-2' });
     await first.result;
     start().close();
     await settle();
@@ -147,21 +200,22 @@ describe('requestMessage', () => {
 
   it('uses the plain POST when the session on the socket has ended: nothing was sent', async () => {
     const { result, answer } = start();
-    answer({ answered: false, status: 0, body: '' });
+    answer({ kind: 'refused', status: 0, body: '' });
     await settle();
     expect(posts.map(({ body }) => body)).toEqual([PAYLOAD]);
     posts[0]!.answer(401, '{"error":"Unauthorized"}');
     await expect(result).resolves.toEqual({ status: 401, body: '{"error":"Unauthorized"}' });
   });
 
-  it('stops both ways when the caller gives up, and rejects when both fail', async () => {
+  it('stops both ways when the caller gives up, and rejects when both fail for the retry of a user', async () => {
     const given = start();
     await vi.advanceTimersByTimeAsync(SOCKET_ANSWER_MS);
     given.controller.abort(new Error('two minutes'));
     await expect(given.result).rejects.toThrow('two minutes');
     expect([given.socketSignal().aborted, posts[0]!.signal.aborted]).toEqual([true, true]);
 
-    const failed = start();
+    // It names no process, so asking again by itself could deliver it twice.
+    const failed = start({ ...PAYLOAD, retry: true });
     failed.close();
     await settle();
     posts[1]!.fail();

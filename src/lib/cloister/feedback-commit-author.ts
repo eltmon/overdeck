@@ -33,6 +33,8 @@ export interface AuthorConversation {
 export interface CommitAuthorDeps {
   /** The conversation trailers of the branch's own commits, newest first. */
   readTrailers?: (issueId: string) => Promise<string[]>;
+  /** The project whose conversations count; the issue's own by default. */
+  projectKey?: string;
   findConversation?: (trailer: string) => Promise<AuthorConversation | null>;
   /** The conversation that started this one, or null. */
   findStarter?: (name: string) => Promise<AuthorConversation | null>;
@@ -53,7 +55,7 @@ async function readBranchTrailers(issueId: string): Promise<string[]> {
 /** The live session feedback for the issue goes to: an author of its commits, else who started that author. */
 export async function findCommitAuthorConversation(issueId: string, deps: CommitAuthorDeps = {}): Promise<string | null> {
   try {
-    const projectKey = resolveProjectFromIssueSync(issueId)?.projectKey;
+    const projectKey = deps.projectKey ?? resolveProjectFromIssueSync(issueId)?.projectKey;
     if (!projectKey) return null;
     const rows = async () => import('../overdeck/conversations.js');
     const findConversation = deps.findConversation ?? (async (trailer) => (await rows()).getConversationByTmuxSession(trailer));

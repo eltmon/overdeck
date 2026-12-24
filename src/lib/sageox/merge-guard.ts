@@ -29,6 +29,7 @@ import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { defaultBranchForRepo, resolveProjectReposForIssue } from '../project-repos.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { defaultBranchTracksSageox } from './binding.js';
 import { readSageoxBindingCommitted } from './config.js';
 
@@ -61,7 +62,7 @@ export function evaluateSageoxMergeGuard(input: {
 
 async function hasCommit(cwd: string, sha: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
   try {
-    await execFileAsync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
+    await execFileRead('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
     return true;
   } catch {
     return false;
@@ -95,7 +96,7 @@ export async function readSageoxChangedPaths(
       env: { ...(env ?? await hostGitEnv(cwd) ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     });
   }
-  const { stdout } = await execFileAsync(
+  const { stdout } = await execFileRead(
     'git',
     ['diff', '--name-only', '--no-renames', '-z', `${baseRef}...${headSha}`, '--', SAGEOX_DIR],
     { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS, maxBuffer: MAX_BUFFER },

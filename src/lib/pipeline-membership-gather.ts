@@ -5,10 +5,8 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { MembershipUnavailableReason } from '@overdeck/contracts';
 import { Effect } from 'effect';
@@ -39,8 +37,8 @@ import { parseIssueIdFromText } from './resource-utils.js';
 import { createTracker } from './tracker/factory.js';
 import type { Issue, TrackerType } from './tracker/interface.js';
 import { issueIdFromTrackerIssue } from './tracker/issue-id.js';
+import { execFileRead } from './spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 const GRAPHQL_ALIAS_CHUNK_SIZE = 50;
 /** PAN-4264: every batched query reports its real cost to the quota ledger. */
 const GRAPHQL_RATE_LIMIT_SELECTION = ' rateLimit { cost remaining resetAt limit }';
@@ -436,7 +434,7 @@ const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 
 /** For a question about one issue, which close-out waits for: not behind the limit of the project-wide gather. */
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
-  (await execFileAsync(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
+  (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
 const defaultDeps: PipelineMembershipGatherDeps = {
   listOpenIssues: appFallbackListers.listOpenIssues,

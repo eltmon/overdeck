@@ -103,10 +103,18 @@ const GH_READS: Record<string, readonly string[]> = {
 /** The options of `gh api` that make it send something. */
 const GH_API_SENDS = /^(?:-X|--method|-f|--raw-field|-F|--field|--input)/;
 
+/** Every GraphQL request is a POST with fields; only its text says whether it changes something. */
+function isGraphqlQuery(args: readonly string[]): boolean {
+  if (args.some((arg) => /^(?:-X|--method|--input|--raw-field|--field|-[fF].)/.test(arg))) return false;
+  const texts = args.filter((arg, i) => (args[i - 1] === '-f' || args[i - 1] === '-F') && arg.startsWith('query='));
+  return texts.length === 1 && /^query=\s*(?:query\b|\{)/.test(texts[0]!) && !/\bmutation\b/.test(texts[0]!);
+}
+
 /** Whether `gh <args>` surely changes nothing, so that it may run a second time (PAN-7253). */
 export function isGhRead(args: readonly string[]): boolean {
   const [command = '', subcommand = ''] = args;
-  if (command === 'api') return parseGhApiRead(args) !== null || !args.some((arg) => arg === 'graphql' || GH_API_SENDS.test(arg));
+  if (command === 'api' && args.includes('graphql')) return isGraphqlQuery(args);
+  if (command === 'api') return parseGhApiRead(args) !== null || !args.some((arg) => GH_API_SENDS.test(arg));
   return GH_READS[command]?.includes(subcommand) ?? false;
 }
 

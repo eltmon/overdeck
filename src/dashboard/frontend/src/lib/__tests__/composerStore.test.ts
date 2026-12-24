@@ -453,3 +453,18 @@ describe('send failure details — the outbox keeps the reason and retryability 
     }
   });
 });
+
+describe('a message the server has received (PAN-7275)', () => {
+  it('is marked by its id alone, and the mark goes when the message is held', () => {
+    const store = () => useComposerStore.getState();
+    const received = () => store().byConversation[CONV]!.optimistic.map((message) => message.received ?? false);
+    for (const clientMessageId of ['r1', 'r2']) store().addOptimistic(CONV, 'same text', 0, { clientMessageId, sendPhase: 'queued' });
+    store().markReceived(CONV, 'r2');
+    expect(received()).toEqual([false, true]);
+    store().hold(CONV, 'r2');
+    expect(received()).toEqual([false, false]);
+    store().markReceived('another-conversation', 'r1');
+    expect(received()).toEqual([false, false]);
+    resetComposerStore();
+  });
+});

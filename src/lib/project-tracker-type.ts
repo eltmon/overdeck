@@ -38,3 +38,23 @@ export function isPrefixOnlyProject(project: ProjectConfig): boolean {
     && !project.gitlab_repo
     && project.workspace?.type !== 'polyrepo';
 }
+
+export type WorkflowTracker = 'jira' | 'linear' | 'rally';
+
+/** The tracker with its own ticket workflow that a project names, wherever its code lives. */
+export function namedWorkflowTracker(project: ProjectConfig): WorkflowTracker | null {
+  const named = project.tracker ?? (project.rally_project ? 'rally' : undefined);
+  return named === 'jira' || named === 'linear' || named === 'rally' ? named : null;
+}
+
+/**
+ * The tracker that holds a project's tickets although its code may be on
+ * GitHub, or null when `github_repo` decides. `tracker: jira` always does
+ * (PAN-5152). Linear and Rally do once the project says `status_owner: tracker`
+ * (PAN-7293): there are projects with `tracker: linear` and a `github_repo`
+ * whose issues are on GitHub (PAN-2449), and only the setting tells them apart.
+ */
+export function ticketTrackerOutsideGitHub(project: ProjectConfig): WorkflowTracker | null {
+  const named = namedWorkflowTracker(project);
+  return named === 'jira' || project.status_owner === 'tracker' ? named : null;
+}

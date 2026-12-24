@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 // Mock fs to prevent reading actual env files
 vi.mock('fs', async () => {
@@ -140,6 +140,21 @@ describe('Jira routing (PAN-5152)', () => {
     expect(resolveTrackerType('LEX-1')).toBe('github');
     expect(resolveGitHubIssue('LEX-1').isGitHub).toBe(true);
     expect(resolveGitHubPullRequestRepo('LEX-1')).toEqual({ owner: 'acme', repo: 'lex' });
+  });
+
+  it('takes the tickets out of GitHub once the project says status_owner: tracker, also against GITHUB_REPOS (PAN-7293)', () => {
+    vi.mocked(existsSync).mockReturnValue(true);
+    vi.mocked(readFileSync).mockReturnValue('GITHUB_REPOS=acme/lex:LEX,acme/other:OTH\n');
+    mockLoadProjectsConfig.mockReturnValue({
+      projects: {
+        lex: { name: 'Lex', path: '/home/user/lex', tracker: 'linear', issue_prefix: 'LEX', github_repo: 'acme/lex', status_owner: 'tracker' },
+      },
+    });
+
+    expect(resolveTrackerType('LEX-1')).toBe('linear');
+    expect(resolveGitHubIssue('LEX-1').isGitHub).toBe(false);
+    expect(resolveGitHubPullRequestRepo('LEX-1')).toEqual({ owner: 'acme', repo: 'lex' });
+    expect(resolveGitHubIssue('OTH-1').isGitHub).toBe(true);
   });
 
   it('resolves a Linear project and a Jira project side by side', () => {

@@ -2,7 +2,7 @@
  * The one door for a message a client sends to a conversation (PAN-7164).
  *
  * `POST /api/conversations/:name/message` and the `/ws/rpc` method
- * `pan.sendConversationMessage` both call `sendConversationMessageAs`, so the
+ * `pan.deliverConversationMessage` both call `sendConversationMessageAs`, so the
  * two ways cannot differ: the same sender (PAN-6286), who also decides which
  * composer commands run (PAN-6231), the same validation in
  * `handleConversationMessage`, and the same receipt per `clientMessageId`. Two
