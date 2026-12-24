@@ -24,10 +24,11 @@ describe('page status (PAN-7177)', () => {
     return { read, emit, state, release: state.retain() };
   }
 
-  /** Seconds between two polls of a page before PAN-7177, while all was well. The three dear ones are read less often now. */
+  /** Seconds between two polls of a page before the server checked it, while all was well. The three dear ones are read less often now, and the queue of scheduled messages, one small query, every 10 s instead of 15. */
   const PAGE_POLLED_EVERY: Record<(typeof PAGE_STATUS_NAMES)[number], number> = {
     diskAlert: 10, ttsControl: 10, notificationPause: 15, strandedSessions: 60, deaconPause: 30, linearMcpAuth: 30, codexAuth: 60, deftIssues: 30,
     cliproxy: 60, syncStatus: 60, trackerStatus: 60, harnessAutoUpdate: 60, deployStaleness: 60, workspaceRegistry: 60,
+    conversations: 10, scheduledMessages: 10,
   };
 
   it.each(PAGE_STATUS_NAMES)('checks %s no more often than its page polled', async (name) => {

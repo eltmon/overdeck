@@ -9,19 +9,24 @@ const ALL = {
   ages: Object.fromEntries(PAGE_STATUS_NAMES.map((name) => [name, 0])),
   unanswered: [...PAGE_STATUS_NAMES],
 };
-/** The ones whose own routes ask for `read:state`; the rest are for the operator. */
+/** The ones whose own routes ask for one of these scopes; the rest are for the operator. */
 const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate'];
+const CONVERSATIONS = ['conversations', 'scheduledMessages'];
 
 describe('pageStatusFor', () => {
   it('gives the operator everything', () => {
     expect(pageStatusFor(ALL, ['admin'])).toEqual(ALL);
   });
 
-  it('gives a reader of state only what those routes give, in each part of the answer', () => {
-    const answer = pageStatusFor(ALL, ['read:state', 'read:conversations']);
-    expect(Object.keys(answer.feeds)).toEqual(STATE);
-    expect(Object.keys(answer.ages)).toEqual(STATE);
-    expect(answer.unanswered).toEqual(STATE);
+  it.each([
+    [['read:state'], STATE],
+    [['read:conversations'], CONVERSATIONS],
+    [['read:state', 'read:conversations'], [...STATE, ...CONVERSATIONS]],
+  ])('gives a reader with %j only what those routes give, in each part of the answer', (scopes, names) => {
+    const answer = pageStatusFor(ALL, scopes);
+    expect(Object.keys(answer.feeds)).toEqual(names);
+    expect(Object.keys(answer.ages)).toEqual(names);
+    expect(answer.unanswered).toEqual(names);
   });
 
   it('gives a caller without scopes nothing', () => {

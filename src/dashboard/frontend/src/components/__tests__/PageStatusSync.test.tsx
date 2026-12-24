@@ -1,5 +1,5 @@
 /** PAN-7177: the small status answers are pushed, and an older shared answer never undoes what the page knows. */
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
 
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
+import { useOverdeckBusy } from '../../hooks/useOverdeckBusy';
 import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { isNotificationsPausedNow, refreshNotificationPause, useNotificationPauseStore, useNotificationPauseSync } from '../../lib/notificationPause';
@@ -20,6 +21,7 @@ import { usePageStatusPush } from '../../lib/pageStatusPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
 import { setTabHidden } from '../../test-utils/tabVisibility';
+import { useScheduledMessages } from '../chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
 import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../NeedsYouSync';
@@ -35,6 +37,7 @@ const OWN: Record<string, unknown> = {
   '/api/notifications/pause': { paused: false, until: null },
   '/api/tts/control': TTS,
   '/api/workspace-registry': { workspaces: [] },
+  '/api/conversations': [],
 };
 const NAMES: Record<string, string> = {
   '/api/deacon/pause': 'deaconPause', '/api/linear-mcp-auth': 'linearMcpAuth', '/api/settings/codex-auth': 'codexAuth',
@@ -60,6 +63,7 @@ function Page() {
   useNotificationPauseSync();
   useTtsControl(menuOpen);
   useWorkspacesSectionRows(null);
+  useOverdeckBusy();
   return null;
 }
 
@@ -68,7 +72,7 @@ const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url
 const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
 const changed = (revision: number, names?: string[]) => act(() => { for (const listener of streams) listener(names ? { revision, changed: names } : { revision }); });
 /** The server has just read every answer again. */
-const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000]]); };
+const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000], ['conversations', ages.conversations ?? 3_600_000]]); };
 
 async function open(live = true) {
   useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: live });
@@ -218,6 +222,30 @@ describe('PageStatusSync (PAN-7177)', () => {
     await wait(100);
     expect(sent(COMBINED)).toBe(1);
     expect(sent('/api/workspace-registry')).toBe(listReads);
+  });
+
+  it('reads the conversation list only when the server names it (PAN-7355)', async () => {
+    await open();
+    await wait(120_000);
+    expect(sent('/api/conversations')).toBe(0);
+    changed(7, ['conversations']);
+    await wait(100);
+    expect(sent('/api/conversations')).toBe(1);
+  });
+
+  it('gives the stamps of the scheduled messages to the queue on screen (PAN-7355)', async () => {
+    shared.scheduledMessages = {};
+    readNow();
+    OWN['/api/conversations/conv-a/scheduled-messages'] = { supported: true, limit: null, messages: [] };
+    const { unmount } = renderHook(() => useScheduledMessages('conv-a', true));
+    await open();
+    shared.scheduledMessages = { 'conv-a': '1-7' };
+    changed(7, ['scheduledMessages']);
+    await wait(100);
+    delete OWN['/api/conversations/conv-a/scheduled-messages'];
+    expect(sent(COMBINED)).toBe(1);
+    expect(sent('/api/conversations/conv-a/scheduled-messages')).toBe(1);
+    unmount();
   });
 
   it('sends no request for a named answer that is not pushed to it', async () => {

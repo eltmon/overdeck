@@ -16,6 +16,7 @@ import { compactModelName } from '../../lib/model-names';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { canLinkConversationToIssue, linkConversationToIssue } from '../chat/LinkIssueDialog';
 import { HARNESS_BRANDS } from '../shared/branding';
 
@@ -34,7 +35,7 @@ export function LinkConversationPanel({ issueId, onClose }: { issueId: string; o
   const [query, setQuery] = useState('');
   const [linking, setLinking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data, isError: listFailed } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000 });
+  const { data, isError: listFailed } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, ...usePageStatusPolling('conversations', 10_000) });
   const candidates = linkCandidates(Array.isArray(data) ? data : [], issueId, query).slice(0, 8);
   const now = new Date();
 

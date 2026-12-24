@@ -31,6 +31,7 @@ import { usePageStatusPush } from '../lib/pageStatusPush';
 import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
+import { applyScheduledStamps } from './chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY } from './DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from './deft/queries';
 import { TTS_CONTROL_QUERY_KEY, type TtsControlSnapshot } from './tts/ttsControlModel';
@@ -55,6 +56,7 @@ const QUERY_KEYS: Record<string, readonly string[]> = {
 /** The large answers: each is read from its own route. A key can be the prefix of several queries. */
 const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
   workspaceRegistry: ['workspace-registry'],
+  conversations: ['conversations'],
 };
 
 interface StatusChange {
@@ -68,6 +70,7 @@ function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, ask
     // The server read it at this time or later.
     const readAt = askedAt - age;
     if (name === 'notificationPause') applyWatchedNotificationPause(feeds[name], readAt);
+    if (name === 'scheduledMessages' && name in feeds) applyScheduledStamps(feeds[name] as Record<string, string>);
     const ownRouteKey = OWN_ROUTE_KEYS[name];
     if (ownRouteKey) {
       // Only the time of its last change is here. Read again what the page read before that.

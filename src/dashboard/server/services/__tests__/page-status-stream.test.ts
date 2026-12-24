@@ -21,6 +21,9 @@ vi.mock('../sync-auto-service.js', () => ({ getSyncStatus: () => ({ needed: fals
 vi.mock('../harness-auto-update-service.js', () => ({ getHarnessAutoUpdateSnapshot: () => ({ failures: [] }) }));
 vi.mock('../system-health-service.js', () => ({ getDeployStaleness: async () => null }));
 
+// The announced sources read the real machine; page-status-announced.test.ts covers them.
+vi.mock('../page-status-announced.js', () => ({ ANNOUNCED_ROUTES: {}, announcedSources: {} }));
+
 import { type PageStatusChange, readPageStatus, subscribePageStatus } from '../page-status.js';
 import { wakePageStatus } from '../page-status-wake.js';
 

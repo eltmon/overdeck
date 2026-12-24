@@ -64,6 +64,9 @@ export function useSessionStartedConversation<T extends SessionStartFields & { t
   return sessionStartedFromHook(conversation, runtime) ? { ...conversation, sessionAlive: true } : conversation;
 }
 
+/** The conversation list's poll interval while no row is about to change. */
+export const CONVERSATION_LIST_POLL_MS = 10_000;
+
 /**
  * The conversation list's poll interval. A row inside its spawn window polls at
  * 1 s, so the row leaves "Starting…" soon after the server sees its session; a
@@ -74,5 +77,5 @@ export function conversationListPollMs(rows: readonly SessionStartFields[], nowM
   const spawning = rows.some((c) => !c.sessionAlive && !c.endedAt && !c.spawnError && !c.forkStatus && isWithinSpawnWindow(c.createdAt, nowMs));
   if (spawning) return 1000;
   const forking = rows.some((c) => c.forkStatus && c.forkStatus !== 'failed');
-  return forking ? 2000 : 10000;
+  return forking ? 2000 : CONVERSATION_LIST_POLL_MS;
 }

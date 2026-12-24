@@ -25,6 +25,7 @@ import { Effect } from 'effect';
 import type { DiskAlertSnapshot } from '@overdeck/contracts';
 import { getEventStore } from '../event-store.js';
 import type { TtsControlState } from '../routes/tts.js';
+import { ANNOUNCED_ROUTES, announcedSources } from './page-status-announced.js';
 import { setPageStatusWake } from './page-status-wake.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
 
@@ -43,6 +44,7 @@ const PAGE_STATUS_ROUTES = {
   harnessAutoUpdate: '/api/harness-auto-update',
   deployStaleness: '/api/deploy/staleness',
   workspaceRegistry: '/api/workspace-registry',
+  ...ANNOUNCED_ROUTES,
 } as const;
 
 export type PageStatusName = keyof typeof PAGE_STATUS_ROUTES;
@@ -100,6 +102,7 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   harnessAutoUpdate: { everyMs: 60_000, read: async () => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot() },
   deployStaleness: { everyMs: 60_000, read: async () => (await import('./system-health-service.js')).getDeployStaleness() },
   workspaceRegistry: { everyMs: 60_000, large: true, read: async () => (await import('../routes/workspace-registry.js')).workspaceRegistryList() },
+  ...announcedSources,
 };
 
 /** What can change a row of the workspace list: a workspace, or the state its badge shows (branch, PR, agent). */

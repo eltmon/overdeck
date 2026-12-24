@@ -19,7 +19,8 @@ import { useDashboardStore } from '../../lib/store';
 import { useViewedConversations, withViewedRead } from '../../lib/conversationReadReports';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
-import { conversationListPollMs } from '../chat/sessionStartSignal';
+import { CONVERSATION_LIST_POLL_MS, conversationListPollMs } from '../chat/sessionStartSignal';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { refetchWhenShown } from '../../lib/refetchWhenShown';
 import type { Conversation } from './conversation-types';
 import styles from './styles/command-deck.module.css';
@@ -216,10 +217,16 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus);
   const queryClient = useQueryClient();
 
+  const listPolling = usePageStatusPolling('conversations', CONVERSATION_LIST_POLL_MS);
   const { data: conversations = [], isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: (query) => conversationListPollMs(query.state.data ?? []),
+    ...listPolling,
+    // A row that starts or forks is read every 1 or 2 s, also while the server announces changes (PAN-7355).
+    refetchInterval: (query) => {
+      const pollMs = conversationListPollMs(query.state.data ?? []);
+      return pollMs === CONVERSATION_LIST_POLL_MS ? listPolling.refetchInterval : pollMs;
+    },
   });
 
   // Registered projects for each row's Move submenu (PAN-1577) — one shared
