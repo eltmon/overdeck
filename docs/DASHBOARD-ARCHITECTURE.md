@@ -44,6 +44,13 @@ event without a listener is an uncaught exception, so every socket needs a liste
   catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
   the socket it names, not a normal event.
 
+**Crash record** (PAN-7249): an error that ends the dashboard is written to dashboard.log as
+`[crash] <time> <cause> ended Overdeck <version> (pid, uptime):` with its stack, and to
+`~/.overdeck/last-crash.json` (`crash-record.ts`). Both writes are synchronous, because the process is
+ending. The next start puts the time, version and cause in the activity feed and then removes the
+file. A killed process and one that runs out of memory leave no record, and neither does one that ends
+because nothing reads its stdout or stderr any more, as when the desktop app quits.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
@@ -66,6 +73,13 @@ cap, bounds the memory of idle worker isolates (PAN-6437).
 - `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
   CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
   `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
+
+The server has one `upgrade` listener (`upgrade-dispatcher.ts`, PAN-7249). A raw WebSocket handler
+registers a named route with `onUpgrade(server, { name, takes, handle })`. The first route that takes
+the request is the only code that sees the socket; every other upgrade goes to Effect's handler, or
+gets a 503 while that one is not attached yet. The MCP relay guard is the first route, so no other
+handler sees a relay socket. Declare each new route in `RAW_NODE_HANDLERS` (`route-auth-policy.ts`), in
+the same order. Do not add an `upgrade` listener or replace `server.on` for upgrades.
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -285,6 +299,20 @@ parameter the body stays the plain list, for tabs opened before an update. `fetc
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
 "loading" or "not known" for it, never a zero. The log lines `first issue list` and `Boot cache warm complete`
 give both times.
+
+**"Needs you" after a start (PAN-7255).** The issues in "Needs you" come from the derived issue states, which
+`IssueDataService.refreshDerivedStates` works out project by project, apart from the resource scan above.
+`services/issue-states-known.ts` keeps each project's state since the start: `waiting`, `failed` (every try so
+far failed) or known. Only a read of all cached issues counts (`beginFullRead`): a webhook, a review or a merge
+refreshes one issue and says nothing about the rest of its project. A project's states go out before it counts as known. `GET /api/needs-you` names the gaps
+as `issuesPending` and `issuesFailed`, `list_pending_input` passes both on, and `GET /api/needs-you/feeds` has
+`issueStateGaps`. A change in them raises the revision, so `needs_you.changed` brings it to every page; there is
+no event of its own, because an open page of an older build cannot decode a new one. The pages always show the
+number that is known, as "3+" while a project is missing, and name the project in the tooltip and beside the list
+(`needsYouCount`, `needsYouGapLine`): one project that cannot be reached never hides the number of the others. A
+project whose own read gives no answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. The Loop page's Queue, the
+sidebar and the board strip use the same helpers. `GET /api/command-deck/projects?scan=1` answers `{ projects, scan }`. The phone page lists only questions and approvals, which do not depend on
+issue states.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's
@@ -1556,8 +1584,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 
 The React Compiler now memoizes every component it can compile; see [React Compiler (PAN-4561)](#react-compiler-pan-4561) for the rules that make it skip one and for the no-manual-memo policy.
 
-**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend-subset`,
-which runs the files listed in `scripts/frontend-test-subset.txt`:
+**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend`:
 
 - `src/lib/__tests__/selectBackendPanes.render-count.test.tsx`
 - `src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx`
@@ -5313,6 +5340,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   in one turn of the event loop; the rest wait, first come, first served. Every
   child has a timeout (30 s by default). One that ignores the SIGTERM is killed
   5 s later and its slot is given back.
+  - First in line: the reads of a project's first scan after a start
+    (`runBackgroundFirst`, PAN-7251), because pages show "loading" until it
+    ends. They start sooner, not in addition: the limit is the same. The log
+    line `first scan of <project>` says how long its children waited and ran.
   - Behind the limit: the feature-branch map, the resource discovery branches,
     the project-wide membership gather, `git worktree list` for the issue
     states, the `origin` and remote checks of the PR listings, workspace git
@@ -5634,7 +5665,7 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 **Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
 
-Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
+Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both run in CI) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
 ## Work at narrow widths (PAN-7061)
 
@@ -5662,7 +5693,7 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all in the CI frontend subset) and the
+`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
 browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
 and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.

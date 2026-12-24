@@ -14,12 +14,13 @@ import {
 import { getBackendPanes } from './backend-inventory.js';
 import type { ResourceSource, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
 import {
-  buildFirstList, buildResourceScan, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
+  buildFirstList, buildResourceScan, isFirstScan, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
 } from './resource-first-list.js';
 import {
   PAN_CONTINUE_FILENAME,
   PAN_DIRNAME,
 } from '../../../lib/pan-dir/index.js';
+import { runBackgroundFirst } from '../../../lib/background-exec.js';
 import { findSpecByIssue } from '../../../lib/pan-dir/specs.js';
 import { createDraftPrdFinder } from '../../../lib/prd-locations.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from '../../../lib/projects.js';
@@ -754,6 +755,19 @@ function publishProjectResourceSnapshot(project: ProjectConfig, issues: Internal
   rebuildCombinedResourceSnapshot();
 }
 
+/** PAN-7251: a project's first scan goes before the other background reads, and the log says what it waited for. */
+async function firstScan<T extends { membershipMs: number }>(project: ProjectConfig, scan: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  const { value, timing } = await runBackgroundFirst(scan);
+  const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+  const total = performance.now() - startedAt;
+  console.log(`[resource-discovery] first scan of ${project.name ?? project.path}: ${seconds(total)} `
+    + `(pipeline data ${seconds(value.membershipMs)}, the rest ${seconds(total - value.membershipMs)}); `
+    + `${timing.children} children waited ${seconds(timing.waitedMs)} and ran ${seconds(timing.ranMs)} in all, `
+    + `ended at +${seconds(performance.now())}`);
+  return value;
+}
+
 export interface RefreshResourceAllocatedProjectsOptions {
   refreshMembership?: boolean | ((project: ProjectConfig) => boolean);
 }
@@ -771,15 +785,20 @@ export async function refreshResourceAllocatedProjects(
       const refresh = typeof options.refreshMembership === 'function'
         ? options.refreshMembership(project)
         : options.refreshMembership !== false;
-      if (refresh) {
-        await refreshMembershipSnapshotsForProjects([project]);
-      }
-      const issues = await computeResourceAllocatedIssues([project], sharedSignals);
+      const scan = async (): Promise<{ issues: InternalDiscoveredIssue[]; membershipMs: number }> => {
+        const startedAt = performance.now();
+        if (refresh) await refreshMembershipSnapshotsForProjects([project]);
+        const membershipMs = performance.now() - startedAt;
+        return { issues: await computeResourceAllocatedIssues([project], sharedSignals), membershipMs };
+      };
+      const { issues } = isFirstScan(project.path) ? await firstScan(project, scan) : await scan();
       publishProjectResourceSnapshot(project, issues);
       // PAN-7251: without its pipeline data the scan lists live agents only, so an absent issue proves nothing.
       const [membership] = readPipelineMembershipSnapshotsForProjects([project]);
       const reason = membership?.unavailableReason;
-      if (!membership?.error || reason === 'tracker_unconfigured') noteProjectScanEnded(project.path);
+      // Without a tracker or any issue prefix a project has no pipeline issues, so nothing is missing.
+      const noIssues = reason === 'tracker_unconfigured' || (reason === 'missing_issue_prefix' && !project.issue_prefixes?.length);
+      if (!membership?.error || noIssues) noteProjectScanEnded(project.path);
       // No reason: nothing has read that data yet, because an event started this scan before the start's own. Still waiting.
       else if (reason) noteProjectScanFailed(project.path);
     } catch (error) {
@@ -913,6 +932,14 @@ export function groupResourceAllocatedIssuesByProject(issues: ResourceAllocatedI
       features: project.features.sort((a, b) => compareIssueIds(a.issueId, b.issueId)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** `GET /api/command-deck/projects`: the list by project. PAN-7255: with the scan state, `{ projects, scan }`. */
+export async function readProjectTree(withScan: boolean): Promise<unknown> {
+  // Read before the list: a project that is ready here has its scanned rows in the list.
+  const scan = withScan ? getResourceScan() : null;
+  const projects = groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()));
+  return scan ? { projects, scan } : projects;
 }
 
 export function resetResourceAllocatedIssuesCacheForTests(): void {

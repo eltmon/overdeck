@@ -7,7 +7,7 @@ import { externalReviewPlanPath } from './xbrief/external-review-plan.js';
 import { promisify } from 'node:util';
 import { getForgeAdapter } from './forge.js';
 import { workspaceRootGitEnv } from './git/trusted-git-env.js';
-import { extractNumber } from './issue-id.js';
+import { issueReferenceLine } from './issue-pr-reference.js';
 import {
   ensureMergeSetForIssue,
   memberWorkspaceRoot,
@@ -44,7 +44,7 @@ async function buildRichReviewArtifactBody(issueId: string, workspacePath: strin
   // reachable from main and races the pipeline's verifying_on_main → close-out
   // lifecycle (the first UAT batch promote closed 2 of 3 member issues
   // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(`**Issue:** #${extractNumber(issueId) ?? issueId}`);
+  lines.push(issueReferenceLine(issueId));
   lines.push('');
 
   try {

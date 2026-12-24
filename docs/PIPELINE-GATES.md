@@ -635,10 +635,11 @@ type check (PAN-6111).
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
 two-machine test) concluded `success`. `test` needs those jobs directly, not
-`test-e2e`, so it waits for a runner only once. `test-frontend (N/2)` runs the
-frontend subset in two shards; the first also runs the desktop suite and the
-resource-discovery benchmark. How the Playwright shards are balanced is in
-[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/3)` runs every
+frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
+three shards; the first also runs the desktop suite and the resource-discovery
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
+how the Playwright shards are balanced, "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -768,8 +769,8 @@ already queued, without killing them:
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
   filters as path substrings, so anything else counts as `suite`: no filters,
   a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
-  `admission`. The frontend subset (about 960 named files) is therefore a
-  `named` run. A `named` run is `heavy` when any named file lies under
+  `admission`. `npm run test:frontend` names no file, only `--exclude` flags,
+  so it is a `suite` run. A `named` run is `heavy` when any named file lies under
   `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
   `.slow.test.ts`, because those start a browser or a Vite harness, so a
   multi-GB e2e peak never becomes the estimate for a two-file unit run
@@ -1777,7 +1778,9 @@ its plan.
 approved head (`expectedHeadSha`), else the PR head the merge gate approved;
 for a polyrepo merge set, the reviewed head of each repo. It is never the
 server's post-rebase commit, because merge-verify's acceptance hook runs after
-the rebase and is not awaited, so no receipt for that commit can exist yet. The
+the rebase and is not awaited, so no receipt for that commit can exist yet. That
+is why an `enforce` merge does not give its merge slot back to wait for CI on
+such a commit (PAN-7238, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The
 server's own rebase of a reviewed head is accepted under the same rule the
 approval uses (#3983). A head the agent pushed after approval has no approval
 and its older receipts are `stale`.
@@ -4878,6 +4881,38 @@ running is skipped and logged, never stacked.
       `cloister.toml` never closes issues with no wait. The patrol gets the
       raw TOML value, so `false` or `""` is rejected, not coerced to 0
       (PAN-6809).
+    - **Unfinished issues.** After the delay, just before close-out, it reads
+      what says the issue is not finished (`lifecycle/close-out-holds.ts`,
+      PAN-7259) and leaves such an issue open:
+      - No merged pull request finishes it. One does when GitHub links it by
+        a closing reference (`Closes #n`), or when it is the pull request
+        Overdeck opened for the issue's plan, whose body has the line
+        `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        "Part of #n" never does, and neither does one that merged before
+        Overdeck last closed the issue out (its newest `closed-out` label
+        event). An issue with registered member projects, or adopted from an
+        existing pull request, is exempt: its member set says when it is
+        complete.
+      - Another pull request of the issue is open: its branch or title names
+        the issue, its body says "Part of #n", or it closes the issue by
+        reference.
+      - A pushed branch that names the issue has commits that neither a
+        merged pull request nor the default branch holds. A squash-merged
+        branch that was kept does not count.
+      - One of these reads failed.
+
+      GitHub itself does not close these issues: a merge by the App's bot
+      leaves the issues its pull request says it closes open. The App needs
+      only `issues: read` (see `configuration/github-app.mdx`), and in this
+      repository none of 221 such merges closed one.
+
+      The issue gets one `timeline` entry with the reasons and what to do, and
+      the issue page's status line shows it instead of "Wrapping up"
+      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      after 5 days, because the event store keeps an entry for 7. When a later
+      pull request finishes the issue, the delay and the deploy check count
+      from that merge. A failed read is only logged. The routine
+      looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any

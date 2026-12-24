@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { makeActions } from './__tests__/sheetFixtures';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
 import { SimpleNeedsYouSection } from './SimpleNeedsYouSection';
 
 vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
@@ -20,6 +21,15 @@ function card(key: string): SimpleNeedsYouCard {
 }
 
 describe('SimpleNeedsYouSection', () => {
+  it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
+    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key, name: key.toUpperCase() })), failed: [{ key: 'x', name: 'X' }] } });
+    render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Not complete: still reading A, B, C and 2 more; could not read X.');
+    expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
+    expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+  });
+
   it('renders every card in order with no Show more', () => {
     render(<SimpleNeedsYouSection cards={[card('decision:a'), card('decision:b'), card('decision:c')]} onOpenIssue={vi.fn()} />);
     const keys = screen.getAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));

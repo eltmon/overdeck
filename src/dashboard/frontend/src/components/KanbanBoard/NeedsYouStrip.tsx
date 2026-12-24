@@ -26,6 +26,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
+import { gapsOf, needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -250,6 +251,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   }, [issuesRaw, agentsById, derivedByIssueId, panesById]);
 
   const needsItems = useNeedsYouItems();
+  const needsGaps = gapsOf(useNeedsYouGaps(), project ?? null);
   const resolver = useProjectResolver();
   // PAN-6511 (WI-6, D-10): filter the shared list by Work's project/search
   // before building cards, so the count matches what is actually shown.
@@ -298,7 +300,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
     <div className="mb-3 flex items-stretch gap-2.5 overflow-x-auto border-b border-border bg-warning/5 px-4 py-3" data-component="needs-you-strip">
       <div className="flex flex-none flex-col justify-center pr-1">
         <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">Needs you</span>
-        <span className="text-xl font-medium text-warning-foreground" data-testid="needs-you-strip-count">{needsCount}</span>
+        <span className="text-xl font-medium text-warning-foreground" data-testid="needs-you-strip-count">{needsYouCount(needsCount, needsGaps)}</span>
       </div>
       {cards.slice(0, 6).map((c) => {
         const toolUseId = c.item.subject?.pendingAskUserQuestion?.toolUseId;

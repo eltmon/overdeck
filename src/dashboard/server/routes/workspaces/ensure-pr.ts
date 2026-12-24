@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Effect } from 'effect';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
-import { extractNumber } from '../../../../lib/issue-id.js';
+import { issueReferenceLine } from '../../../../lib/issue-pr-reference.js';
 import { ownRepositoryRows } from '../../../../lib/pr-head-repository.js';
 import { resolveGitHubPullRequestRepo } from '../../../../lib/tracker-utils.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
@@ -25,7 +25,7 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
   // reachable from main and races the pipeline's verifying_on_main → close-out
   // lifecycle (the first UAT batch promote closed 2 of 3 member issues
   // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(`**Issue:** #${extractNumber(issueId) ?? issueId}`);
+  lines.push(issueReferenceLine(issueId));
   lines.push('');
 
   // Acceptance criteria checklist from xBRIEF plan items

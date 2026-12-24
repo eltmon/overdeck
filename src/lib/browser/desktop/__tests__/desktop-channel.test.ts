@@ -21,6 +21,7 @@ import {
 interface Harness {
   readonly channel: DesktopBrowserChannelShape;
   readonly input: PassThrough;
+  readonly output: PassThrough;
   readonly commands: DesktopBrowserCommand[];
   readonly warnings: string[];
   readonly emit: (event: DesktopBrowserEvent) => void;
@@ -51,6 +52,7 @@ async function harness(): Promise<Harness> {
   const made: Harness = {
     channel,
     input,
+    output,
     commands,
     warnings,
     scope,
@@ -69,6 +71,18 @@ afterEach(async () => {
 });
 
 describe('desktop channel lines', () => {
+  it('survives an error on either pipe, and ends when the events pipe fails (PAN-7249)', async () => {
+    const { channel, input, output, emit } = await harness();
+    emit({ type: 'hello', version: 1 });
+    await turn();
+    const gone = Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' });
+    expect(() => output.emit('error', gone)).not.toThrow();
+    expect(channel.isConnected()).toBe(true);
+    expect(() => input.emit('error', gone)).not.toThrow();
+    await turn();
+    expect(channel.isConnected()).toBe(false);
+  });
+
   it('skips an invalid line, counts it, and keeps reading', async () => {
     const { channel, input, emit, warnings } = await harness();
     input.write('not json\n');
