@@ -32,6 +32,7 @@ export interface StatEntryResult {
   isDirectory: boolean;
 }
 
+type MeasuredHolder = DiskSpaceHolder & { bytes: number };
 interface KeptVolumeHolder { volume: string; what: string; until: string | null; bytes: number | null }
 
 export interface HolderDeps {
@@ -106,7 +107,9 @@ async function defaultKeptVolumes(): Promise<KeptVolumeHolder[]> {
   const kept = await listKeptVolumes();
   if (kept.length === 0) return [];
   const sizes = await readVolumeSizes();
-  return kept.map((one) => ({ volume: one.volume, what: one.what, until: keptUntil(one), bytes: sizes.get(one.volume) ?? null }));
+  // Docker answered and does not know the volume: somebody removed it, and the hourly look drops its date.
+  return kept.filter((one) => !sizes || sizes.has(one.volume))
+    .map((one) => ({ volume: one.volume, what: one.what, until: keptUntil(one), bytes: sizes?.get(one.volume) ?? null }));
 }
 
 function resolveDeps(deps: Partial<HolderDeps>): HolderDeps {
@@ -177,7 +180,7 @@ export async function collectDiskHolders(deps: Partial<HolderDeps> = {}): Promis
   let incomplete = false;
   const limit = createPromiseConcurrencyLimiter(HOLDER_DU_CONCURRENCY);
 
-  async function measure(candidate: Candidate): Promise<DiskSpaceHolder | null> {
+  async function measure(candidate: Candidate): Promise<MeasuredHolder | null> {
     const entry = await d.statEntry(candidate.path);
     if (!entry || entry.dev !== homeDev) return null;
     if (!entry.isDirectory) return { label: candidate.label, path: candidate.path, bytes: entry.size };
@@ -195,8 +198,8 @@ export async function collectDiskHolders(deps: Partial<HolderDeps> = {}): Promis
     Promise.all(indexCandidates.map(measure)),
   ]);
 
-  const rows = measuredRows.filter((row): row is DiskSpaceHolder => row !== null);
-  const indexRows = measuredIndexRows.filter((row): row is DiskSpaceHolder => row !== null);
+  const rows = measuredRows.filter((row): row is MeasuredHolder => row !== null);
+  const indexRows = measuredIndexRows.filter((row): row is MeasuredHolder => row !== null);
 
   const dockerBytes = await d.dockerReclaimableBytes();
   if (dockerBytes !== null && dockerBytes > 0) {
@@ -204,13 +207,13 @@ export async function collectDiskHolders(deps: Partial<HolderDeps> = {}): Promis
   }
 
   const sorted = [...rows].sort((a, b) => b.bytes - a.bytes);
-  const kept = sorted.filter((row) => row.bytes >= HOLDER_MIN_BYTES).slice(0, HOLDER_LIST_MAX);
+  const kept: DiskSpaceHolder[] = sorted.filter((row) => row.bytes >= HOLDER_MIN_BYTES).slice(0, HOLDER_LIST_MAX);
 
   // PAN-7308: named whatever their size, because they hold data and never go by themselves before their date.
   const volumes = await d.keptVolumes();
   for (const { what, until, volume, bytes } of volumes) {
     if (bytes === null) incomplete = true;
-    kept.push({ label: `${what} kept until ${until ? until.slice(0, 10) : 'somebody removes it'} (${volume}${bytes === null ? ', size unknown' : ''})`, path: null, bytes: bytes ?? 0 });
+    kept.push({ label: `${what} kept until ${until ? until.slice(0, 10) : 'somebody removes it'} (${volume})`, path: null, bytes });
   }
 
   for (const indexRow of indexRows) {

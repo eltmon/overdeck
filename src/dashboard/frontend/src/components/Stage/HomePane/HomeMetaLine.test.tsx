@@ -129,7 +129,7 @@ describe('HomeMetaLine (PAN-6898)', () => {
     useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: failing } })
     release = { available: false, runs: [], quietRedMain: { sha: '7408b511f000', url: 'https://x/run', since: '2026-12-06T12:00:00Z' } }
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
-    const word = await screen.findByRole('link', { name: /^main red since .*6.* \(7408b51\)$/ })
+    const word = await screen.findByRole('link', { name: `main red since ${new Date('2026-12-06T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} (7408b51)` })
     expect(word).not.toHaveClass(styles.toneBad!)
     expect(word).toHaveAttribute('title', expect.stringContaining('main @ 7408b51 failed. Nobody pushed'))
     fireEvent.click(word)

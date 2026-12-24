@@ -400,6 +400,7 @@ describe('MobileNeedsYou', () => {
           measuredAt: '2026-11-06T17:00:30.000Z',
           incomplete: false,
           holders: [
+            { label: 'a volume nobody could measure', path: null, bytes: null },
             { label: '~/.overdeck/transcript-preservation', path: '/home/op/.overdeck/transcript-preservation', bytes: 53 * 1024 ** 3 },
           ],
         },

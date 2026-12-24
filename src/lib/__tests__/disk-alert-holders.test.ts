@@ -57,7 +57,7 @@ describe('collectDiskHolders', () => {
 
   it('names a kept volume also without its size or a date, and says that something is missing (PAN-7349)', async () => {
     const { holders, incomplete } = await collectDiskHolders(buildDeps({ keptVolumes: async () => [{ volume: 'shop_pgdata', what: 'data', until: null, bytes: null }] }));
-    expect(holders).toEqual([{ label: 'data kept until somebody removes it (shop_pgdata, size unknown)', path: null, bytes: 0 }]);
+    expect(holders).toEqual([{ label: 'data kept until somebody removes it (shop_pgdata)', path: null, bytes: null }]);
     expect(incomplete).toBe(true);
   });
 
