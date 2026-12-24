@@ -56,12 +56,6 @@ vi.mock('../../../../src/lib/cloister/pr-facts.js', () => ({
   getPrFacts: mockGetPrFacts,
 }));
 
-// PAN-3917: convergence is read from the round artifacts; no rounds on disk in
-// these fixtures means "converging", which is the pre-cut default.
-vi.mock('../../../../src/lib/cloister/review-rounds.js', () => ({
-  assessReviewConvergence: () => ({ converging: true, counts: [], series: '' }),
-}));
-
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({
   writeFeedbackFile: mockWriteFeedbackFile,
 }));
@@ -142,6 +136,38 @@ describe('deliverReviewVerdictFeedback', () => {
         dedupKey: expect.stringMatching(/^review-feedback:pan-1059:[a-f0-9]{16}$/),
       },
     );
+  });
+
+  it('delivers every verdict of a loop that does not converge, also a second one on the same commit (PAN-7298)', async () => {
+    const workspace = join(tmpdir(), `pan-review-feedback-circle-${process.pid}-${Date.now()}`);
+    const { deliverReviewVerdictFeedback } = await import('../../../../src/lib/cloister/review-verdict-feedback.js');
+    const { appendPipelineEntry, readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+    const review = async (head: string, line: number) => {
+      const runId = `agent-pan-1059-review-${head}`;
+      const folder = join(workspace, '.pan', 'review', runId);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'review.md'), `## Verdict: CHANGES REQUESTED\n\n## Blocking Findings\n### [correctness] It repeats — \`src/a.ts:${line}\`\n`);
+      appendPipelineEntry(workspace, { type: 'verification.passed', issueId: 'PAN-1059', source: 'request-review', data: { head } });
+      appendPipelineEntry(workspace, { type: 'review.verdict', issueId: 'PAN-1059', source: 'test', data: { verdict: 'CHANGES_REQUESTED', runId } });
+      mockMessageAgent.mockClear();
+      const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId });
+      expect(result.agentMessageSent).toBe(true);
+      expect(result.undeliveredReason).toBeUndefined();
+      expect(mockMessageAgent).toHaveBeenCalledTimes(1);
+      return String(mockMessageAgent.mock.calls[0]![1]);
+    };
+    const note = /The same blocker came back after you were told about it: "\[correctness\] It repeats .*If you disagree with the reviewer, say why in a comment on the pull request/;
+
+    expect(await review('aaaaaaaa', 3)).not.toMatch(note);
+    expect(await review('bbbbbbbb', 9)).toMatch(note);
+    expect(await review('bbbbbbbb', 9)).toMatch(note);
+
+    expect(mockWriteFeedbackFile).toHaveBeenLastCalledWith(expect.objectContaining({ markdownBody: expect.stringMatching(note) }));
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    const first = '[correctness] It repeats — `src/a.ts:3`';
+    const later = '[correctness] It repeats — `src/a.ts:9`';
+    expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.delivered').map(({ data }) => [data?.['blockers'], data?.['repeatedBlockers']]))
+      .toEqual([[[first], undefined], [[later], [later]], [[later], [later]]]);
   });
 
   it('keeps one run key stable across deliveries for the same run', async () => {

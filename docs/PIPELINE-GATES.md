@@ -2258,8 +2258,7 @@ Report one through `reportUndeliveredFeedback` (`cloister/undelivered-feedback.t
 never with a needs-you row of your own: nothing would clear it. Only an issue
 with no workspace, which has no journal, still gets its row at once.
 The review relay records `feedback.undelivered` on every branch that
-leaves the agent untold: no live target, a failed or unconfirmed nudge, a
-non-converging review loop, a feedback file that could not be written, a
+leaves the agent untold: no live target, a failed or unconfirmed nudge, a feedback file that could not be written, a
 forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
@@ -2940,17 +2939,47 @@ issue's failure never stops the rest.
 
 ## Review Convergence Gate (PAN-3151)
 
-When a review round comes back with blocking findings, the finding count is
-tracked across rounds from the round artifacts on disk. Only the current
-episode is judged: the rounds after the last 0-blocker (approved) round,
-because blockers found after an approval come from new code such as a
-conflict repair or a main merge, not from the reviewer reversing itself
-(PAN-4993). When the episode has ≥3 rounds and shows a reversal (latest
-count > previous) or a stall (two consecutive non-decreases), automatic
-rework re-drive is
-suppressed — feedback is still written and posted, but the work agent is not
-re-messaged automatically — and a needs-you escalation surfaces with the
-round history and guidance to decompose the change into sibling issues.
+A review loop does not converge when a blocker comes back that its author was
+told about before (PAN-7298). `judgeReviewRound`
+(`src/lib/cloister/review-rounds.ts`) reads the blockers of the newest round from
+its report in `.pan/review/<runId>/` and compares them with those the pipeline
+journal says the author got: each `feedback.delivered` of a review lists its
+`blockers`.
+
+- **The same blocker** has the same category and names the same file; line
+  numbers do not count, because a fix moves them. A blocker that names no file
+  is compared by its heading.
+- **A round whose verdict reached nobody** has no `feedback.delivered`, so it
+  does not count.
+- **Only the rounds after the last approval** count, because blockers found
+  after one come from new code, such as a conflict repair (PAN-4993).
+- **Different blockers are progress**, whatever their number. "Prior blocker:
+  fixed" is a note, not a blocker.
+
+What happens when a loop does not converge:
+
+1. **The verdict goes to the author's conversation or the work agent, as
+   always.** The message and the feedback file say that the same blocker came
+   back, and that whoever disagrees with the reviewer should say why in a comment
+   on the pull request. The next reviewer gets that reply in its context
+   (`author-replies.ts`). Because anyone can comment on a public repository, code
+   picks the comments: only those written since the verdict by the account that
+   opened the pull request (not from a fork) or by Overdeck's own identities,
+   matched by login and account type. They are quoted in the untrusted-text
+   envelope, and a reply never settles a blocker: the reviewer checks the code.
+   A second review of the same commit has the run id of the first one,
+   so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
+2. **The Flywheel gets one line** for the newest verdict, from the deacon's undelivered
+   feedback routine (`repeated-blocker-notice.ts`). It reads `repeatedBlockers`
+   in the journal entry of the delivery.
+3. **Overdeck starts no further round by itself.** The review door refuses a
+   request from the PR webhook, deacon-lite, conflict repair, the merge train or
+   the stale-approval check (`automatic-review-hold.ts`, HTTP 409
+   `not-converging`). `pan review request` and `pan done` start a round, and so
+   do unpause and the operator's push; from then on automatic requests work
+   again. The dashboard's review buttons start one too, past this door, and the
+   hold lasts until its verdict.
+
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered
 blockers. It never suppresses a confirmed blocker solely because a previous

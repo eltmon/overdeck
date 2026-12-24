@@ -62,6 +62,7 @@ import {
   TREE_STATUS_CMD,
   type TreeStatusReader,
 } from './review-dirty-check.js';
+import { automaticReviewHold } from '../../../../lib/cloister/automatic-review-hold.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
@@ -214,6 +215,9 @@ export async function startRequestReviewPipeline(
 
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
+
+  const notConverging = automaticReviewHold(canonicalIssueId, workspacePath, options.source);
+  if (notConverging) return { started: false, reason: 'not-converging', error: notConverging };
 
   // PAN-7128: an operator-push issue is reviewed only after the operator's push lands; this aligns the workspace with it.
   if (issuePushPolicy(canonicalIssueId) === 'operator') {
@@ -682,6 +686,7 @@ export async function requestReviewGuarded(
     if (outcome.reason === 'external-worktree') return { kind: 'external-worktree', error: outcome.error };
     if (outcome.reason === 'dirty-workspace') return { kind: 'dirty-workspace', error: outcome.error };
     if (outcome.reason === 'awaiting-push') return { kind: 'awaiting-push', error: outcome.error };
+    if (outcome.reason === 'not-converging') return { kind: 'not-converging', error: outcome.error };
     if (outcome.reason === 'no-project') return { kind: 'no-project', autoRequeueCount: currentCount };
     return { kind: outcome.reason };
   }
