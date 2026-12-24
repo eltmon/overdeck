@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:34:55.241Z",
+  "updated": "2026-12-24T12:35:54.259Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,9 +242,26 @@
       "doneAt": "2026-12-24T12:34:54.287Z"
     },
     "epics-list-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7138",
-      "claimedAt": "2026-12-24T12:34:55.240Z"
+      "claimedAt": "2026-12-24T12:34:55.240Z",
+      "doneAt": "2026-12-24T12:35:54.259Z"
+    },
+    "epics-list-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:35:54.259Z"
+    },
+    "epics-list-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:35:54.259Z"
+    },
+    "epics-list-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:35:54.259Z"
+    },
+    "epics-list-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:35:54.259Z"
     }
   }
 }
