@@ -863,6 +863,23 @@ describe('resource-discovery branch-ahead signal', () => {
     expect(issue!.resourceSources).toContain('branch');
     expect(issue!.resourceDetails.branchAheadOfMain).toBe(true);
   });
+
+  // PAN-7130 ac3: with no tracker answer (this file's issueService mock has no
+  // getTrackerIssue, so every derived state is trackerUnknown), a derived
+  // backlog state is not provable as "open issue with no plan yet" — null
+  // reads as "could not be read", same as every other unresolved case.
+  it('(ac3) an unknown-tracker issue that derives backlog gets a null state, not backlog', async () => {
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-9001')]);
+    mocks.issueService.getIssues.mockReturnValue([
+      { identifier: 'PAN-9001', title: 'Merged', state: 'in_progress', rawTrackerState: 'In Progress' },
+    ]);
+
+    const discovered = await discoverResourceAllocatedIssues();
+    const issue = discovered.find((entry) => entry.issueId === 'PAN-9001');
+
+    expect(issue).toBeDefined();
+    expect(issue!.state).toBeNull();
+  });
 });
 
 describe('resource-discovery conversation signal', () => {

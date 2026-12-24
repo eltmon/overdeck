@@ -111,6 +111,45 @@ describe('listUncommittedFiles', () => {
     }]);
   });
 
+  it('collects the edits of an unchanged parse result once, for itself and for others (PAN-7159)', async () => {
+    const paths = ['docs/shared.md', 'docs/second.md'];
+    commitFile('docs/second.md', 'base\n');
+    for (const path of paths) writeFileSync(join(repo, path), 'base\nmine\ntheirs\n');
+    const reads = { mine: 0, theirs: 0 };
+    const counted = (who: keyof typeof reads, text: string) => parse(paths.map((path) => {
+      const entry = edit(path, join(repo, path), 'base\n', `base\n${text}\n`);
+      const input = entry.toolInput!;
+      return { ...entry, toolInput: { file_path: input['file_path'], old_string: 'base\n', get new_string() { reads[who] += 1; return `base\n${text}\n`; } } };
+    }));
+    const [mine, theirs] = [counted('mine', 'mine'), counted('theirs', 'theirs')];
+    const refresh = () => listUncommittedFiles({
+      repoRoot: repo, cwd: repo, parsed: mine, others: async () => [{ name: 'other', title: 'Other', parsed: theirs }],
+    });
+
+    const first = await refresh();
+    expect(first.map((file) => file.otherConversations)).toEqual([[{ name: 'other', title: 'Other' }], [{ name: 'other', title: 'Other' }]]);
+    const once = { ...reads };
+    expect(await refresh()).toEqual(first);
+    // Later refreshes read each record's text only to classify it as an edit, never to collect it again.
+    const perRefresh = { mine: reads.mine - once.mine, theirs: reads.theirs - once.theirs };
+    expect(perRefresh.mine).toBeLessThan(once.mine);
+    expect(perRefresh.theirs).toBeLessThan(once.theirs);
+  });
+
+  it('does not carry turn evidence from one refresh into the next', async () => {
+    const shared = join(repo, 'docs/shared.md');
+    writeFileSync(shared, 'base\nmine\n');
+    const parsed = parse([edit('e1', shared, 'base\n', 'base\nmine\n')], [['a1', shared]]);
+    const turnEvidence = new Map([['docs/shared.md', {
+      turnIds: new Set(['from-evidence']), writtenLines: new Set(['x']), removedLines: new Set<string>(), binary: true,
+    }]]);
+
+    const withEvidence = await listUncommittedFiles({ repoRoot: repo, cwd: repo, parsed, others: noOthers, turnEvidence });
+    expect(withEvidence[0]?.turnIds).toEqual(['a1', 'from-evidence']);
+    const without = await listUncommittedFiles({ repoRoot: repo, cwd: repo, parsed, others: noOthers });
+    expect(without[0]?.turnIds).toEqual(['a1']);
+  });
+
   it('lists a Pi-shaped edit by file only, and skips a file changed only by a shell command', async () => {
     commitFile('pi.txt', 'pi\n');
     commitFile('shell.txt', 'shell\n');

@@ -16,9 +16,12 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   resolveProjectFromIssueSync: (issueId: string) => ({ projectPath: issueId.startsWith('MIN') ? '/myn' : '/overdeck' }),
 }));
 
+const storedPrs = vi.hoisted(() => vi.fn<(projectPath: string) => Promise<Map<string, { title: string }>>>());
+vi.mock('../../../../lib/overdeck/stored-merged-prs.js', () => ({ readStoredMergedPrs: storedPrs }));
+
 import { PROJECT_LOAD_LIMIT_MS, ROUTE_WAIT_MS } from '../../services/last-good-read.js';
 import { readProjectTree } from '../projects.js';
-import { pipelineBadges } from '../workspace-registry.js';
+import { issueRowStoredTitles, pipelineBadges } from '../workspace-registry.js';
 
 const never = <T>() => new Promise<T>(() => {});
 const states = (issueIds: readonly string[], state: string) =>
@@ -62,6 +65,16 @@ describe('workspace badges', () => {
     const recovered = await pipelineBadges(rows);
     expect(recovered.staleIssues.size).toBe(0);
     expect(recovered.badges.get('MIN-1')).toEqual({ state: 'merged' });
+  });
+});
+
+describe('stored titles', () => {
+  it('of the other projects do not wait for a project that hangs', async () => {
+    storedPrs.mockImplementation((path) => (path === '/myn' ? never() : Promise.resolve(new Map([['PAN-9', { title: 'Done' }]]))));
+    const rows = [{ kind: 'issue', issueId: 'MIN-9', title: null }, { kind: 'issue', issueId: 'PAN-9', title: null }];
+    const titles = issueRowStoredTitles(rows as unknown as Parameters<typeof issueRowStoredTitles>[0]);
+    await vi.advanceTimersByTimeAsync(ROUTE_WAIT_MS);
+    expect(Object.fromEntries(await titles)).toEqual({ 'PAN-9': 'Done' });
   });
 });
 

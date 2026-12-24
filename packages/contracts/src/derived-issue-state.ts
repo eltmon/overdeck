@@ -153,6 +153,8 @@ export const DerivedIssueState = Schema.Struct({
    */
   landedCount: Schema.optional(Schema.Number),
   requiredCount: Schema.optional(Schema.Number),
+  /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
+  agentLive: Schema.optional(Schema.Literal(true)),
   /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
   ticket: Schema.optional(DerivedTicket),
 })

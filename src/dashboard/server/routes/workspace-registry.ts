@@ -44,6 +44,8 @@ import { createLastGoodReader } from '../services/last-good-read.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/rollup.js';
 import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
+import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
+import { cachedIssueTitle } from '../services/cached-issue-title.js';
 
 /**
  * PAN-3917 FR-6: the pipeline badge is the derived issue state, not five
@@ -60,6 +62,10 @@ export interface WorkspacePipelineBadge {
   landedCount?: number;
   requiredCount?: number;
   pr?: WorkspacePrSummary;
+  /** PAN-7130: no tracker answered for this issue — present only when true. */
+  trackerUnknown?: true;
+  /** PAN-7130: a live pane carries this issue's token right now — present only when true. */
+  agentLive?: true;
 }
 
 /** PAN-6979: the facts of the issue's primary PR that pick a ticket row's signal. */
@@ -110,6 +116,8 @@ export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipe
   if (derived.attention) badge.attention = derived.attention;
   if (derived.landedCount !== undefined) badge.landedCount = derived.landedCount;
   if (derived.requiredCount !== undefined) badge.requiredCount = derived.requiredCount;
+  if (derived.trackerUnknown) badge.trackerUnknown = true;
+  if (derived.agentLive) badge.agentLive = true;
   if (derived.pr) {
     badge.pr = {
       checks: derived.pr.checks,
@@ -149,6 +157,7 @@ export function issueMembership(
 /** The last badge derived per issue (upper-case id), whichever list asked for it. */
 const lastBadges = new Map<string, WorkspacePipelineBadge>();
 const readBadges = createLastGoodReader<void>('workspace badges');
+const readStoredTitles = createLastGoodReader<Awaited<ReturnType<typeof readStoredMergedPrs>>>('stored titles');
 
 /**
  * Derive the state of every issue in this list — one batched forge read per
@@ -171,7 +180,7 @@ export async function pipelineBadges(
   const staleIssues = new Set<string>();
   await Promise.all([...byProject.entries()].map(async ([projectPath, issueIds]) => {
     const { stale } = await readBadges(`${projectPath} ${[...issueIds].sort().join(',')}`, async () => {
-      for (const [issueId, derived] of await loadIssueStatesForProject(projectPath, issueIds)) {
+      for (const [issueId, derived] of await loadIssueStatesForProject(projectPath, issueIds, { readStoredMergedPrs })) {
         const badge = badgeFrom(derived);
         if (badge) lastBadges.set(issueId, badge); else lastBadges.delete(issueId);
       }
@@ -189,10 +198,55 @@ export async function pipelineBadges(
 async function pipelineBadgeFor(workspace: WorkspaceRow): Promise<WorkspacePipelineBadge | null> {
   if (!workspace.issueId) return null;
   try {
-    return badgeFrom(await getDerivedIssueState(workspace.issueId));
+    return badgeFrom(await getDerivedIssueState(workspace.issueId, { readStoredMergedPrs }));
   } catch {
     return null;
   }
+}
+
+/**
+ * PAN-7130: an issue row's title, in order: the row's own, the cached
+ * tracker title (cache only, never a tracker request), then a stored merged
+ * PR's title with any leading `<ISSUE-ID>:` stripped. Null when none answers.
+ * Other kinds keep `workspace.title` as is.
+ */
+export function issueRowTitle(
+  workspace: Pick<WorkspaceRow, 'kind' | 'issueId' | 'title'>,
+  storedTitle: string | null | undefined,
+): string | null {
+  if (workspace.kind !== 'issue') return workspace.title;
+  if (workspace.title) return workspace.title;
+  if (!workspace.issueId) return storedTitle ?? null;
+  const cached = cachedIssueTitle(workspace.issueId);
+  if (cached) return cached;
+  if (!storedTitle) return null;
+  const prefix = `${workspace.issueId.toUpperCase()}:`;
+  const trimmed = storedTitle.trim();
+  const stripped = trimmed.toUpperCase().startsWith(prefix) ? trimmed.slice(prefix.length).trim() : trimmed;
+  return stripped || null;
+}
+
+/**
+ * PAN-7130: the stored-merged-PR title fallback for every issue row that has
+ * neither its own title nor a cached tracker title — one `readStoredMergedPrs`
+ * call per project, never per row.
+ */
+export async function issueRowStoredTitles(workspaces: readonly WorkspaceRow[]): Promise<Map<string, string | null>> {
+  const byProject = new Map<string, string[]>();
+  for (const workspace of workspaces) {
+    if (workspace.kind !== 'issue' || !workspace.issueId || workspace.title || cachedIssueTitle(workspace.issueId)) continue;
+    const projectPath = resolveProjectFromIssueSync(workspace.issueId)?.projectPath;
+    if (!projectPath) continue;
+    byProject.set(projectPath, [...(byProject.get(projectPath) ?? []), workspace.issueId]);
+  }
+  const titles = new Map<string, string | null>();
+  // PAN-7164: the read asks git for the project's repository, so it gets the same limit as the badges.
+  await Promise.all([...byProject.entries()].map(async ([projectPath, issueIds]) => {
+    const key = `${projectPath} ${[...issueIds].sort().join(',')}`;
+    const { value } = await readStoredTitles(key, () => readStoredMergedPrs(projectPath, issueIds), projectPath);
+    for (const [issueId, stored] of value ?? []) titles.set(issueId, stored.title);
+  }));
+  return titles;
 }
 
 function toListRow(
@@ -200,11 +254,12 @@ function toListRow(
   memoryPhase: string | null = null,
   pipeline: WorkspacePipelineBadge | null = null,
   projectName: string = getProjectByKey(workspace.projectId)?.name ?? workspace.projectId,
+  title: string | null = workspace.title,
 ): WorkspaceListRow {
   // Destructured out rather than deleted afterwards, so a future field added to
   // WorkspaceRow cannot silently leak through a forgotten delete.
-  const { runCommand: _runCommand, ...publicFields } = workspace;
-  return { ...publicFields, pipeline, memoryPhase, projectName, ...issueMembership(workspace) };
+  const { runCommand: _runCommand, title: _title, ...publicFields } = workspace;
+  return { ...publicFields, title, pipeline, memoryPhase, projectName, ...issueMembership(workspace) };
 }
 
 /**
@@ -253,7 +308,10 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
     // Server-side so the rail needs no per-row fetch; each read is one small
     // local JSON file, and issue rows are skipped entirely.
     const memoryPhases = yield* Effect.promise(() => Promise.all(workspaces.map(readMemoryPhase)));
-    const { badges, staleIssues } = yield* Effect.promise(() => pipelineBadges(workspaces));
+    const [{ badges, staleIssues }, storedTitles] = yield* Effect.promise(() => Promise.all([
+      pipelineBadges(workspaces),
+      issueRowStoredTitles(workspaces),
+    ]));
     const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
     return jsonResponse({
       workspaces: workspaces.map((workspace, index) => ({
@@ -262,6 +320,7 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
           memoryPhases[index] ?? null,
           workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
           projectNames.get(workspace.projectId) ?? workspace.projectId,
+          issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
         ),
         ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
       })),
@@ -438,8 +497,9 @@ const getWorkspaceRegistryDetailRoute = HttpRouter.add(
     // project offers, so it can show a placeholder and a service picker.
     const runCommandOptions = runCommandOptionsFor(workspace);
     const editorCommand = yield* getOpenInEditorCommand();
+    const storedTitle = (yield* Effect.promise(() => issueRowStoredTitles([workspace]))).get(workspace.issueId ?? '');
     return jsonResponse({
-      ...toListRow(workspace, memoryPhase, yield* Effect.promise(() => pipelineBadgeFor(workspace))),
+      ...toListRow(workspace, memoryPhase, yield* Effect.promise(() => pipelineBadgeFor(workspace)), undefined, issueRowTitle(workspace, storedTitle)),
       memoryStatus,
       runCommand: workspace.runCommand,
       runCommandDefault: runCommandOptions[0]?.command ?? null,
