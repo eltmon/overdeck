@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7243",
   "created": "2026-12-24T07:49:01.377Z",
-  "updated": "2026-12-24T07:54:04.258Z",
+  "updated": "2026-12-24T07:54:12.229Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,10 @@
       "doneAt": "2026-12-24T07:53:54.980Z"
     },
     "docs-and-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7243",
-      "claimedAt": "2026-12-24T07:53:55.450Z"
+      "claimedAt": "2026-12-24T07:53:55.450Z",
+      "doneAt": "2026-12-24T07:54:12.228Z"
     },
     "plan-map-shared-hook.ac1": {
       "status": "completed",
@@ -57,6 +58,14 @@
     "plan-map-shared-hook.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T07:54:04.257Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:12.228Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T07:54:12.228Z"
     }
   }
 }
