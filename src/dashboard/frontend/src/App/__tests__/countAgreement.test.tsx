@@ -6,7 +6,7 @@
  * conversations list and the registered projects are seeded once; the expected
  * totals are computed by the pure builders over that same fixture, never typed in.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot, FlywheelLastTick } from '@overdeck/contracts';
@@ -550,6 +550,7 @@ describe.each([
     }));
   });
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
