@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T05:51:15.822Z",
+  "updated": "2026-12-24T05:52:17.589Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,9 +82,22 @@
       "doneAt": "2026-12-24T05:51:15.097Z"
     },
     "print-conversation-id": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6087",
-      "claimedAt": "2026-12-24T05:51:15.821Z"
+      "claimedAt": "2026-12-24T05:51:15.821Z",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
     }
   },
   "agentModel": "claude-sonnet-5-6"
