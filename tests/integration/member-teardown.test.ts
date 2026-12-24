@@ -369,7 +369,7 @@ describe('member teardown (PAN-6944 teardown-members)', () => {
     expect(existsSync(join(sibling, 'keep.txt'))).toBe(true);
     expect(existsSync(join(clone('deploy'), '.git'))).toBe(true);
     expect(existsSync(join(clone('service'), '.git'))).toBe(true);
-    expect(docker.teardownByName).toHaveBeenCalledWith('svc-42', { wipeVolumes: true });
+    expect(docker.teardownByName).toHaveBeenCalledWith('svc-42', { wipeVolumes: 'caches' });
 
     // The member identities and PR links outlive the teardown.
     expect(resolveIssueMembers(ISSUE)?.map((member) => [member.key, member.entry.repository, member.entry.targetBranch])).toEqual([

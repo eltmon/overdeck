@@ -72,7 +72,7 @@ describe('teardownWorkspace Docker volumes (PAN-5956)', () => {
   it('close-out teardown wipes the volumes of the workspace it deletes', async () => {
     await teardown({});
 
-    expect(mocks.stopWorkspaceDocker).toHaveBeenCalledWith(mocks.workspacePath.current, 'pan-9999', { wipeVolumes: true });
+    expect(mocks.stopWorkspaceDocker).toHaveBeenCalledWith(mocks.workspacePath.current, 'pan-9999', { wipeVolumes: 'caches', closeOut: true });
   });
 
   it('a teardown that keeps the workspace never stops its Docker stack', async () => {

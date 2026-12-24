@@ -168,7 +168,7 @@ describe('reapIssueResidue on a polyrepo project (PAN-5959)', () => {
 
     await reapIssueResidue(projectPath, 'MIN-77');
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('min-77', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('min-77', { wipeVolumes: 'caches' });
     expect(mocks.removeWorkspaceDirectory).toHaveBeenCalledWith(workspacePath);
     expect(existsSync(workspacePath)).toBe(false);
   });

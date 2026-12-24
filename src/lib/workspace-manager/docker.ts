@@ -2,10 +2,11 @@ import { existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
-import type { DockerCleanupResult, WorkspaceDockerTeardownResult } from './types.js';
+import type { DockerCleanupResult, KeptVolume, WorkspaceDockerTeardownResult } from './types.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../workspace/stack-health.js';
 import { checkDiskFloor } from '../disk-floor.js';
+import { forgetKeptVolume, listKeptVolumes, readVolumeUse, settleStackVolumes, type DockerVolumeUse } from './kept-volumes.js';
 import { COMPOSE_PROJECT_RE } from '../workspace/stack-reclaim-docker.js';
 
 const execAsync = promisify(exec);
@@ -148,22 +149,33 @@ export async function removeComposeProjectNetworks(
   return result;
 }
 
+/**
+ * What happens to the named volumes of a stack (PAN-5956, PAN-7308):
+ *
+ * - `false`: they stay, and nobody removes them later. The workspace goes on.
+ * - `'caches'`: the workspace goes. Caches go with it; a volume that may hold
+ *   data, such as a database, stays for 7 days (`kept-volumes.ts`).
+ * - `'all'`: a person asked to delete the workspace with its data.
+ */
+export type WipeVolumes = false | 'caches' | 'all';
+
 export interface StopWorkspaceDockerOptions {
-  /**
-   * Delete the stack's named volumes (`compose down -v`), such as a
-   * workspace's Postgres data, and the root-owned files Docker wrote into the
-   * workspace folder. Pass it only from a path that deletes the workspace
-   * (close-out teardown, workspace removal). Default false (PAN-5956).
-   */
-  wipeVolumes?: boolean;
+  /** Also decides whether the root-owned files Docker wrote into the workspace folder go. Default false. */
+  wipeVolumes?: WipeVolumes;
+  /** A close-out: the 7 days of the kept volumes start now. */
+  closeOut?: boolean;
 }
+
+/** What Docker lists while the containers still say what is in each volume, or null. */
+const volumesBeforeDown = (wipe: WipeVolumes): Promise<DockerVolumeUse | null> =>
+  wipe === 'caches' ? readVolumeUse().catch(() => null) : Promise.resolve(null);
 
 /**
  * Stop every Docker resource associated with the supplied workspace.
  *
  * By default the stack's containers and networks go and its named volumes and
  * files stay, so `pan kill` and the dashboard Stop button keep a workspace's
- * data (PAN-5956). Only `wipeVolumes` deletes them.
+ * data (PAN-5956). See {@link WipeVolumes} for the rest.
  */
 export async function stopWorkspaceDocker(
   workspacePath: string,
@@ -174,10 +186,10 @@ export async function stopWorkspaceDocker(
     containersFound: false,
     steps: [],
   };
-  const wipeVolumes = options.wipeVolumes === true;
+  const wipeVolumes = options.wipeVolumes ?? false;
   // `down` without `-v` keeps named volumes. `down` rather than `stop`: the
   // network removal below force-removes the project's containers anyway.
-  const downArgs = wipeVolumes ? ['down', '-v', '--remove-orphans'] : ['down', '--remove-orphans'];
+  const downArgs = wipeVolumes === 'all' ? ['down', '-v', '--remove-orphans'] : ['down', '--remove-orphans'];
 
   // Find all compose files in devcontainer directory (some projects use multiple)
   const devcontainerDir = join(workspacePath, DEVCONTAINER_DIRNAME);
@@ -204,6 +216,7 @@ export async function stopWorkspaceDocker(
   // ('Refusing workspace rebuild: ...'), protecting against tearing down the
   // wrong stack — same behavior as before, now via the single shared resolver.
   const composeProjectName = composeProjectNameForWorkspace(workspacePath, featureName);
+  const before = await volumesBeforeDown(wipeVolumes);
 
   if (composeFiles.length > 0) {
     result.containersFound = true;
@@ -259,6 +272,7 @@ export async function stopWorkspaceDocker(
   // were found — a network with no containers is exactly the leaked shape.
   const networkRemoval = await removeComposeProjectNetworks(composeProjectName);
   result.steps.push(...networkRemoval.steps);
+  await settleVolumes(result, composeProjectName, wipeVolumes, before, options.closeOut);
 
   // Clean up Docker-created files (root-owned in containers) so the worktree
   // can be removed. A kept workspace keeps them (PAN-5956).
@@ -277,14 +291,27 @@ export async function stopWorkspaceDocker(
   return result;
 }
 
+async function settleVolumes(
+  result: { steps: string[]; keptVolumes?: KeptVolume[] },
+  project: string,
+  wipe: WipeVolumes,
+  before: DockerVolumeUse | null,
+  closeOut?: boolean,
+): Promise<void> {
+  if (wipe === 'caches') {
+    const settled = await settleStackVolumes(project, before, { closeOut });
+    result.steps.push(...settled.steps);
+    if (settled.kept.length > 0) result.keptVolumes = [...(result.keptVolumes ?? []), ...settled.kept];
+  } else if (wipe === 'all') {
+    for (const kept of await listKeptVolumes()) if (kept.project === project) await forgetKeptVolume(kept.volume);
+  }
+}
+
 export interface TeardownWorkspaceDockerOptions {
-  /**
-   * Delete the stack's named volumes (`compose down -v`), such as a
-   * workspace's Postgres data. Pass it only when the issue's work is merged or
-   * its workspace is being deleted. Default false (PAN-5959), like
-   * `stopWorkspaceDocker`'s option of the same name (PAN-5956).
-   */
-  wipeVolumes?: boolean;
+  /** Default false (PAN-5959), like `stopWorkspaceDocker`'s option of the same name. */
+  wipeVolumes?: WipeVolumes;
+  /** A close-out: the 7 days of the kept volumes start now. */
+  closeOut?: boolean;
 }
 
 /**
@@ -302,7 +329,9 @@ export async function teardownWorkspaceDockerByName(
     networkRemoved: false,
     steps: [],
   };
-  const downFlags = options.wipeVolumes === true ? 'down -v --remove-orphans' : 'down --remove-orphans';
+  const wipeVolumes = options.wipeVolumes ?? false;
+  const before = await volumesBeforeDown(wipeVolumes);
+  const downFlags = wipeVolumes === 'all' ? 'down -v --remove-orphans' : 'down --remove-orphans';
 
   // Compose project names are `<projectPrefix>-feature-<issue>` where the
   // prefix varies per project ("overdeck", "myn", ...). Discover live stacks
@@ -338,7 +367,7 @@ export async function teardownWorkspaceDockerByName(
   }
   // PAN-5959: a stack whose containers and networks went in an earlier
   // teardown that kept its volumes is found only through its volume labels.
-  if (options.wipeVolumes === true) {
+  if (wipeVolumes) {
     try {
       const { stdout } = await execAsync(
         `docker volume ls --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}'`,
@@ -355,7 +384,7 @@ export async function teardownWorkspaceDockerByName(
   for (const composeProjectName of composeProjectNames) {
     const networkName = `${composeProjectName}_devnet`;
 
-    // 1. Stop and remove containers (and, with wipeVolumes, named volumes)
+    // 1. Stop and remove containers (and, with 'all', named volumes)
     //    for the named compose project.
     try {
       await execAsync(
@@ -437,6 +466,9 @@ export async function teardownWorkspaceDockerByName(
       }
     }
   }
+
+  // PAN-7308: once the containers are gone, the caches go and the rest gets its date.
+  for (const composeProjectName of composeProjectNames) await settleVolumes(result, composeProjectName, wipeVolumes, before, options.closeOut);
 
   // 3b. PAN-3900: remove the project's other labeled networks (`_default`,
   //     custom names) that the `_devnet`-only step above does not name.
