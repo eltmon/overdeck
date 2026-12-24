@@ -4,7 +4,7 @@
 // step not named in HEAVY_STEPS lands in `core`, so a newly added lint step
 // can never silently drop out of CI.
 //
-//   node scripts/run-lint-group.mjs <core|effect|skills|state>
+//   node scripts/run-lint-group.mjs <core|effect|skills>
 //   node scripts/run-lint-group.mjs --list
 
 import { spawnSync } from 'node:child_process';
@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url';
 const HEAVY_STEPS = {
   'npm run lint:effect-diagnostics': 'effect',
   'npm run lint:skills': 'skills',
-  'npm run lint:no-state-layer': 'state',
 };
 const GROUPS = ['core', ...new Set(Object.values(HEAVY_STEPS))];
 
