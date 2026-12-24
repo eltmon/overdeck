@@ -1,9 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installPollPause, pausePolls, type PollPauseTarget } from '../pollPause';
+import { installPollPause, PAUSE_LIMIT_MS, pausePolls, type PauseChannel, type PauseMessage, type PollPauseTarget } from '../pollPause';
 
 interface Sent { url: string; signal: AbortSignal | null; answer: () => void; fail: () => void }
 let uninstall = () => {};
-afterEach(() => uninstall());
+/** The channels of the open tabs. Like a browser, a message reaches every tab but its sender. */
+let tabs: PauseChannel[] = [];
+afterEach(() => {
+  uninstall();
+  tabs = [];
+  vi.useRealTimers();
+});
+
+function openChannel(): PauseChannel {
+  const channel: PauseChannel = {
+    onmessage: null,
+    postMessage: (data: PauseMessage) => {
+      for (const tab of tabs) if (tab !== channel) tab.onmessage?.call(tab as BroadcastChannel, { data } as MessageEvent);
+    },
+    close: () => { tabs = tabs.filter((tab) => tab !== channel); },
+  };
+  tabs.push(channel);
+  return channel;
+}
 
 function page(protocol = 'http:') {
   const sent: Sent[] = [];
@@ -14,7 +32,7 @@ function page(protocol = 'http:') {
       sent.push({ url: String(input), signal: init?.signal ?? null, answer: () => resolve(new Response('{}')), fail: () => reject(new TypeError('Failed to fetch')) });
     })) as unknown as typeof fetch,
   };
-  uninstall = installPollPause(target);
+  uninstall = installPollPause(target, openChannel);
   const firstRead = async (url: string) => {
     const read = target.fetch(url);
     sent.at(-1)!.answer();
@@ -41,6 +59,36 @@ describe('pollPause', () => {
     sent[2]!.answer();
     sent[3]!.answer();
     await expect(Promise.all([poll, held])).resolves.toHaveLength(2);
+  });
+
+  it('stops the polls of every tab, because all tabs share the connections', async () => {
+    const other = page();
+    const uploading = page(); // installed last, so `pausePolls` is this tab's
+    for (const tab of [other, uploading]) {
+      await tab.firstRead('/api/list');
+      void tab.target.fetch('/api/list');
+    }
+    const [one, two] = [pausePolls(), pausePolls()];
+    expect([other, uploading].map(({ sent }) => sent[1]!.signal!.aborted)).toEqual([true, true]);
+    one();
+    await settle();
+    expect(other.sent).toHaveLength(2);
+    two();
+    await settle();
+    expect([other, uploading].map(({ sent }) => sent.length)).toEqual([3, 3]);
+  });
+
+  it('goes on by itself when the uploading tab is gone', async () => {
+    vi.useFakeTimers();
+    const other = page();
+    page();
+    await other.firstRead('/api/list');
+    void other.target.fetch('/api/list');
+    pausePolls(); // never resumed
+    await vi.advanceTimersByTimeAsync(PAUSE_LIMIT_MS - 1);
+    expect(other.sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(other.sent).toHaveLength(3);
   });
 
   it('never holds the probes that say whether the server is reachable', async () => {

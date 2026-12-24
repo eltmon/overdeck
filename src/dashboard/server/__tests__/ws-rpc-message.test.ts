@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { RpcSerialization, RpcServer } from 'effect/unstable/rpc';
 import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 import { WebSocket as WsClient } from 'ws';
@@ -152,6 +152,16 @@ describe('pan.sendConversationMessage', () => {
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
     await expect(send(ws, { message: 'hi', clientMessageId: 'l' }, '@studio/conv-a')).resolves.toMatchObject({ answered: false });
     expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('answers a retry from the receipt of the message that did arrive', async () => {
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    const body = { message: 'hi', clientMessageId: 'arrived' };
+    const first = await send(ws, body) as { body: string };
+    const again = await sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', { ...body, retry: true, sentToBoot: RECEIPTS_BOOT_ID });
+    expect(again.status).toBe(200);
+    expect(await HttpServerResponse.toWeb(again).text()).toBe(first.body);
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('delivers a retry with no receipt only when it was sent to this very process', async () => {

@@ -1,14 +1,18 @@
 /**
  * pollPause — repeated reads step aside for an upload that cannot start (PAN-7164).
  *
- * An upload needs one of the browser's six HTTP/1.1 connections. When it moves
- * no bytes, `pausePolls()` aborts this tab's open polls, which frees their
- * connections at once, and holds back new ones until the returned function is
- * called. The callers notice nothing: a stopped poll goes out again by itself.
+ * An upload needs one of the browser's six HTTP/1.1 connections, which all tabs
+ * share. When it moves no bytes, `pausePolls()` aborts the open polls of every
+ * tab, which frees their connections at once, and holds back new ones until the
+ * returned function is called. One tab alone would not do: the waiting polls of
+ * another tab take each connection it gives up. Another tab goes on by itself
+ * after `PAUSE_LIMIT_MS`, in case the uploading tab is gone.
+ * The callers notice nothing: a stopped poll goes out again by itself.
  *
  * A poll is a `GET` to `/api/` that this page already had an answer to. The
  * first read of anything is never touched, so a page load is not slowed down,
- * and no read waits while nothing is paused. The two probes that decide whether
+ * and no read waits while nothing is paused. The price: after a reload with a
+ * server that hangs, all reads are first reads, and an upload waits. The two probes that decide whether
  * the server is reachable are never held: they would call a running server down.
  */
 export interface PollPauseTarget {
@@ -16,11 +20,18 @@ export interface PollPauseTarget {
   location: { readonly origin: string; readonly protocol: string };
 }
 
+/** What one tab tells the others. */
+export interface PauseMessage { id: string; paused: boolean }
+export type PauseChannel = Pick<BroadcastChannel, 'postMessage' | 'onmessage' | 'close'>;
+
+/** As long as an upload waits for its first byte (`UPLOAD_STALL_MS`); it has ended by then. */
+export const PAUSE_LIMIT_MS = 15_000;
+
 const NEVER_PAUSED: ReadonlySet<string> = new Set(['/api/health', '/api/version']);
 
 let pausePollsImpl: (() => () => void) | null = null;
 
-/** Stops the open polls and holds new ones back until the returned function is called. */
+/** Stops the open polls of all tabs and holds new ones back until the returned function is called. */
 export function pausePolls(): () => void {
   return pausePollsImpl?.() ?? (() => {});
 }
@@ -38,7 +49,10 @@ function pollKey(target: PollPauseTarget, [input, init]: Parameters<typeof fetch
 }
 
 /** Wraps `target.fetch`, on a plain HTTP page only: HTTPS uses HTTP/2, which has no such limit. */
-export function installPollPause(target: PollPauseTarget = window): () => void {
+export function installPollPause(
+  target: PollPauseTarget = window,
+  openChannel: () => PauseChannel | null = () => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('overdeck-poll-pause') : null),
+): () => void {
   if (target.location.protocol !== 'http:') return () => {};
   const innerFetch = target.fetch;
   const send: typeof fetch = (...args) => innerFetch.apply(target, args);
@@ -82,7 +96,7 @@ export function installPollPause(target: PollPauseTarget = window): () => void {
     return first;
   }) as typeof fetch;
 
-  pausePollsImpl = () => {
+  const pauseThisTab = (): (() => void) => {
     pauses += 1;
     if (pauses === 1) resumed = new Promise((done) => { resume = done; });
     for (const controller of open) {
@@ -97,7 +111,38 @@ export function installPollPause(target: PollPauseTarget = window): () => void {
       if (pauses === 0) resume();
     };
   };
+
+  const channel = openChannel();
+  /** The pauses of other tabs, by the id of the upload that asked. */
+  const others = new Map<string, () => void>();
+  if (channel) {
+    channel.onmessage = ({ data }: MessageEvent<PauseMessage>) => {
+      others.get(data.id)?.();
+      if (!data.paused) return;
+      const resumeTab = pauseThisTab();
+      const end = (): void => {
+        clearTimeout(limit);
+        others.delete(data.id);
+        resumeTab();
+      };
+      const limit = setTimeout(end, PAUSE_LIMIT_MS);
+      others.set(data.id, end);
+    };
+  }
+
+  pausePollsImpl = () => {
+    // Not `randomUUID`, which a plain HTTP page on the network does not have.
+    const id = `${Date.now()}-${Math.random()}`;
+    const resumeTab = pauseThisTab();
+    channel?.postMessage({ id, paused: true } satisfies PauseMessage);
+    return () => {
+      resumeTab();
+      channel?.postMessage({ id, paused: false } satisfies PauseMessage);
+    };
+  };
   return () => {
+    channel?.close();
+    for (const end of others.values()) end();
     target.fetch = innerFetch;
     pausePollsImpl = null;
   };

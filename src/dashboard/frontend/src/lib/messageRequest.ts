@@ -16,7 +16,8 @@
  *   known. The `POST` goes out as a retry that names the server process the page
  *   last heard from. The same process has a receipt if the message arrived, so
  *   without one it delivers now. Another process has lost the receipts and
- *   refuses. No message is delivered twice.
+ *   refuses, and so does any process for a message that was a retry already.
+ *   No message is delivered twice.
  */
 import { WS_METHODS, bucketRequestStatus, type SendConversationMessageResult } from '@overdeck/contracts';
 import { reportRequestFailure } from './requestFailures';
@@ -62,6 +63,10 @@ export function requestMessage(
 ): Promise<MessageAnswer> {
   const hasId = conversationName !== null && typeof payload['clientMessageId'] === 'string';
   const stopSocket = new AbortController();
+  // The process this message goes to. Read now: a sign-in before the socket closes would name a newer one.
+  // Null for the user's own retry, whose first try may have gone to an older process: then no process may
+  // deliver without a receipt.
+  const sentToBoot = payload['retry'] === true ? null : messageSocketBoot();
   const socket = hasId ? onSocket(conversationName, payload, stopSocket.signal) : null;
   if (!socket) return post(endpoint, payload, signal);
 
@@ -114,7 +119,6 @@ export function requestMessage(
         const unsure = beside;
         beside = null;
         unsure?.abort();
-        const sentToBoot = messageSocketBoot();
         startPost({ ...payload, retry: true, ...(sentToBoot === null ? {} : { sentToBoot }) });
       },
     );

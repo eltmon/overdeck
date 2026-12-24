@@ -105,6 +105,21 @@ describe('requestMessage', () => {
     expect(posts).toHaveLength(3);
   });
 
+  it('names the process the message went to, though the page signed in to another one before the socket closed', async () => {
+    const { close } = start();
+    boot = 'boot-2';
+    close();
+    await settle();
+    expect(posts[0]!.body['sentToBoot']).toBe('boot-1');
+  });
+
+  it('names no process for the retry of a user, whose first try may have gone to an older one', async () => {
+    const { close } = start({ ...PAYLOAD, retry: true });
+    close();
+    await settle();
+    expect(posts.map(({ body }) => body)).toEqual([{ ...PAYLOAD, retry: true }]);
+  });
+
   it('names the server process that answered last, not the one of the sign-in', async () => {
     const first = start();
     first.answer({ answered: true, status: 200, body: '', boot: 'boot-2' });

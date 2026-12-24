@@ -17,7 +17,7 @@ import { pausePolls } from './pollPause';
 import { reportRequestFailure } from './requestFailures';
 
 export const UPLOAD_STALL_MS = 15_000;
-/** PAN-7164: no bytes sent by then means the upload has no connection; this tab's polls give up theirs. */
+/** PAN-7164: no bytes sent by then means the upload has no connection; the polls of all tabs give up theirs. */
 export const UPLOAD_START_MS = 1_000;
 
 export type UploadFailureKind = 'stalled' | 'connection' | 'http' | 'response' | 'cancelled' | 'too-large';
