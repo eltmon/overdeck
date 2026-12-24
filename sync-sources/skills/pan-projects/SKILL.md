@@ -122,7 +122,7 @@ pan project status-owner myproject tracker     # Overdeck stops writing the tick
 pan project status-owner myproject overdeck    # back to the default
 ```
 
-`status_owner: tracker` works only for a project whose issues live in Jira, Linear or Rally — a deploy pipeline or QA that moves the ticket through its own workflow. With it set, Overdeck never writes the ticket's status at start, `pan done`, merge handoff, close-out, reopen, reset or cancel; it still attaches pull request links on Jira and posts `pan done --comment`. GitHub and GitLab projects refuse the setting, since their status is Overdeck's own labels and the closed state. `pan project show` prints `Ticket status: owned by Jira` (or Linear/Rally) when set, `written by Overdeck` otherwise.
+`status_owner: tracker` works only for a project whose issues live in Jira, Linear or Rally — a deploy pipeline or QA that moves the ticket through its own workflow. With it set, Overdeck never writes the ticket's status at start, `pan done`, merge handoff, close-out, reopen, reset or cancel; it still attaches pull request links on Jira and posts `pan done --comment` — except for a ticket gathered from existing PRs (PAN-6979), which gets neither, because its gathered-ticket rule skips those paths too. GitHub and GitLab projects refuse the setting, since their status is Overdeck's own labels and the closed state. `pan project show` prints `Ticket status: owned by Jira` (or Linear/Rally) when set, `written by Overdeck` otherwise.
 
 ## Project Requirements
 
