@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-24T16:43:53.023Z",
+  "updated": "2026-12-24T16:43:54.577Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "health-and-small-answers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "project-sidebar": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7355",
+      "claimedAt": "2026-12-24T16:43:54.576Z"
     }
   }
 }
