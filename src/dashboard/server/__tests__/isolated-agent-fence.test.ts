@@ -447,6 +447,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   // PAN-7138: what the operator stores for an epic; the handlers refuse agent tokens as well.
   'POST /api/epics/:key/items': 'fenced',
   'POST /api/epics/:key/items/:id/deployed': 'fenced',
+  'DELETE /api/epics/:key/items/:id': 'fenced',
   // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
   'PATCH /api/conversations/:name/issue': 'fenced',
 };

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EpicItemWriteResponse, PullRequestSnapshot } from '@overdeck/contracts';
 
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
-import { addEpicItem, listEpicItems, MAX_FOLLOWED_ROWS_PER_EPIC } from '../../../../lib/overdeck/epic-items.js';
+import { addEpicItem, listAnswers, listEpicItems, MAX_FOLLOWED_ROWS_PER_EPIC, writeAnswers } from '../../../../lib/overdeck/epic-items.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { createEpicItemCommands, type EpicItemCommandDeps } from '../epic-item-commands.js';
@@ -224,5 +224,32 @@ describe('confirmDeployed', () => {
     deps.readPullRequest.mockResolvedValue(null);
     expect(await codeOf('ABC-1', ids[0]!)).toEqual([404, 'unreadable']);
     expect(confirmed()).toEqual([null, null, null]);
+  });
+});
+
+describe('remove', () => {
+  it('removes an answer through any epic, and another row only through its own', async () => {
+    const { add, remove } = setup();
+    const [given] = writeAnswers('ABC-1', [{ ticket: 'ABC-2', ref: pr(5), confirmed: true, snapshot: snapshot() }], NOW);
+    const waitId = String(written(await add('ABC-1', wait(1, 2))).item!.id);
+
+    expect(await remove('ABC-9', waitId)).toMatchObject({ status: 404, body: { code: 'unknown-item' } });
+    expect(await remove('ABC-9', String(given!.id))).toEqual({
+      status: 200,
+      body: { removed: { id: given!.id, epicKey: 'ABC-1', kind: 'confirmed', subject: 'ABC-2', target: pr(5), until: null, confirmedAt: null, createdAt: '2026-12-24T10:00:00.000Z' } },
+    });
+    expect(listAnswers(['ABC-2'])).toEqual([]);
+    expect(await remove('ABC-1', waitId)).toMatchObject({ status: 200, body: { removed: { kind: 'wait' } } });
+    expect(await remove('ABC-1', waitId)).toMatchObject({ status: 404, body: { code: 'unknown-item' } });
+    expect(await remove('ABC-1', 'x')).toMatchObject({ status: 400, body: { code: 'invalid-item' } });
+    expect(await remove('ABC', '1')).toMatchObject({ status: 400, body: { code: 'invalid-epic' } });
+  });
+
+  it('removes kept and leaves the other rows of the epic', async () => {
+    const { add, remove } = setup();
+    await add('ABC-1', { kind: 'optional', subject: 'ABC-2' });
+    const kept = listEpicItems('ABC-1').find((item) => item.kind === 'kept')!;
+    expect((await remove('abc-1', String(kept.id))).status).toBe(200);
+    expect(listEpicItems('ABC-1').map((item) => item.kind)).toEqual(['optional']);
   });
 });

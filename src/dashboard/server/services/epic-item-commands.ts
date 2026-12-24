@@ -14,7 +14,7 @@ import { epicTicketSubject, parseEpicKey } from '../../../lib/epics/epic-key.js'
 import { parsePullRequestRefText, pullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import {
-  addEpicItem, checkEpicItem, getEpicItem, MAX_FOLLOWED_ROWS_PER_EPIC, setDeployConfirmed, storeFollowedRead,
+  addEpicItem, checkEpicItem, getEpicItem, MAX_FOLLOWED_ROWS_PER_EPIC, removeEpicItem, setDeployConfirmed, storeFollowedRead,
   type AddEpicItemResult, type FollowedRead, type NewEpicItem, type StoredEpicItem,
 } from '../../../lib/overdeck/epic-items.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
@@ -223,7 +223,15 @@ export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> =
     return { status: 200, body: { item: toApiItem(changed), created: false, pullRequest: pullRequestPreview(ref, changed.snapshot) } satisfies EpicItemWriteResponse };
   }
 
-  return { add, confirmDeployed };
+  /** `DELETE /api/epics/:key/items/:id`. An answer can be removed through any epic, because each epic with its ticket shows it. */
+  async function remove(epicText: string, idText: string): Promise<EpicCommandResult> {
+    const row = rowInput(epicText, idText);
+    if (isRefusal(row)) return answer(row);
+    const removed = removeEpicItem(row.epicKey, row.id);
+    return removed ? { status: 200, body: { removed: toApiItem(removed) } } : answer(unknownItem(row.epicKey, row.id));
+  }
+
+  return { add, confirmDeployed, remove };
 }
 
 export type EpicItemCommands = ReturnType<typeof createEpicItemCommands>;

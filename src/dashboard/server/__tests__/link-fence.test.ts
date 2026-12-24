@@ -422,6 +422,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-7138: what the operator stores for an epic.
   'POST /api/epics/:key/items': 'refused',
   'POST /api/epics/:key/items/:id/deployed': 'refused',
+  'DELETE /api/epics/:key/items/:id': 'refused',
   'POST /api/self/cli': 'refused',
   'POST /api/self/secret-requests': 'refused',
   'POST /api/self/machine-link-requests': 'refused',
