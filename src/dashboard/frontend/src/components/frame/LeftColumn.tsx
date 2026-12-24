@@ -75,6 +75,8 @@ export interface LeftColumnProps {
   selectedProject: string | null;
   /** PAN-6979: the workspace page on screen, so its Workspaces row reads as current. */
   selectedWorkspaceId?: string | null;
+  /** PAN-7139: the epic whose page is on screen. */
+  selectedEpicKey?: string | null;
   onTabChange: (tab: Tab) => void;
   onNewProject: () => void;
   onNewWorkspace: (projectKey?: string) => void;
@@ -84,7 +86,7 @@ export interface LeftColumnProps {
 }
 
 export function LeftColumn({
-  activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts, selectedWorkspaceId = null,
+  activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts, selectedWorkspaceId = null, selectedEpicKey = null,
 }: LeftColumnProps) {
   const { selectProject, openInDeck } = useDeckNavigation();
   const [width, setWidth] = useState(readWidth);
@@ -112,13 +114,13 @@ export function LeftColumn({
     return () => window.removeEventListener(OPEN_LEFT_COLUMN_EVENT, open);
   }, []);
 
-  // Any navigation closes the drawer: a route, project or selection change.
+  // Any navigation closes the drawer: a route, project or selection change, and a move between two workspaces or epics.
   const selectedConversation = useCommandDeckSelection((s) => s.selectedConversation);
   useUsageLimitToasts(); // PAN-6057: one toast per newly held session
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   useEffect(() => {
     setDrawerOpen(false);
-  }, [activeTab, selectedProject, selectedConversation, selectedFeature]);
+  }, [activeTab, selectedProject, selectedConversation, selectedFeature, selectedWorkspaceId, selectedEpicKey]);
 
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const widthRef = useRef(width);
@@ -250,6 +252,7 @@ export function LeftColumn({
             shrink={COLUMN_SHRINK.workspaces}
             selectedProject={selectedProject}
             selectedWorkspaceId={selectedWorkspaceId}
+            selectedEpicKey={selectedEpicKey}
             onSelectWorkspace={onSelectWorkspace}
             onNewWorkspace={onNewWorkspace}
             onOpenAllWorkspaces={() => onTabChange('workspaces')}

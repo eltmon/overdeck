@@ -31,8 +31,8 @@ export function useEpicList(): EpicSummary[] {
  * feeds: a menu or permission prompt in the terminal, and an agent's request
  * for a secret or a machine link.
  */
-export function useAskingConversations(enabled = true): Conversation[] {
-  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000, enabled });
+export function useAskingConversations(): Conversation[] {
+  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000 });
   const { decisions } = usePendingAgentRequestDecisions();
   const inputRows = useConversationPendingInputRows();
   return withPendingPaneChoices(withPendingAgentRequests(Array.isArray(data) ? data : [], decisions), inputRows);

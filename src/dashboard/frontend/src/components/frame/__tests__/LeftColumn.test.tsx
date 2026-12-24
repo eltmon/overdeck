@@ -53,13 +53,15 @@ function stubMatchMedia() {
   })));
 }
 
-function Shell({ selectedProject, calls }: { selectedProject: string | null; calls?: DeckNavigationCall[] }) {
+function Shell({ selectedProject, calls, epicKey, workspaceId }: { selectedProject: string | null; calls?: DeckNavigationCall[]; epicKey?: string; workspaceId?: string }) {
   useEffect(() => installShortcutListener(), []);
   return (
     <TestDeckNavigationProvider calls={calls}>
       <LeftColumn
         activeTab="flywheel"
         selectedProject={selectedProject}
+        selectedEpicKey={epicKey}
+        selectedWorkspaceId={workspaceId}
         onTabChange={vi.fn()}
         onNewProject={vi.fn()}
         onNewWorkspace={vi.fn()}
@@ -208,6 +210,21 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
 
     fireEvent.click(screen.getByTestId('left-column-overlay'));
     expect(screen.getByTestId('left-column')).toHaveClass('hidden');
+  });
+
+  it('closes the drawer when the epic or the workspace on screen changes (PAN-7139)', () => {
+    narrow = true;
+    stubMatchMedia();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const shell = (page: { epicKey?: string; workspaceId?: string }) => <QueryClientProvider client={client}><Shell selectedProject="alpha" {...page} /></QueryClientProvider>;
+    const { rerender } = render(shell({ epicKey: 'A-1' }));
+    const open = () => act(() => { window.dispatchEvent(new Event(OPEN_LEFT_COLUMN_EVENT)); });
+    for (const page of [{ epicKey: 'B-1' }, { workspaceId: 'ws-1' }, { workspaceId: 'ws-2' }]) {
+      open();
+      expect(screen.getByTestId('left-column')).not.toHaveClass('hidden');
+      rerender(shell(page));
+      expect(screen.getByTestId('left-column')).toHaveClass('hidden');
+    }
   });
 
   it('takes the focus on open and returns it to the opener on Escape (PAN-7073)', () => {

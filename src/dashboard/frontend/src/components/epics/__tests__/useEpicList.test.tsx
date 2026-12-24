@@ -28,13 +28,6 @@ describe('useAskingConversations', () => {
     const asks = () => Object.fromEntries(epicConversations(result.current, 'FERRY-200', [], []).map((row) => [row.name, row.asks]));
     await waitFor(() => expect(asks()).toEqual({ menu: 'Needs your input', secret: 'Needs your input', quiet: null }));
   });
-
-  it('does not read the conversations while it is off', async () => {
-    stubServer(epicOf([]));
-    renderHook(() => useAskingConversations(false), { wrapper: wrapper() });
-    await vi.advanceTimersByTimeAsync(11_000);
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/conversations');
-  });
 });
 
 describe('useEpicList', () => {

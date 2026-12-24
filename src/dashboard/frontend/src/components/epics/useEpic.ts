@@ -3,9 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EpicReadResponse, EpicTicket } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
-import { usePageStatusPolling } from '../../lib/pageStatusPush';
-import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
-import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
+import { useWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { epicConversations, type EpicConversation } from '../issue-detail/useIssueConversations';
 import { navigateToWorkspace, TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
 import { fetchEpic } from './epicApi';
@@ -57,13 +55,6 @@ export function useEpicActions(): { run: RunEpicAction } {
     return null;
   }, errorText);
   return { run };
-}
-
-function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
-  const { data } = useQuery({
-    queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, ...usePageStatusPolling('workspaceRegistry', 10_000),
-  });
-  return Array.isArray(data) ? data : [];
 }
 
 /** The conversations of the epic and of its tickets, those with a question first. */
