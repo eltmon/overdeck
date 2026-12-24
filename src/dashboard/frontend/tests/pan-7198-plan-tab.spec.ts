@@ -116,7 +116,7 @@ function contrast(target: Locator): Promise<number> {
   });
 }
 
-for (const language of ['broadsheet', 'ledger'] as const) {
+for (const language of ['broadsheet', 'ledger', 'blueprint'] as const) {
   for (const mode of ['light', 'dark'] as const) {
     test(`the viewer follows ${language} ${mode} and its text is readable`, async ({ page }) => {
       await openPlanTab(page, () => PLAN, { theme: mode });

@@ -184,7 +184,7 @@ export function LeftColumn({
         // PAN-6977: the page keeps 480 px; the drawer keeps a strip of scrim to tap. shrink-0 holds the width.
         style={{ width: shownWidth, maxWidth: collapsed ? undefined : isDrawer ? 'calc(100vw - 48px)' : `calc(100vw - ${PAGE_MIN_WIDTH}px)` }}
         // A display class, not the hidden attribute: Tailwind's `flex` would override [hidden].
-        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card outline-none ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
+        className={`${hidden ? 'hidden' : 'flex'} h-full shrink-0 flex-col border-r border-border bg-card outline-none [--card:var(--nav)] ${isDrawer ? 'fixed inset-y-0 left-0 z-50 shadow-overlay' : 'relative'}`}
       >
         <div className={collapsed ? 'flex flex-col items-center px-1 pt-2' : 'shrink-0 px-2 pt-2'}>
           <ProjectSwitcher

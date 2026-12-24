@@ -1,5 +1,5 @@
 import { withConcurrencyLimit } from '../concurrency.js';
-import { parseTicketKey, textNamesTicket } from './ticket-key.js';
+import { parseTicketKey, textNamesTicket, ticketKeyPattern } from './ticket-key.js';
 import type { ProjectConfig } from '../projects.js';
 
 export type TicketMatchField = 'branch' | 'title' | 'body' | 'commit';
@@ -28,6 +28,8 @@ export interface TicketSearchPage {
 export interface TicketSourceCallOptions {
   /** Milliseconds this call may take; each exec inside uses it as its own timeout (NFR-1). */
   timeoutMs: number;
+  /** GitLab: do not read commit messages (PAN-7137 D-14). */
+  skipCommitReads?: boolean;
 }
 
 export interface TicketWorkSource {
@@ -42,6 +44,10 @@ export interface TicketWorkSource {
     opts: TicketSourceCallOptions,
   ): Promise<Map<string, TicketCandidatePr[]>>;
   remoteBranches(opts: TicketSourceCallOptions): Promise<string[]>;
+  /** The checkout this source reads. */
+  repoPath?: string;
+  /** Present when the forge can look for several keys in one search. */
+  joinedSearch?: { maxKeys: number; search(keys: readonly string[], opts: TicketSourceCallOptions): Promise<TicketSearchPage> };
 }
 
 export interface TicketPrMatch {
@@ -85,8 +91,34 @@ export interface TicketWorkDeps {
   now?: () => number;
 }
 
+/** One source's answer to a search for many keys (PAN-7137). */
+export interface TicketKeysSourceWork {
+  projectKey: string;
+  repoKey: string;
+  forge: 'github' | 'gitlab';
+  repository: string;
+  repoPath?: string;
+  /** One entry per requested key, newest PR first. */
+  prsByKey: Map<string, TicketPrMatch[]>;
+  /** What stopped this source early. The PRs read before it are kept. */
+  error?: string;
+  /** Keys whose forge search did not finish. Empty when the source completed. */
+  unsearchedKeys: string[];
+}
+
+export interface TicketKeysWorkDeps {
+  sources: () => Promise<TicketWorkSource[]>;
+  /** Defaults: 4 and 20_000. */
+  concurrency?: number;
+  sourceBudgetMs?: number;
+  now?: () => number;
+  /** Called once with the number of sources, then after each source. */
+  onProgress?: (progress: { done: number; total: number; latest?: TicketKeysSourceWork }) => void;
+}
+
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_SOURCE_BUDGET_MS = 20_000;
+const MAX_BRANCHES_PER_KEY = 50;
 
 function errorMessageFor(err: unknown): string {
   const stderr = err && typeof err === 'object' && 'stderr' in err ? (err as { stderr?: unknown }).stderr : undefined;
@@ -117,6 +149,57 @@ export function ticketHomeFor(
   return { error: `The prefix ${prefix} is claimed by ${claimants.join(', ')}` };
 }
 
+/** Where a PR names the key; empty when it does not. */
+function matchedFields(pr: TicketCandidatePr, key: string): TicketMatchField[] {
+  const pattern = ticketKeyPattern(key);
+  const matchedBy: TicketMatchField[] = [];
+  if (pattern.test(pr.headRef)) matchedBy.push('branch');
+  if (pattern.test(pr.title)) matchedBy.push('title');
+  if (pattern.test(pr.body)) matchedBy.push('body');
+  if (pr.commitMessages.some((message) => pattern.test(message))) matchedBy.push('commit');
+  return matchedBy;
+}
+
+function toPrMatch(pr: TicketCandidatePr, matchedBy: TicketMatchField[]): TicketPrMatch {
+  return {
+    number: pr.number,
+    url: pr.url,
+    title: pr.title,
+    state: pr.state,
+    headRef: pr.headRef,
+    headSha: pr.headSha,
+    baseRef: pr.baseRef,
+    isCrossRepository: pr.isCrossRepository,
+    matchedBy,
+  };
+}
+
+/** Run one source's work under its time budget. A failure or time-out is an `error`, never a rejection. */
+async function withinBudget<T>(
+  budget: number,
+  now: () => number,
+  work: (remaining: () => number) => Promise<T>,
+): Promise<{ result: T } | { error: string }> {
+  const timedOut = `timed out after ${Math.round(budget / 1000)}s`;
+  const deadline = now() + budget;
+  const remaining = () => {
+    const left = deadline - now();
+    if (left <= 0) throw new Error(timedOut);
+    return left;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ error: string }>((resolve) => {
+    timer = setTimeout(() => resolve({ error: timedOut }), budget);
+  });
+  try {
+    return await Promise.race([work(remaining).then((result) => ({ result })), timeout]);
+  } catch (err) {
+    return { error: errorMessageFor(err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function searchSource(
   source: TicketWorkSource,
   key: string,
@@ -128,8 +211,8 @@ async function searchSource(
   ]);
 
   const matching = branches.filter((b) => textNamesTicket(b, key)).sort();
-  const branchTruncated = matching.length > 50;
-  const matchingCapped = matching.slice(0, 50);
+  const branchTruncated = matching.length > MAX_BRANCHES_PER_KEY;
+  const matchingCapped = matching.slice(0, MAX_BRANCHES_PER_KEY);
 
   const seenHeads = new Set(page.prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRef));
   const lookup = matchingCapped.filter((b) => !seenHeads.has(b));
@@ -148,24 +231,10 @@ async function searchSource(
   const matches: TicketPrMatch[] = [];
   let anyCommitsTruncated = false;
   for (const pr of byNumber.values()) {
-    const matchedBy: TicketMatchField[] = [];
-    if (textNamesTicket(pr.headRef, key)) matchedBy.push('branch');
-    if (textNamesTicket(pr.title, key)) matchedBy.push('title');
-    if (textNamesTicket(pr.body, key)) matchedBy.push('body');
-    if (pr.commitMessages.some((m) => textNamesTicket(m, key))) matchedBy.push('commit');
+    const matchedBy = matchedFields(pr, key);
     if (matchedBy.length === 0) continue;
     if (pr.commitsTruncated) anyCommitsTruncated = true;
-    matches.push({
-      number: pr.number,
-      url: pr.url,
-      title: pr.title,
-      state: pr.state,
-      headRef: pr.headRef,
-      headSha: pr.headSha,
-      baseRef: pr.baseRef,
-      isCrossRepository: pr.isCrossRepository,
-      matchedBy,
-    });
+    matches.push(toPrMatch(pr, matchedBy));
   }
 
   const keptNonCrossHeads = new Set(matches.filter((m) => !m.isCrossRepository).map((m) => m.headRef));
@@ -191,58 +260,16 @@ export async function findTicketWork(key: string, deps: TicketWorkDeps): Promise
   const home = ticketHomeFor(parsed.prefix, projects);
 
   const tasks = sources.map((source) => async (): Promise<TicketSourceWork> => {
-    const deadline = now() + budget;
-    const remaining = () => {
-      const left = deadline - now();
-      if (left <= 0) throw new Error(`timed out after ${Math.round(budget / 1000)}s`);
-      return left;
+    const outcome = await withinBudget(budget, now, (remaining) => searchSource(source, parsed.key, remaining));
+    return {
+      projectKey: source.projectKey,
+      repoKey: source.repoKey,
+      forge: source.forge,
+      repository: source.repository,
+      ...('error' in outcome
+        ? { prs: [], branchesWithoutPr: [], truncated: false, error: outcome.error }
+        : outcome.result),
     };
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<{ timedOut: true }>((resolve) => {
-      timer = setTimeout(() => resolve({ timedOut: true }), budget);
-    });
-
-    try {
-      const outcome = await Promise.race([
-        searchSource(source, parsed.key, remaining).then((result) => ({ timedOut: false as const, result })),
-        timeout,
-      ]);
-
-      if (outcome.timedOut) {
-        return {
-          projectKey: source.projectKey,
-          repoKey: source.repoKey,
-          forge: source.forge,
-          repository: source.repository,
-          prs: [],
-          branchesWithoutPr: [],
-          truncated: false,
-          error: `timed out after ${Math.round(budget / 1000)}s`,
-        };
-      }
-
-      return {
-        projectKey: source.projectKey,
-        repoKey: source.repoKey,
-        forge: source.forge,
-        repository: source.repository,
-        ...outcome.result,
-      };
-    } catch (err) {
-      return {
-        projectKey: source.projectKey,
-        repoKey: source.repoKey,
-        forge: source.forge,
-        repository: source.repository,
-        prs: [],
-        branchesWithoutPr: [],
-        truncated: false,
-        error: errorMessageFor(err),
-      };
-    } finally {
-      clearTimeout(timer);
-    }
   });
 
   const rows = await withConcurrencyLimit(tasks, concurrency);
@@ -253,4 +280,97 @@ export async function findTicketWork(key: string, deps: TicketWorkDeps): Promise
     commitMessageScope: 'candidate-prs',
     projects: rows,
   };
+}
+
+/**
+ * Fill `found` with every PR of one source that may name one of `keys`, and
+ * `searched` with the keys whose forge search finished. Both outlive a failure
+ * or a time-out, so the caller keeps what was read before it.
+ */
+async function collectForKeys(
+  source: TicketWorkSource,
+  keys: readonly string[],
+  remaining: () => number,
+  found: Map<number, TicketCandidatePr>,
+  searched: Set<string>,
+): Promise<void> {
+  const keep = (prs: readonly TicketCandidatePr[]) => {
+    for (const pr of prs) if (!found.has(pr.number)) found.set(pr.number, pr);
+  };
+  const searchOne = (key: string) => source.candidatePullRequests(key, { timeoutMs: remaining(), skipCommitReads: true });
+
+  const branchesRead = source.remoteBranches({ timeoutMs: remaining() });
+  // Awaited after the searches; a failure before that must not be unhandled.
+  branchesRead.catch(() => {});
+
+  const joined = source.joinedSearch;
+  const groupSize = joined?.maxKeys ?? 1;
+  for (let start = 0; start < keys.length; start += groupSize) {
+    const group = keys.slice(start, start + groupSize);
+    const page = joined ? await joined.search(group, { timeoutMs: remaining() }) : await searchOne(group[0]!);
+    keep(page.prs);
+    if (page.truncated && group.length > 1) {
+      for (const key of group) keep((await searchOne(key)).prs);
+    }
+    for (const key of group) searched.add(key);
+  }
+
+  const branches = await branchesRead;
+  const knownHeads = new Set([...found.values()].filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRef));
+  const lookup = new Set<string>();
+  for (const key of keys) {
+    const pattern = ticketKeyPattern(key);
+    const matching = branches.filter((branch) => pattern.test(branch)).sort().slice(0, MAX_BRANCHES_PER_KEY);
+    for (const branch of matching) if (!knownHeads.has(branch)) lookup.add(branch);
+  }
+  if (lookup.size === 0) return;
+  for (const prs of (await source.pullRequestsForBranches([...lookup], { timeoutMs: remaining() })).values()) keep(prs);
+}
+
+/**
+ * PAN-7137: {@link findTicketWork} for many keys. Each source reads its branches
+ * once and joins as many keys in one search as its forge allows. A source that
+ * fails or runs out of time keeps what it read, and names the keys it did not
+ * reach. An invalid key throws.
+ */
+export async function findTicketWorkForKeys(keys: readonly string[], deps: TicketKeysWorkDeps): Promise<TicketKeysSourceWork[]> {
+  const wanted = [...new Set(keys.map((key) => {
+    const parsed = parseTicketKey(key);
+    if (!parsed) throw new Error('Invalid ticket key');
+    return parsed.key;
+  }))];
+  if (wanted.length === 0) return [];
+
+  const now = deps.now ?? Date.now;
+  const budget = deps.sourceBudgetMs ?? DEFAULT_SOURCE_BUDGET_MS;
+  const sources = await deps.sources();
+  const total = sources.length;
+  let done = 0;
+  deps.onProgress?.({ done, total });
+
+  const tasks = sources.map((source) => async (): Promise<TicketKeysSourceWork> => {
+    const found = new Map<number, TicketCandidatePr>();
+    const searched = new Set<string>();
+    const outcome = await withinBudget(budget, now, (remaining) => collectForKeys(source, wanted, remaining, found, searched));
+
+    const newestFirst = [...found.values()].sort((a, b) => b.number - a.number);
+    const work: TicketKeysSourceWork = {
+      projectKey: source.projectKey,
+      repoKey: source.repoKey,
+      forge: source.forge,
+      repository: source.repository,
+      ...(source.repoPath ? { repoPath: source.repoPath } : {}),
+      prsByKey: new Map(wanted.map((key) => [key, newestFirst.flatMap((pr) => {
+        const matchedBy = matchedFields(pr, key);
+        return matchedBy.length > 0 ? [toPrMatch(pr, matchedBy)] : [];
+      })])),
+      ...('error' in outcome ? { error: outcome.error } : {}),
+      unsearchedKeys: wanted.filter((key) => !searched.has(key)),
+    };
+    done += 1;
+    deps.onProgress?.({ done, total, latest: work });
+    return work;
+  });
+
+  return withConcurrencyLimit(tasks, deps.concurrency ?? DEFAULT_CONCURRENCY);
 }

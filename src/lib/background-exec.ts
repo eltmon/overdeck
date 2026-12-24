@@ -10,10 +10,12 @@
  * - Only reads nobody waits for: refreshes, polls, listings. A merge, a kill, a message to an agent, a push and
  *   a liveness check before an action use `execFile` directly, so they never wait here. `runGh` decides by its
  *   caller: `NON_ESSENTIAL_GITHUB_CALLERS` wait here, all others do not.
+ * - Only programs that read: they start in the spawn helper (PAN-7253), and one that dies with it runs again.
  * - The slot covers one child and nothing else. Prepare what the command needs before the call.
  */
-import { execFile, type ExecFileOptions } from 'node:child_process';
-import { promisify } from 'node:util';
+import type { ExecFileOptions } from 'node:child_process';
+
+import { execFileRead } from './spawn-helper/client.js';
 
 export const BACKGROUND_CHILDREN_MAX = 8;
 export const BACKGROUND_STARTS_PER_TURN = 2;
@@ -21,7 +23,6 @@ export const BACKGROUND_CHILD_TIMEOUT_MS = 30_000;
 /** A child that ignores the SIGTERM of its timeout (procps `ps` does) is killed, and its slot given back, after this. git needs the SIGTERM: it removes its lock files. */
 export const BACKGROUND_KILL_GRACE_MS = 5_000;
 
-const execFileAsync = promisify(execFile);
 // Kept from load time, so a test with fake timers does not stop the queue.
 const afterThisTurn = setImmediate;
 
@@ -76,13 +77,11 @@ export async function backgroundExecFile(
   };
   let overdue: NodeJS.Timeout | undefined;
   try {
-    const started = execFileAsync(file, args, { ...options, timeout, encoding: 'utf-8' });
-    overdue = setTimeout(() => {
-      started.child?.kill('SIGKILL');
-      release();
-    }, timeout + BACKGROUND_KILL_GRACE_MS);
+    const killAfterMs = timeout + BACKGROUND_KILL_GRACE_MS;
+    // Even a program that no signal ends, or a helper that does not answer, gives its slot back.
+    overdue = setTimeout(release, killAfterMs);
     overdue.unref?.();
-    return await started;
+    return await execFileRead(file, args, { ...options, timeout, killAfterMs });
   } finally {
     clearTimeout(overdue);
     release();

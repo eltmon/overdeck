@@ -38,7 +38,7 @@ export function statusColor(check: { state?: string; conclusion?: string; status
     return { bg: 'color-mix(in srgb, var(--destructive) 18%, transparent)', fg: 'var(--destructive)', label: 'fail' };
   }
   if (verdict === 'PENDING' || verdict === 'IN_PROGRESS' || verdict === 'QUEUED' || verdict === 'WAITING') {
-    return { bg: 'color-mix(in srgb, var(--primary) 18%, transparent)', fg: 'var(--primary)', label: 'run' };
+    return { bg: 'color-mix(in srgb, var(--activity) 18%, transparent)', fg: 'var(--activity)', label: 'run' };
   }
   if (verdict === 'NEUTRAL' || verdict === 'SKIPPED' || verdict === 'STALE') {
     return { bg: 'color-mix(in srgb, var(--muted-foreground) 18%, transparent)', fg: 'var(--muted-foreground)', label: 'skip' };
