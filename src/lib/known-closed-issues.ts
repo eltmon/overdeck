@@ -7,10 +7,10 @@
  * asked again while a complete list of open issues lacks it.
  *
  * A wrong "closed" is worse than a slow read, so both must hold:
- * - GitHub itself said "closed" for this very number. An open issue that a
- *   list happens to miss was never named closed, so it is always asked about.
- * - The list is proven complete: read in one go, no number twice, and as many
- *   as GitHub counts. A list that was cut off proves nothing, and all are asked.
+ * - GitHub itself said "closed" for this very number, once. An issue that never
+ *   was is always asked about.
+ * - The list is proven complete (`open-issue-list.ts`). A list that was cut off
+ *   proves nothing, and all are asked.
  * A change the tracker reports drops the number (`forgetClosedIssue`).
  *
  * For showing and ordering issues only. What deletes, archives or closes asks
@@ -21,10 +21,11 @@ export interface KnownClosedStore {
   set(tracker: string, cacheKey: string, data: unknown): void;
 }
 
-/** The open issues one gather listed, and GitHub's own count of them. */
+/** The open issues one gather listed. */
 export interface OpenIssueListing {
   numbers: readonly number[];
-  count: () => Promise<number>;
+  /** See `open-issue-list.ts`. */
+  provenComplete: boolean;
 }
 
 const CACHE_TRACKER = 'known-closed-issues';
@@ -82,20 +83,10 @@ export function forgetClosedIssue(owner: string, repo: string, number: number): 
   if (closed.delete(number)) save(key, closed);
 }
 
-async function isComplete({ numbers, count }: OpenIssueListing): Promise<boolean> {
-  if (new Set(numbers).size !== numbers.length) return false;
-  try {
-    return await count() === numbers.length;
-  } catch {
-    return false; // Not proven, so every issue is asked about.
-  }
-}
-
 /** Those of `numbers` that need no question: named closed before, and missing from a complete list of open issues. */
-export async function stillClosedIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Promise<Set<number>> {
-  if (!open) return new Set();
+export function stillClosedIssues(owner: string, repo: string, numbers: readonly number[], open: OpenIssueListing | undefined): Set<number> {
+  if (!open?.provenComplete) return new Set();
   const closed = closedIn(repoKey(owner, repo));
   const listed = new Set(open.numbers);
-  const candidates = numbers.filter((number) => closed.has(number) && !listed.has(number));
-  return candidates.length > 0 && await isComplete(open) ? new Set(candidates) : new Set();
+  return new Set(numbers.filter((number) => closed.has(number) && !listed.has(number)));
 }

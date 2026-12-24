@@ -5,6 +5,7 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
+import { isProvenComplete, listOpenIssuesKept } from './open-issue-list.js';
 import { forgetClosedIssue, noteIssueStates, stillClosedIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -266,8 +267,7 @@ export async function listIssueStatesCached(
     );
     const unchanged = (number: number): boolean =>
       (issueStateGeneration.get(issueStateKey(owner, repo, number)) ?? 0) === generationsBeforeLookup.get(number);
-    for (const number of await stillClosedIssues(owner, repo, missed, open)) {
-      if (!unchanged(number)) continue; // The tracker reported a change meanwhile: ask.
+    for (const number of stillClosedIssues(owner, repo, missed, open)) {
       results.set(number, 'closed');
       issueStateCache.set(issueStateKey(owner, repo, number), { state: 'closed', at: now });
     }
@@ -446,8 +446,8 @@ export interface PipelineMembershipGatherDeps {
   listMergedPullRequestHeads(owner: string, repo: string, heads: string[]): Promise<string[]>;
   listMergedMergeRequestHeads(repoPath: string, heads: string[]): Promise<string[]>;
   listIssueStates(owner: string, repo: string, numbers: number[]): Promise<Array<{ number: number; state: 'open' | 'closed' }>>;
-  /** GitHub's own count of the open issues, pull requests excluded; without it no list counts as complete. */
-  countOpenIssues?(owner: string, repo: string): Promise<number>;
+  /** Whether a list from `listOpenIssues` is proven complete; without it none is. */
+  isOpenListComplete?(issues: ReadonlyArray<{ number: number; labels: string[] }>): boolean;
   listTrackerIssues(project: ProjectConfig): Promise<ProjectTrackerIssueRow[]>;
   listSpecIssueIds(projectPath: string): Promise<string[]>;
   run(command: string, args: string[], cwd?: string): Promise<string>;
@@ -464,14 +464,16 @@ const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
 const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: appFallbackListers.listOpenIssues,
+  listOpenIssues: (owner, repo) => listOpenIssuesKept(owner, repo, {
+    listAll: appFallbackListers.listOpenIssues, listChanged: appFallbackListers.listChangedIssues, count: countOpenIssues,
+  }),
   listPhaseLabeledIssues: appFallbackListers.listPhaseLabeledIssues,
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
   listMergedPullRequestHeads: listMergedPullRequestHeadsBatched,
   listMergedMergeRequestHeads: listGitLabMergedMergeRequestHeads,
   listIssueStates: listIssueStatesBatched,
-  countOpenIssues,
+  isOpenListComplete: isProvenComplete,
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
@@ -848,7 +850,7 @@ async function gatherProjectLensSignalsMetered(
       ? await withUnavailableReason(
           'forge_unavailable',
           () => listIssueStatesCached(owner, repo, issueStateCandidates.map(issueNumber), deps.listIssueStates, undefined,
-            deps.countOpenIssues && { numbers: openIssues.map((issue) => issue.number), count: () => deps.countOpenIssues!(owner, repo) }),
+            { numbers: openIssues.map((issue) => issue.number), provenComplete: deps.isOpenListComplete?.(openIssues) ?? false }),
           trackerContext,
         )
       : [];
