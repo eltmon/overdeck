@@ -269,7 +269,7 @@ export function ConversationRowContent({
     >
       <span className={css.line1}>
         {projectMark}
-        {unread && !titleSlot && <UnreadMark />}
+        {(unread || row.unreadInside) && !titleSlot && <UnreadMark inside={!unread} />}
         {titleSlot ?? <span className={`${css.title} ${titleClassName ?? ''}`} data-testid="conversation-title" {...hover}>{title}</span>}
         {conv.isFavorited && <span className={css.fav} aria-label="Favorite" data-testid="favorite-star"><Star size={11} fill="currentColor" /></span>}
         {paneSlot}

@@ -48,4 +48,17 @@ describe('the unread mark (PAN-7135)', () => {
     expect(screen.getByLabelText('Rename')).toBeInTheDocument();
     expect(screen.queryByTestId('unread-mark')).toBeNull();
   });
+
+  it('a closed member with news inside: the inside mark, and no strong title', () => {
+    const container = draw({ unread: false }, { unreadInside: true });
+    expect(screen.getByTestId('unread-inside-mark')).toHaveTextContent('Unread conversation inside');
+    expect(screen.queryByTestId('unread-mark')).toBeNull();
+    expect(container.firstElementChild).not.toHaveClass(css.isUnread!);
+  });
+
+  it('a member that is unread itself draws one mark, its own', () => {
+    draw({ unread: true }, { unreadInside: true });
+    expect(screen.getByTestId('unread-mark')).toBeInTheDocument();
+    expect(screen.queryByTestId('unread-inside-mark')).toBeNull();
+  });
 });

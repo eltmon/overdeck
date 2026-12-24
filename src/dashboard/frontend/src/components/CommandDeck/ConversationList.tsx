@@ -4,10 +4,11 @@ import { ForkModal } from './ForkModal';
 import { ConversationThreadRowImpl, threadRowPropsEqual } from './ConversationThreadRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupHasUnread, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { layoutThread, type ThreadRow } from './conversation-thread';
 import { useArchivedChildren } from './useArchivedChildren';
 import { ConversationDetailsCard } from './ConversationDetailsCard';
+import { UnreadMark } from './UnreadMark';
 import { useThreadOpenState } from './useThreadOpenState';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
@@ -578,6 +579,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
           data-section={id}
           onClick={() => toggleSection(id)}
         >
+          {!expanded && nodes.some(groupHasUnread) && <UnreadMark inside />}
           {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
           <span className={styles.convSectionCount}> · {nodes.length}</span>
         </button>

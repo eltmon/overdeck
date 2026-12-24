@@ -17,6 +17,7 @@ import {
   displayParentId,
   groupStartsOpen,
   isConversationActive,
+  showsUnread,
   summarizeConversations,
   type ConversationTreeNode,
   type TreeConversation,
@@ -66,6 +67,8 @@ export interface ThreadRow<C> {
   /** "2 lanes · 1 working · 1 reported" or ''. */
   summary: string;
   archivedCount: number;
+  /** PAN-7135: a closed member hides an unread conversation. */
+  unreadInside: boolean;
 }
 
 export interface ArchivedChildren<C> { state: 'loading' | 'error' | 'ready'; rows: readonly C[] }
@@ -159,7 +162,7 @@ export function layoutThread<C extends ThreadConversation>(node: ConversationTre
       barEnd: false, familyStart: false, familyEnd: false, lead: 'none',
       parentId, parentName: parent?.name ?? conv.parentConversationName ?? null,
       parentTitle: parent ? parent.title ?? parent.name : null,
-      summary: '', archivedCount: conv.archivedChildCount ?? 0,
+      summary: '', archivedCount: conv.archivedChildCount ?? 0, unreadInside: false,
     };
   };
 
@@ -217,6 +220,8 @@ export function layoutThread<C extends ThreadConversation>(node: ConversationTre
     const memberRow: ThreadRow<C> = {
       ...base(conv, 'member', level, 0),
       expanded: has ? open : null, inThread, lineUp: !first, lineDown: main !== null, summary,
+      // The selected row stays visible (rule 9) and draws its own mark.
+      unreadInside: hidden.some((row) => showsUnread(row) && row.name !== options.selectedName),
       lead: first ? (node.orphanOf !== null && !isLane(conv) ? 'continued' : 'none') : 'continued',
     };
     rows.push(memberRow);
