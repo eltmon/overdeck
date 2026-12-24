@@ -20,6 +20,8 @@ import { Effect } from 'effect';
 import type { DiskBreakdownEntry, DiskBreakdownSnapshot, ResourceActionId, ResourceActionRequestItem } from '@overdeck/contracts';
 
 import { isPathInside } from '../../../../lib/disk-breakdown/build.js';
+import { KEPT_VOLUME_ID } from '../../../../lib/disk-breakdown/docker.js';
+import { forgetKeptVolume, readVolumeUse, volumeInUse } from '../../../../lib/workspace-manager/kept-volumes.js';
 import { listProtectedRoots } from '../../../../lib/disk-breakdown/sources.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
@@ -54,6 +56,7 @@ export interface DiskActionDeps {
   closedStateFresh: () => boolean;
   /** PAN-6438 FR-14: the authoritative single-issue read, run once per confirmed .venv delete. */
   isIssueFinished: (issueId: string) => Promise<boolean>;
+  forgetKeptVolume: (volume: string) => Promise<void>;
 }
 
 async function defaultProtectedRoots(): Promise<Array<{ path: string; reason: string }>> {
@@ -80,6 +83,7 @@ const DEFAULT_DEPS: DiskActionDeps = {
     const derived = await getDerivedIssueState(issueId);
     return derived.state === 'merged' || derived.state === 'closed';
   },
+  forgetKeptVolume,
 };
 
 let deps: DiskActionDeps = DEFAULT_DEPS;
@@ -377,6 +381,59 @@ function cacheClean(spec: CacheCleanSpec): ResourceActionHandler {
   };
 }
 
+// ─── Volumes that outlived their workspace (PAN-7308) ────────────────────────
+
+const volumeOf = (entryId: string): string => entryId.slice(KEPT_VOLUME_ID.length);
+
+function keptVolumeRefusal(entry: DiskBreakdownEntry): string | null {
+  return entry.actionId === 'remove-kept-volume' ? null : 'Refused: Docker cannot be read now, so nothing is removed';
+}
+
+const keptVolumeHandler: ResourceActionHandler = {
+  resolve(request: ResourceActionRequestItem) {
+    const target = request.target ?? '';
+    const entry = findEntry(target) ?? findEntry(`${KEPT_VOLUME_ID}${target}`);
+    if (!entry?.id.startsWith(KEPT_VOLUME_ID)) throw notShown(target);
+    return [nonPaneItem('remove-kept-volume', entry, entry.issueId ? `${entry.issueId}: ${entry.label}` : entry.label, keptVolumeRefusal(entry))];
+  },
+  title: () => 'Remove a kept volume',
+  confirmLabel: () => 'Remove now',
+  whatHappens: (items) => [
+    ...items.filter((item) => item.refusal === null).map((item) => `Runs: docker volume rm ${volumeOf(item.targetId)}`),
+    ...freesLine(items, `on ${mountName()}`),
+    'The data in it is gone for good',
+  ],
+  recheckTarget(item): Effect.Effect<ResourceActionRecheck> {
+    return Effect.promise(async (): Promise<ResourceActionRecheck> => {
+      const entry = findEntry(item.targetId);
+      if (!entry) return 'gone';
+      const refusal = keptVolumeRefusal(entry);
+      if (refusal) return { refusal };
+      try {
+        const use = await readVolumeUse(async (args) => (await deps.execFile('docker', args, { timeout: 30_000 })).stdout);
+        if (!use.volumes.some((volume) => volume.name === volumeOf(item.targetId))) return 'gone';
+        const why = volumeInUse(volumeOf(item.targetId), use);
+        return why ? { refusal: `Refused: ${why}` } : 'ok';
+      } catch {
+        return { refusal: 'Refused: Docker cannot be read now, so nothing is removed' };
+      }
+    });
+  },
+  execute(item): Effect.Effect<ResourceActionExecuteOutcome> {
+    return Effect.promise(async (): Promise<ResourceActionExecuteOutcome> => {
+      const volume = volumeOf(item.targetId);
+      try {
+        await deps.execFile('docker', ['volume', 'rm', volume], { timeout: 30_000 });
+      } catch (error) {
+        return { outcome: 'failed', error: commandError(error) };
+      }
+      await deps.forgetKeptVolume(volume).catch(() => undefined); // The hourly look drops the date of a volume that is gone.
+      deps.resample([item.targetId]);
+      return { outcome: 'done' };
+    });
+  },
+};
+
 export const DISK_ACTION_HANDLERS: ResourceActionHandlers = {
   'reclaim-cache-npm': cacheClean({
     action: 'reclaim-cache-npm', entryId: 'cache:npm', tool: 'npm', args: ['cache', 'clean', '--force'],
@@ -391,6 +448,7 @@ export const DISK_ACTION_HANDLERS: ResourceActionHandlers = {
     title: 'Clean the uv cache', confirmLabel: 'Clean uv cache',
   }),
   'reclaim-venv': venvHandler,
+  'remove-kept-volume': keptVolumeHandler,
   'reclaim-docker-volumes': dockerPrune({
     action: 'reclaim-docker-volumes',
     entryId: 'docker:volumes-anonymous',

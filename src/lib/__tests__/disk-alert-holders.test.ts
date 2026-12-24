@@ -43,12 +43,18 @@ function buildDeps(overrides: Partial<HolderDeps> & { entries?: Record<string, F
     duKb,
     listDir,
     dockerReclaimableBytes,
+    keptVolumes: async () => [],
     now: () => Date.parse('2026-11-06T18:00:00.000Z'),
     ...overrides,
   };
 }
 
 describe('collectDiskHolders', () => {
+  it('names every volume that outlived its workspace, also a small one, with its date (PAN-7308)', async () => {
+    const { holders } = await collectDiskHolders(buildDeps({ keptVolumes: async () => [{ volume: 'shop_pgdata', what: 'Postgres data', until: '2026-12-31T12:00:00.000Z', bytes: 5e6 }] }));
+    expect(holders).toEqual([{ label: 'Postgres data kept until 2026-12-31 (shop_pgdata)', path: null, bytes: 5e6 }]);
+  });
+
   it('sorts rows by bytes descending, caps at 12 and drops rows under 100 MiB', async () => {
     const children = Array.from({ length: 14 }, (_, i) => `item-${i}`);
     const entries: Record<string, FakeEntry> = {};

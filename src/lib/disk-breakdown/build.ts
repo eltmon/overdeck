@@ -51,6 +51,8 @@ export interface MeasuredSource {
   /** Docker sources: items the prune removes. */
   count?: number | null;
   candidateAction?: ResourceActionId | null;
+  /** Docker volumes that outlived their workspace: when they go. */
+  keptUntil?: string | null;
 }
 
 export interface ProtectedRoot {
@@ -118,6 +120,8 @@ function keepsAction(action: ResourceActionId, source: MeasuredSource, closedIss
     case 'reclaim-docker-volumes':
       return input.collectors.docker.ok && !source.stale && source.bytes > 0
         && input.dockerServerMajor !== null && input.dockerServerMajor >= 23;
+    case 'remove-kept-volume':
+      return input.collectors.docker.ok && !source.stale;
     case 'reclaim-docker-images':
     case 'reclaim-docker-build-cache':
       return input.collectors.docker.ok && !source.stale && source.bytes > 0;
@@ -166,6 +170,7 @@ function toEntry(source: MeasuredSource, input: DiskBreakdownBuildInput): DiskBr
     protectedReason: isProtected ? (root?.reason ?? null) : null,
     actionId,
     issueId,
+    ...(source.keptUntil ? { keptUntil: source.keptUntil } : {}),
     closedIssue,
     reclaimBytes,
     count: source.count ?? null,
@@ -188,7 +193,7 @@ export function buildDiskBreakdown(input: DiskBreakdownBuildInput): DiskBreakdow
     filesystem: input.filesystem,
     entries,
     measuredBytes: entries.reduce((sum, entry) => (entry.kind === 'venv' ? sum : sum + entry.bytes), 0),
-    reclaimableBytes: entries.reduce((sum, entry) => (entry.actionId === null ? sum : sum + (entry.reclaimBytes ?? 0)), 0),
+    reclaimableBytes: entries.reduce((sum, entry) => (entry.actionId === null || entry.keptUntil ? sum : sum + (entry.reclaimBytes ?? 0)), 0),
     collectors: input.collectors,
     updatedAt: input.now,
   };

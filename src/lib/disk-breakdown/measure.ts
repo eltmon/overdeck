@@ -17,6 +17,7 @@ import type { DiskBreakdownFilesystem } from '@overdeck/contracts';
 import { execFileRead } from '../spawn-helper/client.js';
 import { sumUnsharedBytes } from '../workspace/disk-cost.js';
 import { isPathInside, type MeasuredSource } from './build.js';
+import { listKeptVolumes } from '../workspace-manager/kept-volumes.js';
 import { parseDockerSystemDfVerbose } from './docker.js';
 
 export const DU_TIMEOUT_MS = 120_000;
@@ -329,7 +330,7 @@ export function createDiskMeasurer(deps: MeasureDeps = defaultMeasureDeps): Disk
       return {
         serverMajor: Number.isFinite(major) ? major : null,
         rootDir: info.stdout.trim(),
-        sources: parseDockerSystemDfVerbose(df.stdout, deps.now().toISOString()),
+        sources: parseDockerSystemDfVerbose(df.stdout, deps.now().toISOString(), await listKeptVolumes()),
       };
     },
 

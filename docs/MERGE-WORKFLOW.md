@@ -1572,8 +1572,31 @@ and the activity feed names the workspace that was kept, and why.
   generated code. Most workspaces hold some, so keeping them all would keep nearly
   every folder;
 - the pipeline's own records and the files Overdeck wrote and nobody changed;
-- the Docker volumes of the workspace's stack, together with the folder: the data
-  of a database that runs in a container is not checked.
+- the caches among the Docker volumes of the workspace's stack, and its anonymous
+  volumes.
+
+**Databases in containers (PAN-7308).** A clean-up that nobody asked for by name
+(merge, close-out, reaper, slot clean-up, `pan close`, the clean-up button,
+`pan workspace migrate`) keeps every other named volume for 7 days
+(`src/lib/workspace-manager/kept-volumes.ts`). The images and mount paths of the
+containers, read before the stack goes down, say what is in a volume. What is not
+clearly a cache is kept, and so is everything when Docker cannot be read.
+
+- The date is a file per volume in `~/.overdeck/kept-volumes/`. A later clean-up
+  does not move it; a close-out starts the 7 days again. A volume without a
+  readable file stays.
+- An hourly pass (`removeExpiredVolumes` in `hygiene-scheduler.ts`) removes what is
+  due. Right before that the tracker must say "closed", no workspace folder may be
+  back and no container may use the volume. If the issue is open, the folder is back
+  or a container uses the volume, the date is dropped and the volume stays. The
+  volume of a merged slot does not wait for its issue.
+- A volume that a container of another stack mounts, or whose name is not
+  `<project>_<volume>`, is never removed: another stack may use it.
+- `pan close` names the volumes, their size and the date. The Resources page lists
+  them with **Remove now** (`pan resources remove-kept-volume <target>`), and the
+  low-disk warning names them.
+- `pan workspace destroy`, `pan workspace rebuild --wipe-volumes`,
+  `pan workspace reap --apply` and a deep-wipe delete every volume at once.
 
 Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches

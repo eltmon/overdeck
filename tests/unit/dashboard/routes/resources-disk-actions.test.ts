@@ -205,6 +205,58 @@ describe('Docker prunes (WI-7)', () => {
   });
 });
 
+describe('remove-kept-volume (PAN-7308)', () => {
+  const NAME = 'shop-feature-abc-1_pgdata';
+  const kept = (over: Partial<DiskBreakdownEntry> = {}) => entry({
+    id: `docker:volume-kept:${NAME}`, kind: 'docker', label: `Postgres data · ${NAME}`, issueId: 'ABC-1', bytes: 90e6, reclaimBytes: 90e6,
+    actionId: 'remove-kept-volume', keptUntil: '2026-12-31T12:00:00.000Z', ...over,
+  });
+  let forget: ReturnType<typeof vi.fn>;
+  /** The mounts of one container, and whether the volume is there. */
+  function docker(mounts: string[], exists = true): void {
+    execFile.mockImplementation(async (_file: string, args: readonly string[]) => ({
+      stderr: '',
+      stdout: args[0] === 'ps' ? 'c1\n'
+        : args[0] === 'inspect' ? JSON.stringify([{ Config: { Image: 'postgres:16', Labels: { 'com.docker.compose.project': 'shop' } }, Mounts: mounts.map((Name) => ({ Type: 'volume', Name, Destination: '/x' })) }])
+          : args[1] === 'ls' && exists ? `${NAME}\tshop-feature-abc-1\tpgdata\n` : '',
+    }));
+  }
+  const removals = () => execFile.mock.calls.filter(([, args]) => args[1] === 'rm').map(([, args]) => args.join(' '));
+  const ask = (target = `docker:volume-kept:${NAME}`) => preview([{ action: 'remove-kept-volume', target }]);
+
+  beforeEach(() => {
+    breakdown = snapshot([kept(), anonymousVolumes]);
+    forget = vi.fn(async () => undefined);
+    setDiskActionDepsForTests({ ...baseDeps(), forgetKeptVolume: forget as unknown as DiskActionDeps['forgetKeptVolume'] });
+    docker([]);
+  });
+
+  it('says what goes for good, then removes the volume and its date; a volume name works as target', async () => {
+    const result = ask(NAME);
+    expect(result.status === 200 && result.body.whatHappens).toEqual([`Runs: docker volume rm ${NAME}`, expect.stringMatching(/^Frees about 90/), 'The data in it is gone for good']);
+    expect((await execute(tokenOf(result))).body).toMatchObject({ items: [{ outcome: 'done' }] });
+    expect(removals()).toEqual([`volume rm ${NAME}`]);
+    expect(forget).toHaveBeenCalledWith(NAME);
+  });
+
+  it.each([
+    ['a container uses it again', () => docker([NAME]), { outcome: 'refused', error: 'Refused: a container of shop uses it' }],
+    ['Docker does not answer', () => execFile.mockRejectedValue(new Error('down')), { outcome: 'refused' }],
+    ['it is gone already', () => docker([], false), { outcome: 'gone' }],
+  ])('removes nothing when %s', async (_name, change, expected) => {
+    const token = tokenOf(ask());
+    change();
+    expect((await execute(token)).body).toMatchObject({ items: [expected] });
+    expect(removals()).toEqual([]);
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('knows only the volumes that were kept', () => {
+    expect(ask('docker:volumes-anonymous').status).toBe(404);
+    expect(ask('shop-main_pgdata').status).toBe(404);
+  });
+});
+
 describe('reclaim-venv (WI-8)', () => {
   const WORKTREE = '/home/u/Projects/overdeck/workspaces/feature-pan-1';
   const VENV = `${WORKTREE}/.venv`;

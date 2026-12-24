@@ -4,6 +4,8 @@
  * command prints. Pure: `measure.ts` runs the commands.
  */
 import { parseDockerSize } from '../workspace/disk-cost.js';
+import type { KeptVolume } from '../workspace-manager/types.js';
+import { keptUntil } from '../workspace-manager/kept-volumes.js';
 import type { MeasuredSource } from './build.js';
 
 interface DockerDfVerbose {
@@ -12,6 +14,9 @@ interface DockerDfVerbose {
   Volumes?: Array<{ Name?: string; Labels?: string; Links?: string; Size?: string }>;
   BuildCache?: Array<{ InUse?: string | boolean; Size?: string }>;
 }
+
+/** The entry id of a kept volume, before its name. */
+export const KEPT_VOLUME_ID = 'docker:volume-kept:';
 
 const ANONYMOUS_VOLUME_NAME = /^[0-9a-f]{64}$/;
 const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
@@ -43,7 +48,7 @@ function dockerSource(
 }
 
 /** Throws when `json` is not the JSON object docker prints. */
-export function parseDockerSystemDfVerbose(json: string, now: string): MeasuredSource[] {
+export function parseDockerSystemDfVerbose(json: string, now: string, keptVolumes: readonly KeptVolume[] = []): MeasuredSource[] {
   const parsed: unknown = JSON.parse(json);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('docker system df -v did not print a JSON object');
@@ -68,10 +73,19 @@ export function parseDockerSystemDfVerbose(json: string, now: string): MeasuredS
   let anonymousCount = 0;
   // Every other volume (named, or anonymous but still attached) by compose project.
   const byProject = new Map<string, { bytes: number; count: number }>();
+  // PAN-7308: a volume with a date gets a row of its own.
+  const dated = new Map(keptVolumes.map((kept) => [kept.volume, kept]));
+  const keptSources: MeasuredSource[] = [];
   for (const volume of df.Volumes ?? []) {
     if (ANONYMOUS_VOLUME_NAME.test(volume.Name ?? '') && volume.Links === '0') {
       anonymousBytes += sizeOf(volume.Size);
       anonymousCount += 1;
+      continue;
+    }
+    const kept = dated.get(volume.Name ?? '');
+    if (kept) {
+      const source = dockerSource(`${KEPT_VOLUME_ID}${kept.volume}`, `${kept.what} · ${kept.volume}`, sizeOf(volume.Size), 1, now, 'remove-kept-volume');
+      keptSources.push({ ...source, issueId: kept.issueId, keptUntil: keptUntil(kept) });
       continue;
     }
     const project = composeProjectOf(volume.Labels) ?? 'none';
@@ -102,7 +116,7 @@ export function parseDockerSystemDfVerbose(json: string, now: string): MeasuredS
   for (const [project, group] of [...byProject].sort(([a], [b]) => a.localeCompare(b))) {
     sources.push(dockerSource(`docker:volumes-named:${project}`, `Docker named volumes · ${project}`, group.bytes, group.count, now));
   }
-  return sources;
+  return [...sources, ...keptSources];
 }
 
 /** Bytes from a prune's `Total reclaimed space: 1.9GB` line; null when absent or unparsable. */

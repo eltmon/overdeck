@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 
 import type { DiskAlertHolders, DiskSpaceHolder } from '@overdeck/contracts';
 import { createPromiseConcurrencyLimiter } from './concurrency.js';
+import { keptUntil, listKeptVolumes, readVolumeSizes } from './workspace-manager/kept-volumes.js';
 import { getOverdeckHome } from './paths.js';
 import { claudeProjectsRoot } from './runtimes/storage/claude-code.js';
 import { parseDockerSize } from './workspace/disk-cost.js';
@@ -31,6 +32,8 @@ export interface StatEntryResult {
   isDirectory: boolean;
 }
 
+interface KeptVolumeHolder { volume: string; what: string; until: string; bytes: number }
+
 export interface HolderDeps {
   home: string;
   overdeckHome: string;
@@ -41,6 +44,8 @@ export interface HolderDeps {
   statEntry: (path: string) => Promise<StatEntryResult | null>;
   listDir: (path: string) => Promise<string[]>;
   dockerReclaimableBytes: () => Promise<number | null>;
+  /** Docker volumes that outlived their workspace, with their size. */
+  keptVolumes: () => Promise<KeptVolumeHolder[]>;
   now: () => number;
 }
 
@@ -97,6 +102,16 @@ async function defaultDockerReclaimableBytes(): Promise<number | null> {
   }
 }
 
+async function defaultKeptVolumes(): Promise<KeptVolumeHolder[]> {
+  const kept = await listKeptVolumes();
+  if (kept.length === 0) return [];
+  const sizes = await readVolumeSizes();
+  return kept.flatMap((one) => {
+    const bytes = sizes.get(one.volume);
+    return bytes === undefined ? [] : [{ volume: one.volume, what: one.what, until: keptUntil(one), bytes }];
+  });
+}
+
 function resolveDeps(deps: Partial<HolderDeps>): HolderDeps {
   const overdeckHome = deps.overdeckHome ?? getOverdeckHome();
   const defaultIndexPath = deps.defaultIndexPath ?? join(overdeckHome, 'conversations', 'embeddings.db');
@@ -109,6 +124,7 @@ function resolveDeps(deps: Partial<HolderDeps>): HolderDeps {
     statEntry: deps.statEntry ?? defaultStatEntry,
     listDir: deps.listDir ?? defaultListDir,
     dockerReclaimableBytes: deps.dockerReclaimableBytes ?? defaultDockerReclaimableBytes,
+    keptVolumes: deps.keptVolumes ?? defaultKeptVolumes,
     now: deps.now ?? Date.now,
   };
 }
@@ -192,6 +208,10 @@ export async function collectDiskHolders(deps: Partial<HolderDeps> = {}): Promis
 
   const sorted = [...rows].sort((a, b) => b.bytes - a.bytes);
   const kept = sorted.filter((row) => row.bytes >= HOLDER_MIN_BYTES).slice(0, HOLDER_LIST_MAX);
+
+  // PAN-7308: named whatever their size, because they hold data and never go by themselves before their date.
+  const volumes = await d.keptVolumes();
+  for (const volume of volumes) kept.push({ label: `${volume.what} kept until ${volume.until.slice(0, 10)} (${volume.volume})`, path: null, bytes: volume.bytes });
 
   for (const indexRow of indexRows) {
     if (!kept.some((row) => row.label === indexRow.label)) kept.push(indexRow);

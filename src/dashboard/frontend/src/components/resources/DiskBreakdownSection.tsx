@@ -54,7 +54,7 @@ function clockUtc(iso: string): string {
 function listItems(breakdown: DiskBreakdownSnapshot): ListItem[] {
   const openWorkspaces = breakdown.entries.filter(isOpenWorkspace);
   const items: ListItem[] = breakdown.entries
-    .filter((entry) => !isOpenWorkspace(entry))
+    .filter((entry) => !isOpenWorkspace(entry) && !entry.keptUntil)
     .map((entry) => ({ kind: 'entry', entry, bytes: entry.bytes }));
   if (openWorkspaces.length > 0) {
     items.push({ kind: 'open-workspaces', entries: openWorkspaces, bytes: openWorkspaces.reduce((sum, entry) => sum + entry.bytes, 0) });
@@ -91,6 +91,7 @@ export function DiskBreakdownSection({ breakdown, stackCandidates = [], stacks =
   }
 
   const items = listItems(breakdown);
+  const kept = breakdown.entries.filter((entry) => entry.keptUntil).sort((a, b) => a.keptUntil!.localeCompare(b.keptUntil!));
   const shown = showAll ? items : items.slice(0, DISK_FIRST_ROWS);
   const maxBytes = Math.max(1, ...items.map((item) => item.bytes));
   const rowProps = { maxBytes, now, onAction };
@@ -158,6 +159,26 @@ export function DiskBreakdownSection({ breakdown, stackCandidates = [], stacks =
         <button type="button" className="mt-2 text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setShowAll((current) => !current)}>
           {showAll ? `Show the largest ${DISK_FIRST_ROWS}` : `Show all ${items.length}`}
         </button>
+      )}
+      {kept.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-medium text-foreground">Kept after a clean-up</h3>
+          <p className="mb-1 text-xs text-muted-foreground">These Docker volumes may hold data somebody still needs. Overdeck removes each one on its date, unless its issue is open again.</p>
+          <ul className="m-0 list-none border-t border-border p-0">
+            {kept.map((entry) => (
+              <li key={entry.id} className="flex items-center gap-4 border-b border-border py-1.5 text-sm" data-row-id={`disk:${entry.id}`}>
+                <span className="min-w-0 flex-1 truncate text-foreground" title={entry.label}>{entry.issueId ? `${entry.issueId} · ` : ''}{entry.label}</span>
+                <span className="font-mono-ui text-xs tabular-nums text-foreground">{formatDecimalBytes(entry.bytes)}</span>
+                <span className="text-xs text-muted-foreground">until {new Date(entry.keptUntil!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                {entry.actionId && (
+                  <button type="button" className={ACTION_BUTTON} data-action={entry.actionId} onClick={() => onAction?.([{ action: 'remove-kept-volume', target: entry.id }])}>
+                    {actionLabel(entry.actionId)}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {stackCandidates.length > 0 && (
         <div className="mt-4">
