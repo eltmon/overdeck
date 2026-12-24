@@ -38,6 +38,7 @@ import {
   listLiveTickets,
   publishQueueBoard,
   readQueueBoard,
+  ticketPath,
   type QualityGateQueueBlocker,
   type QueueWord,
   type TicketCache,
@@ -271,10 +272,6 @@ function delay(ms: number): Promise<void> {
 
 function admissionRoot(rootDir?: string): string {
   return rootDir ?? join(getOverdeckHome(), 'verification-workers', 'admission')
-}
-
-function ticketPath(root: string, ticketId: string): string {
-  return join(root, `waiter-${ticketId}.json`)
 }
 
 /**
