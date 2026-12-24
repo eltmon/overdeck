@@ -9,7 +9,8 @@
  * as a `read-state` report that one answer would settle in a normal tab.
  *
  * On a server where agents work, something always changes, and each change costs a
- * read. The pass mark of 10 a minute is for a server where nothing does.
+ * read. The pass mark of 10 a minute is for a server where nothing does. The first
+ * tab after a server start reads each announced answer once more, so run it twice then.
  *
  * Usage:
  *   node scripts/measure-idle-tab.mjs [options]
