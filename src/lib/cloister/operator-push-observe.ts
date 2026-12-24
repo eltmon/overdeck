@@ -88,6 +88,8 @@ interface Alignment { aligned: boolean; message?: string }
 
 async function align(issueId: string, root: TrustedWorkspaceRepoRoot, repo: OperatorPushRepo, tip: string): Promise<Alignment> {
   const head = await git(root, ['rev-parse', 'HEAD']);
+  // The operator squashed and pushed from this workspace: it already is the pushed commit.
+  if (head === tip) return { aligned: true };
   if (head !== repo.head) {
     return {
       aligned: false,
