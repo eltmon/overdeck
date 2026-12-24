@@ -232,12 +232,18 @@ async function owningBookWaiting(
   } catch {
     return `the lane occupancy of book ${entry.book.id} cannot be read`;
   }
+  // PAN-7353: the snapshot's rows may still call a merged, open prerequisite unmet, and they win over `prerequisiteTerminal`.
+  const prereqs = new Set(entry.item.prereqs.map((prereq) => prereq.toUpperCase()));
+  const progress = {
+    ...entry.progress,
+    items: entry.progress.items.map((row) => (prereqs.has(row.issue.toUpperCase()) ? { ...row, terminal: true } : row)),
+  };
   const eligibility = evaluateOrderDispatchEligibility({
     book: entry.book,
-    progress: entry.progress,
+    progress,
     issueId,
     inFlightIssues: inFlight,
-    // The start door already verified prerequisites outside the book and the release waits; only lanes and the rest remain here.
+    // The start door verified every prerequisite, in the book and outside it, and the release waits; only lanes and the rest remain here.
     prerequisiteTerminal: new Map(entry.item.prereqs.map((prereq) => [prereq, true])),
     releaseStates: new Map((entry.item.releasePrereqs ?? []).map((prereq) => [releasePrereqKey(prereq), { state: 'satisfied' as const }])),
   });
