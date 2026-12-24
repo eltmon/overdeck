@@ -89,6 +89,8 @@ export interface TeardownOptions {
   skipDocker?: boolean;
   /** Delete workspace directory (worktree + files). Default: true */
   deleteWorkspace?: boolean;
+  /** PAN-7304: an operator's explicit wipe; delete unsaved work and unmerged branches too. Default: false */
+  discardWork?: boolean;
   /** Project-specific workspace config for tunnel/Hume cleanup */
   workspaceConfig?: {
     tunnel?: any;

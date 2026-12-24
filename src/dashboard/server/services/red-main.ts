@@ -174,8 +174,8 @@ const firstLookAsked = new Map<string, number>();
 /**
  * True while nobody knows yet whether this issue repairs a red `main`: the
  * patrol has not read the project's CI since the dashboard started. The executor
- * asks before it blocks a row as "belongs to a batch", because a blocked row
- * comes back only at a new commit.
+ * asks before it blocks a row as "belongs to a batch", because a blocked row is
+ * scheduled again, with a second cooldown.
  */
 export function redMainRepairUnknown(issueId: string, now = Date.now()): boolean {
   const project = acting(projectOf(issueId));

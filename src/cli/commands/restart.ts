@@ -63,6 +63,7 @@ import { loadConfigSync } from '../../lib/config-yaml/load.js';
 import { readActiveDashboardBundle, type ActiveDashboardBundle } from '../../lib/deploy/active-dashboard-bundle.js';
 import { dashboardServerBootFailure } from '../../lib/deploy/dashboard-bundle-integrity.js';
 import { dashboardCopyWorkingDirectory } from '../../lib/deploy/dashboard-copy.js';
+import { SERVER_MALLOC_ENV } from '../../lib/server-malloc-env.js';
 
 import {
   DASHBOARD_LOG_FILE,
@@ -315,6 +316,7 @@ export function spawnDashboardDetached(config: PlatformConfig, opts?: DashboardS
       }
     : {};
   const fullEnv = {
+    ...SERVER_MALLOC_ENV,
     ...env,
     ...traefikEnv,
     DASHBOARD_PORT: String(config.dashboardPort),

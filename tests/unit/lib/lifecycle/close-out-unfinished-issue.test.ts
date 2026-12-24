@@ -426,7 +426,7 @@ describe('pan close', () => {
     expect(await closeOutWarnings(ctx, true, deps)).toHaveLength(2);
     expect(await closeOutWarnings(ctx, false, deps)).toEqual([
       'no merged pull request closes PAN-7176: #7227 merged without closing it',
-      `the workspace ${own}, which close-out deletes, has 1 uncommitted or untracked paths`,
+      `the workspace ${own} has 1 uncommitted or untracked paths; close-out keeps a workspace with unsaved work`,
       'could not check the conversations of the issue: database is locked',
     ]);
   });

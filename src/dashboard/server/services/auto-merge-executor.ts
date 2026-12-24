@@ -346,7 +346,7 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       ? await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, branch)
       : await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId);
     if (!eligibility.eligible) {
-      // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row stays blocked.
+      // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
       if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
       if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);

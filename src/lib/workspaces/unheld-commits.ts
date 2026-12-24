@@ -114,7 +114,13 @@ async function holdingRefs(git: Git, dir: string, branches: CheckoutBranches, lo
   return { target: pick(branches.targetBranch), source: pick(branches.sourceBranch) };
 }
 
-async function memberUnheldReason(git: Git, dir: string, role: Extract<CheckoutRole, { kind: 'member' }>, workspacePath: string): Promise<string | null> {
+/**
+ * PAN-7304: the stricter question of a caller that has no merge proof. A commit is then safe on any `origin/`
+ * branch, never on a local one; for the source branch itself, `mergeCovers` may prove it instead.
+ */
+export interface PushedOnly { mergeCovers: () => Promise<boolean> }
+
+async function memberUnheldReason(git: Git, dir: string, role: Extract<CheckoutRole, { kind: 'member' }>, workspacePath: string, pushedOnly?: PushedOnly): Promise<string | null> {
   const { branches } = role;
   const common = await commonDir(git, dir);
   if (dir !== role.rootDir && common !== await commonDir(git, role.rootDir)) {
@@ -128,13 +134,18 @@ async function memberUnheldReason(git: Git, dir: string, role: Extract<CheckoutR
   }
   // A repository inside the folder loses every local branch and its stash too.
   const tips = localRefsSurvive ? ['HEAD'] : ['HEAD', '--branches', ...await stashEntries(git, dir)];
-  const commits = lines(await git(dir, ['rev-list', ...tips, '--not', ...refs.target, ...refs.source]));
+  const holders = pushedOnly ? ['--remotes=origin'] : [...refs.target, ...refs.source];
+  const commits = lines(await git(dir, ['rev-list', ...tips, '--not', ...holders]));
   if (commits.length === 0) return null;
   let head = 'HEAD';
   try {
     head = `branch ${(await git(dir, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim()}`;
   } catch {
     head = 'detached HEAD';
+  }
+  if (pushedOnly) {
+    if (head === `branch ${branches.sourceBranch}` && await pushedOnly.mergeCovers()) return null;
+    return `${head} in ${dir} holds ${commits.length} commit(s) that were never pushed, and no merge covers them: ${listCommits(commits)}`;
   }
   return `${head} in ${dir} holds ${commits.length} commit(s) on neither ${branches.targetBranch} nor ${branches.sourceBranch}: ${listCommits(commits)}`;
 }
@@ -168,6 +179,7 @@ export async function findUnheldCommitWork(
   role: CheckoutRole | null,
   workspacePath: string,
   envOf: CheckoutGitEnvOf = () => undefined,
+  pushedOnly?: PushedOnly,
 ): Promise<string | null> {
   const git = gitWith(envOf);
   try {
@@ -183,7 +195,7 @@ export async function findUnheldCommitWork(
       throw err;
     }
     if (!role) return `cannot tell which branch holds the commits in ${dir}`;
-    return role.kind === 'wrapper' ? await wrapperUnheldReason(git, dir) : await memberUnheldReason(git, dir, role, workspacePath);
+    return role.kind === 'wrapper' ? await wrapperUnheldReason(git, dir) : await memberUnheldReason(git, dir, role, workspacePath, pushedOnly);
   } catch (err) {
     return `cannot check the commits in ${dir}: ${firstLine(err)}`;
   }
