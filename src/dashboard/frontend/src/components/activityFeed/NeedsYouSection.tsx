@@ -5,7 +5,7 @@
  * keeps its controls.
  * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
  */
-import { rowNeedsAgentFor, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
+import { FEED_CONDITION_TITLES, rowNeedsAgentFor, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
@@ -161,16 +161,9 @@ function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
   );
 }
 
-const CONDITIONS: Partial<Record<FeedEntryRow['family'], string>> = {
-  memory: 'Memory is critical',
-  cpu: 'The CPU is overloaded',
-  disk: 'Disk space is critical',
-  process: 'A process is running away',
-};
-
 /** A host condition or other system row that waits for a person. */
 function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
-  const condition = CONDITIONS[row.family];
+  const condition = FEED_CONDITION_TITLES[row.family];
   const text = splitMessage(row.message);
   const link = row.link ?? familyLink(row.family);
   return (
