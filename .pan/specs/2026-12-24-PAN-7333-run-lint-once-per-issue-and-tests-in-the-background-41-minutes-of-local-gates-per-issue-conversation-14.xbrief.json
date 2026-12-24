@@ -1,0 +1,292 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T14:32:01.501Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7333: Run lint once per issue and tests in the background: 41 minutes of local gates per issue (conversation: 14)",
+    "updated": "2026-12-24T14:32:06.442Z"
+  },
+  "plan": {
+    "id": "pan-7333",
+    "title": "Run lint once per issue and tests in the background: 41 minutes of local gates per issue (conversation: 14)",
+    "status": "proposed",
+    "uid": "eae7c1f8-0b12-4184-a7bb-53f77fa95c60",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T14:32:01.501Z",
+    "updated": "2026-12-24T14:32:06.442Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7333",
+        "label": "PAN-7333",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "prompts",
+      "planning"
+    ],
+    "metadata": {
+      "sizeJustification": "One rule is written in the work role, the work prompt, the planning prompt, two skills and the developer docs. A copy that keeps the old rule contradicts the new one, so all copies change together. The change is text of about 250 lines plus test assertions; the subsystem count is high only because each docs file and root folder counts as its own subsystem.",
+      "canonicalFilename": "2026-12-24-PAN-7333-run-lint-once-per-issue-and-tests-in-the-background-41-minutes-of-local-gates-per-issue-conversation-14.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A work agent lints and tests after every plan item and stands still meanwhile, and the planning prompt asks for many small items. This costs a mean of 41 minutes of local gates per issue, against 14 in a conversation.",
+      "Proposal": "After an item is closed, its own test files run in the background while the agent builds the next item. Results are read at the next item boundary. Before pan done, all touched tests, the changed-file lint and the type-check run once on the final code. The planning prompt sizes the number of items by the expected changed lines. Details and exact texts: .pan/drafts/PAN-7333.md.",
+      "NonGoals": "- Do not remove or change any test, the type-check before pan done, the verification gate, CI lint and test jobs, or review.\n- Do not add a finalize check on the number of items.\n- Do not add code that enforces or counts lint runs.\n- Do not change the length rules for PRDs and plans (PAN-7334).\n- Do not add npx vitest related before pan done (PAN-7337).\n- Do not add measurement or Analytics views (PAN-7338).\n- Do not change the gate queue, its slots, scripts/lint-changed.mjs or roles/strike.md."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An item is closed before its background tests finish, and the agent never waits for them between items.",
+        "rationale": "The issue asks to start the next item meanwhile, and pan task next offers dependent items only when the blocker is closed. The final run before pan done stays the deciding one."
+      },
+      {
+        "summary": "A red background result is rerun once in the foreground on a clean tree, then fixed in a separate commit with the Item line of the broken item.",
+        "rationale": "The run reads files the agent is editing, so it can be false. History may not be rewritten, and pan task done accepts more than one commit with the line."
+      },
+      {
+        "summary": "One background test run per agent at a time.",
+        "rationale": "The machine-wide gate queue has two slots by default; one agent must not take both."
+      },
+      {
+        "summary": "Item counts: 1-3 under 300 changed lines, 3-5 up to 899, 5-8 from 900; guidance only.",
+        "rationale": "The bands follow the measurement table of PAN-7326. Line counts are estimates, so a refusal at finalize would cost planning rounds."
+      },
+      {
+        "summary": "The high-effort line that asks for finer-grained subtasks is replaced.",
+        "rationale": "High is the default effort, so that line would work against the new sizing rule in almost every plan."
+      },
+      {
+        "summary": "Slots and foreman workers run their tests in the foreground and never lint; the foreman lints once.",
+        "rationale": "They build one item and must hand back a finished result."
+      }
+    ],
+    "items": [
+      {
+        "id": "work-gates",
+        "title": "Run item tests beside the work and lint once before completion",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:32:01.501Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7333",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/work.md",
+            "src/lib/cloister/prompts/work.md",
+            "docs/FOREMAN.md",
+            "sync-sources/skills/pan-foreman/SKILL.md",
+            "sync-sources/skills/work-complete/SKILL.md",
+            "src/lib/__tests__/role-definitions.test.ts",
+            "src/lib/cloister/__tests__/work-agent-prompt-tests-mode.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/role-definitions.test.ts src/lib/cloister/__tests__/work-agent-prompt-tests-mode.test.ts tests/unit/lib/cloister/work-prompt-background-wait.test.ts tests/unit/lib/cloister/work-prompt-git-rules.test.ts",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "the four named test files report no failed test",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-1 of .pan/drafts/PAN-7333.md: use its exact texts for step 3, the new step 7 and the \"Local gates\" section in roles/work.md, mirror them in src/lib/cloister/prompts/work.md with the USES_VITEST, REMOTE and OPERATOR_PUSH conditions it names, change the worker step in docs/FOREMAN.md and the pan-foreman skill, change the lint line of the work-complete skill, and add the named assertions to the two existing test files. Read \"Traps in these files\" first. The commit body needs a Prompt-Change: line."
+        },
+        "items": [
+          {
+            "id": "work-gates.ac1",
+            "title": "Given a Vitest project, the rendered work prompt contains the step that starts an item's own test files in the background after pan task done, and the rule of one background test run at a time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-gates.ac2",
+            "title": "The \"Local gates\" section of roles/work.md and of the rendered work prompt says that a red background result is rerun once in the foreground at the item boundary, then fixed in a separate commit with the broken item's Item line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-gates.ac3",
+            "title": "Step 3 of both item loops contains no instruction to lint, and both files list the changed-file lint once before completion, next to the run of all touched test files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-gates.ac4",
+            "title": "Given a project without Vitest that tests locally, the rendered work prompt contains neither \"npx vitest\" nor \"runs on CI\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-gates.ac5",
+            "title": "Given a foreman worker, docs/FOREMAN.md and every copy of the worker steps in the pan-foreman skill state the rule that a worker runs its tests until green and does not lint, and that the foreman lints once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-size",
+        "title": "Size the number of plan items by the expected changed lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:32:01.501Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7333",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/planning.md",
+            "src/lib/planning/spawn-planning-session.ts",
+            "sync-sources/skills/write-xbrief/SKILL.md",
+            "features/planning.mdx",
+            "src/lib/planning/__tests__/spawn-planning-session.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/planning/__tests__/spawn-planning-session-effort.test.ts src/lib/planning/__tests__/planner-context-no-duplicates.test.ts",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "the three named test files report no failed test",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-2 of .pan/drafts/PAN-7333.md: replace the Task Granularity section of planning.md with its text, make the three smaller edits there, change the low and high lines of effortSection in spawn-planning-session.ts, bring the sizing section and the verify_commands row of the write-xbrief skill in line, add the paragraph to features/planning.mdx, and add the named assertions to the existing test file."
+        },
+        "items": [
+          {
+            "id": "plan-size.ac1",
+            "title": "The rendered planning prompt contains the table with 1 to 3 items under 300 changed lines and the three reasons to split, and no longer contains \"Decompose Aggressively\" or \"When in doubt, split\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-size.ac2",
+            "title": "Given high effort, the rendered planning prompt contains \"not more items\" and no longer contains \"finer-grained\"; given low effort, it contains \"the low end of the table\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-size.ac3",
+            "title": "The verify_commands rule in the rendered planning prompt and in the write-xbrief skill refuses the full lint and a changed-file lint, and neither contains npm run lint:changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-size.ac4",
+            "title": "The write-xbrief skill and features/planning.mdx each contain a list that shows the same item bands as the planning prompt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-docs",
+        "title": "State the new gate rule in the developer docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T14:32:01.501Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7333",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "docs/PIPELINE-GATES.md",
+            ".overdeck/context/codebase/conventions.md",
+            "changelog.d/pan-7333.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply WI-3 of .pan/drafts/PAN-7333.md: change the Quality gates bullet of CLAUDE.md, the lint table and the two paragraphs it names in docs/PIPELINE-GATES.md, and the Quality gates bullet in conventions.md without touching its last-verified line, and create changelog.d/pan-7333.md with the given bullet."
+        },
+        "items": [
+          {
+            "id": "gate-docs.ac1",
+            "title": "The Quality gates bullets in CLAUDE.md and conventions.md contain the rule: item tests in the background, then touched tests, npm run lint:changed and npm run typecheck once before pan done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-docs.ac2",
+            "title": "The table \"Which lint runs where\" in docs/PIPELINE-GATES.md shows npm run lint:changed in a row that starts with \"Once, before pan done\", and no sentence in that file says that the guards run for every item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-docs.ac3",
+            "title": "changelog.d/pan-7333.md contains one bullet under \"#### Improved\" that links issue 7333, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
