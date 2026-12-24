@@ -94,6 +94,20 @@ describe('GET /api/conversations/:name/outline', () => {
     ]);
   });
 
+  it('lists the first message of a conversation that is too large to hold in memory (PAN-7204)', async () => {
+    createConversation({ name: 'c5', tmuxSession: 'conv-c5', cwd: home });
+    const answer = `${JSON.stringify({ type: 'assistant', uuid: 'a', timestamp: '2026-12-23T10:00:01.000Z', message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(1024 * 1024) }] } })}\n`;
+    writeFileSync(transcript.path, prompt(1, 'the very first') + answer.repeat(18) + prompt(2, 'the last'));
+    const { readClaudeTranscript } = await import('../../services/conversation/claude-transcript-reader.js');
+    const parsed = await readClaudeTranscript(transcript.path);
+    // The part in memory starts after the first message.
+    expect(parsed.result.historyStartOffset).toBeGreaterThan(0);
+    expect(parsed.result.messages.some((message) => message.id === 'u1')).toBe(false);
+    expect((await get('/api/conversations/c5/outline')).body).toMatchObject({
+      complete: true, rows: [{ messageId: 'u1', position: 0, preview: 'the very first' }, { messageId: 'u2' }],
+    });
+  });
+
   it('says when a harness is not indexed, and refuses a wrong request', async () => {
     createConversation({ name: 'c3', tmuxSession: 'conv-c3', cwd: home });
     mkdirSync(join(home, 'codex-home', 'sessions'), { recursive: true });
