@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { eventually } from '../../../../tests/helpers/eventually.js';
 import { BACKGROUND_CHILDREN_MAX, backgroundExecFile, backgroundExecLoad } from '../../background-exec.js';
 import { captureTurnSnapshot, resetTurnSnapshotState } from '../../conversations/turn-snapshots.js';
+import { startSpawnHelper, stopSpawnHelper } from '../../spawn-helper/client.js';
 import { captureTurnCheckpoint } from '../checkpoint-manager.js';
 
 let repo: string;
@@ -118,4 +119,21 @@ it('does not commit again a tree that holds an edit undone after the capture', a
   writeFileSync(join(repo, 'a.txt'), 'one\n');
   await capture('tb-2');
   expect(git('show', 'refs/pan/turn/conv-1/tb-2:a.txt')).toBe('one');
+});
+
+it('records the same tree when the spawn helper runs the reads, and starts only the writes itself (PAN-7253)', async () => {
+  const full = await capture('te-1');
+  const before = tree('te-1');
+  startSpawnHelper();
+  try {
+    writeFileSync(join(repo, 'a.txt'), 'two\n');
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    writeFileSync(join(repo, 'new.txt'), 'untracked\n'); // the same content, a later time: a full capture
+    const own = await capture('tb-2');
+    expect(own).toBeLessThan(full);
+    expect(own).toBe(6); // read-tree, add, rm, write-tree, commit-tree, update-ref
+    expect(tree('tb-2')).toBe(before);
+  } finally {
+    stopSpawnHelper();
+  }
 });

@@ -31,7 +31,7 @@ import {
 } from '../../../lib/settings-api.js';
 import { getClaudeAuthStatus } from '../../../lib/claude-auth.js';
 import { rawSecretReferences } from '../../../lib/config-yaml.js';
-import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput, unknownTrackerKeyErrors } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_RULE, editedSecretMaskErrors, isDesignLanguage, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput, unknownTrackerKeyErrors } from '@overdeck/contracts';
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
@@ -819,8 +819,8 @@ const putDesignLanguageRoute = HttpRouter.add(
 
     return yield* Effect.promise(async () => {
       const theme = (body as { theme?: unknown } | null)?.theme;
-      if (theme !== 'ledger' && theme !== 'broadsheet') {
-        return jsonResponse({ error: "theme must be 'ledger' or 'broadsheet'" }, { status: 400 });
+      if (!isDesignLanguage(theme)) {
+        return jsonResponse({ error: `theme ${DESIGN_LANGUAGE_RULE}` }, { status: 400 });
       }
       await saveDesignLanguage(theme);
       return jsonResponse({ success: true });

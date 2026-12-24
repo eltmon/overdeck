@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import type { EpicReadResponse } from '@overdeck/contracts';
+
+import { requiredScopeFor } from '../../route-scopes.js';
+import { createEpicReader, type EpicReadResult } from '../../services/epic-read.js';
+import type { DashboardCredential } from '../dashboard-auth.js';
+import { createEpicsRouteLayer, type EpicsRouteDeps } from '../epics.js';
+
+const CREDENTIAL_HEADER = 'x-test-credential';
+const operator: DashboardCredential = { kind: 'internal-token' };
+const isolated: DashboardCredential = { kind: 'token', tokenId: 't1', scopes: ['read:state'], agentId: 'agent-1', agentKind: 'agent', role: 'work' };
+
+const epic: EpicReadResponse = {
+  key: 'ABC-1', tracker: 'jira', title: 'The epic', url: 'https://jira.test/browse/ABC-1', trackerStatus: 'To Do', finished: false,
+  children: [], childrenTruncated: false,
+  counts: { total: 0, byState: { unknown: 0, finished: 0, 'needs-you': 0, 'in-progress': 0, 'merged-not-finished': 0, 'not-started': 0 } },
+  foundCount: 0, prSearch: { state: 'done', done: 0, total: 0, errors: [], unsupportedKeys: [] },
+  readAt: '2026-12-24T10:00:00.000Z', stale: false,
+};
+
+async function call(readEpic: EpicsRouteDeps['readEpic'], path: string, credential: DashboardCredential = operator) {
+  const deps: EpicsRouteDeps = {
+    credential: (request) => JSON.parse(request.headers[CREDENTIAL_HEADER] as string) as DashboardCredential,
+    readEpic,
+  };
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { headers: { [CREDENTIAL_HEADER]: JSON.stringify(credential) } }));
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(createEpicsRouteLayer(deps)), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request),
+      ),
+    ),
+  );
+  const { body } = response.body as { body: Uint8Array };
+  return { status: response.status, body: JSON.parse(new TextDecoder().decode(body)) as unknown };
+}
+
+const answering = (result: EpicReadResult) => vi.fn(async (_key: string, _options?: { refresh?: boolean }) => result);
+
+describe('GET /api/epics/:key (PAN-7137)', () => {
+  it('answers 200 with the reader\'s epic', async () => {
+    const readEpic = answering({ ok: true, epic });
+
+    expect(await call(readEpic, '/api/epics/abc-1')).toEqual({ status: 200, body: epic });
+    expect(readEpic).toHaveBeenCalledWith('abc-1', { refresh: false });
+  });
+
+  it('passes refresh only for ?refresh=1', async () => {
+    const readEpic = answering({ ok: true, epic });
+
+    for (const query of ['?refresh=1', '?refresh=0', '?refresh=true', '?refresh=']) await call(readEpic, `/api/epics/ABC-1${query}`);
+
+    expect(readEpic.mock.calls.map(([, options]) => options?.refresh)).toEqual([true, false, false, false]);
+  });
+
+  it('refuses an isolated agent token with 403 and never reads', async () => {
+    const readEpic = answering({ ok: true, epic });
+
+    expect(await call(readEpic, '/api/epics/ABC-1', isolated)).toEqual({ status: 403, body: { error: 'an isolated agent cannot read an epic' } });
+    expect(readEpic).not.toHaveBeenCalled();
+  });
+
+  it('answers the reader\'s 404, and its 502 with the last good answer', async () => {
+    const missing = { error: 'Jira has no ticket ABC-1' };
+    expect(await call(answering({ ok: false, status: 404, body: missing }), '/api/epics/ABC-1')).toEqual({ status: 404, body: missing });
+
+    const down = { error: 'Jira is down', lastGood: { ...epic, stale: true, staleReason: 'Jira is down' } };
+    expect(await call(answering({ ok: false, status: 502, body: down }), '/api/epics/ABC-1')).toEqual({ status: 502, body: down });
+  });
+
+  it('answers 400 for a malformed key, through the real reader', async () => {
+    const { read } = createEpicReader({ listProjects: async () => [] });
+
+    for (const key of ['ABC', '123', 'ABC-12a']) {
+      expect(await call(read, `/api/epics/${key}`)).toEqual({ status: 400, body: { error: 'Invalid ticket key' } });
+    }
+  });
+
+  it('requires read:state', () => {
+    expect(requiredScopeFor('GET', '/api/epics/ABC-1')).toBe('read:state');
+  });
+});

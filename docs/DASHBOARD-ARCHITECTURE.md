@@ -5283,6 +5283,31 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
+- **The spawn helper** (PAN-7253, `src/lib/spawn-helper/`): Node starts a child
+  with `fork`, and the kernel copies the page tables of the server's memory
+  outside the JavaScript heap while the main thread waits, about 30 ms each on
+  a busy host. So `spawn-helper-boot.ts`, the server's second import, starts a
+  small Node process, and `execFileRead(file, args, options)` lets it start
+  the program: under 1 ms of main-thread time, and the same result and errors
+  as a promisified `execFile`.
+  - Use `execFileRead` for a program that **only reads**. When the helper
+    dies, what it was running is asked again directly, so a merge, push,
+    commit, message or any other write uses `execFile`.
+  - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
+    queries, `ps`, the Docker polls, the git guard's own reads and the reads
+    of a checkpoint use it. An option it does not take starts directly.
+  - Each request carries the whole environment as the caller gave it, so a
+    pinned git environment (PAN-6895) arrives unchanged. The helper logs
+    nothing. It ends its programs and itself when the server goes away.
+  - Without a helper (a `pan` command, a test, after it died) `execFileRead`
+    is `execFile`. It is started again after 1 s, then up to 60 s later.
+  - `spawn-helper.mjs` is copied beside the bundle, not bundled, and imports
+    only Node, so that it stays small. The desktop staging script copies it too
+    and asks it for one program under the packaged Electron.
+  - A read that ignores the signal of its `timeout` gets SIGKILL 2 s later. A
+    helper that is silent 5 s after that is killed and replaced.
+  - `/api/metrics/summary` `.eventLoop.childSpawns` counts all starts, and
+    `.eventLoop.helperStarts` how many of them the helper made.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
@@ -6846,7 +6871,9 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   reaches the viewer without a render. The npx page has no theme: its `#app` carries
   the light and dark palette of `src/themes/blueprint.css`, which
   `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
-  class `dark` from the system's setting. A new color needs one row in
+  class `dark` from the system's setting. That file is also the dashboard's Blueprint
+  theme (PAN-7134); its `--viewer-*` tokens keep the viewer's colors the same in
+  both, and the other themes leave them unset. A new color needs one row in
   `dashboard-theme.css`, and a variable in the palette when it has none.
 - **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
   the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout

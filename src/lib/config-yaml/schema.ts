@@ -2,7 +2,7 @@ import type { ConfigurableProvider } from '../configurable-providers.js';
 import type { ModelId } from '../settings.js';
 import type { ModelProvider } from '../model-fallback.js';
 import type { EffortLevel } from '../model-capabilities.js';
-import { EFFORT_LEVELS } from '@overdeck/contracts';
+import { type DesignLanguage, EFFORT_LEVELS } from '@overdeck/contracts';
 import type { SubscriptionPlan, AuthMode } from '../subscription-types.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { BackgroundAiFeature } from '../background-ai/registry.js';
@@ -501,8 +501,7 @@ export interface UiConfig {
   color_theme?: { light?: string; dark?: string };
 }
 
-/** Overdeck Theme design language: Ledger (legacy, frozen) or Broadsheet (default). */
-export type DesignLanguage = 'ledger' | 'broadsheet';
+export type { DesignLanguage };
 
 /**
  * Complete configuration structure (YAML schema)

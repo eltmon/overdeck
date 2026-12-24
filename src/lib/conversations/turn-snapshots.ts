@@ -25,15 +25,13 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { promisify } from 'node:util';
 
 import { Duration, Effect } from 'effect';
 
 import { gitEnvForFolder } from '../git/folder-git.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { captureTurnCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
 import { findGitToplevelOnDisk, parseRewindSnapshotId } from './rewind-snapshots.js';
-
-const execFileAsync = promisify(execFile);
 
 export const TURN_SNAPSHOT_BUDGET_MS = 5_000;
 export const TURN_BEGIN_DEDUP_MS = 10_000;
@@ -192,7 +190,7 @@ export async function captureTurnSnapshot(
 export async function listTurnSnapshots(cwd: string, tmuxSession: string): Promise<TurnSnapshot[]> {
   if ((await findGitToplevelOnDisk(cwd)) === null) return [];
   const env = await gitEnvForFolder(cwd);
-  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname:strip=4)%09%(objectname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
+  const { stdout } = await execFileRead('git', ['for-each-ref', '--format=%(refname:strip=4)%09%(objectname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
   const snapshots: TurnSnapshot[] = [];
   for (const line of stdout.split('\n')) {
     const [id, sha] = line.trim().split('\t');
