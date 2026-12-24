@@ -19,8 +19,10 @@ vi.mock('../../../../lib/agent-enrichment.js', () => ({
   getAgentPendingQuestions: vi.fn(),
 }));
 
-vi.mock('../../services/conversation-service.js', () => ({
-  parseEntireConversation: vi.fn(),
+vi.mock('../../services/conversation-service.js', () => ({}));
+vi.mock('../../services/conversation/claude-transcript-reader.js', () => ({
+  readCachedClaudeTranscript: vi.fn(),
+  withOpenToolCalls: (result: unknown) => result,
 }));
 
 vi.mock('../../services/pi-conversation-parser.js', () => ({
@@ -65,7 +67,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { buildAgentConversationResult, buildConversationResponse } from '../agents.js';
 import { getAgentWorkspace } from '../../../../lib/agent-enrichment.js';
-import { parseEntireConversation } from '../../services/conversation-service.js';
+import { readCachedClaudeTranscript } from '../../services/conversation/claude-transcript-reader.js';
 import { parsePiConversationMessages } from '../../services/pi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from '../../services/ohmypi-conversation-parser.js';
 import { parseCodexConversationMessages } from '../../services/codex-conversation-parser.js';
@@ -78,7 +80,7 @@ import { access } from 'node:fs/promises';
 import { getAgentState } from '../../../../lib/agents.js';
 
 const mockGetAgentWorkspace = vi.mocked(getAgentWorkspace);
-const mockParseEntireConversation = vi.mocked(parseEntireConversation);
+const mockReadClaudeTranscript = vi.mocked(readCachedClaudeTranscript);
 const mockParsePiConversationMessages = vi.mocked(parsePiConversationMessages);
 const mockParseOhmypiConversationMessages = vi.mocked(parseOhmypiConversationMessages);
 const mockParseCodexConversationMessages = vi.mocked(parseCodexConversationMessages);
@@ -119,21 +121,21 @@ describe('buildConversationResponse', () => {
     const result = await buildConversationResponse('agent-PAN-473');
 
     expect(result).toEqual(EMPTY);
-    expect(mockParseEntireConversation).not.toHaveBeenCalled();
+    expect(mockReadClaudeTranscript).not.toHaveBeenCalled();
   });
 
   it('parses messages and forces streaming: false when file exists', async () => {
     const jsonlPath = '/some/path/session.jsonl';
     mockListAgentTranscriptCandidates.mockResolvedValue([{ kind: 'claude', path: jsonlPath }]);
     mockAccess.mockResolvedValue(undefined);
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [{ role: 'user', content: 'hello' } as never],
       ...PARSE_RESULT_BASE,
     });
 
     const result = await buildConversationResponse('agent-PAN-473');
 
-    expect(mockParseEntireConversation).toHaveBeenCalledWith(jsonlPath);
+    expect(mockReadClaudeTranscript).toHaveBeenCalledWith(jsonlPath);
     expect(result.messages).toHaveLength(1);
     expect(result.streaming).toBe(false);
     expect(result.totalCost).toBe(0.42);
@@ -149,7 +151,7 @@ describe('buildConversationResponse', () => {
       effort: 'medium',
       effortSource: 'role',
     } as never);
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [],
       ...PARSE_RESULT_BASE,
       observedEffort: 'low',
@@ -166,7 +168,7 @@ describe('buildConversationResponse', () => {
 
   it('returns null effort fields when the agent has no state', async () => {
     mockListAgentTranscriptCandidates.mockResolvedValue([{ kind: 'claude', path: '/some/path/session.jsonl' }]);
-    mockParseEntireConversation.mockResolvedValue({ messages: [], ...PARSE_RESULT_BASE } as never);
+    mockReadClaudeTranscript.mockResolvedValue({ messages: [], ...PARSE_RESULT_BASE } as never);
 
     const result = await buildAgentConversationResult('agent-PAN-473');
 
@@ -177,7 +179,7 @@ describe('buildConversationResponse', () => {
     const jsonlPath = '/some/path/session.jsonl';
     mockListAgentTranscriptCandidates.mockResolvedValue([{ kind: 'claude', path: jsonlPath }]);
     mockAccess.mockResolvedValue(undefined);
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [{ role: 'user', content: 'hello' } as never],
       latestCompactSummary: { text: 'Summary: earlier work', sequence: 3 } as never,
       ...PARSE_RESULT_BASE,
@@ -190,7 +192,7 @@ describe('buildConversationResponse', () => {
 
   it('strips latestCompactSummary (PAN-4245) from a subagent HTTP response body', async () => {
     mockResolveAgentSubagentTranscript.mockResolvedValue({ kind: 'claude', path: '/some/path/subagent.jsonl' });
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [{ role: 'user', content: 'hello' } as never],
       latestCompactSummary: { text: 'Summary: earlier work', sequence: 3 } as never,
       ...PARSE_RESULT_BASE,
@@ -201,11 +203,11 @@ describe('buildConversationResponse', () => {
     expect(result.body).not.toHaveProperty('latestCompactSummary');
   });
 
-  it('returns empty result and logs error when parseEntireConversation throws', async () => {
+  it('returns empty result and logs error when the transcript read throws', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockListAgentTranscriptCandidates.mockResolvedValue([{ kind: 'claude', path: '/some/path/session.jsonl' }]);
     mockAccess.mockResolvedValue(undefined);
-    mockParseEntireConversation.mockRejectedValue(new Error('corrupt JSONL'));
+    mockReadClaudeTranscript.mockRejectedValue(new Error('corrupt JSONL'));
 
     const result = await buildConversationResponse('agent-PAN-473');
 
@@ -221,14 +223,14 @@ describe('buildConversationResponse', () => {
   it('uses the path chosen by the shared session resolver', async () => {
     const indexedPath = '/claude/projects/workspace/indexed.jsonl';
     mockListAgentTranscriptCandidates.mockResolvedValue([{ kind: 'claude', path: indexedPath }]);
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [{ role: 'assistant', content: 'indexed session' } as never],
       ...PARSE_RESULT_BASE,
     });
 
     const result = await buildConversationResponse('agent-PAN-473');
 
-    expect(mockParseEntireConversation).toHaveBeenCalledWith(indexedPath);
+    expect(mockReadClaudeTranscript).toHaveBeenCalledWith(indexedPath);
     expect(result.messages).toHaveLength(1);
     expect(result.streaming).toBe(false);
   });
@@ -243,7 +245,7 @@ describe('buildConversationResponse', () => {
     mockAccess.mockImplementation((path) => path === older
       ? Promise.resolve()
       : Promise.reject(new Error('ENOENT')));
-    mockParseEntireConversation.mockResolvedValue({
+    mockReadClaudeTranscript.mockResolvedValue({
       messages: [{ role: 'assistant', content: 'preserved history' } as never],
       ...PARSE_RESULT_BASE,
     });
@@ -251,7 +253,7 @@ describe('buildConversationResponse', () => {
     const result = await buildAgentConversationResult('agent-PAN-473-stopped');
 
     expect(result.status).toBe(200);
-    expect(mockParseEntireConversation).toHaveBeenCalledWith(older);
+    expect(mockReadClaudeTranscript).toHaveBeenCalledWith(older);
   });
 
   it('returns every indexed candidate in the explicit 404 body', async () => {
@@ -278,7 +280,7 @@ describe('buildConversationResponse', () => {
     const result = await buildConversationResponse('agent-PAN-473');
 
     expect(mockParseOhmypiConversationMessages).toHaveBeenCalledWith(piPath);
-    expect(mockParseEntireConversation).not.toHaveBeenCalled();
+    expect(mockReadClaudeTranscript).not.toHaveBeenCalled();
     expect(result.messages).toHaveLength(1);
     expect(result.streaming).toBe(false);
   });
@@ -303,7 +305,7 @@ describe('buildConversationResponse', () => {
 
     expect(mockParsePiConversationMessages).toHaveBeenCalledWith(piPath);
     expect(mockParseOhmypiConversationMessages).not.toHaveBeenCalled();
-    expect(mockParseEntireConversation).not.toHaveBeenCalled();
+    expect(mockReadClaudeTranscript).not.toHaveBeenCalled();
     expect(result.messages).toHaveLength(1);
     expect(result.streaming).toBe(false);
   });
@@ -322,7 +324,7 @@ describe('buildConversationResponse', () => {
     const result = await buildConversationResponse('agent-PAN-473');
 
     expect(mockParseCodexConversationMessages).toHaveBeenCalledWith(codexPath);
-    expect(mockParseEntireConversation).not.toHaveBeenCalled();
+    expect(mockReadClaudeTranscript).not.toHaveBeenCalled();
     expect(result.messages).toHaveLength(1);
     expect(result.streaming).toBe(false);
   });
@@ -354,7 +356,7 @@ describe('buildConversationResponse', () => {
     const result = await buildConversationResponse('agent-PAN-473');
 
     expect(mockParseAcpConversationMessages).toHaveBeenCalledWith(acpPath);
-    expect(mockParseEntireConversation).not.toHaveBeenCalled();
+    expect(mockReadClaudeTranscript).not.toHaveBeenCalled();
     expect(result.messages).toEqual([expect.objectContaining({
       role: 'assistant',
       text: 'ACP response',

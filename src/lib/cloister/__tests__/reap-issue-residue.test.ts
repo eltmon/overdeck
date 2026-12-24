@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   ),
   agentsDir: '',
   reapWorkerWorktrees: vi.fn(async () => [] as string[]),
-  getWorkspaceForIssue: vi.fn((): { id: string; name: string } | null => null),
+  getWorkspaceForIssue: vi.fn((): { id: string; name: string; path: string } | null => null),
   archiveWorkspace: vi.fn(async () => {}),
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
@@ -361,7 +361,7 @@ describe('reapIssueResidue', () => {
   it('reports a workspace the removal door cannot remove and keeps its row (PAN-5959)', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
     mkdirSync(workspacePath, { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
     failGitWorktreeRemove();
     mocks.removeWorkspaceDirectory.mockRejectedValue(new Error('Docker fallback also failed'));
 
@@ -385,20 +385,35 @@ describe('reapIssueResidue', () => {
     expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
   });
 
-  it('PAN-5233: archives the issue workspace row once the worktree directory is gone', async () => {
+  it('PAN-5233/PAN-7130: archives a merged issue\'s row exactly once once the worktree directory is gone', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
     mkdirSync(workspacePath, { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
 
     const actions = await reapIssueResidue(projectPath, 'pan-2054');
 
     expect(mocks.getWorkspaceForIssue).toHaveBeenCalledWith('PAN-2054');
+    expect(mocks.archiveWorkspace).toHaveBeenCalledTimes(1);
     expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
     expect(actions).toContain('archived workspace row feature-pan-2054');
   });
 
+  it('PAN-7130: archives the row of an unmerged issue whose folder is already gone', async () => {
+    // The project's workspaces/ dir exists; only this feature's folder is gone.
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
+    mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.archiveWorkspace).toHaveBeenCalledWith('ws-1');
+    expect(actions).toContain('archived workspace row feature-pan-2054');
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+  });
+
   it('PAN-5233: archives the row when the directory was already removed', async () => {
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mkdirSync(join(projectPath, 'workspaces'), { recursive: true });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
 
     await reapIssueResidue(projectPath, 'PAN-2054');
 
@@ -407,7 +422,7 @@ describe('reapIssueResidue', () => {
 
   it('PAN-5233: keeps the row when the branch is unmerged and the directory stays', async () => {
     mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
-    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054', path: join(projectPath, 'workspaces', 'feature-pan-2054') });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
 
     await reapIssueResidue(projectPath, 'PAN-2054');

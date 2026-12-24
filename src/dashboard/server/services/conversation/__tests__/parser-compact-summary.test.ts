@@ -62,19 +62,20 @@ describe('parseConversationMessages — latestCompactSummary', () => {
     const dir = makeTestDir();
     const file = join(dir, 'session.jsonl');
     const lines = [
-      userLine('Please migrate the billing service.'), // sequence 0
-      assistantLine('Working on it.'), // sequence 1
-      boundaryLine(), // sequence 2
-      userLine(CONTINUATION_SUMMARY_TEXT, { isCompactSummary: true }), // sequence 3
-      userLine('Now add tests.'), // sequence 4
-      assistantLine('Added tests.'), // sequence 5
+      userLine('Please migrate the billing service.'),
+      assistantLine('Working on it.'),
+      boundaryLine(),
+      userLine(CONTINUATION_SUMMARY_TEXT, { isCompactSummary: true }),
+      userLine('Now add tests.'),
+      assistantLine('Added tests.'),
     ];
     writeFileSync(file, `${lines.join('\n')}\n`);
 
     const result = await parseConversationMessages(file, 0);
 
     expect(result.latestCompactSummary?.text).toBe(CONTINUATION_SUMMARY_TEXT);
-    expect(result.latestCompactSummary?.sequence).toBe(3);
+    // A sequence is the byte offset of the record's line.
+    expect(result.latestCompactSummary?.sequence).toBe(Buffer.byteLength(`${lines.slice(0, 3).join('\n')}\n`));
     for (const message of result.messages) {
       expect(message.text).not.toContain(CONTINUATION_SUMMARY_TEXT);
     }

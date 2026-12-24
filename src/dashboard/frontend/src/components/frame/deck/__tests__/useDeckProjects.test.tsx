@@ -88,6 +88,20 @@ describe('useDeckProjects (PAN-5293 §6.1)', () => {
     expect(result.current.projectsWithSessions[0]!.features[0]!.sessions?.map((s) => s.sessionId)).toEqual(['a1']);
   });
 
+  it('does not call a tree that was never read loaded, but does accept old data (PAN-7164)', async () => {
+    client.removeQueries({ queryKey: ['session-trees'] });
+    let since: string | null = null;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ trees: [{ ...tree('alpha', []), stale: { since } }] }), { status: 200 })));
+
+    const { result } = renderHook(() => useDeckProjects(), { wrapper });
+    await waitFor(() => expect(result.current.sessionTreeMap['alpha']).toBeDefined());
+    expect(result.current.sessionTreesLoaded).toBe(false);
+
+    since = '2026-12-24T01:00:00.000Z';
+    await act(async () => { await client.refetchQueries({ queryKey: ['session-trees'] }); });
+    await waitFor(() => expect(result.current.sessionTreesLoaded).toBe(true));
+  });
+
   it('keeps the previous sessions while a new project set loads', async () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
     const { result } = renderHook(() => useDeckProjects(), { wrapper });

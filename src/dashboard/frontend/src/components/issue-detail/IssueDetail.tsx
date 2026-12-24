@@ -199,7 +199,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   // the Overview Status section does.
   const hasPlan = useIssueActions(issueId).state.hasPlan;
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || derived?.state === 'working';
+    || (derived?.state === 'working' && derived.agentLive === true);
 
   const { isDeft } = useDeftIssueSummary(issueId);
   // The current review run's sessions, as the server filters them (PAN-5939).

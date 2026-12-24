@@ -96,9 +96,16 @@ export async function fetchOpenMergeRequests(runApi: (query: string) => Promise<
   }
 }
 
-const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(LISTING_TTL_MS);
+/**
+ * PAN-7164: how long one shared listing read may run. It throws then, like any
+ * failed read. Several pages of 100 fit; one page stops after 45 s at most.
+ */
+const LISTING_LIMIT_MS = 60_000;
+const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(
+  LISTING_TTL_MS, () => Date.now(), undefined, { step: 'open MR listing', limitMs: LISTING_LIMIT_MS },
+);
 const mergedListings = createSettledTtlPromiseCache<string, { readonly rows: readonly GlabMrRow[]; readonly ttlMs: number }>(
-  LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs,
+  LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs, { step: 'merged MR listing', limitMs: LISTING_LIMIT_MS },
 );
 interface OpenSnapshot {
   readonly rows: ReadonlyMap<number, GlabMrRow>;

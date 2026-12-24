@@ -14,8 +14,9 @@ vi.mock('../../../../../src/dashboard/server/routes/agents/shared.js', async (im
   ...(await importOriginal<typeof import('../../../../../src/dashboard/server/routes/agents/shared.js')>()),
   getAgentWorkspace: vi.fn(async () => '/workspace/feature-pan-4558'),
 }));
-vi.mock('../../../../../src/dashboard/server/services/conversation-service.js', () => ({
-  parseEntireConversation: vi.fn(),
+vi.mock('../../../../../src/dashboard/server/services/conversation/claude-transcript-reader.js', () => ({
+  withOpenToolCalls: (result: unknown) => result,
+  readCachedClaudeTranscript: vi.fn(),
 }));
 vi.mock('../../../../../src/lib/agents/transcript-resolver.js', () => ({
   listAgentTranscriptCandidates: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('../../../../../src/lib/agents.js', async (importOriginal) => ({
 }));
 
 const { buildAgentConversationWindowResult, buildAgentToolBodyResult } = await import('../../../../../src/dashboard/server/routes/agents/conversation.js');
-const { parseEntireConversation } = await import('../../../../../src/dashboard/server/services/conversation-service.js');
+const { readCachedClaudeTranscript } = await import('../../../../../src/dashboard/server/services/conversation/claude-transcript-reader.js');
 const { listAgentTranscriptCandidates } = await import('../../../../../src/lib/agents/transcript-resolver.js');
 const { resolveAgentSubagentTranscript } = await import('../../../../../src/dashboard/server/services/agent-subagents.js');
 
@@ -68,7 +69,7 @@ function ids(body: Body): string[] {
 
 beforeEach(() => {
   vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([{ kind: 'claude', path: transcript }] as never);
-  vi.mocked(parseEntireConversation).mockImplementation(async (path: string) =>
+  vi.mocked(readCachedClaudeTranscript).mockImplementation(async (path: string) =>
     parseResult(path === transcript ? 300 : 120, path === transcript ? '' : 'sub-') as never);
   vi.mocked(resolveAgentSubagentTranscript).mockResolvedValue({ kind: 'claude', path: subagentTranscript } as never);
 });

@@ -86,7 +86,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
       issuesRaw: [{ id: 'PAN-9001', identifier: 'PAN-9001', title: 'Apple Pay at checkout', status: 'In Progress', priority: 4, labels: [], url: '', createdAt: '', updatedAt: '' } as Issue],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderSection([
-      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working' } }),
+      // PAN-7130: "working" needs a live agent to read as "Agent working".
+      ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working', agentLive: true } }),
       ws({ id: 'ws-scratch', name: 'scratch-notes' }),
     ]);
     const ticket = screen.getByTestId('sidebar-ticket-workspace-ws-issue');

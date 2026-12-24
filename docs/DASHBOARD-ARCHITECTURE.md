@@ -615,8 +615,9 @@ door that does not exist; a real record read door would be a separate change.
 - `subscribeConversationMessages` resolves the conversation row with a `read`-lane point
   lookup (`getConversationByName`), then resolves transcript paths on the main thread and
   shares worker parse results across subscribers. The Claude initial transcript snapshot
-  goes through `sharedTranscriptParser('claude-initial')`: reused while the file's stat
-  signature is unchanged, with each subscriber getting its own copy of the mutable
+  goes through `sharedTranscriptParser('claude-window')`: reused while the file's stat
+  signature is unchanged (`'claude-initial'` parses the whole file and serves only a shared
+  session's full history), with each subscriber getting its own copy of the mutable
   parse-state containers (`parseStateFromSnapshot`), since the incremental parser mutates
   those containers in place and a shared copy would corrupt other subscribers. A missing
   session file (a freshly spawned conversation subscribing before its transcript exists)
@@ -696,8 +697,7 @@ door that does not exist; a real record read door would be a separate change.
       64 Mi characters (`OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS`, PAN-7155), so a viewer who
       reconnects while the file's device, inode, size and mtime are unchanged causes no read,
       and a very large conversation never evicts the ordinary snapshots. A result larger than
-      that budget is not kept. After an append, the next open still reads a Claude transcript
-      whole, in the parse lane. The reader cache
+      that budget is not kept. The reader cache
       keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
       `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
       `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
@@ -722,6 +722,25 @@ door that does not exist; a real record read door would be a separate change.
       retained characters it drops the oldest rows down to 12 Mi.
       `ParseResult.historyStartOffset` is the byte offset of the oldest record held; above
       0 the conversation is bounded and older history exists only on disk.
+    - **Claude transcripts (PAN-7155)** follow the same limits through
+      `services/conversation/claude-transcript-reader.ts`. A first read of a file over 64 MiB
+      parses only its last 64 MiB. A later read of the same file (same device and inode, and
+      the first and last 4 KiB of the parsed part unchanged) parses only the appended bytes;
+      anything else starts over. The parse lane, the HTTP message reads and the agent
+      conversation route all use it, each with its own cache. A Claude row's `sequence` is the
+      byte offset of its record, so a row has the same number in every read, and a search hit
+      (`conversation-message-resolver.ts`) parses only the line it points at. Older pages and
+      tool bodies come from disk, as for Codex; `ParseResult.historyFormat` selects the Claude
+      parser. Results are not cut to 65,536 characters. A tool call from before the window that
+      never finished, or finished late, stays in memory but takes no part in paging
+      (`rowsInWindow` in `window.ts`): the first window shows it only while it is open, and the
+      disk page that covers its record returns it.
+    - A Claude read that starts inside the file has partial totals (`parsedFromOffset` > 0). They
+      never replace the stored conversation totals, and `GET .../messages` returns the stored
+      ones. The cost shown in the dashboard comes from the cost ledger, which grows with the
+      file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
+      Effort, permission mode, a plan and compaction markers from before the part read are not
+      known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -741,11 +760,11 @@ door that does not exist; a real record read door would be a separate change.
       kind), applies all renames in one transaction, and records success for the life of
       the process; a pass that could not read the transcript runs again on the next list.
       Ids it cannot map are left alone.
-    - Every other consumer of a bounded Codex conversation sees only its in-memory rows:
+    - Every other consumer of a bounded conversation sees only its in-memory rows:
       title generation, retitle, title refinement and the admin title backfill read the
       newest rows; conversation diffs cover the in-memory rows only;
       `readFlywheelTranscript` reads the newest rows; the unwindowed agent body and
-      `?window=all` exports hold only the in-memory rows, with bounded results; and
+      Codex `?window=all` exports hold only the in-memory rows, with bounded results; and
       `listCodexSubagents` loses the `spawn_agent` match for calls outside the window and
       falls back to the thread's own metadata.
   - Wire projection (`services/conversation/wire-projection.ts`): on every windowed or
@@ -1396,6 +1415,14 @@ marker so the no-loss gate proves that no existing surface disappeared.
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
 **Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
+
+PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
+
+**A read that never answers (PAN-7164):** on 2026-12-23 one lost GitLab answer for one project left `GET /api/workspace-registry` and `GET /api/session-trees` open for ever. Both are polled, a browser has six HTTP/1.1 connections per host, and so no message could be sent. Three limits now apply, each a race with a timer that Overdeck owns (`src/lib/time-limit.ts`), because an abort signal alone is not a limit: on Node 22.22.0, an abort that fires as a gzip response finishes can leave `response.json()` pending for ever.
+
+- *One request:* `withRequestLimit` covers the headers and the body. The forge and tracker clients use it (`withGitHubTimeout` is built on it). `npm run lint:fetch-limit` refuses a new server-side `fetch` that pairs a signal with a body read outside it; `scripts/fetch-limit-baseline.txt` lists the older ones.
+- *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
+- *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
 
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
@@ -5123,8 +5150,11 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   `docs/CONVERSATION-BACKGROUND-TASKS.md`). The subagent poller's
   task-notification scan runs on the main thread, so it reads only the end of
   the transcript and keeps its position between viewers (PAN-7155). A main
-  thread busy past the RPC client's 5 s ping interval makes every client
-  reconnect, and each reconnect used to scan the whole transcript again.
+  thread busy past the RPC client's 5 s ping interval used to make every client
+  reconnect, and each reconnect scanned the whole transcript again. The browser
+  now keeps its socket for 20 s after it last heard from the server
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process

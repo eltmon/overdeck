@@ -37,7 +37,7 @@ const THREE_PROJECTS: WorkspaceRegistryRow[] = [
     memberProjects: ['checkout-service', 'storefront-web', 'platform-terraform'],
     pipeline: { state: 'in-review', landedCount: 1, requiredCount: 3, pr: { checks: 'red', reviewState: 'review-requested', mergeable: false, merged: false } },
   }),
-  ticket('acme-1490', { projectId: 'ledger-jobs', title: 'Retry failed refund webhooks', lastAccessedAt: 200, memberProjects: ['ledger-jobs', 'checkout-service'], pipeline: { state: 'working', landedCount: 0, requiredCount: 2 } }),
+  ticket('acme-1490', { projectId: 'ledger-jobs', title: 'Retry failed refund webhooks', lastAccessedAt: 200, memberProjects: ['ledger-jobs', 'checkout-service'], pipeline: { state: 'working', landedCount: 0, requiredCount: 2, agentLive: true } }),
   ticket('acme-1468', { projectId: 'billing-ui', gathered: true, memberProjects: ['billing-ui'], title: 'Round tax per line item', lastAccessedAt: 100, pipeline: { state: 'in-review', pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } } }),
 ];
 

@@ -11,7 +11,7 @@ import { createCodexConversationAccumulator } from '../../codex-conversation-par
 import { createIncrementalTranscriptReader } from '../../incremental-transcript-reader.js';
 import {
   findCodexToolEntryFrom,
-  readCodexRowsBefore,
+  readRowsBefore,
   resolveToolBodyEntry,
   selectHistoryPageBefore,
   withFullToolResult,
@@ -180,10 +180,10 @@ describe('disk-page edge cases (PAN-5211 review)', () => {
     const huge = record({ type: 'function_call_output', call_id: 'huge', output: 'h'.repeat(20_000) });
     const [, hugeAt, after] = await writeLines([userEvent(0), huge, userEvent(2)]);
 
-    const skipped = await readCodexRowsBefore(file, after!.offset, 5, { stepBytes: 1024, maxBytes: 4096 });
+    const skipped = await readRowsBefore(file, after!.offset, 5, { stepBytes: 1024, maxBytes: 4096 });
     expect(skipped).toEqual({ messages: [], workLog: [], rangeStart: hugeAt!.offset });
 
-    const earlier = await readCodexRowsBefore(file, skipped.rangeStart, 5, { stepBytes: 1024, maxBytes: 4096 });
+    const earlier = await readRowsBefore(file, skipped.rangeStart, 5, { stepBytes: 1024, maxBytes: 4096 });
     expect(earlier.messages.map((m) => m.text.slice(0, 2))).toEqual(['m0']);
     expect(earlier.rangeStart).toBe(0);
   });
@@ -192,7 +192,7 @@ describe('disk-page edge cases (PAN-5211 review)', () => {
     const locations = await writeLines(Array.from({ length: 40 }, (_, i) => userEvent(i)));
     const end = locations[39]!.offset;
 
-    const rows = await readCodexRowsBefore(file, end, 5, { maxRetainedChars: 1_000, windowTargetChars: 800 });
+    const rows = await readRowsBefore(file, end, 5, { maxRetainedChars: 1_000, windowTargetChars: 800 });
 
     expect(rows.rangeStart).toBeGreaterThan(0);
     expect(rows.rangeStart).toBe(rows.messages[0]!.sequence);
