@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:58:09.796Z",
+  "updated": "2026-12-24T04:58:40.776Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -288,6 +288,11 @@
     "bar-preview.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:58:09.796Z"
+    },
+    "browser-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T04:58:40.775Z"
     }
   }
 }
