@@ -59,6 +59,7 @@ function statusStartable(value: OrderBookView, states: Array<[string, DerivedIss
       closed: entry?.closed ?? false,
       parked: entry?.parked ?? false,
       terminal: entry?.terminal ?? false,
+      ...(entry?.merged ? { merged: true as const } : {}),
     };
   });
   return startableOrderItems({
@@ -107,6 +108,20 @@ describe('orderBook.startable matches the page\'s "Starts next" rows (PAN-6956)'
       book(items, progress, { prerequisiteTerminal, settings: { laneAConcurrency: 9, posture: 'open' } }),
       [],
       ['PAN-13', 'PAN-15', 'PAN-20', 'PAN-21', 'PAN-30'],
+    );
+  });
+
+  it('lists the dependent of a merged prerequisite row, in the book and outside it (PAN-7353)', () => {
+    const merged = [
+      item('PAN-10', { order: 1 }),
+      item('PAN-20', { order: 2, prereqs: ['PAN-10'] }),
+      item('PAN-21', { order: 3, prereqs: ['PAN-99'] }),
+    ];
+    const rows = [{ ...progressItem('PAN-10'), merged: true }, progressItem('PAN-20'), progressItem('PAN-21')];
+    expectParity(
+      book(merged, rows, { prerequisiteTerminal: { 'PAN-99': true }, settings: { laneAConcurrency: 9, posture: 'open' } }),
+      [['PAN-10', 'merged']],
+      ['PAN-20', 'PAN-21'],
     );
   });
 

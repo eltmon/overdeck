@@ -5,7 +5,7 @@ import { parseSequenceMd } from '../backlog/sequence-io.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
-import { orderIssueStateOf } from './merge-landing.js';
+import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
 const COMPLETE_STATUS = 'complete';
@@ -355,6 +355,8 @@ export function releasesDependents(landing: Pick<OrderIssueLanding, 'terminal' |
 export interface SpanningLandingDeps {
   /** The merge proof; defaults to `verifyEveryMemberPr` (`cloister/merge-completeness.ts`). */
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
+  /** PAN-7353: the merge verdict of an open prerequisite from the last settled PR listing; defaults to `peekMergeLanding`. */
+  peekMerge?: typeof peekMergeLanding;
 }
 
 /**
@@ -411,17 +413,51 @@ export async function readSpanningLandings(
   return new Map(verdicts);
 }
 
-/** {@link readSpanningLandings} for every item and prerequisite of `books`. */
-export function readBookSpanningLandings(
+/**
+ * PAN-7353: the open ordinary prerequisites of every unfinished book whose
+ * merged pull request releases their dependents. Epics, parked issues and
+ * issues reopened after their close-out keep the tracker rule. It reads only
+ * settled PR listings, so it never waits for the forge.
+ */
+function peekPrerequisiteLandings(
+  books: readonly OrderBook[],
+  issueLookup: OrderIssueLookup,
+  peek: typeof peekMergeLanding,
+): Array<readonly [string, true]> {
+  const ids = [...new Set(books
+    .filter((book) => book.status !== COMPLETE_STATUS)
+    .flatMap((book) => book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase()))))];
+  if (ids.length === 0) return [];
+  let state: ReadonlyMap<string, OrderIssueState>;
+  try {
+    state = issueLookup(ids);
+  } catch {
+    return [];
+  }
+  return ids
+    .filter((id) => {
+      const row = state.get(id);
+      if (!row || !row.open || row.parked || row.epic || row.closedOut) return false;
+      return peek(id)?.state === 'merged';
+    })
+    .map((id) => [id, true] as const);
+}
+
+/**
+ * {@link readSpanningLandings} for every item and prerequisite of `books`, plus
+ * the merged, open ordinary prerequisites (PAN-7353).
+ */
+export async function readBookSpanningLandings(
   books: readonly OrderBook[],
   issueLookup: OrderIssueLookup = liveOrderIssueLookup,
   deps: SpanningLandingDeps = {},
 ): Promise<SpanningLandings> {
-  return readSpanningLandings(
+  const spanning = await readSpanningLandings(
     books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])),
     issueLookup,
     deps,
   );
+  return new Map([...spanning, ...peekPrerequisiteLandings(books, issueLookup, deps.peekMerge ?? peekMergeLanding)]);
 }
 
 /**
