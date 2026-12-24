@@ -46,6 +46,9 @@ describe('scripts/contract-gates.json', () => {
     // it also needs the generated root-help stubs check.
     expect(idsFor(['src/cli/commands/done.ts'])).toEqual(['slash-command-manifest', 'delivery-no-loss-audit', 'cli-help-stubs']);
     expect(idsFor(['scripts/generate-cli-help-stubs.ts'])).toEqual(['cli-help-stubs']);
+    // PAN-7239: the script that writes the telemetry lists needs the docs check.
+    expect(idsFor(['scripts/generate-telemetry-docs.ts'])).toEqual(['telemetry-docs']);
+    expect(table.rows.find((row) => row.id === 'telemetry-docs')?.hint).toContain('npx tsx scripts/generate-telemetry-docs.ts');
     expect(idsFor(['README.md'])).toEqual([]);
     // PAN-6079: the hook bundles are build output, so a src/lib change can no
     // longer leave one stale; hook-bundles watches only the hooks' own inputs.

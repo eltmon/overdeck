@@ -54,6 +54,7 @@ import { readFileAtPathEffect, writeFileAtPathEffect } from './services/file-at-
 import { explorerRpcHandlers } from './ws-rpc-explorer.js';
 import { messageRpcHandlers } from './ws-rpc-message.js';
 import { timelapseRpcHandlers } from './ws-rpc-timelapse.js';
+import { tokenRateRpcHandlers } from './ws-rpc-token-rate.js';
 import { wikiRpcHandlers } from './ws-rpc-wiki.js';
 import { resolveFilePathExistsEffect } from './services/resolve-file-path-exists.js';
 import { getHarnessBehavior } from '../../lib/runtimes/behavior.js';
@@ -827,6 +828,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       // ── File explorer (PAN-5183) — ws-rpc-explorer.ts ──────────────────
       ...explorerRpcHandlers,
       ...timelapseRpcHandlers,
+      ...tokenRateRpcHandlers,
       ...messageRpcHandlers,
       ...wikiRpcHandlers,
 

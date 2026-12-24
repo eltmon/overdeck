@@ -27,6 +27,7 @@ import { groupMobileConversations, readExpandedProjects, writeExpandedProjects }
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 import { MobileConversationThreads } from './MobileConversationThreads';
+import { MobileTokenRate } from './MobileTokenRate';
 import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
 import { showsUnread } from '../CommandDeck/conversation-tree';
@@ -113,6 +114,8 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
 
   const now = new Date();
   return (
+    <>
+    <MobileTokenRate rows={data ?? []} />
     <div role="region" aria-label="Conversations" className="divide-y divide-border">
       {groups.map((group) => {
         const isOpen = expanded.has(group.key);
@@ -170,6 +173,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
         );
       })}
     </div>
+    </>
   );
 }
 
