@@ -336,6 +336,15 @@ verification failure; unlike a red test job, it is not counted against the
 verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
 
+Every agent runs these guards for every item, so a guard must not start a program for
+each file or each match (PAN-7178: `lint:changed` started 12,600 programs, and starts
+about 185 now). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+file contents at a commit with one `git cat-file --batch`.
+`tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
+starts more programs for 40 files than for 5; add a new per-file guard to that list.
+`lint:changed` runs each step's command from `package.json` directly, without `npm run`,
+unless the step has a `pre` or `post` script.
+
 The verification pass status (the `overdeck/test` commit status) names the quality
 gates that actually ran, instead of always naming the same two fixed gates — see
 [verification-status-text.ts](../src/lib/cloister/verification-status-text.ts) and
