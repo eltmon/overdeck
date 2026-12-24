@@ -49,6 +49,7 @@ import { assertSpanningHomeWorkspace, resolvePlanMembershipContext } from '../xb
 import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
+import { checkInlineFinalize, inlineSpecDocument } from './planning-inline.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
@@ -172,6 +173,8 @@ export async function completePlanningArtifacts(options: {
   projectPath: string;
   workspacePath: string;
   issueId: string;
+  /** PAN-7326: the running work agent finalizes its own plan, so the spec is written active, not proposed. */
+  inline?: boolean;
 }): Promise<{ proposed: { path: string; filename: string }; taskCount: number; taskWarning: string | null }> {
   const { projectPath, workspacePath, issueId } = options;
   const issueLower = issueId.toLowerCase();
@@ -206,7 +209,7 @@ export async function completePlanningArtifacts(options: {
   try {
     proposed = existingSpec
       ? await (async () => {
-          const nextDoc = asPanSpecDocument(scenarioCheck.doc, 'proposed');
+          const nextDoc = options.inline ? inlineSpecDocument(scenarioCheck.doc) : asPanSpecDocument(scenarioCheck.doc, 'proposed');
           await Effect.runPromise(writeSpecDocument(workspacePath, existingSpec.path, nextDoc));
           return { path: existingSpec.path, filename: existingSpec.filename };
         })()
@@ -485,18 +488,21 @@ export async function completePlanningForIssue(options: {
   lifecycle: any;
 }) {
   const { request, id, body, eventStore, linear, lifecycle } = options;
-  const skipKill = (body as any)?.skipKill === true;
+  // PAN-7326: a work agent finalizes its own plan. It keeps running and no second agent starts,
+  // whatever the body or an old auto-start consent record says.
+  const inline = (body as any)?.inline === true;
+  const skipKill = inline || (body as any)?.skipKill === true;
   // Honor the launch-time --auto-start intent persisted at planning spawn
   // (auto-spawn-on-finalize.json) when the caller doesn't explicitly set
   // autoSpawn. This makes the dashboard "Done" button and host auto-finalize
   // spawn the work agent for sessions launched with --auto-start, matching
   // `pan plan finalize`. An explicit body value always wins.
   const bodyAutoSpawn = (body as any)?.autoSpawn;
-  const autoSpawn = await resolveAutoSpawnOnFinalize(bodyAutoSpawn, id);
+  const autoSpawn = !inline && await resolveAutoSpawnOnFinalize(bodyAutoSpawn, id);
   // PRD-first gate bypass (PAN-2234): `--no-prd` from `pan plan finalize` /
   // `pan plan done` propagates here as body.noPrd. The dashboard Done button
   // never sets it, so a manual Done still requires a qualifying PRD draft.
-  const noPrd = (body as any)?.noPrd === true;
+  let noPrd = (body as any)?.noPrd === true;
   // The origin gate guards the cross-process CLI caller, which may set
   // autoSpawn explicitly in the body (the pan CLI no longer does, PAN-5526)
   // and carries a trusted Origin. A flag-derived autoSpawn comes from the
@@ -570,6 +576,11 @@ export async function completePlanningForIssue(options: {
     const projectPath = resolveIssueProjectPath(id);
 
     const workspacePath = projectPath ? join(projectPath, 'workspaces', `feature-${issueLower}`) : '';
+    if (inline) {
+      const check = await checkInlineFinalize(id.toUpperCase(), workspacePath);
+      if (!check.ok) return jsonResponse({ error: check.error }, { status: check.status });
+      noPrd = check.noPrd; // the plan's size decides, never the body
+    }
     if (workspacePath) {
       // PAN-6944: a spanning issue promotes only into its pinned home workspace.
       try { assertSpanningHomeWorkspace(id, workspacePath); } catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 409 }); }
@@ -641,7 +652,7 @@ export async function completePlanningForIssue(options: {
 
       const gitRoot = workspacePath;
       const upperIssueId = id.toUpperCase();
-      const artifacts = await completePlanningArtifacts({ projectPath, workspacePath, issueId: id });
+      const artifacts = await completePlanningArtifacts({ projectPath, workspacePath, issueId: id, inline });
       const { proposed, taskCount, taskWarning } = artifacts;
       console.log(`[complete-planning] Wrote pan spec to ${proposed.path}`);
       console.log(`[complete-planning] Finalized ${taskCount} xBRIEF tasks for ${upperIssueId}`);
@@ -761,7 +772,7 @@ export async function completePlanningForIssue(options: {
       payload: { issueId: id, status: 'completed' },
     }));
     // PAN-6144: finalize evidence for the resting planner's turn-end check.
-    if (workspacePath) recordPlanningFinalized(workspacePath, id, sessionName);
+    if (workspacePath) recordPlanningFinalized(workspacePath, id, inline ? workAgentSession : sessionName);
 
     const completeCanonical = newState === 'Skipped (already in progress)' ? 'in_progress' : 'todo';
     await Effect.runPromise(eventStore.append({
@@ -779,7 +790,7 @@ export async function completePlanningForIssue(options: {
 
     // PAN-3917: if auto-start is requested, commit the plan artifacts finalize
     // just wrote so the tree handed to start-agent is clean.
-    const effectiveAutoSpawn = autoSpawn || completePlanningLease.autoSpawnRequested();
+    const effectiveAutoSpawn = !inline && (autoSpawn || completePlanningLease.autoSpawnRequested());
     // PAN-6735: only where the workspace's git was trusted above; a .git that appeared since (a
     // pre-worktree metadata directory the planner is still running in) gets no host git.
     if (effectiveAutoSpawn && workspacePath && gitAccess && !operatorPush) {
@@ -864,13 +875,13 @@ export async function completePlanningForIssue(options: {
         audience: 'timeline',
         message: autoSpawnResult?.workAgentSpawned
           ? `${id} planning complete — work-agent startup accepted`
-          : `${id} planning complete — ready for work`,
+          : `${id} planning complete — ${inline ? 'its work agent continues' : 'ready for work'}`,
         issueId: id,
       });
       emitActivityTts({
         utterance: autoSpawnResult?.workAgentSpawned
           ? `${id} planning complete, work agent starting`
-          : `${id} planning complete, ready for work`,
+          : `${id} planning complete, ${inline ? 'its work agent continues' : 'ready for work'}`,
         priority: 2,
         issueId: id,
         source: 'planning-agent',
@@ -907,6 +918,8 @@ export async function completePlanningForIssue(options: {
         ? `Planning complete, but work-agent startup failed (${autoSpawnResult?.workAgentSkipReason ?? 'spawn-failed'}): ${autoHandoffError}`
         : autoSpawnResult?.workAgentSpawned
           ? 'Planning complete and work agent spawn requested'
+          : inline
+          ? 'Plan finalized; the work agent continues'
           : gitPushed
             ? 'Planning complete and pushed to git - ready for execution'
             : 'Planning complete - ready for execution',
