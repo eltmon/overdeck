@@ -5333,7 +5333,9 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     commit, message or any other write uses `execFile`.
   - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
     queries, `ps`, the Docker polls, the git guard's own reads and the reads
-    of a checkpoint use it. An option it does not take starts directly.
+    of a checkpoint use it. An option it does not take starts directly. A
+    wrapper that also writes picks by the exact command (`DOCKER_READS`,
+    `PR_HEAD_READS`), never by a guess.
   - Each request carries the whole environment as the caller gave it, so a
     pinned git environment (PAN-6895) arrives unchanged. The helper logs
     nothing. It ends its programs and itself when the server goes away.
@@ -5345,7 +5347,9 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   - A read that ignores the signal of its `timeout` gets SIGKILL 2 s later. A
     helper that is silent 5 s after that is killed and replaced.
   - `/api/metrics/summary` `.eventLoop.childSpawns` counts all starts, and
-    `.eventLoop.helperStarts` how many of them the helper made.
+    `.eventLoop.helperStarts` how many of them the helper made. In
+    `.eventLoop.childSpawnCallers`, `viaHelper` says the same for each caller;
+    a frequent caller without it is a candidate to move, if it only reads.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every

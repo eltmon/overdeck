@@ -16,16 +16,14 @@
  *
  * A failed read throws and is never cached: it must not look like "no MR".
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import { ownProjectMergeRequests } from '../pr-head-repository.js';
 import { gitLabCall, retryGitLabRefusals, withoutGitLabWait } from '../gitlab-quota/gate.js';
 import { tryGitLabRepoApi } from './gitlab-http-client.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 
 export interface GlabMrRow {
   iid?: number;
@@ -73,7 +71,7 @@ export type GlabMrListingApi = (projectPath: string, query: string) => Promise<r
 export const defaultGlabMrListingApi: GlabMrListingApi = (projectPath, query) => withDefaultGitHubCaller('pr-cache', async () => {
   const direct = await tryGitLabRepoApi<GlabMrRow[]>(projectPath, (p) => `projects/${p}/merge_requests?${query}`);
   if (direct.used) return direct.data;
-  const { stdout } = await gitLabCall({ op: 'GET merge_requests' }, () => execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
+  const { stdout } = await gitLabCall({ op: 'GET merge_requests' }, () => execFileRead('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
     cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
   }));
   return JSON.parse(stdout || '[]') as GlabMrRow[];
