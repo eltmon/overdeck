@@ -9,21 +9,24 @@ describe('spawnTurn', () => {
   it('starts a few per turn, in order, and lets other work run in between', async () => {
     await turn();
     await turn();
-    const events: string[] = [];
+    let turnNumber = 0;
+    let counting = true;
+    const count = (): void => {
+      turnNumber += 1;
+      if (counting) setImmediate(count);
+    };
+    setImmediate(count);
+
     const total = SPAWNS_PER_TURN * 3 + 1;
-    const all = Promise.all(Array.from({ length: total }, (_, i) => spawnTurn().then(() => events.push(`start ${i}`))));
-    let turns = 0;
-    const perTurn: number[] = [];
-    while (events.length < total && turns < 50) {
-      const before = events.length;
-      await turn();
-      perTurn.push(events.length - before);
-      turns += 1;
-    }
-    await all;
-    expect(events).toEqual(Array.from({ length: total }, (_, i) => `start ${i}`));
-    expect(Math.max(...perTurn)).toBeLessThanOrEqual(SPAWNS_PER_TURN * 2);
-    expect(turns).toBeGreaterThanOrEqual(3);
+    const started: Array<{ start: number; turn: number }> = [];
+    await Promise.all(Array.from({ length: total }, (_, start) =>
+      spawnTurn().then(() => started.push({ start, turn: turnNumber }))));
+    counting = false;
+
+    expect(started.map(({ start }) => start)).toEqual(Array.from({ length: total }, (_, i) => i));
+    const perTurn = new Map<number, number>();
+    for (const { turn: at } of started) perTurn.set(at, (perTurn.get(at) ?? 0) + 1);
+    expect([...perTurn.values()]).toEqual([SPAWNS_PER_TURN, SPAWNS_PER_TURN, SPAWNS_PER_TURN, 1]);
   });
 
   it('starts at once when nothing else started in this turn', async () => {
