@@ -257,6 +257,56 @@ describe('computeBookProgress for an ordinary issue (ac3)', () => {
   });
 });
 
+describe('a merged prerequisite in book reads (PAN-7353)', () => {
+  const chain = book([{ issue: 'PAN-1' }, { issue: 'PAN-2', prereqs: ['PAN-1'] }]);
+  const open = lookup({ 'PAN-1': {}, 'PAN-2': {} });
+  const merged = () => ({ state: 'merged' as const, number: 5 });
+
+  beforeEach(() => {
+    mockHasRegisteredMembers.mockReturnValue(false);
+  });
+
+  it('marks the open prerequisite merged and leaves landed and drained as they were', async () => {
+    const landings = await readBookSpanningLandings([chain], open, { peekMerge: merged });
+    const progress = computeBookProgress(chain, open, landings);
+
+    expect(progress.items[0]).toEqual({
+      issue: 'PAN-1', lane: 'A', order: 1, closed: false, parked: false, terminal: false, merged: true,
+    });
+    expect(progress.landed).toBe(0);
+    expect(progress.drained).toBe(false);
+  });
+
+  it('adds no entry for a prerequisite that is not merged, or whose listing has no answer', async () => {
+    for (const answer of [null, { state: 'open-pr' as const, number: 9 }]) {
+      expect((await readBookSpanningLandings([chain], open, { peekMerge: () => answer })).size).toBe(0);
+    }
+  });
+
+  it('peeks no epic, parked, reopened or closed issue, no item nobody depends on, and no complete book', async () => {
+    const peekMerge = vi.fn(merged);
+    const guarded = book([
+      { issue: 'PAN-1' }, { issue: 'PAN-2' }, { issue: 'PAN-3' }, { issue: 'PAN-4' }, { issue: 'PAN-5' },
+      { issue: 'PAN-9', prereqs: ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'] },
+    ]);
+    const states = lookup({
+      'PAN-1': { epic: true }, 'PAN-2': { parked: true }, 'PAN-3': { closedOut: true },
+      'PAN-4': { open: false }, 'PAN-5': {}, 'PAN-9': {},
+    });
+
+    const landings = await readBookSpanningLandings([guarded, { ...chain, status: 'complete' }], states, { peekMerge });
+
+    expect(peekMerge).not.toHaveBeenCalled();
+    expect(landings.size).toBe(0);
+  });
+
+  it('adds nothing when the issue lookup throws', async () => {
+    const peekMerge = vi.fn(merged);
+    const landings = await readBookSpanningLandings([chain], () => { throw new Error('no store'); }, { peekMerge });
+    expect(landings.size).toBe(0);
+  });
+});
+
 describe('release wait for a parked producer (PAN-6944)', () => {
   it('never counts a parked producer, taking producerParked from book progress', async () => {
     const producer = computeBookProgress(book([{ issue: 'LIB-7' }]), lookup({ 'LIB-7': { open: false, parked: true } }));

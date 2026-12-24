@@ -152,6 +152,13 @@
       ],
       "command": "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
       "hint": "Install through node scripts/ci/install-deps.mjs bun (or npm), which retries a transient registry failure, then commit."
+    },
+    {
+      "id": "related-tests",
+      "description": "The changed test files and the tests nearest to the changed files pass (at most 100 per suite, PAN-7337)",
+      "paths": ["src/**", "packages/**", "tests/**", "scripts/**", "sync-sources/**", "services/**", "evals/**", "integrations/**", "apps/**", "vitest.config.ts"],
+      "command": "npm run test:related",
+      "hint": "Fix the red tests named above, or the code they check, then commit and run pan done again. npm run test:related -- --list shows the selection. If a test is red on main too, run pan sync-main <ID> and pan done again; if it stays red, raise it with pan ask."
     }
   ]
 }

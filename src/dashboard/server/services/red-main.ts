@@ -32,11 +32,12 @@
  * tried again; a person is told instead.
  */
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import { deriveProjectCi, type ProjectCiSnapshot } from '@overdeck/contracts';
 
-import { clearStaleActivity, emitActivityEntryOncePortable, emitActivityEntryPortable } from '../../../lib/activity-logger.js';
+import { emitActivityEntryOnce, emitActivityEntryOncePortable, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
 import {
@@ -222,11 +223,18 @@ async function defaultAnnounce(id: string, message: string, options: { needsYou:
   return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
 
+/**
+ * Writes the row again under its id, and answers only once it is stored: the dashboard's `appendAsync` resolves
+ * for a failed batch too (PAN-7347). The key is fresh, so the row is no repeat of the earlier one.
+ */
+const writeAgain = async (entry: EmitActivityOptions & { id: string }): Promise<boolean> =>
+  await emitActivityEntryOnce(entry, randomUUID()) === 'appended';
+
 const defaultRepeat = (id: string, message: string, link: string): Promise<boolean> =>
-  emitActivityEntryPortable({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
+  writeAgain({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
 
 const defaultClear = (id: string, message: string): Promise<boolean> =>
-  clearStaleActivity({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
+  writeAgain({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
 
 /** Loaded on the first message: it pulls in the agent runtime. */
 let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;
@@ -311,6 +319,8 @@ const rerunRefused = new Map<string, string>();
 const flakyRetryAt = new Map<string, number>();
 /** The entry that this process left in Needs you, by project; '' when it left none. Unset after a restart. */
 const standing = new Map<string, string>();
+/** What this process wrote into Needs you, or could not take out of it, by project. */
+const uncleared = new Map<string, Set<string>>();
 /** Projects whose `main` is red while nobody works there. */
 const quietRed = new Map<string, QuietRedMain>();
 let ticking = false;
@@ -334,6 +344,7 @@ export function _resetRedMainForTests(): void {
   firstLookAsked.clear();
   flakyRetryAt.clear();
   standing.clear();
+  uncleared.clear();
   quietRed.clear();
 }
 
@@ -380,11 +391,23 @@ function noSecondVerdict(project: WatchedProject, red: RedMain): string | null {
   return mayRunAgain(red) ? rerunRefused.get(`${project.repo}:${red.runId}`) ?? null : null;
 }
 
-/** Takes these entries but one out of Needs you. False when one could not be written. */
+const unclearedOf = (project: WatchedProject): Set<string> => {
+  const known = uncleared.get(project.key) ?? new Set<string>();
+  uncleared.set(project.key, known);
+  return known;
+};
+
+/** Takes these entries, and those left from earlier looks, out of Needs you, but for one. What cannot be written waits for the next look. */
 async function clearRedEntries(project: WatchedProject, ids: readonly string[], keep: string, message: string, deps: RedMainTickDeps): Promise<boolean> {
+  const left = unclearedOf(project);
   let all = true;
-  for (const id of ids) {
-    if (id !== keep) all = await (deps.clear ?? defaultClear)(id, message) && all;
+  for (const id of new Set([...ids, ...left])) {
+    if (id === keep) continue;
+    if (await (deps.clear ?? defaultClear)(id, message)) left.delete(id);
+    else {
+      left.add(id);
+      all = false;
+    }
   }
   return all;
 }
@@ -427,12 +450,14 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
   const allEntries = [...(verdict.kind === 'red' ? [verdict.runId] : []), ...settled].flatMap((runId) => RED_ENTRIES.map((entry) => redEntryId(project, runId, entry)));
 
   if (verdict.kind === 'red' && verdict.quiet) {
-    quietRed.set(project.key, { sha: verdict.sha, url: verdict.url, since: verdict.since });
+    quietRed.set(project.key, verdict.first);
     setRedMainRepairs(project.key, []);
     seenRed.delete(project.key);
     clearedEntries.delete(project.key);
-    const stands = standing.get(project.key);
-    if (stands !== '' && await clearRedEntries(project, stands ? [stands] : allEntries, '', `${project.key}: nobody works on ${project.branch} now.`, deps)) standing.set(project.key, '');
+    await clearRedEntries(project, standing.has(project.key) ? [] : allEntries, '', `${project.key}: nobody works on ${project.branch} now.`, deps);
+    standing.set(project.key, '');
+    // Somebody may run an old run again: that is no news here either.
+    return;
   } else if (verdict.kind === 'red') {
     quietRed.delete(project.key);
     seenRed.set(project.key, verdict.sha);
@@ -445,7 +470,6 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
 
     const before = standing.get(project.key);
     let current = before;
-    const written = new Set(before ? [before] : []);
     /**
      * Writes the entry that stands from now on. `known` says only that it was written once: it may have been
      * cleared since, also before a restart, so it is written again.
@@ -454,7 +478,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
       const said = await announce(id, message, { needsYou: true, link: verdict.url });
       if (said === 'failed' || (said === 'known' && !repeat)) return said;
       if (said === 'known' && !await (deps.repeat ?? defaultRepeat)(id, message, verdict.url)) return 'failed';
-      written.add(id);
+      unclearedOf(project).add(id);
       current = id;
       return said;
     };
@@ -479,8 +503,10 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
       }
     } finally {
       // One entry per red branch: what stood before leaves once the new one is written.
-      if (current !== undefined && current !== before
-        && await clearRedEntries(project, before === undefined ? allEntries : [...written], current, `${project.key}: a newer entry says how ${project.branch} is.`, deps)) standing.set(project.key, current);
+      if (current !== undefined) {
+        standing.set(project.key, current);
+        await clearRedEntries(project, before === undefined ? allEntries : [], current, `${project.key}: a newer entry says how ${project.branch} is.`, deps);
+      }
     }
   } else if (verdict.kind === 'green') {
     setRedMainRepairs(project.key, []);

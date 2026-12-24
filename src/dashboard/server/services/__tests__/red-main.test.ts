@@ -14,7 +14,7 @@ import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/c
 import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
-const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa', since: '2026-12-24T04:00:00Z', quiet: false };
+const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa', first: { sha: '9a780ad2f1234567', url: 'https://github.com/o/r/actions/runs/77', since: '2026-12-24T04:00:00Z' }, quiet: false };
 const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
 const merges: MainMerge[] = [
   { number: 7205, title: 'PAN-7160: upload', sha: '1', nearness: 1, conversations: ['conv-a'] },
@@ -267,6 +267,37 @@ describe('runRedMainTick (PAN-7272)', () => {
       expect(await b.look(state({ ...red, rechecking: true }))).toEqual([entry('first')]);
     });
 
+    // CodeRabbit on #7340.
+    it('takes out later what it could not clear, also when the state changed twice meanwhile', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      const clear = b.d.clear.getMockImplementation()!;
+      b.d.clear.mockResolvedValue(false);
+      expect(await b.look(cancelled)).toEqual([entry('first'), entry('unfinished')]);
+      expect(await b.look(state({ ...red, attempt: 3, runAttempt: 3, again: true }))).toEqual([entry('first'), entry('unfinished'), entry('again')]);
+      b.d.clear.mockImplementation(clear);
+      const written = b.d.announce.mock.calls.length;
+      expect(await b.look(state({ ...red, attempt: 3, runAttempt: 3, again: true }))).toEqual([entry('again')]);
+      expect(b.d.announce).toHaveBeenCalledTimes(written);
+    });
+
+    it('takes everything out of a quiet project, also at a later look', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      const clear = b.d.clear.getMockImplementation()!;
+      b.d.clear.mockResolvedValue(false);
+      await b.look(cancelled);
+      await b.look(state({ ...red, quiet: true }));
+      b.d.clear.mockImplementation(clear);
+      expect(await b.look(state({ ...red, quiet: true }))).toEqual([]);
+    });
+
+    it('says nothing about an old run that somebody runs again in a quiet project', async () => {
+      const d = deps(state({ ...red, quiet: true }, [recoveredRun]), { failedTests: vi.fn(async () => Array.from({ length: 6 }, () => test)) });
+      await runRedMainTick(d);
+      for (const call of [d.announce, d.recordFlaky, d.failedTests]) expect(call).not.toHaveBeenCalled();
+    });
+
     it('clears only what it wrote, once it knows what stands', async () => {
       const b = board(state(red));
       const many = (verdict: MainCiState) => ({ ...verdict, settled: Array.from({ length: 20 }, (_, run) => run) });
@@ -288,11 +319,11 @@ describe('runRedMainTick (PAN-7272)', () => {
       b.d.rerunFailedJobs.mockClear();
       b.d.tell.mockClear();
       b.d.clear.mockClear();
-      const quiet = state({ ...red, runId: 77, since: '2026-12-06T08:00:00Z', quiet: true });
+      const quiet = state({ ...red, runId: 77, first: { sha: 'first00', url: 'u/first', since: '2026-12-06T08:00:00Z' }, quiet: true });
       expect(await b.look(quiet)).toEqual([]);
       expect(await b.look(quiet)).toEqual([]);
       expect(b.d.clear).toHaveBeenCalledTimes(1);
-      expect(quietRedMain('overdeck')).toEqual({ sha: red.sha, url: red.url, since: '2026-12-06T08:00:00Z' });
+      expect(quietRedMain('overdeck')).toEqual({ sha: 'first00', url: 'u/first', since: '2026-12-06T08:00:00Z' });
       expect(await redMainHold('PAN-1', 9, { project: () => project, state: async () => quiet, prText: async () => '' })).toBeNull();
       expect(redMainRepairsKnown('overdeck')).toBe(true);
 

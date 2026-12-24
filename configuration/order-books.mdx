@@ -153,8 +153,8 @@ The status is either what the issue is doing or the one reason it waits:
 | --- | --- |
 | **Working** | An agent is working on the issue. |
 | **In review** | The issue is in review or ready to merge. |
-| **Landed** | The issue is closed. |
-| **Waiting for PAN-…** | A prerequisite has not landed yet. |
+| **Landed** | The issue is closed, or its pull request is merged. |
+| **Waiting for PAN-…** | A prerequisite is not merged yet, or another of its pull requests is open. |
 | **Waiting for a free slot (2 of 2 running)** | The parallel lane is full. |
 | **Waiting its turn** | Another issue in the one-at-a-time lane is running. |
 | **PRD needs a re-check first** | The issue is set to re-check its PRD against `main` before it starts. |
@@ -167,7 +167,19 @@ The status is either what the issue is doing or the one reason it waits:
 
 ### Starting a book item by hand
 
-A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: an ordinary prerequisite that has not landed or been parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
+A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: a prerequisite that is not merged and not parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
+
+A prerequisite releases its dependents as soon as its pull request is merged into the default branch and no other pull request of the issue is open. You don't have to wait for the close-out to close the tracker issue. Another pull request of the issue is one whose branch names the issue or whose title starts with its ID.
+
+Some prerequisites release only when their tracker issue is closed:
+
+- epics;
+- issues that span several repositories, and issues of a project with several repositories (a spanning issue also needs every member pull request merged);
+- issues that were reopened on GitHub after their close-out (they still carry the `closed-out` label).
+
+The refusal says what is missing: the prerequisite is not merged yet, another pull request is open, its tracker issue must close first, or the check failed. When the tracker or the forge can't be read, the start is refused.
+
+The page and `pan flywheel status` read the last pull request listing, so they can lag behind the forge for a short time. The start itself reads the tracker and the forge live, and its answer is the one that counts.
 
 ### Pause pickup
 

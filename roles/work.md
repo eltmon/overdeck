@@ -79,7 +79,7 @@ After each item, while items remain:
 
 Once, before `pan done`, on the final code:
 
-- all test files you changed or whose subjects you changed, for the whole issue;
+- all test files you changed or whose subjects you changed, for the whole issue. Where `pan done` runs the project's related tests (Overdeck: `npm run test:related`), it runs the test files you changed and the nearest tests that import your changes. Then run by hand only what it cannot find: the tests that read a changed file instead of importing it (a prompt, role, skill, script or JSON table). Before `pan review request`, which has no preflight, run that command yourself too;
 - the project's changed-file lint, if its instructions name one (Overdeck: `npm run lint:changed`);
 - the project's full type-check, if it has one. The full lint is optional, because CI runs it.
 
@@ -111,7 +111,7 @@ When all tasks are closed and the tree is clean:
 
 ```bash
 # the "once, before pan done" list from "Local gates", all green:
-<test runner> <test files you changed or whose subjects you changed>
+<test runner> <test files you changed or whose subjects you changed>   # where pan done runs the related tests: only what it cannot find
 pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```
