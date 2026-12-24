@@ -33,7 +33,12 @@ function open(answer: () => Response = plan, withTab = false) {
 
 async function editor() {
   const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
-  const root = host.shadowRoot!.getElementById('app')!;
+  // The frame puts the viewer in its shadow root one render after the frame itself.
+  const root = await waitFor(() => {
+    const app = host.shadowRoot?.getElementById('app');
+    expect(app?.querySelector('nav')).toBeInTheDocument();
+    return app!;
+  });
   return Object.assign(within(root), { host, root });
 }
 const openIssue = () => useDashboardStore.getState().xbriefViewerIssueId;
