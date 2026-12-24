@@ -424,6 +424,28 @@ describe('/api/orders routes', () => {
     expect(mockBackfillUnknownOrderIssues).not.toHaveBeenCalled();
   });
 
+  it('reads prerequisiteTerminal true for a merged external prerequisite (PAN-7353)', async () => {
+    const root = gitFixture();
+    const states = new Map<string, OrderIssueState>([
+      ['PAN-1', { issue: 'PAN-1', open: true, parked: false }],
+      ['PAN-2', { issue: 'PAN-2', open: true, parked: false }],
+    ]);
+    const peekMerge = vi.fn((issue: string) => (issue === 'PAN-1' ? { state: 'merged' as const, number: 5 } : null));
+    const layer = makeOrdersRouteLayer({
+      stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true, spanning: { peekMerge },
+    });
+    const bookId = '2026-07-18-merged';
+    await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'Merged' }));
+    await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+      items: [{ issue: 'PAN-2', lane: 'A', prereqs: ['PAN-1'] }],
+    }));
+
+    await expect(requestOrdersRoute(layer, `/api/orders/${bookId}`)).resolves.toMatchObject({
+      status: 200,
+      body: { prerequisiteTerminal: { 'PAN-1': true } },
+    });
+  });
+
   it('attempts no live backfill when a test injects issueLookup without backfillIssues', async () => {
     const root = gitFixture();
     const layer = makeOrdersRouteLayer({ stateRoot: () => root, issueLookup: () => new Map(), hasPrd: () => true });

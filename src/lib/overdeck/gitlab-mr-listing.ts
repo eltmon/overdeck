@@ -122,6 +122,11 @@ export async function readRepoMergeRequests(
   });
 }
 
+/** PAN-7353: the rows of the last settled listing, or null when none has settled. No I/O. */
+export function peekRepoMergeRequests(projectPath: string): readonly GlabMrRow[] | null {
+  return lastRepoMergeRequests.get(projectPath)?.rows ?? null;
+}
+
 /** The repo's MR listing; empty when the read failed. */
 export async function listRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[]> {
   return (await readRepoMergeRequests(projectPath)) ?? [];

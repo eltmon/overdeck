@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   describeKeptVolumes, keptUntil, keptVolumeRemoved, listKeptVolumes, planStackVolumes, readVolumeUse, removeExpiredVolumes, settleStackVolumes,
-  type ExpiryDeps,
+  type ExpiryDeps, type SettleOptions,
 } from '../kept-volumes.js';
 
 const DAY = 86_400_000;
@@ -53,10 +53,10 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }); });
 
 /** `down` between the two reads, as docker.ts does it. */
-async function takeDown(project = STACK, options: { closeOut?: boolean; now?: number } = {}) {
+async function takeDown(project = STACK, options: SettleOptions = {}) {
   const before = await readVolumeUse(docker.run).catch(() => null);
   for (const [id, container] of docker.containers) if (container.project === project) docker.containers.delete(id);
-  return settleStackVolumes(project, before, { run: docker.run, now: START, ...options });
+  return settleStackVolumes(project, before, { run: docker.run, now: START, projectPath: async () => home, ...options });
 }
 const dates = async () => Object.fromEntries((await listKeptVolumes()).map((kept) => [kept.volume, keptUntil(kept)?.slice(0, 10) ?? null]));
 
@@ -147,6 +147,12 @@ describe('a stack goes (PAN-7308)', () => {
     expect((await describeKeptVolumes(kept, docker.run))[0]).toContain('stays until somebody removes it. The Resources page');
   });
 
+  it('shows no date from the first moment when the issue has no project here, and one when nobody could look', async () => {
+    docker.volume('pgdata');
+    expect((await takeDown(STACK, { projectPath: async () => null })).steps[0]).toContain('until somebody removes it');
+    expect((await takeDown(STACK, { projectPath: async () => { throw new Error('x'); }, closeOut: true })).steps[0]).toContain('until 2026-12-31');
+  });
+
   it('reads Docker once more when a container ends between the list and the question', async () => {
     const pg = docker.volume('pgdata');
     docker.containers.set('c1', { project: STACK, image: 'postgres:16', mounts: [[pg, '/x']] });
@@ -225,16 +231,18 @@ describe('removeExpiredVolumes (PAN-7308)', () => {
     expect(docker.removed).toEqual([slot]);
   });
 
-  it('takes the date away while the issue has no project here, and gives it back', async () => {
+  it('takes the date away while the issue has no project here, and gives it a new one afterwards', async () => {
     const without = (days: number) => removeExpiredVolumes({ announce, run: docker.run, now: () => START + days * DAY, liveState, projectPath: async () => null });
     await without(1);
     expect(await dates()).toEqual({ [pg]: null });
     await without(60);
     expect(docker.removed).toEqual([]);
     expect(liveState).not.toHaveBeenCalled();
-    await look(2);
-    expect(await dates()).toEqual({ [pg]: '2026-12-31' });
-    await look(8);
+    // Back after its date: it said "until somebody removes it", so it gets 7 full days, with a date.
+    await look(60);
+    expect(docker.removed).toEqual([]);
+    expect(await dates()).toEqual({ [pg]: '2027-03-01' });
+    await look(67);
     expect(docker.removed).toEqual([pg]);
   });
 

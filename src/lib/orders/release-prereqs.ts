@@ -45,7 +45,16 @@ import { getProjectSync } from '../projects.js';
 import { workspacePathForIssue } from '../workspace/stack-idle-config.js';
 import { originMatchesRepository } from '../workspace-manager/issue-members.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey, type OrderReleaseState } from './eligibility.js';
-import { computeBookProgress, liveOrderIssueLookup, lookUpOrderIssues, orderIssueLanding, orderIssueStoreStatus, readSpanningLandings } from './resolver.js';
+import { checkOpenPrerequisites, type PrerequisiteCheckDeps } from './prerequisite-check.js';
+import {
+  computeBookProgress,
+  liveOrderIssueLookup,
+  lookUpOrderIssues,
+  orderIssueLanding,
+  orderIssueStoreStatus,
+  readSpanningLandings,
+  releasesDependents,
+} from './resolver.js';
 import type { OrderIssueLookup, SpanningLandings } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -554,6 +563,10 @@ export interface BookStartDeps {
   receipts?: ReleaseReceiptDeps;
   /** Merge proofs of tracker-closed spanning issues; defaults to `readSpanningLandings`. */
   readLandings?: (issueIds: readonly string[], lookup: OrderIssueLookup) => Promise<SpanningLandings>;
+  /** PAN-7353: the live merge read of an open prerequisite; defaults to `readMergeLanding`. */
+  readMerge?: PrerequisiteCheckDeps['readMerge'];
+  /** PAN-7353: the live tracker read of an open prerequisite; defaults to the issue's tracker. */
+  readIssue?: PrerequisiteCheckDeps['readIssue'];
 }
 
 function defaultStarted(issueId: string): boolean {
@@ -596,6 +609,11 @@ function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
  * across every book owner, recomputes that book's progress from fresh issue states, reads fresh
  * release evidence and asks `evaluateOrderDispatchEligibility`. There is no override: `--off-book`
  * and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
+ *
+ * PAN-7353: every prerequisite the issue cache calls open is read live from its tracker, and an
+ * ordinary one that is still open releases the item when its pull request is merged into the
+ * default branch with no other open ({@link checkOpenPrerequisites}). The refusal says what is
+ * missing.
  *
  * - An issue that no current book holds passes; so does one whose work agent was already launched
  *   (a relaunch keeps the lane it holds and is not a new start).
@@ -640,10 +658,29 @@ export async function bookStartRefusal(
     if (unknown.length > 0) {
       return `Cannot start ${id}: the state of ${unknown.join(', ')} cannot be read, so order book ${book.id} of ${owner} cannot release it.`;
     }
+    // The cache may be behind the tracker and the forge; read every prerequisite it calls open.
+    const check = await checkOpenPrerequisites(item.prereqs, state, { readMerge: deps.readMerge, readIssue: deps.readIssue });
+    const fresh: OrderIssueLookup = (ids) => {
+      const rows = new Map(lookup(ids));
+      for (const issue of ids) {
+        const row = check.states.get(issue.toUpperCase());
+        if (row) rows.set(issue.toUpperCase(), row);
+      }
+      return rows;
+    };
+    const freshState = fresh(needed);
     // A tracker-closed spanning issue lands only with its full merge proof, in the book and as a prerequisite.
-    const landings = await (deps.readLandings ?? readSpanningLandings)([...book.items.map((entry) => entry.issue), ...needed], lookup);
-    const progress = computeBookProgress(book, lookup, landings);
-    const parked = (issue: string): boolean => state.get(issue.toUpperCase())?.parked ?? false;
+    const spanning = await (deps.readLandings ?? readSpanningLandings)([...book.items.map((entry) => entry.issue), ...needed], fresh);
+    const landings: SpanningLandings = new Map([...check.landings, ...spanning]);
+    const progress = computeBookProgress(book, fresh, landings);
+    const parked = (issue: string): boolean => freshState.get(issue.toUpperCase())?.parked ?? false;
+    const prerequisiteStates = new Map([...freshState].map(([issue, entry]) => [issue, orderIssueLanding(issue, entry, landings)] as const));
+    const waits = new Map(check.waits);
+    for (const prereq of item.prereqs) {
+      if (prerequisiteStates.get(prereq.toUpperCase())?.incomplete) {
+        waits.set(prereq.toUpperCase(), 'is closed, but not every pull request of its member projects is merged');
+      }
+    }
     // A book wait is pinned on the consumer's first work start (below); a tag that moved since then refuses.
     const bookReceipt = bookReceiptKey(owner, book.id, item.releasePrereqs ?? []);
     const pinned = bookReceipt ? readPinnedReceipt(id, bookReceipt, deps.receipts) : null;
@@ -657,7 +694,8 @@ export async function bookStartRefusal(
       progress,
       issueId: id,
       inFlightIssues: new Set(),
-      prerequisiteTerminal: new Map([...state].map(([issue, entry]) => [issue, orderIssueLanding(issue, entry, landings).terminal])),
+      prerequisiteTerminal: new Map([...prerequisiteStates].map(([issue, landing]) => [issue, releasesDependents(landing)])),
+      prerequisiteWaits: waits,
       releaseStates,
     });
     if (eligibility.eligible) {

@@ -39,8 +39,8 @@ const GIB = 1024 ** 3;
  */
 function diskAlertPhoneText(snapshot: NonNullable<Decision['diskAlert']>): string {
   const free = snapshot.availableBytes !== null ? `${(snapshot.availableBytes / GIB).toFixed(1)} GiB free` : 'Free space unknown';
-  const biggest = snapshot.holders?.holders[0];
-  const biggestText = biggest ? ` · biggest: ${biggest.label} ${(biggest.bytes / GIB).toFixed(1)} GiB` : '';
+  const biggest = snapshot.holders?.holders.find((holder) => holder.bytes !== null);
+  const biggestText = biggest?.bytes != null ? ` · biggest: ${biggest.label} ${(biggest.bytes / GIB).toFixed(1)} GiB` : '';
   return `${free}${biggestText} · free space on the desktop`;
 }
 

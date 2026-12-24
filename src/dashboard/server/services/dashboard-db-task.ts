@@ -72,11 +72,12 @@ export type DashboardDbOperation =
   | 'listDeliveryCostRows'
   | 'readTranscriptActivity'
   | 'readTokenRateRows'
+  | 'rebuildUsageLedger'
   | 'transcriptOutline';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
-  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index';
+  | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index' | 'usage-ledger';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -160,6 +161,7 @@ const workers: Record<WorkerLane, Worker | null> = {
   'conversation-text': null,
   'conversation-vector': null,
   'conversation-index': null,
+  'usage-ledger': null,
 };
 const pending = new Map<string, PendingJob>();
 const sharedJobs = new Map<string, SharedJob>();
@@ -352,6 +354,8 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (operation === 'parseTranscriptSnapshot' || operation === 'transcriptOutline') return 'parse';
   // PAN-6436: the UNKNOWN cost backfill writes in one BEGIN IMMEDIATE; keep it off the main thread.
   if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
+  // PAN-7176: every line of the cost archive, 5 to 6 s. The cost pages wait for it, so it never queues behind a scan of `long`.
+  if (operation === 'rebuildUsageLedger') return 'usage-ledger';
   // PAN-7338: reads whole transcripts, for the background timeline of a merge.
   if (operation === 'readTranscriptActivity') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
@@ -590,6 +594,10 @@ async function executeInline(
     case 'readTokenRateRows': {
       const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
       return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
+    }
+    case 'rebuildUsageLedger': {
+      const { createUsageLedger, usageLedgerKeptFile } = await import('./usage-ledger.js');
+      return createUsageLedger({ keptFile: usageLedgerKeptFile() }).catchUp();
     }
     case 'transcriptOutline': {
       const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');

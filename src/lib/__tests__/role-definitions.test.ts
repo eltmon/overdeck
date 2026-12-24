@@ -67,6 +67,8 @@ describe('role definitions', () => {
     for (const phase of ['exploration', 'implementation', 'testing', 'documentation', 'review-response']) {
       expect(body.toLowerCase()).not.toContain(phase);
     }
+    // PAN-7337: pan done runs the related tests, so the once list names only the rest.
+    expect(body).toContain('Then run by hand only what it cannot find');
   });
 
   it.each(['flywheel', 'work', 'plan'] as const)(

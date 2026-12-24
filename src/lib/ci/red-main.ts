@@ -42,8 +42,8 @@ export interface RedMain {
   rechecking: boolean;
   /** The newest green commit before it; null when the listed runs hold none. */
   lastGreenSha: string | null;
-  /** When the first red commit after the last green one was pushed. */
-  since: string | null;
+  /** The first red commit after the last green one: its run, and when it was pushed. */
+  first: { sha: string; url: string; since: string | null };
   /** Nobody pushed and nobody opened a pull request in the last week. */
   quiet: boolean;
 }
@@ -75,6 +75,7 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
     return null;
   };
 
+  const firstOf = (run: MainRun): RedMain['first'] => ({ sha: run.head_sha, url: run.html_url, since: run.created_at ?? null });
   let red: Omit<RedMain, 'lastGreenSha' | 'quiet'> | null = null;
   let verdict: MainCiState['verdict'] = { kind: 'unknown' };
   let newerRun = false;
@@ -85,12 +86,12 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
       break;
     }
     if (red) {
-      if (done && FAILED.has(run.conclusion ?? '')) red.since = run.created_at ?? red.since;
+      if (done && FAILED.has(run.conclusion ?? '')) red.first = firstOf(run);
       continue;
     }
     const attempt = done && FAILED.has(run.conclusion ?? '') ? run.run_attempt ?? 1
       : !done || run.conclusion === 'cancelled' ? await failedBefore(run) : null;
-    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun, since: run.created_at ?? null };
+    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun, first: firstOf(run) };
     else if (!done) newerRun = true;
   }
   if (red && verdict.kind === 'unknown') verdict = { ...red, lastGreenSha: null, quiet: false };

@@ -1,10 +1,10 @@
-import { appendFileSync, mkdtempSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { open as openFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createUsageLedger, type UsageLedgerDeps } from '../usage-ledger.js';
+import { createUsageLedger, REBUILD_BYTES, type UsageLedgerDeps } from '../usage-ledger.js';
 
 const NOW = Date.parse('2026-12-05T12:30:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -227,3 +227,120 @@ describe('local-midnight row split (PAN-6894)', () => {
   });
 });
 
+describe('usage ledger over a restart (PAN-7176)', () => {
+  const keptFile = () => join(dir, 'usage-ledger.json');
+  const sorted = (ledger: ReturnType<typeof createUsageLedger>) =>
+    [...ledger.rows(0)].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  /** What a ledger that keeps nothing reads from the archive as it is now. */
+  const truth = async () => {
+    const ledger = createUsageLedger({ file, now: () => NOW });
+    await ledger.catchUp();
+    return { rows: sorted(ledger), oldest: ledger.oldestTs() };
+  };
+  /** A new process: only the files are left. */
+  const start = async (over: UsageLedgerDeps = {}) => {
+    const spy = spyingDeps();
+    const ledger = createUsageLedger({ ...spy.deps, keptFile: keptFile(), ...over });
+    await ledger.catchUp();
+    return { ledger, readFromStart: spy.positions.includes(0), result: { rows: sorted(ledger), oldest: ledger.oldestTs() } };
+  };
+  /** Longer than the bytes that are compared, so that a check of them does not read position 0. */
+  const fill = (count: number, over: Record<string, unknown> = {}) =>
+    Array.from({ length: count }, (_, i) => event((i % 40) * HOUR, { issueId: `PAN-${i % 7}`, ...over })).join('');
+
+  beforeEach(async () => {
+    writeFileSync(file, fill(60));
+    expect((await start()).readFromStart).toBe(true);
+  });
+
+  it('reads only what was added since, with the same result as a full read', async () => {
+    appendFileSync(file, fill(9, { model: 'gpt-5.5', cost: 0 }));
+    const { readFromStart, result } = await start();
+    expect(readFromStart).toBe(false);
+    expect(result).toEqual(await truth());
+  });
+
+  it('counts a line once whose end was not written yet when the rows were kept', async () => {
+    const line = event(HOUR, { issueId: 'PAN-99' });
+    appendFileSync(file, line.slice(0, 40));
+    rmSync(keptFile());
+    await start();
+    appendFileSync(file, line.slice(40) + event(HOUR, { issueId: 'PAN-98' }));
+    const { readFromStart, result } = await start();
+    expect(readFromStart).toBe(false);
+    expect(result).toEqual(await truth());
+    expect(result.rows.filter((row) => row.issueId === 'PAN-99').map((row) => row.count)).toEqual([1]);
+  });
+
+  it.each([
+    ['the archive is shorter', () => truncateSync(file, 6_000)],
+    ['the archive was replaced', () => { copyFileSync(file, `${file}.new`); renameSync(`${file}.new`, file); }],
+    ['the archive was rewritten in place and is longer', () => writeFileSync(file, fill(200, { model: 'other' }))],
+    ['the kept file is broken', () => writeFileSync(keptFile(), '{"version":1,')],
+    ['the kept file is of another version', () => writeFileSync(keptFile(), readFileSync(keptFile(), 'utf8').replace('"version":1', '"version":0'))],
+    ['the time zone changed', () => writeFileSync(keptFile(), readFileSync(keptFile(), 'utf8').replace(/"timeZone":"[^"]*"/, '"timeZone":"Mars/Base"'))],
+    ['the kept file is gone', () => rmSync(keptFile())],
+  ])('reads every line when %s', async (_name, change) => {
+    change();
+    const { readFromStart, result } = await start();
+    expect(readFromStart).toBe(true);
+    expect(result).toEqual(await truth());
+    // And keeps the new rows for the next start.
+    expect((await start()).readFromStart).toBe(false);
+  });
+
+  it('reads every line when more days are asked for than were kept', async () => {
+    expect((await start({ retainDays: 200 })).readFromStart).toBe(true);
+  });
+
+  it('keeps the rows every six hours, not at every read', async () => {
+    let time = NOW;
+    const ledger = createUsageLedger({ file, now: () => time, keptFile: keptFile() });
+    await ledger.catchUp();
+    const kept = () => (JSON.parse(readFileSync(keptFile(), 'utf8')) as { offset: number }).offset;
+    const first = kept();
+    appendFileSync(file, fill(3));
+    await ledger.catchUp();
+    expect(kept()).toBe(first);
+    time += 6 * HOUR;
+    await ledger.catchUp();
+    expect(kept()).toBe(statSync(file).size);
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
+  describe('with much to read', () => {
+    /** One long line without a cost keeps the archive quick to write and to read. */
+    const grow = () => appendFileSync(file, `${JSON.stringify({ ts: new Date(NOW - HOUR).toISOString(), issueId: 'PAN-5', pad: 'x'.repeat(REBUILD_BYTES) })}\n`);
+    const rebuild = () => vi.fn(() => createUsageLedger({ file, now: () => NOW, keptFile: keptFile() }).catchUp());
+
+    it.each([
+      ['nothing is kept', () => { rmSync(keptFile()); grow(); }],
+      ['much was added since', () => grow()],
+    ])('leaves it to the worker when %s, and reads none of it here', async (_name, change) => {
+      change();
+      const worker = rebuild();
+      const { readFromStart, result } = await start({ rebuild: worker });
+      expect(worker).toHaveBeenCalledTimes(1);
+      expect(readFromStart).toBe(false);
+      expect(result).toEqual(await truth());
+      // The worker kept what it read, so nothing long was left to read here.
+      expect((JSON.parse(readFileSync(keptFile(), 'utf8')) as { offset: number }).offset).toBe(statSync(file).size);
+    });
+
+    it('reads it here when the worker fails', async () => {
+      rmSync(keptFile());
+      grow();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { result } = await start({ rebuild: () => Promise.reject(new Error('worker died')) });
+      expect(result).toEqual(await truth());
+      expect(existsSync(keptFile())).toBe(true);
+    });
+
+    it('asks no worker for a small archive', async () => {
+      rmSync(keptFile());
+      const worker = rebuild();
+      await start({ rebuild: worker });
+      expect(worker).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -25,6 +25,7 @@ export interface ItemStatus {
 type ProgressItem = Required<Pick<OrderBookProgressItemView, 'issue' | 'closed' | 'parked' | 'terminal'>> & {
   lane: OrderBookItem['lane'];
   order: number;
+  merged?: true;
 };
 
 /** Facts about the whole book that every row's status reads. Build once per render. */
@@ -62,6 +63,7 @@ export function orderBookContext(
       closed: value?.closed ?? false,
       parked: value?.parked ?? false,
       terminal: value?.terminal ?? false,
+      ...(value?.merged ? { merged: true as const } : {}),
     };
   });
   return {
@@ -79,13 +81,13 @@ function progressItemFor(context: OrderBookContext, issue: string): ProgressItem
   return context.progressItems.find((entry) => entry.issue.toUpperCase() === issue.toUpperCase());
 }
 
-/** Prerequisites that neither this book's progress nor the server's prerequisite facts call terminal. */
+/** Prerequisites that neither this book's progress (terminal or merged) nor the server's prerequisite facts call met. */
 export function unmetPrerequisites(context: OrderBookContext, item: OrderBookItem): string[] {
   return item.prereqs
     .map((prereq) => prereq.toUpperCase())
     .filter((prereq) => {
       const own = progressItemFor(context, prereq);
-      if (own?.terminal) return false;
+      if (own?.terminal || own?.merged) return false;
       return context.prerequisiteTerminal.get(prereq) !== true;
     });
 }

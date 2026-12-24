@@ -361,6 +361,12 @@ type Door = {
 };
 
 /** The start path's modules; loaded again after a simulated restart. */
+/** PAN-7353: the live reads of an open prerequisite, stubbed so no start attempt reaches a tracker or a forge. */
+const NO_LIVE_READS = {
+  readMerge: async () => null,
+  readIssue: async (issue: string) => ({ issue, open: true, parked: false }),
+};
+
 async function loadDoor(): Promise<Door> {
   const { bookStartRefusal } = await import('../../src/lib/orders/release-prereqs.js');
   const { assertSpawnAdmitted } = await import('../../src/lib/agents/spawn-admission.js');
@@ -494,7 +500,7 @@ describe('registered-project issue (PAN-6944)', () => {
     /** One start attempt in production order: the book door, the workspace, spawn admission, then the agent state. */
     const attemptStart = async (): Promise<string> => {
       if (getOverdeckAgentStateSync('agent-svc-42')) return 'already started';
-      const refusal = await door.bookStartRefusal('SVC-42', { role: 'work' });
+      const refusal = await door.bookStartRefusal('SVC-42', { role: 'work' }, NO_LIVE_READS);
       if (refusal) return refusal;
       const created = await door.createWorkspace({ projectConfig: registry.projects.service as never, featureName: 'svc-42' });
       if (!created.success) throw new Error(`createWorkspace failed: ${created.errors.join('; ')}`);
@@ -531,7 +537,7 @@ describe('registered-project issue (PAN-6944)', () => {
     // A restart: fresh modules over the same disk; nothing starts again.
     vi.resetModules();
     door = await loadDoor();
-    expect(await door.bookStartRefusal('SVC-42', { role: 'work' })).toBeNull();
+    expect(await door.bookStartRefusal('SVC-42', { role: 'work' }, NO_LIVE_READS)).toBeNull();
     expect(await attemptStart()).toBe('already started');
     expect(starts).toBe(1);
 
