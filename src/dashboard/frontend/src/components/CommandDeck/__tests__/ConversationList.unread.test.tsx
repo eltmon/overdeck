@@ -1,12 +1,14 @@
-/** PAN-7135 WI-6, WI-7: marks in the desktop list, in folded sections, and for a conversation in view. */
+/** PAN-7135 WI-6 to WI-8: marks in the desktop list, in folded sections, for a conversation in view, and from the row menu. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationList, type Conversation } from '../ConversationList';
 import { _resetReadReportsForTests, useViewedConversations } from '../../../lib/conversationReadReports';
 import { rowByName } from './threadRowFixture';
 
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 // The machine list and the shared request feeds stay off the network in these tests.
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
   MACHINES_QUERY_KEY: ['anywhere-machines'],
@@ -46,7 +48,25 @@ function renderList(rows: Conversation[]) {
 const markOf = (name: string) => within(rowByName(name)).queryByTestId('unread-mark');
 const insideMarkOf = (name: string) => within(rowByName(name)).queryByTestId('unread-inside-mark');
 
+/** Answers read-state posts with `answer`; every other request gets an empty list. */
+function stubPosts(answer: () => Response) {
+  const posts: Array<{ url: string; action: unknown }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return new Response('[]');
+    posts.push({ url: input, action: (JSON.parse(String(init.body)) as { action: unknown }).action });
+    return answer();
+  }));
+  return posts;
+}
+
+function openMenu(name: string) {
+  fireEvent.click(within(rowByName(name)).getByRole('button', { name: `More actions for Conversation ${name}` }));
+  return screen.getByRole('menu', { name: `Actions for Conversation ${name}` });
+}
+const itemsOf = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent).filter((text) => /^Mark as/.test(text ?? ''));
+
 beforeEach(() => { localStorage.clear(); _resetReadReportsForTests(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('folded groups and sections', () => {
   it('a closed member shows the mark for a hidden successor, and the successor shows its own when it opens', () => {
@@ -83,4 +103,49 @@ it('hides the mark of a conversation in view, but not one the operator marked un
   await waitFor(() => expect(markOf('open')).toBeNull());
   expect(markOf('marked')).not.toBeNull();
   expect(markOf('other')).not.toBeNull();
+});
+
+describe('the row menu', () => {
+  it('Mark as unread posts unread and shows the mark at once; Mark as read is its opposite', async () => {
+    let unread = true;
+    const posts = stubPosts(() => Response.json({ unread, markedUnread: unread }));
+    renderList([conv(1, 'a', { unread: false })]);
+    const menu = openMenu('a');
+    expect(itemsOf(menu)).toEqual(['Mark as unread']);
+    fireEvent.click(within(menu).getByText('Mark as unread'));
+    await waitFor(() => expect(markOf('a')).not.toBeNull());
+    expect(posts).toEqual([{ url: '/api/conversations/a/read-state', action: 'unread' }]);
+
+    unread = false;
+    const second = openMenu('a');
+    expect(itemsOf(second)).toEqual(['Mark as read']);
+    fireEvent.click(within(second).getByText('Mark as read'));
+    await waitFor(() => expect(markOf('a')).toBeNull());
+    expect(posts.at(-1)).toEqual({ url: '/api/conversations/a/read-state', action: 'read' });
+  });
+
+  it('stands directly before Add to favorites, also on a nested successor', () => {
+    renderList([conv(1, 'root'), conv(2, 'next', { parentConversationId: 1 })]);
+    const labels = within(openMenu('next')).getAllByRole('menuitem').map((item) => item.textContent);
+    expect(labels[labels.indexOf('Mark as unread') + 1]).toBe('Add to favorites');
+  });
+
+  it.each([
+    ['a lane', { parentConversationId: 1, laneKey: 'ui', laneRole: 'builder', gauntletRun: 'r' }],
+    ['a vault copy', { origin: 'vault', vaultOwnerLabel: 'Desk' }],
+    ['a linked row', { origin: 'linked', machineLabel: 'Desk', machineState: 'online' }],
+  ] as const)('is absent on %s', (_name, extra) => {
+    stubPosts(() => Response.json({})); // The vault row's own menu item reads its sync status.
+    renderList([conv(1, 'root', { pendingInputCount: 0 }), conv(2, 'x', extra as Partial<Conversation>)]);
+    if ('laneKey' in extra) fireEvent.click(screen.getByRole('button', { name: /^Show 1 lane/ }));
+    expect(itemsOf(openMenu('x'))).toEqual([]);
+  });
+
+  it('a failed post shows its error and reads the list again', async () => {
+    stubPosts(() => Response.json({ error: 'Database is busy' }, { status: 500 }));
+    renderList([conv(1, 'a')]);
+    fireEvent.click(within(openMenu('a')).getByText('Mark as unread'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Database is busy', { duration: 6000 }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/conversations', expect.anything()));
+  });
 });
