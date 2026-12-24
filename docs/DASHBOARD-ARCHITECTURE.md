@@ -207,7 +207,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `hasLiveTmuxSession`) served `false`; a row served `unknown` keeps its stored flags.
 - The snapshot's runtime map (`agentRuntimeById`) survives a dashboard restart
   (PAN-4522). At boot the read model seeds it from the event store: for each agent
-  in `agentsById`, every retained event of the runtime event types
+  in `agentsById`, the retained events of the runtime event types (of the four frequent
+  ones only those that decide the result, see "What a start does, in order")
   (`RUNTIME_SEED_EVENT_TYPES` in `src/dashboard/server/services/runtime-seed.ts`,
   queried by `queryRuntimeHistory`) is replayed through the shared reducer, and
   only the runtime map is kept. On the client, `syncSnapshot` merges the snapshot's
@@ -1949,6 +1950,22 @@ beside a healthy dashboard only starts its health poll.
   `pan connect`) creates the link with `symlink()`, which never replaces an
   existing entry, so it cannot undo a promotion a concurrent reload made. Only
   a dangling link is replaced.
+
+### What a start does, in order (PAN-7176)
+
+1. **Before the server listens:** the read model reads every agent's state file and replays the runtime events. Each
+   millisecond here delays the first answer. The replay reads 7,500 events instead of 143,000: for the four frequent types in
+   `RUNTIME_SEED_LAST_ONLY_TYPES`, only the last event per agent, `activity`, `hookName` and `direction`. These fields decide
+   what such an event sets, clears or leaves, so the last one replaces the earlier ones. All other types are read whole,
+   because `agent.model_set` and `agent.channel_reply` carry fields forward. The rule must be checked again when a reducer
+   case of these four types reads another field.
+2. **Right after listening:** the services in `main.ts`. `listAgentStatesAsync` uses the files that `listAgentStatesSync` has
+   parsed before listening, as long as their time and size are the same.
+3. **Never delayed, however busy the start is:** `adoptSurvivingVerificationWorkers`, restart recovery, message delivery and
+   the Deacon. They rescue running work. A job of this kind may only get cheaper: the search for verification workers reads
+   asynchronously, so 1,650 folders do not block the main thread.
+
+There is no general queue for start jobs. Most of them cost 0 to 3 ms, and the first page asks for the expensive ones.
 
 ### Supervisor watchdog restart policy (PAN-5974)
 
