@@ -4937,7 +4937,8 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   indexed again. One step reads at most 64 MiB (more only for one longer line), in the
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
-  again while `complete` is false. A `pan tell` from another agent still counts as
+  again while `complete` is false. `transcript` changes when the file is indexed again:
+  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
   `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
   rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
