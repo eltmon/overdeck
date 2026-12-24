@@ -1120,7 +1120,8 @@ member), Overdeck writes no status for that ticket on its own: not at
 adoption, not when a member PR merges, not when the last one merges, not in
 `pan done`, at an agent spawn or at close-out, and it posts no "Closed by
 Overdeck" comment. One predicate, `trackerOwnsTicketStatus` in
-`src/lib/tracker/ticket-status-owner.ts`, guards these writers:
+`src/lib/tracker/ticket-status-owner.ts` (it takes the tracker the project
+names, also when the code is on GitHub, PAN-7293), guards these writers:
 `IssueLifecycle.transitionTo` and `close`
 (`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
 (`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the

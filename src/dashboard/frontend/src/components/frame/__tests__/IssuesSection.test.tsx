@@ -108,8 +108,15 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     expect(screen.getByText(/could not be read/)).toBeInTheDocument();
     failed.unmount();
 
-    renderSection({ projects: [{ ...project, scan: 'waiting' }] });
+    const some = renderSection({ projects: [{ ...project, scan: 'waiting' }] });
     expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.queryByTestId('issues-kept')).toBeNull();
+    some.unmount();
+
+    renderSection({ projects: [{ ...project, scan: 'waiting', keptAt: new Date(new Date().setHours(6, 12, 0, 0)).toISOString() }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^as of 06:12$/);
+    expect(screen.getByTestId('issues-kept')).toHaveAttribute('title', 'as of 06:12, being checked');
   });
 
   it('shows no + for a project that is not registered', () => {

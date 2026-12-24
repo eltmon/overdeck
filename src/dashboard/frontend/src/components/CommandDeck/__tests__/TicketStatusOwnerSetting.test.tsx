@@ -16,6 +16,7 @@ let fetchControl: ReturnType<typeof installStrictFetchMock>;
 let value: 'overdeck' | 'tracker';
 let tracker: 'jira' | 'linear' | 'rally' | null;
 let postFails: boolean;
+let issuesOnGitHub: string | undefined;
 
 function renderSetting() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -30,10 +31,11 @@ beforeEach(() => {
   value = 'overdeck';
   tracker = 'jira';
   postFails = false;
+  issuesOnGitHub = undefined;
   vi.mocked(toast.error).mockClear();
   fetchControl = installStrictFetchMock(({ method, url, init }) => {
     if (method === 'GET' && url === '/api/projects/acme/status-owner') {
-      return Response.json({ value, tracker });
+      return Response.json({ value, tracker, ...(issuesOnGitHub ? { issuesOnGitHub } : {}) });
     }
     if (method === 'POST' && url === '/api/projects/acme/status-owner') {
       if (postFails) return Response.json({ error: 'GitHub project' }, { status: 409 });
@@ -52,6 +54,13 @@ afterEach(async () => {
 });
 
 describe('TicketStatusOwnerSetting', () => {
+  it('says what the choice changes when the issues are read from GitHub (PAN-7293)', async () => {
+    tracker = 'linear';
+    issuesOnGitHub = 'acme/app';
+    renderSetting();
+    expect(await screen.findByText(/reads this project's issues from GitHub \(acme\/app\)\. Choose Linear only if the tickets are there/)).toBeInTheDocument();
+  });
+
   it('ac1: shows Overdeck and the tracker name, with the current owner pressed', async () => {
     renderSetting();
 

@@ -11,7 +11,7 @@ import {
   laneByIssue,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
-import { SCAN_WORDS } from './projectScan';
+import { keptWords, SCAN_WORDS } from './projectScan';
 import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
@@ -48,6 +48,8 @@ interface ProjectOverviewProps {
   agentsPending?: boolean;
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
   scan?: 'waiting' | 'failed';
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
   /** FR-12: the project's issue prefixes; null while the registration loads. */
   issuePrefixes: readonly string[] | null;
   /** Opens the Start an issue dialog for the project (the empty line's link). */
@@ -108,7 +110,8 @@ export function laneSummary(groups: ReadonlyArray<{ title: string; entries: read
 }
 
 /** PAN-7251: the counts so far, and that they are not all of them. */
-function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: 'waiting' | 'failed'): string {
+function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: 'waiting' | 'failed', keptAt: string | undefined): string {
+  if (keptAt) return `${laneSummary(groups)} · ${keptWords(scan, keptAt)}`;
   const some = groups.some((group) => group.entries.length > 0);
   return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : 'not known'}` : SCAN_WORDS[scan].short;
 }
@@ -169,6 +172,7 @@ export function ProjectOverview({
   inReviewRef,
   agentsPending = false,
   scan,
+  keptAt,
   issuePrefixes,
   onStartIssue,
 }: ProjectOverviewProps) {
@@ -199,7 +203,7 @@ export function ProjectOverview({
     <section aria-label="Pipeline" className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <h3 className="shrink-0 text-[14px] font-semibold text-foreground">Pipeline</h3>
-        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{scan ? scanSummary(groups, scan) : laneSummary(groups)}</span>
+        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{scan ? scanSummary(groups, scan, keptAt) : laneSummary(groups)}</span>
         {/* PAN-6977: the links keep their words on one line and wrap as whole links. */}
         <div className="ml-auto flex flex-wrap justify-end gap-x-1">
         <button
@@ -258,6 +262,7 @@ export function ProjectOverview({
           inReviewRef={inReviewRef}
           agentsPending={agentsPending}
           scan={scan}
+          keptAt={keptAt}
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}

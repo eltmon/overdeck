@@ -107,6 +107,8 @@ export interface AutoCloseOutDeps {
   checkDeploy(ctx: LifecycleContext, merge: AutoCloseOutMerge): Promise<DodRowResult>;
   /** What says the issue is not finished (PAN-7259); empty when nothing does. */
   readHolds(ctx: LifecycleContext): Promise<CloseOutHold[]>;
+  /** PAN-7293: why the GitHub issue is not known to be this ticket (`githubIssueWriteRefusal`), or null. */
+  writeRefusal(issueId: string): Promise<string | null>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
   /** `emitOnceOutcome`: post an activity entry once per id. */
@@ -338,6 +340,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       const newest = await deps.readMerge(issueId);
       if ('waitingOn' in newest || newest.mergedAt !== merge.mergedAt) {
         mergeMemo.delete(issueId);
+        continue;
+      }
+      const refusal = await deps.writeRefusal(issueId);
+      if (refusal) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} is left alone: ${refusal}`);
         continue;
       }
       // The pause read above is stale after the merge, deploy and hold reads.

@@ -11,6 +11,7 @@
  * target rows whose directory no longer exists.
  */
 import { tryResolveProjectTrackerType } from '../../lib/pipeline-membership-gather.js';
+import { trackerConflict, trackerConflictSentence } from '../../lib/project-tracker-type.js';
 import { listProjectsSync, type ProjectConfig } from '../../lib/projects.js';
 import { findStaleProjectTargets, formatRemoveTargetCommand } from '../../lib/workspaces/stale-targets.js';
 
@@ -37,6 +38,23 @@ export function checkProjectTrackerConfig(
     status: 'warn',
     message: `No tracker configured for ${unresolved.join(', ')}; pipeline membership skips ${unresolved.length === 1 ? 'it' : 'them'}`,
     fix: 'Run `pan sync` to detect a GitHub origin remote; where Overdeck cannot detect one, set github_repo: owner/repo (GitHub), tracker: jira with issue_prefix: <JIRA PROJECT KEY> (Jira), or tracker: for each named project in ~/.overdeck/projects.yaml',
+  };
+}
+
+/** PAN-7293: a project that names Linear or Rally while its issue ids are read as GitHub issues. */
+export function checkProjectTrackerConflict(
+  listProjects: () => Array<{ key: string; config: ProjectConfig }> = listProjectsSync,
+): CheckResult {
+  const sentences = listProjects().flatMap(({ key, config }) => {
+    const conflict = trackerConflict(config);
+    return conflict ? [trackerConflictSentence(key, conflict)] : [];
+  });
+  if (sentences.length === 0) return { name: 'Project Tracker', status: 'ok', message: 'Every project says where its issues are' };
+  return {
+    name: 'Project Tracker',
+    status: 'warn',
+    message: sentences.join(' '),
+    fix: 'Edit ~/.overdeck/projects.yaml, or run `pan project status-owner <key> tracker` when the tickets are in Linear or Rally',
   };
 }
 

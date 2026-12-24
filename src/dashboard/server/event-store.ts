@@ -26,6 +26,7 @@ import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
 import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
 import { toJsonSafe } from './json-safe.js';
+import { isForeignGitHubIssue } from '../../lib/tracker/foreign-github-issues.js';
 import { trackerOwnsStatus as defaultTrackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
@@ -326,7 +327,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     const payload = (event as Record<string, unknown>)['payload'];
     if (!payload || typeof payload !== 'object') return event;
     const record = payload as Record<string, unknown>;
-    if (typeof record['issueId'] !== 'string' || !trackerOwnsStatus(record['issueId'])) return event;
+    if (typeof record['issueId'] !== 'string' || !(isForeignGitHubIssue(record['issueId']) || trackerOwnsStatus(record['issueId']))) return event;
     return { ...event, payload: { ...record, ticketStatusKept: true } } as Omit<DomainEvent, 'sequence'>;
   }
   const emitter = new EventEmitter();

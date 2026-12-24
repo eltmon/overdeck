@@ -558,7 +558,7 @@ kills it.
 
 The `tracker` field selects where issues and workflow states live. Code-host fields such as `github_repo` and `gitlab_repo` independently select where Overdeck reads pull requests or merge requests.
 
-Set `tracker` explicitly whenever those systems differ. For example, this project tracks `LEX-*` issues in Linear while hosting its source code and pull requests on GitHub:
+Set `tracker` explicitly whenever those systems differ, and for Linear or Rally also `status_owner: tracker`, which says that the tickets are there. Without it Overdeck reads `LEX-12` as GitHub issue 12 of `github_repo` ([why](/configuration/issue-trackers#tracker-and-code-host-can-differ)). For example, this project tracks `LEX-*` issues in Linear while hosting its source code and pull requests on GitHub:
 
 ```yaml
 projects:
@@ -568,6 +568,7 @@ projects:
     issue_prefix: LEX
     tracker: linear
     linear_project: Lexerra
+    status_owner: tracker
     github_repo: eltmon/lexerra
 ```
 

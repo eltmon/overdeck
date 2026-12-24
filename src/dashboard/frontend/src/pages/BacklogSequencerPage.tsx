@@ -105,6 +105,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const deckProject = projectsWithSessions.find((entry) => project !== null && entry.key === project);
   const features = deckProject?.features ?? [];
   const scan = deckProject?.scan;
+  const keptAt = deckProject?.keptAt;
   const nodes = mergeUnrankedNodes(data?.nodes ?? [], data?.unranked ?? []);
   const prefixes = registration?.issuePrefixes?.length
     ? registration.issuePrefixes
@@ -123,7 +124,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   });
   const agentsPending = !sessionTreesLoaded || features.length === 0;
   // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
-  const runningUnknown = entries.length === 0 && (!statesLoaded || scan === 'waiting');
+  const runningUnknown = entries.length === 0 && (!statesLoaded || (scan === 'waiting' && !keptAt));
   const laneOptions = { agentsPending };
   const lanes = groupPipelineEntries(entries, laneOptions);
   const laneOf = laneByIssue(lanes, laneOptions);
@@ -241,6 +242,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           issueCosts={NO_COSTS}
           agentsPending={agentsPending}
           scan={scan}
+          keptAt={keptAt}
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}
@@ -345,7 +347,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
         {ranked && backlog.state === 'ready' && (
           <BacklogFacts
             scan={scan}
-            lanes={runningUnknown || (scan && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
+            keptAt={keptAt}
+            lanes={runningUnknown || (scan && !keptAt && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
             rows={backlog.rows}
             slots={slots}
             onJump={(target) => showList(target === 'lanes' ? 'all' : target, target)}
