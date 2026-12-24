@@ -6,24 +6,10 @@
  */
 import { useEffect, useState } from 'react';
 import type { BackgroundTaskOutput, WorkLogEntry } from '../chat-types';
+import { backgroundTaskStartMs, formatRunningDuration } from './backgroundTaskTiming';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 const MAX_VISIBLE_ROWS = 3;
-
-/** A non-finite or negative duration reads as "0s" (a clock that has not caught up yet). */
-export function formatRunningDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '0s';
-  const totalSeconds = Math.floor(ms / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  if (totalSeconds < 3600) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}m ${seconds}s`;
-  }
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
-}
 
 function firstLine(text: string): string {
   const newlineIndex = text.indexOf('\n');
@@ -46,7 +32,7 @@ export function waitingStripRows(
     .filter((task) => task.status === 'running')
     .map((task): WaitingStripRow => {
       const entry = workLog.find((e) => e.id === task.toolUseId);
-      const startMs = entry ? Date.parse(entry.createdAt) : Date.parse(task.launchedAt ?? '');
+      const startMs = backgroundTaskStartMs(task, entry);
       const description = entry?.detail || (entry?.command ? firstLine(entry.command) : undefined) || 'Background command';
       return { task, entry, description, startMs };
     });
