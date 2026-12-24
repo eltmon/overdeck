@@ -270,6 +270,7 @@ import { restartGateRouteLayer } from './routes/restart-gate.js';
 import { dashboardSessionPreflightRouteLayer, dashboardSessionRouteLayer } from './routes/dashboard-session.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { holdRequestsUntilServed, retryDashboardBind } from './server-bind.js';
+import { recordStartRequests, startRequestRouteLayer } from './start-request-log.js';
 import { setupWorkspaceWakeHost, workspaceWakeRouteLayer } from './routes/workspace-wake.js';
 import { setupRelayIngressGuard } from './relay-ingress-guard.js';
 import { buildDashboardHealthResponse } from './health-response.js';
@@ -344,6 +345,7 @@ const HttpServerLive = Layer.unwrap(
     ]);
     const bind = retryDashboardBind(NodeHttpServer.make(() => {
       const nodeServer = NodeHttp.createServer();
+      recordStartRequests(nodeServer); // PAN-7369: before the hold, which takes the next `request` listener for the app
       holdRequestsUntilServed(nodeServer);
       installRawNodeHandlers(nodeServer);
       if (hostsMachineLinks()) bindAgentApiSocket(nodeServer); // PAN-5754 D-6
@@ -491,6 +493,8 @@ const staticRouteLayer = HttpRouter.add(
 export const makeRoutesLayer = Layer.mergeAll(
   // PAN-7119 WI-8: first, so it wraps every other layer; names the cause of a 500 after the files changed.
   deploymentCoherenceLayer,
+  // PAN-7369: names the route of each request of the start for the [start-requests] log.
+  startRequestRouteLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
