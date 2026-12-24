@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../helpers/eventually.js';
 import { createRequestReviewPipeline } from '../../../../src/lib/cloister/request-review-pipeline.js';
 
 afterEach(() => {
@@ -214,8 +215,7 @@ describe('request review pipeline', () => {
         onVerificationFailed: step('failed'), onVerificationError: step('error'), onVerificationDeferred: step('deferred'),
         onError: (error) => { order.push(`threw ${String(error)}`); },
       });
-      for (let turn = 0; pipeline.isInFlight('PAN-7335') && turn < 100; turn += 1) await Promise.resolve();
-      expect(pipeline.isInFlight('PAN-7335')).toBe(false);
+      await eventually(() => expect(pipeline.isInFlight('PAN-7335')).toBe(false));
       return order;
     }
     const signalled = (outcome: object) => async (signal: () => void) => { signal(); await Promise.resolve(); return outcome; };
