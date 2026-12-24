@@ -53,7 +53,7 @@ export async function streamAllLines(
 
 export async function streamCompleteLines(
   path: string,
-  onLine: (line: string, endOffset: number) => void | Promise<void>,
+  onLine: (line: string, endOffset: number, startOffset: number) => void | Promise<void>,
   options: StreamCompleteLinesOptions = {},
 ): Promise<CompleteLineStreamResult> {
   const startOffset = options.startOffset ?? 0;
@@ -100,7 +100,7 @@ export async function streamCompleteLines(
         const line = lineBuffer.toString('utf8');
         if (line.trim() !== '') {
           lines++;
-          await onLine(line, absoluteEndOffset);
+          await onLine(line, absoluteEndOffset, absoluteEndOffset - 1 - totalBytes);
         }
       }
 

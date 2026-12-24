@@ -166,11 +166,18 @@ Managed Claude Code sessions keep their scratchpad under
 `CLAUDE_CODE_TMPDIR=~/.overdeck/tmp` (mode `0700`) in every local launch.
 `/tmp` is emptied at boot on many Linux distributions, which otherwise loses
 in-progress scratch files on a reboot. `TMPDIR` is left unchanged, so build
-tools still use `/tmp`. Fly (remote) launches are unchanged. The Deacon
-removes a session's directory once nothing in it has changed for 14 days and
-no live agent owns the session, checking hourly, and `pan doctor` shows the
-folder's size and warns above 10 GiB. Other harnesses (Codex, pi) already
-keep their session state under `~/.overdeck/agents/`.
+tools still use `/tmp`. Fly (remote) launches are unchanged. Other harnesses
+(Codex, pi) already keep their session state under `~/.overdeck/agents/`.
+
+The Deacon checks these folders every hour. It removes the folder of an ended
+session when neither the folder nor the session's transcript has changed for:
+
+- 3 days, if the folder is over 500 MB
+- 14 days, if it is smaller
+
+The folders of running agents always stay. A folder whose session Overdeck
+cannot identify also stays, unless it holds no files. `pan doctor` shows the
+total size and warns above 10 GiB.
 
 #### Claude Code version requirements
 

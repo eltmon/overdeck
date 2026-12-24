@@ -9,15 +9,11 @@
  * It also answers the reverse question for cache invalidation (PAN-6816):
  * which checkouts' listings hold a project's, or a repository's, PRs.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
+import { backgroundExecFile } from '../background-exec.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
 import { findProjectByPath, listProjectsAsync, type ProjectConfig } from '../projects.js';
 import { githubRepoFromRemoteUrl } from '../projects/infer-tracker.js';
-
-const execFileAsync = promisify(execFile);
 
 /** How long a checkout's origin repository is trusted. */
 const ORIGIN_REPO_TTL_MS = 10 * 60_000;
@@ -38,7 +34,7 @@ const cachedOriginRepo = createSettledTtlPromiseCache<string, string | null>(ORI
 function readOriginRepo(checkout: string): Promise<string | null> {
   return cachedOriginRepo(checkout, async () => {
     try {
-      const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: checkout, timeout: 5_000 });
+      const { stdout } = await backgroundExecFile('git', ['remote', 'get-url', 'origin'], { cwd: checkout, timeout: 5_000 });
       return githubRepoFromRemoteUrl(stdout);
     } catch (error) {
       if (isNoSuchRemote(error)) return null;
