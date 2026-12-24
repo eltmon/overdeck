@@ -1,4 +1,5 @@
 import { open, readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, ProposedPlan, WorkLogEntry } from '@overdeck/contracts';
 import { observedEffortFromRecord } from '../../../../lib/claude-effort-transcript.js';
 import { calculateCost, getPricing } from '../../../../lib/cost.js';
@@ -184,6 +185,7 @@ export async function parseConversationMessages(
   // would emit an invalid ID-only assistant delta.
   const pendingAssistantIdForEdits = priorState?.pendingAssistantId;
 
+  let endWork = startConversationWork('parseConversationMessages', sessionFile);
   for (let lineStart = 0; lineStart < newBytes.length;) {
     const newline = newBytes.indexOf(0x0a, lineStart);
     const lineEnd = newline === -1 ? newBytes.length : newline;
@@ -561,7 +563,10 @@ export async function parseConversationMessages(
         const planFilePath = typeof attachment.planFilePath === 'string' ? attachment.planFilePath : undefined;
         if (planFilePath) {
           try {
-            const planContent = (await readFile(planFilePath, 'utf-8')).trim();
+            endWork();
+            const planContent = (await readFile(planFilePath, 'utf-8').finally(() => {
+              endWork = startConversationWork('parseConversationMessages', sessionFile);
+            })).trim();
             if (planContent) {
               const id = ((entry as Record<string, unknown>).uuid as string | undefined) ?? `plan-${lineSequence}`;
               proposedPlan = {
@@ -672,6 +677,7 @@ export async function parseConversationMessages(
     streaming = true;
   }
 
+  endWork();
   return {
     messages,
     workLog,

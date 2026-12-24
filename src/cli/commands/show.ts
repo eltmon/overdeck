@@ -249,6 +249,12 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.kind ?? 'verdict'} follow-up filed: #${data.issueNumber ?? '?'}`;
     case 'feedback.followup_failed':
       return `${data.kind ?? 'verdict'} follow-up not filed — ${data.reason ?? 'unknown'}`;
+    case 'operator.push-requested': {
+      const count = Array.isArray(data.repos) ? data.repos.length : 0;
+      return count > 0 ? `waiting for your push in ${count} repo(s)` : 'nothing to push';
+    }
+    case 'operator.push-observed':
+      return `your push arrived${Array.isArray(data.repos) ? ` in ${data.repos.length} repo(s)` : ''}`;
     case 'merge.attempted':
       return typeof data.kind === 'string' ? data.kind : '';
     case 'merge.completed':
@@ -374,6 +380,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       state: issueState.state,
       attention: issueState.attention ?? null,
       prOutsidePipeline: issueState.prOutsidePipeline ?? null,
+      operatorPush: issueState.operatorPush ?? null,
       pr: issueState.pr,
       mergedSlice: issueState.mergedSlice ?? null,
       ticket: issueState.ticket ?? null,
@@ -399,6 +406,14 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   if (issueState.attention) {
     console.log(`  ${chalk.dim('needs')}    ${chalk.yellow(issueState.attention)}`);
     if (issueState.prOutsidePipeline) console.log(`  ${chalk.dim('fix')}      ${issueState.prOutsidePipeline.fix}`);
+  }
+  // PAN-7128: push_policy is operator; what waits for the operator's push.
+  if (issueState.operatorPush) {
+    console.log(`  ${chalk.dim('push')}     ${issueState.operatorPush.status}`);
+    for (const line of issueState.operatorPush.fix.split('\n')) console.log(`  ${chalk.dim('fix')}      ${line}`);
+    for (const repo of issueState.operatorPush.repos) {
+      for (const commit of repo.commits) console.log(`           ${repo.branch}  ${commit.sha.slice(0, 8)} ${commit.subject}`);
+    }
   }
   // PAN-7108: a merged, kept ticket's own status — Overdeck never wrote it.
   if (issueState.ticket) {

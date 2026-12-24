@@ -48,7 +48,7 @@ import { resolveScopeKinds } from '../xbrief/files-scope-kinds.js';
 import { assertSpanningHomeWorkspace, resolvePlanMembershipContext } from '../xbrief/plan-membership.js';
 import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
-import { commitCompletePlanningWorkspaceGit, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
+import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
@@ -634,7 +634,7 @@ export async function completePlanningForIssue(options: {
     }
 
     // Git operations: write planning marker, commit (complex nested async — kept as async block)
-    const { taskWarning, specPath, gitAccess } = await (async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null }> => {
+    const { taskWarning, specPath, gitAccess, operatorPush } = await (async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null; operatorPush: boolean }> => {
       if (!projectPath) {
         throw new Error(`Cannot complete planning for ${id}: project path could not be resolved`);
       }
@@ -651,7 +651,8 @@ export async function completePlanningForIssue(options: {
       // main, and no state branch to flush.
       // PAN-6735: an untrusted workspace .git refuses here, before any git runs.
       const gitAccess = isPreWorktreeMetadataOnlyDir(gitRoot) ? null : await resolvePlanningWorkspaceGit(gitRoot, id);
-      const committed = await commitCompletePlanningWorkspaceGit(gitRoot, id, taskWarning, undefined, proposed.path, gitAccess ?? undefined);
+      // PAN-7128: an operator-push issue moves the spec into the local plan store and commits no plan file.
+      const committed = await commitCompletePlanningForPolicy(gitRoot, id, taskWarning, proposed.path, gitAccess);
       return { ...committed, specPath: proposed.path, gitAccess };
     })();
 
@@ -781,14 +782,14 @@ export async function completePlanningForIssue(options: {
     const effectiveAutoSpawn = autoSpawn || completePlanningLease.autoSpawnRequested();
     // PAN-6735: only where the workspace's git was trusted above; a .git that appeared since (a
     // pre-worktree metadata directory the planner is still running in) gets no host git.
-    if (effectiveAutoSpawn && workspacePath && gitAccess) {
+    if (effectiveAutoSpawn && workspacePath && gitAccess && !operatorPush) {
       await commitWorkspacePlanArtifacts(workspacePath, id, gitAccess.env);
     }
     // PAN-4683: keep the planning push destination explicit and independent of local Git defaults.
     const push = workspacePath && gitAccess && existsSync(join(workspacePath, '.git'))
       ? await pushFeatureBranch({ cwd: workspacePath, branch: `feature/${issueLower}`, ...(gitAccess.env ? { env: gitAccess.env } : {}) })
       : { pushed: false, reason: 'no workspace git checkout' };
-    emitCompletePlanningPhase(id, 'branchPush', push.pushed ? 'success' : 'failure', push.reason ?? `pushed feature/${issueLower}`);
+    emitCompletePlanningPhase(id, 'branchPush', push.pushed ? 'success' : 'skipped' in push && push.skipped ? 'skipped' : 'failure', push.reason ?? `pushed feature/${issueLower}`);
     const gitPushed = push.pushed;
 
     // PAN-5498: journal the request first, so one that dies with the dashboard is resumed.

@@ -37,3 +37,14 @@ describe('Command Deck pipeline helpers', () => {
     expect(whoLineFor(entry([session({})]))).toBe('opus-4-7 knowledge agent · active now');
   });
 });
+
+describe('isNeedsYouFeature and sublineFor for an operator-push wait (PAN-7128 ac2)', () => {
+  it('counts the issue under Needs you and shows the fix text', async () => {
+    const { isNeedsYouFeature, sublineFor } = await import('./pipeline-helpers');
+    const fix = 'Ready, waiting for your push: 1 commit(s) on feature/pan-7 in /ws.';
+    const derived = { issueId: 'PAN-7', state: 'working' as const, attention: 'awaiting-push' as const, operatorPush: { status: 'push' as const, at: 'x', fix, repos: [] } };
+    const feature = { issueId: 'PAN-7', sessions: [] } as never;
+    expect(isNeedsYouFeature(feature, derived)).toBe(true);
+    expect(sublineFor({ feature, derived, phase: 'working' } as never)).toBe(fix);
+  });
+});

@@ -5,6 +5,7 @@
  * array. A parse result never changes its array in place: a transcript that grew gives a new one.
  */
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
+import { conversationWork } from '../conversation-work.js';
 
 type Messages = ConversationDiffParseResult['messages'];
 
@@ -26,6 +27,12 @@ export function timeOf(iso: string): number {
 function turnIndex(messages: Messages): TurnIndex {
   const known = indexes.get(messages);
   if (known) return known;
+  const index = conversationWork('buildTurnIndex', messages, () => buildTurnIndex(messages));
+  indexes.set(messages, index);
+  return index;
+}
+
+function buildTurnIndex(messages: Messages): TurnIndex {
   const timed = messages.map((message) => ({ message, time: timeOf(message.createdAt) }))
     .sort((a, b) => a.time - b.time);
   const index: TurnIndex = { sorted: timed.map(({ message }) => message), userTimes: [], assistantIds: [[]] };
@@ -37,7 +44,6 @@ function turnIndex(messages: Messages): TurnIndex {
       index.assistantIds[index.assistantIds.length - 1]!.push(message.id);
     }
   }
-  indexes.set(messages, index);
   return index;
 }
 

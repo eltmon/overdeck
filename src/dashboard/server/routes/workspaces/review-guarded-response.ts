@@ -43,6 +43,8 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
       return jsonResponse({ success: false, error: guarded.error }, { status: 409 });
     case 'dirty-workspace':
       return jsonResponse({ success: false, error: guarded.error }, { status: 400 });
+    case 'awaiting-push':
+      return jsonResponse({ success: false, error: guarded.error, code: 'awaiting-push' }, { status: 409 });
     case 'no-project':
       return jsonResponse(
         {

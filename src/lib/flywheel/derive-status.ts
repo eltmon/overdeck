@@ -796,6 +796,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
       ...(pr ? { pr } : {}),
       ...(derived?.workStart ? { workStart: derived.workStart } : {}),
       ...(derived?.prOutsidePipeline ? { prOutsidePipeline: derived.prOutsidePipeline } : {}),
+      ...(derived?.operatorPush ? { operatorPush: derived.operatorPush } : {}),
       journal,
       panes: livePanesByIssue.get(id) ?? [],
       conversations,
