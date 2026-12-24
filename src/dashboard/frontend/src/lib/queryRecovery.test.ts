@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
 import { BACKEND_RECONNECTED_EVENT } from './backendConnectionEvents';
+import { fetchProjects } from '../components/CommandDeck/projectsData';
 import { installQueryRecovery, recoveryRetryDelayMs } from './queryRecovery';
 
 // Mirrors main.tsx's global policy for the failures that matter here: an HTTP
@@ -58,6 +59,26 @@ describe('queryRecovery (PAN-3527)', () => {
 
     expect(observer.getCurrentResult().data).toEqual([{ name: 'overdeck' }]);
     unsubscribe();
+  });
+
+  it.each([
+    ['the registry', '/api/registered-projects', { registry: 6, issues: 1 }],
+    ['the issue list', '/api/issues/resource-allocated', { registry: 6, issues: 6 }],
+  ])('settles the project list after one round of retries when %s keeps failing (PAN-7369)', async (_label, failing, expected) => {
+    uninstall = installQueryRecovery(client);
+    const fetchMock = vi.fn(async (input: string) => (input.startsWith(failing) ? new Response(null, { status: 500 }) : Response.json([])));
+    vi.stubGlobal('fetch', fetchMock);
+    const observer = new QueryObserver(client, { queryKey: ['command-deck-projects'], queryFn: fetchProjects });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    await vi.advanceTimersByTimeAsync(30_000); // 1 + 2 + 4 + 8 + 16 s of retries are not over
+    expect(observer.getCurrentResult().status).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(observer.getCurrentResult().status).toBe('error');
+    const asked = (path: string) => fetchMock.mock.calls.filter(([input]) => input.startsWith(path)).length;
+    expect({ registry: asked('/api/registered-projects'), issues: asked('/api/issues/') }).toEqual(expected);
+    unsubscribe();
+    vi.unstubAllGlobals();
   });
 
   it('applies the same retry policy to the conversation list and project registry', async () => {
