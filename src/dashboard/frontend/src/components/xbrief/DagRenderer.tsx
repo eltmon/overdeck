@@ -43,6 +43,8 @@ export interface DagRendererProps {
   showLegend?: boolean;
   /** Font size of the line under a box's title, the smallest text of the left-to-right map. */
   subtitleSize?: number;
+  /** Say the status in each box. Without it, a box's second line is `assignee` alone. */
+  showStatus?: boolean;
   /** PAN-6396: the wrapped top-to-bottom view, fitted to a width, with the caller's own boxes, bands and frames. */
   rows?: DagRowsView;
 }
@@ -153,7 +155,9 @@ export const STATUS_LABEL: Record<DagNode['status'], string> = {
   blocked: 'needs attention',
 };
 
-export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true, subtitleSize = 10, rows }: DagRendererProps) {
+export function DagRenderer({
+  nodes, edges, onNodeClick, compact = false, showLegend = true, showStatus = true, subtitleSize = 10, rows,
+}: DagRendererProps) {
   const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges), [nodes, edges]);
   const byId = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
   if (rows) return <DagRowsMap edges={edges} view={rows} />;
@@ -241,7 +245,7 @@ export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLe
                 );
               })()}
               <text x={node.x + NODE_W / 2} y={node.y + 45} textAnchor="middle" className="fill-muted-foreground" fontSize={subtitleSize}>
-                {node.assignee ? `${node.assignee} · ` : ''}{STATUS_LABEL[node.status]}
+                {showStatus ? `${node.assignee ? `${node.assignee} · ` : ''}${STATUS_LABEL[node.status]}` : node.assignee}
               </text>
             </g>
           );

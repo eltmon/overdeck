@@ -26,7 +26,8 @@ await writeFile(
   out + '/style.css',
   (await readFile(pkg + '/fonts.css', 'utf8')) +
     (await readFile(ui + '/src/themes/blueprint.css', 'utf8')) +
-    (await readFile(src + '/style.css', 'utf8')),
+    (await readFile(src + '/style.css', 'utf8')) +
+    (await readFile(src + '/dashboard-theme.css', 'utf8')),
 );
 await writeFile(
   out + '/index.html',

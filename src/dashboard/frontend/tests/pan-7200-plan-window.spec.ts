@@ -64,17 +64,17 @@ async function moveOut(page: Page, viewer: Locator, name: string): Promise<{ pop
 
 /** Answers the plan reads of PAN-101 in every page of the context: the new window is another page. */
 async function answerPlan(context: BrowserContext): Promise<void> {
-  const items = (status: string) => [
-    { id: 'first', title: 'The first step', status: 'completed' },
-    { id: 'second', title: 'The second step', status },
+  const items = [
+    { id: 'first', title: 'The first step', status: 'pending' },
+    { id: 'second', title: 'The second step', status: 'pending' },
   ];
-  const plan = (status: string) => ({
+  const plan = {
     xBRIEFInfo: { version: '0.8', created: '2026-12-24T00:00:00Z' },
-    plan: { id: 'pan-101', title: 'Plan of PAN-101', status: 'running', items: items(status), edges: [{ from: 'first', to: 'second', type: 'blocks' }] },
-  });
+    plan: { id: 'pan-101', title: 'Plan of PAN-101', status: 'running', items, edges: [{ from: 'first', to: 'second', type: 'blocks' }] },
+  };
   await context.route('**/api/workspaces/PAN-101/plan*', (route) =>
     route.fulfill({
-      json: route.request().url().includes('source=file') ? { source: JSON.stringify(plan('pending')) } : plan('in_progress'),
+      json: { source: JSON.stringify(plan), statuses: { first: 'completed', second: 'in_progress' }, criticalPath: ['second'] },
     }),
   );
 }
@@ -113,20 +113,19 @@ test('a plan file moves to its own window on the map at the same zoom', async ({
 test('the Plan tab opens the live plan at the map, read only', async ({ page }) => {
   const panel = await openPlanTab(page);
   await page.screenshot({ path: test.info().outputPath('plan-tab.png') });
-  const { plan } = await moveOut(page, panel, 'PAN-101 xBRIEF viewer');
+  const { plan } = await moveOut(page, panel, 'PAN-101 plan');
   await expect(heading(plan)).toHaveText('Dependency map');
   await plan.locator('[data-node-id="second"]').click();
   await expect(heading(plan)).toHaveText('The second step');
-  await expect(plan.locator('.state').first()).toHaveText('Running');
+  await expect(plan.locator('.state').first()).toHaveText('In progress');
   await expect(plan.getByRole('button', { name: /^(Edit|Add|Manage)/ })).toHaveCount(0);
 });
 
 test('an edited copy opens no window and keeps its edit', async ({ page }) => {
   const panel = await openPlanTab(page);
   await panel.getByRole('button', { name: 'Expand xBRIEF full screen' }).click();
-  await page.getByRole('button', { name: 'Edit a copy' }).click();
   const copy = page.getByRole('dialog', { name: 'PAN-101 xBRIEF editor' });
-  await expect(heading(copy)).toBeVisible({ timeout: 30_000 });
+  await copy.locator('nav .item').first().click({ timeout: 30_000 });
   await copy.getByRole('button', { name: 'Edit item' }).click();
   await copy.getByLabel('Title', { exact: true }).first().fill('Edited here');
   await copy.getByRole('button', { name: 'Apply changes' }).click();
@@ -139,13 +138,25 @@ test('an edited copy opens no window and keeps its edit', async ({ page }) => {
 test('the open viewer follows the theme button without a reload', async ({ page }) => {
   const viewer = await openFile(page);
   const app = viewer.locator('#app');
-  await expect(app).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  const pageBackground = () =>
+    page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--background)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+  const light = await pageBackground();
+  await expect(app).toHaveCSS('background-color', light);
   await page.evaluate(() => document.body.setAttribute('data-same-page', ''));
   // The viewer covers the top bar, so the click goes to the button itself.
   await page.getByTestId('topbar-theme').dispatchEvent('click');
-  await expect(app).toHaveCSS('background-color', 'rgb(19, 35, 48)');
+  await expect.poll(pageBackground).not.toBe(light);
+  await expect(app).toHaveCSS('background-color', await pageBackground());
+  await expect(app).toHaveCSS('color-scheme', 'dark');
   await page.getByTestId('topbar-theme').dispatchEvent('click');
-  await expect(app).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(app).toHaveCSS('background-color', light);
   await expect(page.locator('body[data-same-page]')).toHaveCount(1);
 });
 

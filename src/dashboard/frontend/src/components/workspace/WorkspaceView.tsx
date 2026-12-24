@@ -27,8 +27,7 @@ import { ConversationList, fetchConversations, type Conversation } from '../Comm
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';
-import { XBriefViewer } from '../xbrief/XBriefViewer';
-import type { XBriefDocument } from '../xbrief/types';
+import { IssuePlanSummary } from '../xbrief/IssuePlanSummary';
 import { VerificationGates } from '../issue-view/VerificationGates';
 import { useDashboardStore, selectAgents } from '../../lib/store';
 import { useConfirm } from '../DialogProvider';
@@ -124,17 +123,6 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     },
     refetchInterval: 15000,
     enabled: !!workspace,
-  });
-
-  const { data: xbriefDoc } = useQuery({
-    queryKey: ['workspace-plan', workspace?.issueId],
-    queryFn: async (): Promise<XBriefDocument | null> => {
-      if (!workspace?.issueId) return null;
-      const res = await fetch(`/api/workspaces/${workspace.issueId}/plan`);
-      if (!res.ok) return null;
-      return res.json() as Promise<XBriefDocument>;
-    },
-    enabled: !!workspace?.issueId,
   });
 
   const { data: conversationsRaw } = useQuery({
@@ -375,7 +363,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
       {workspace.kind === 'issue' && workspace.issueId && (
         <div className="border-b border-border p-3 space-y-3 shrink-0 max-h-64 overflow-y-auto" data-testid="workspace-view-issue-panels">
           <VerificationGates issueId={workspace.issueId} />
-          <XBriefViewer doc={xbriefDoc ?? null} showTabBar={false} />
+          <IssuePlanSummary issueId={workspace.issueId} />
         </div>
       )}
 

@@ -448,17 +448,29 @@ for it — it never changes which one is selected.
 5. **Work agent** works through tasks in DAG dependency order (`pan task next <issue>`). Item/subItem status updates are written to `.pan/continues/<ISSUE>.xbrief.json`. `readWorkspacePlan()` returns a merged view with current statuses.
 6. **Verification gate** checks all child items with `metadata.kind: "acceptance_criterion"` are `completed` before allowing review.
 7. **Merge** lands the spec and continue file on main; it does not change `plan.status`. `pan scope complete` sets `completed` by hand.
-8. **Dashboard** renders the plan via the Directive Flow (DAG visualization) and xBRIEF viewer (List/DAG/Raw JSON tabs).
+8. **Dashboard** shows the plan in the document viewer, with the live statuses from the continue file beside it ([Dashboard viewer](#dashboard-viewer)).
 
 ### Dashboard viewer
 
-The dashboard exposes the same xBRIEF through three entry points:
+The dashboard shows an issue's plan in the document viewer, the same one that `npx @overdeck/xbrief` uses (PAN-7198). Every entry point reads `GET /api/workspaces/<id>/plan`:
 
-- The kanban issue-card and InspectorPanel xBRIEF buttons open `XBriefDialog`.
-- The project-tree issue row's xBRIEF resource chip opens `XBriefFullscreen`.
-- The Plan tab's Map view (`DrawerPlanPanel`), in the drawer and the Stage tab, opens the `XBriefFullscreen` instance.
+| Entry point | Component | What it does |
+| --- | --- | --- |
+| Plan tab, Map view, in the drawer and the Stage tab | `DrawerPlanPanel` → `IssuePlanPanel` | Reads the plan and opens on the dependency map |
+| Stage plan pane | `XBriefTab` → `IssuePlanPanel` | Reads the plan and opens on the overview |
+| Full-screen button, the Kanban feature card's xBRIEF action, the project tree's xBRIEF chip, **Open plan** on the workspace page | `XBriefFullscreen` | Edits a copy of the plan |
+| **Open in its own window** in the Plan tab or in full screen | `PlanWindowPage` | Reads the plan, or edits a copy, in a separate browser window (PAN-7200) |
+| Workspace page | `IssuePlanSummary` | Shows the title and the progress line |
 
-`XBriefFullscreen` is mounted once in `App.tsx` and selected through `xbriefViewerIssueId` in the dashboard store. It reads the merged plan through `useWorkspacePlanQuery` and keeps the List, DAG, and Raw view switcher in the full-screen header. Entry points set the issue ID; they do not create new query keys, routes, or issue-view inventory sections.
+`IssuePlanDocument` is the one host that puts the viewer on an issue's plan. `XBriefFullscreen` is mounted once in `App.tsx`; an entry point calls `openXbriefViewer(issueId)` and adds no query key or route of its own.
+
+**Live statuses travel beside the document.** The spec always says `pending`, and the viewer's validator refuses `in_progress`. So `GET …/plan?source=file` returns the file's own text as `source`, a `statuses` map by item and criterion ID, and `criticalPath`. An export never contains a live status. `useWorkspacePlanFileQuery` refreshes every 5 seconds while the issue's agent is live, else every 30, and the viewer shows the change on the page the user is on.
+
+**An edit is a draft, not a change to the spec.** A finalized spec must not change: the `plan-integrity` check fails a branch whose spec did. Full screen keeps its edits in `planDrafts.ts` under one key per issue, so the Plan tab shows them too, with **Discard edits**. **Export copy** saves them as a file. To change the plan itself, plan the issue again. The inspection policy is the exception. The viewer saves it at once through `PATCH …/plan/inspection-policy`, which writes only that field and the two `updated` stamps.
+
+**A plan that is only on the remote default branch** is read from there, because the main checkout can lag behind it. `readOriginPlan` in `src/lib/xbrief/origin-plans.ts` uses `git show` and never fetches. The answer carries `originOnly: true`, and such a plan cannot be written.
+
+**Without a plan**, the tab says why (the `plan` field of the derived issue state, see [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)) and shows the brief the agent worked from, or else the issue's description.
 
 ### Plan Resolution (PAN-1124: single-spec-on-main)
 

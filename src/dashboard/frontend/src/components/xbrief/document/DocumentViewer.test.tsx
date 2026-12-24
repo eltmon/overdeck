@@ -24,7 +24,7 @@ const page = () => document.body.textContent ?? '';
 /** The text of every page of the open document: overview, decisions, map, and each item at any depth. */
 function readEverything(): string {
   const seen: string[] = [];
-  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/]) {
+  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
     click(name);
     seen.push(page());
   }
@@ -66,6 +66,15 @@ describe('DocumentViewer', () => {
       .filter(([, value]) => value !== '' && !text.includes(String(value)) && !text.includes(human(value)))
       .map(([path, value]) => `${path} = ${String(value)}`);
     expect(missing).toEqual([]);
+  });
+
+  it('shows no row for a field the plan does not have', () => {
+    show(plan({ author: 'agent:x' }), { readOnly: true });
+    expect(page()).toContain('agent:x');
+    expect(document.querySelectorAll('main .fold dt')).toHaveLength(0);
+    cleanup();
+    show(plan({ uid: 'f47ac10b', sequence: 3 }), { readOnly: true });
+    expect([...document.querySelectorAll('main .fold dt')].map((label) => label.textContent)).toEqual(['Uid', 'Sequence']);
   });
 
   it('keeps markup, scripts and links in a document inert', () => {
@@ -184,6 +193,230 @@ describe('DocumentViewer', () => {
     expect(onDraft.mock.lastCall![0]).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review & save' })).toBeNull();
   });
+
+  describe('live statuses and following the plan', () => {
+    const criterion = (id: string, over: Json = {}) => item(id, { metadata: { kind: 'acceptance_criterion' }, ...over });
+    const two = (over: Json = {}) => plan({
+      items: [item('a', { priority: 'high', metadata: { difficulty: 'medium' }, items: [criterion('a.1'), criterion('a.2')] }), item('b', over)],
+      edges: [{ from: 'a', to: 'b', type: 'blocks' }],
+    });
+    const viewer = (props: Json) => (
+      <DocumentViewer initial={props['initial']} filename="p.json" modeLabel="Test" {...props} />
+    );
+    const row = (n: number) => document.querySelectorAll<HTMLElement>('nav .item')[n]!;
+    const heading = () => document.querySelector('main h1')?.textContent;
+
+    it('shows the live status on the item page and in the list, with the criteria count', () => {
+      show(two(), { readOnly: true, statuses: { a: 'in_progress', 'a.1': 'completed', 'a.2': 'failed', b: 'cancelled' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('In progress');
+      expect(document.querySelector('main .state .mark')).toHaveClass('in_progress', 'lucide-circle-dot');
+      expect(row(0).querySelector('.mark')).toHaveClass('in_progress', 'lucide-circle-dot');
+      expect(row(0)).toHaveTextContent('1/2');
+      expect(row(0)).toHaveAttribute('title', 'Title a · In progress · high · medium');
+      expect([...document.querySelectorAll('.criterion .mark')].map((mark) => mark.classList.contains('lucide-circle-alert'))).toEqual([false, true]);
+      expect(row(1).querySelector('.mark')).toHaveClass('lucide-circle-slash');
+      expect(row(1)).toHaveAttribute('title', 'Title b · Cancelled');
+    });
+
+    it('rolls the live statuses of the children up into an auto container', () => {
+      const doc = plan({ items: [item('g', { type: 'group', status: 'auto', items: [item('g.1'), item('g.2')] })] });
+      show(doc, { statuses: { 'g.1': 'in_progress', 'g.2': 'completed' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('Auto · Running');
+    });
+
+    it('shows a status that the draft changed instead of the live one, and never exports the live one', () => {
+      const initial = two();
+      const draft = two();
+      draft['plan'].items[0].status = 'blocked';
+      const onDraft = vi.fn();
+      show(initial, { draft, onDraft, statuses: { a: 'completed', b: 'completed' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('Blocked');
+      expect(row(1).querySelector('.mark')).toHaveClass('completed');
+      expect(JSON.stringify(onDraft.mock.lastCall![0])).not.toContain('completed');
+    });
+
+    it('follows a new document on the page, item, search and zoom the user is on', () => {
+      const view = render(viewer({ initial: two(), readOnly: true, follow: true }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'b' } });
+      click(/^Dependency map/);
+      fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '0.4' } });
+      fireEvent.click(row(row(0).textContent!.includes('Title b') ? 0 : 1));
+      expect(heading()).toBe('Title b');
+
+      view.rerender(viewer({ initial: two({ title: 'New b' }), readOnly: true, follow: true }));
+      expect(heading()).toBe('New b');
+      expect(screen.getByRole('searchbox')).toHaveValue('b');
+      click(/^Dependency map/);
+      expect(screen.getByLabelText('Zoom')).toHaveValue('0.4');
+      view.rerender(viewer({ initial: two({ title: 'Newer b' }), readOnly: true, follow: true }));
+      expect(document.querySelector('.mapwrap')).toHaveTextContent('Newer b');
+    });
+
+    it('shows a new draft in a followed reader, and the overview when the selected item is gone', () => {
+      const initial = two();
+      const view = render(viewer({ initial, readOnly: true, follow: true }));
+      fireEvent.click(row(1));
+      view.rerender(viewer({ initial, draft: two({ title: 'Edited b' }), readOnly: true, follow: true }));
+      expect(heading()).toBe('Edited b');
+      view.rerender(viewer({ initial, draft: plan({ title: 'Short plan', items: [item('a')] }), readOnly: true, follow: true }));
+      expect(heading()).toBe('Short plan');
+    });
+
+    it('keeps the unsaved edits of an editor that follows, and follows while there are none', () => {
+      const onDraft = vi.fn();
+      const props = { follow: true, onDraft };
+      const view = render(viewer({ initial: two(), ...props }));
+      view.rerender(viewer({ initial: plan({ items: [item('a', { title: 'From disk' })] }), ...props }));
+      expect(heading()).toBe('From disk');
+      click('Edit item');
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+      click('Apply changes');
+      view.rerender(viewer({ initial: two(), ...props }));
+      expect(heading()).toBe('Mine');
+    });
+
+    it('has no way to open another file over a followed plan', () => {
+      show(two(), { readOnly: true, follow: true });
+      expect(screen.queryByRole('button', { name: 'Open file' })).toBeNull();
+      cleanup();
+      show(two(), { readOnly: true });
+      expect(screen.getByRole('button', { name: 'Open file' })).toBeInTheDocument();
+    });
+
+    it('closes without asking when the host keeps the draft', () => {
+      const ask = vi.fn(() => false);
+      vi.stubGlobal('confirm', ask);
+      const onClose = vi.fn();
+      const draft = two({ title: 'Mine' });
+      show(two(), { draft, onClose, keepsDraft: true });
+      click('Close document');
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      cleanup();
+      show(two(), { draft, onClose });
+      click('Close document');
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+    });
+
+    it('opens on the page the host names', () => {
+      show(two(), { initialPage: 'map' });
+      expect(heading()).toBeUndefined();
+      expect(document.querySelector('.mapwrap')).toBeInTheDocument();
+      cleanup();
+      show(two(), { initialPage: 'plan' });
+      expect(heading()).toBe('Plan');
+    });
+  });
+
+  describe('the dependency map', () => {
+    const boxes = () => [...document.querySelectorAll('[data-node-id]')];
+    const criterion = (id: string) => item(id, { metadata: { kind: 'acceptance_criterion' } });
+
+    it('paints each box by its status', () => {
+      const status: Record<string, string> = {
+        draft: 'waiting', proposed: 'waiting', approved: 'waiting', pending: 'waiting', cancelled: 'waiting',
+        completed: 'done', running: 'in-progress', in_progress: 'in-progress', blocked: 'blocked', failed: 'blocked',
+      };
+      const names = Object.keys(status);
+      show(plan({ items: names.map((name) => item(name)) }), {
+        initialPage: 'map', readOnly: true, statuses: Object.fromEntries(names.map((name) => [name, name])),
+      });
+      expect(Object.fromEntries(boxes().map((box) => [box.getAttribute('data-node-id'), box.getAttribute('data-status')]))).toEqual(status);
+    });
+
+    it('says who or how hard an item is and how many checks it has, and marks a cancelled one', () => {
+      const checks = [criterion('a.1'), criterion('a.2'), criterion('a.3')];
+      show(plan({
+        items: [
+          item('a', { metadata: { difficulty: 'medium', kind: 'docs' }, items: checks }),
+          item('b', { status: 'cancelled', metadata: { kind: 'docs' }, items: [criterion('b.1')] }),
+          item('an-id-with-twenty-characters', { metadata: { model: 'claude-opus' } }),
+        ],
+      }), { initialPage: 'map' });
+      const lines = boxes().map((box) => box.querySelector('span')?.textContent);
+      expect(lines).toEqual(['a · medium · 3 checks', 'b · docs · 1 check', 'an-id-with-twenty-characters · claude-opus']);
+      expect(boxes()[1]).toHaveTextContent('Title b (cancelled)');
+    });
+
+    it('explains the colors', () => {
+      show(plan({ items: [item('a')] }), { initialPage: 'map' });
+      expect([...document.querySelectorAll('.legend > span')].map((entry) => entry.textContent)).toEqual([
+        'done', 'happening now', 'waiting its turn', 'needs attention',
+      ]);
+    });
+  });
+
+  describe('readiness and progress', () => {
+    const four = () => plan({
+      items: [item('done'), item('running'), item('ready'), item('waiting')],
+      edges: [{ from: 'running', to: 'waiting', type: 'blocks' }],
+    });
+
+    it('shows how far the plan is on the overview and the map, only with live statuses', () => {
+      show(four(), { initialPage: 'plan', statuses: { done: 'completed', running: 'in_progress' } });
+      const progress = () => screen.getByRole('group', { name: 'Plan progress' });
+      for (const text of ['1 of 4 items complete', '1 happening now', '1 ready', '1 waiting on edges', '2 execution lanes']) {
+        expect(progress()).toHaveTextContent(text);
+      }
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+      click(/^Dependency map/);
+      expect(progress()).toBeInTheDocument();
+      cleanup();
+      show(four(), { initialPage: 'plan' });
+      expect(screen.queryByRole('group', { name: 'Plan progress' })).toBeNull();
+    });
+
+    it('shows waves, overlapping files, conflict groups and the critical path, and opens an item', () => {
+      const scoped = (id: string, file: string) => item(id, { metadata: { files_scope: [file], files_scope_confidence: 'high' } });
+      show(plan({
+        items: [scoped('a', 'src/shared.ts'), scoped('b', 'src/shared.ts'), scoped('c', 'src/c.ts')],
+        edges: [{ from: 'a', to: 'c', type: 'blocks' }],
+      }), { initialPage: 'readiness', criticalPath: ['a', 'c'] });
+      const rows = () => [...document.querySelectorAll('.readyrow')].map((row) => row.textContent);
+      expect(rows()).toEqual(['a → c', 'wave 0ab', 'wave 1c', 'a + bfile overlap']);
+      expect(screen.getByRole('row', { name: 'a / b src/shared.ts' })).toBeInTheDocument();
+      fireEvent.click(within(document.querySelectorAll<HTMLElement>('.readyrow')[2]!).getByRole('button', { name: 'c' }));
+      expect(document.querySelector('main h1')).toHaveTextContent('Title c');
+    });
+
+    it('needs neither edges nor IDs', () => {
+      show(plan({ items: [{ title: 'First', status: 'pending' }, item('b')] }), { initialPage: 'readiness' });
+      expect(document.querySelector('.readyrow')).toHaveTextContent('wave 0Item 1b');
+      expect(page()).toContain('No conflict groups.');
+      expect(page()).not.toContain('Critical path');
+      click('Item 1');
+      expect(document.querySelector('main h1')).toHaveTextContent('First');
+    });
+  });
+
+  describe('the inspection policy', () => {
+    const policy = () => screen.getByRole('combobox', { name: 'Inspection policy' });
+
+    it('changes at once in a read-only plan, without a draft edit', () => {
+      const onChange = vi.fn();
+      const onDraft = vi.fn();
+      show(plan(), { readOnly: true, onDraft, inspection: { value: 'auto', disabled: false, onChange } });
+      expect(policy()).toBeEnabled();
+      expect(policy()).toHaveValue('auto');
+      fireEvent.change(policy(), { target: { value: 'never' } });
+      expect(onChange).toHaveBeenCalledWith('never');
+      expect(onDraft).not.toHaveBeenCalled();
+    });
+
+    it('says why it cannot change, and shows the policy once', () => {
+      const doc = plan({}, { inspectionPolicy: 'deep' });
+      show(doc, { readOnly: true, inspection: { value: 'deep', disabled: true, note: 'Discard your edits first', onChange: vi.fn() } });
+      expect(policy()).toBeDisabled();
+      expect(page()).toContain('Discard your edits first');
+      expect(page().match(/Inspection policy/gi)).toHaveLength(1);
+      cleanup();
+      show(doc, { readOnly: true });
+      expect(screen.queryByRole('combobox', { name: 'Inspection policy' })).toBeNull();
+      expect(page()).toContain('Inspection Policy');
+    });
+  });
 });
 
 describe('the dependency map', () => {
@@ -292,18 +525,19 @@ describe('the dependency map', () => {
   });
 
   it('shows an id only where it fits its box', () => {
-    show(plan({ items: [item('thirteen-char'), item('fourteen-chars')] }));
+    const long = 'an-id-with-twenty-characters';
+    show(plan({ items: [item('short-id'), item(long)] }));
     click(/^Dependency map/);
-    expect(box('fourteen-chars').textContent).toContain('fourteen-chars · waiting');
+    expect(box(long).querySelector('span')).toHaveTextContent(long);
     click('Left to right');
-    expect(box('thirteen-char').textContent).toContain('thirteen-char · waiting');
-    expect(box('fourteen-chars').textContent).not.toContain('fourteen-chars ·');
+    const line = (id: string) => [...box(id).querySelectorAll('text')].at(-1)!.textContent;
+    expect([line('short-id'), line(long)]).toEqual(['short-id', '']);
   });
 
   it('opens an item that has no id', () => {
     show(plan({ items: [item('a'), { title: 'Nameless', status: 'running' }] }));
     click(/^Dependency map/);
-    expect(box('@1').textContent).toBe('Nameless ●happening now');
+    expect(box('@1').textContent).toBe('Nameless ●');
     fireEvent.click(box('@1'));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nameless');
   });
@@ -367,7 +601,7 @@ describe('the place of the viewer', () => {
   });
 
   it('follows the document of a read-only host and stays on its item', () => {
-    const props = { filename: 'plan.json', modeLabel: 'Test', readOnly: true, place: { page: 'item' as const, path: second, zoom: 'fit' as const } };
+    const props = { filename: 'plan.json', modeLabel: 'Test', readOnly: true, follow: true, place: { page: 'item' as const, path: second, zoom: 'fit' as const } };
     const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
     expect(document.querySelector('.state')).toHaveTextContent('Pending');
     rerender(<DocumentViewer {...props} initial={two({ status: 'running', title: 'Renamed' })} />);

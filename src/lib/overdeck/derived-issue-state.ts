@@ -57,7 +57,7 @@
 
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -79,6 +79,7 @@ import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
 import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
 export { specExistsFor };
@@ -204,6 +205,8 @@ export interface IssueStateFacts {
   readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
+  /** PAN-7198: what the loaders' search for a plan found (`derived-plan-fact.ts`). */
+  readonly planEvidence?: PlanEvidence;
 }
 
 // ─── the pure function ───────────────────────────────────────────────────────
@@ -300,6 +303,8 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
     state,
   };
   if (state === 'merged' && facts.ticket) derived.ticket = facts.ticket;
+  const plan = derivePlanFact(facts, state);
+  if (plan) derived.plan = plan;
   if (attention) derived.attention = attention;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
   // PAN-7130: present only when a live pane carries this issue's token.
@@ -703,6 +708,11 @@ function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): 
   return verificationDeferralNeedsYou(readPipelineJournal(externalCheckoutOf(issueId)?.path ?? join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
 }
 
+/** PAN-7198: the issue has a PR, a live pane, commits of its own, or a closed ticket. */
+function isPastPlanning(facts: { pr: unknown; panes: readonly BackendPane[]; branch: DerivedBranchState | null; issue: TrackerIssueFacts | null }): boolean {
+  return Boolean(facts.pr) || facts.panes.some(isLive) || (facts.branch?.aheadOfMain ?? 0) > 0 || facts.issue?.open === false;
+}
+
 /**
  * The single async loader: one pass over the owners, producing the snapshot
  * `deriveIssueState` reads. Every IO is injectable so tests stay offline.
@@ -745,13 +755,22 @@ export async function loadIssueStateFacts(
     })
     : undefined;
 
+  const specExists = specExistsFor(issueId, projectPath);
+  // PAN-7198: without a registered project there is no place to look for a plan.
+  const planEvidence = project ? await planEvidenceFor(issueId, projectPath, {
+    specExists,
+    hasWorkspaceDir: await access(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)).then(() => true, () => false),
+    pastPlanning: isPastPlanning({ pr, panes, branch, issue }),
+  }, () => readRecordedPlans(projectPath)) : undefined;
+
   const facts: IssueStateFacts = {
     issueId: issueId.toUpperCase(),
     // No tracker answer is `null` — unknown — and never a silent "open".
     issueOpen: issue ? issue.open : null,
     labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
     parkedListed: parkedListedIn(issueId, projectPath),
-    specExists: specExistsFor(issueId, projectPath),
+    specExists,
+    ...(planEvidence ? { planEvidence } : {}),
     panes,
     prMerged: pr?.merged ?? false,
     apiError,
@@ -887,6 +906,9 @@ export async function loadIssueStatesForProject(
   // PAN-4605: one `git worktree list` per batch, and only if an issue qualifies.
   let worktreesPromise: Promise<string> | null = null;
   const listWorktrees = (): Promise<string> => (worktreesPromise ??= gitWorktreeList(projectPath));
+  // PAN-7198: one listing of the recorded plans per batch, and only if an issue needs it.
+  let recordedPlansPromise: Promise<RecordedPlanLookup> | null = null;
+  const recordedPlans = (): Promise<RecordedPlanLookup> => (recordedPlansPromise ??= readRecordedPlans(projectPath));
   const out = new Map<string, DerivedIssueState>();
 
   // PAN-3969: the default branch read is one batched `for-each-ref` listing
@@ -942,12 +964,16 @@ export async function loadIssueStatesForProject(
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
     const specExists = promotedSpecIssues.has(issueId)
       || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
+    const planEvidence = await planEvidenceFor(issueId, projectPath, {
+      specExists, hasWorkspaceDir, pastPlanning: isPastPlanning({ pr, panes: issuePanes, branch, issue }),
+    }, recordedPlans);
     const facts: IssueStateFacts = {
       issueId,
       issueOpen: issue ? issue.open : null,
       labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
       parkedListed: issueMatchesParkedText(issueId, parkedText),
       specExists,
+      ...(planEvidence ? { planEvidence } : {}),
       panes: issuePanes,
       prMerged: pr?.merged ?? false,
       apiError: false,

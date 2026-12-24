@@ -455,9 +455,13 @@ describe('a plan window (PAN-7200)', () => {
 
   describe('of an issue', () => {
     const live = { issue: 'PAN-1', view: 'live' };
-    const planWith = (status: string) => ({
-      xBRIEFInfo: { version: '0.8' },
-      plan: { title: 'Plan', status: 'running', items: [{ id: 'a', title: 'Title a', status }] },
+    const planWith = (live: string, status = 'pending') => ({
+      source: JSON.stringify({
+        xBRIEFInfo: { version: '0.8' },
+        plan: { title: 'Plan', status: 'running', items: [{ id: 'a', title: 'Title a', status }] },
+      }),
+      statuses: { a: live },
+      criticalPath: [],
     });
     let client: QueryClient;
     const showIssue = (plan: unknown) => {
@@ -477,18 +481,19 @@ describe('a plan window (PAN-7200)', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     it('shows the live plan read only and follows a refetch', async () => {
-      let answer = planWith('planned');
+      let answer = planWith('pending');
       vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer)));
       showIssue(live);
-      const root = await viewerNamed('PAN-1 xBRIEF viewer');
+      const root = await viewerNamed('PAN-1 plan');
       const viewer = within(root as unknown as HTMLElement);
+      fireEvent.click(root.querySelector('nav .item')!);
       expect(root.querySelector('.state')).toHaveTextContent('Pending');
-      expect(viewer.getByText('Read only · live plan')).toBeInTheDocument();
+      expect(viewer.getByText('Plan of PAN-1')).toBeInTheDocument();
       expect(viewer.queryAllByRole('button', { name: /^(Edit|Add|Manage|Organize)/ })).toHaveLength(0);
       expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
       answer = planWith('in_progress');
       await act(() => client.refetchQueries());
-      await waitFor(() => expect(root.querySelector('.state')).toHaveTextContent('Running'));
+      await waitFor(() => expect(root.querySelector('.state')).toHaveTextContent('In progress'));
     });
 
     it('says why there is nothing to show', async () => {
@@ -496,9 +501,9 @@ describe('a plan window (PAN-7200)', () => {
       showIssue(live);
       expect(await screen.findByText('This issue has no plan.')).toBeInTheDocument();
       cleanup();
-      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('someday'))));
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('pending', 'someday'))));
       showIssue(live);
-      expect(await screen.findByText(/^This plan can’t be shown: .*must be one of/)).toBeInTheDocument();
+      expect(await screen.findByText(/isn’t a valid xBRIEF plan: .*must be one of/)).toBeInTheDocument();
       cleanup();
       vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
       showIssue(live);
@@ -506,11 +511,11 @@ describe('a plan window (PAN-7200)', () => {
     });
 
     it('edits a copy without a close or window button', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ source: JSON.stringify(planWith('pending')) })));
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('pending'))));
       showIssue({ issue: 'PAN-1', view: 'copy' });
       const viewer = within((await viewerNamed('PAN-1 xBRIEF editor')) as unknown as HTMLElement);
-      expect(viewer.getByText('Editing a copy')).toBeInTheDocument();
-      expect(viewer.getByRole('button', { name: 'Edit item' })).toBeInTheDocument();
+      expect(viewer.getByText(/^Editing a copy/)).toBeInTheDocument();
+      expect(viewer.getByRole('button', { name: 'Add work item' })).toBeInTheDocument();
       expect(viewer.queryByRole('button', { name: 'Close document' })).toBeNull();
       expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
     });

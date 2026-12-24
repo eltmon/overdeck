@@ -164,6 +164,9 @@ export function validateOriginHeaders(
     // cross-site request without a CORS preflight the server does not grant,
     // and the remote request gate has already authenticated the token.
     if (hasAccessTokenBearer(headers)) return { ok: true };
+    // PAN-6087: the CLI (`callDashboard`) sends the internal token and no Origin. As with the
+    // bearer above, a cross-site page cannot attach the header without a preflight.
+    if (hasInternalToken(headers)) return { ok: true };
     return { ok: false, error: 'Missing origin' };
   }
 

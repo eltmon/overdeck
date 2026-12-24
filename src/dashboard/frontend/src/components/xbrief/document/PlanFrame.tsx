@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme } from '../../../hooks/useTheme';
-import palette from '../../../themes/blueprint.css?raw';
+import theme from './dashboard-theme.css?raw';
 import css from './style.css?raw';
 
 function isEditable(target: EventTarget | undefined): boolean {
@@ -10,14 +9,13 @@ function isEditable(target: EventTarget | undefined): boolean {
 
 /**
  * The document viewer's home in the dashboard: a shadow root that keeps the
- * document palette local. The palette follows the dashboard's light or dark
- * mode through the class `dark` on `#app`. `overlay` covers the window as a
+ * viewer's rules local. Its colors and type follow the dashboard's theme and mode
+ * through `dashboard-theme.css` (PAN-7198). `overlay` covers the window as a
  * dialog; without it the frame fills its parent.
  */
 export function PlanFrame({ label, overlay = false, children }: { label: string; overlay?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<ShadowRoot | null>(null);
-  const dark = useTheme((s) => s.resolvedTheme === 'dark');
   useEffect(() => {
     const el = host.current!;
     setRoot(el.shadowRoot ?? el.attachShadow({ mode: 'open' }));
@@ -42,10 +40,9 @@ export function PlanFrame({ label, overlay = false, children }: { label: string;
       {root &&
         createPortal(
           <>
-            <style>{palette + css}</style>
-            <div id="app" data-theme="blueprint" className={dark ? 'dark' : undefined}>
-              {children}
-            </div>
+            <style>{css}</style>
+            <style>{theme}</style>
+            <div id="app">{children}</div>
           </>,
           root,
         )}

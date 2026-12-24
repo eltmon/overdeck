@@ -41,14 +41,18 @@ import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
 import { readDirection, saveDirection } from './mapView.js';
-// The status shown for an item. A container marked `auto` takes its children's.
-const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
+import { statusReader } from './liveStatus.ts';
+import { PlanProgress } from './PlanProgress.tsx';
+import { buildReadinessVerdict, summarizePlan } from './readiness.ts';
+import { ReadinessPage } from './ReadinessPage.tsx';
 // One array for every plan without links, so the map does not center again on each render.
 const NO_EDGES = [];
 const ZOOMS = [0.22, 0.4, 0.72, 1, 1.35];
 const FIRST_ITEM = ['plan', 'items', '0'];
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
+// `statuses` are live, by ID, and never part of the document. With `follow`, the host passes a new
+// `initial` when the plan changed, and the same object while it did not.
 export function DocumentViewer({
   initial,
   draft = initial,
@@ -62,13 +66,24 @@ export function DocumentViewer({
   onOpenWindow,
   place,
   modeLabel,
+  statuses,
+  criticalPath,
+  rich,
+  inspection,
+  initialPage = 'item',
+  follow = false,
+  keepsDraft = false,
 }) {
   // A place comes from an address, so its item may be gone. The other pages do not need it.
   const placed = place && at(draft, place.path) ? place.path : null;
   const [doc, set] = useState(draft),
     [base, load] = useState(copy ? copy.base : initial),
     [page, view] = useState(
-      place && (placed || place.page !== 'item') ? place.page : initial.plan.items.length ? 'item' : 'plan',
+      place && (placed || place.page !== 'item')
+        ? place.page
+        : initialPage === 'item' && !initial.plan.items.length
+          ? 'plan'
+          : initialPage,
     ),
     [path, select] = useState(placed ?? FIRST_ITEM),
     [q, query] = useState(''),
@@ -80,13 +95,31 @@ export function DocumentViewer({
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
-  // A read-only viewer follows its host's document and stays where it is.
-  const [source, follow] = useState(initial);
-  if (locked && opened === null && doc === base && initial !== source) {
-    follow(initial);
-    set(initial);
-    load(initial);
+  if (follow && !opened) {
+    // A reader shows exactly what the host passes. An editor keeps unsaved edits.
+    const stale = locked ? doc !== draft || base !== initial : doc === base && base !== initial;
+    if (stale) {
+      set(draft);
+      load(initial);
+      setUndo([]);
+      if (!at(draft, path)) {
+        select(FIRST_ITEM);
+        if (page === 'item') view('plan');
+      }
+    }
   }
+  const statusOf = statusReader(base, opened ? undefined : statuses);
+  // The status shown for an item. A container marked `auto` takes its children's.
+  const stateOf = (t) => {
+    const own = statusOf(t);
+    if (own !== 'auto') return own;
+    const children = kids(t).map((c) => ({ status: stateOf(c) === 'in_progress' ? 'running' : stateOf(c) }));
+    return rollup({ items: children }) || 'auto';
+  };
+  // The host formats text. Without it, a document stays plain text.
+  const prose = (v) => (rich ? <div className="rich">{rich.text(txt(v) ?? '')}</div> : <p>{txt(v)}</p>);
+  // The host saves the policy at once. It is not part of the draft, and not of another opened file.
+  const policy = opened ? undefined : inspection;
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
@@ -129,12 +162,17 @@ export function DocumentViewer({
     rail.current?.scrollTo(0, 0);
   }
   const jump = (i) => go('item', ['plan', 'items', String(i)]);
+  // An item without an ID goes by its position, `@0`.
   const target = (id) => {
-    if (index.has(id)) go('item', index.get(id));
+    if (id.startsWith('@')) jump(+id.slice(1));
+    else if (index.has(id)) go('item', index.get(id));
   };
   useEffect(() => {
-    if (main.current && !q && page === 'item')
-      main.current.getRootNode().querySelector('.item.selected')?.scrollIntoView({ block: 'center' });
+    if (!main.current || q || page !== 'item') return;
+    const row = main.current.getRootNode().querySelector('.item.selected');
+    const box = row?.closest('.list');
+    // Not `scrollIntoView`, which would scroll the page around the viewer too.
+    if (box) box.scrollTop = row.offsetTop - box.offsetTop - (box.clientHeight - row.offsetHeight) / 2;
   }, [idx, page, drawer, filter]);
   useEffect(() => {
     function keys(e) {
@@ -148,7 +186,7 @@ export function DocumentViewer({
         // Handled here, so the page behind the viewer must not close as well.
         e.stopPropagation();
         if (drawer) menu(false);
-        else if (!modified || confirm('Discard draft edits?')) onClose();
+        else close();
       }
     }
     // In the dashboard, keys pressed outside the viewer belong to other panes.
@@ -165,6 +203,9 @@ export function DocumentViewer({
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
   }, [modified]);
+  function close() {
+    if (keepsDraft || !modified || confirm('Discard draft edits?')) onClose();
+  }
   function apply(d, remember = true) {
     if (remember) setUndo((old) => [...old.slice(-29), doc]);
 
@@ -283,6 +324,9 @@ export function DocumentViewer({
       {n != null && <small>{n}</small>}
     </button>
   );
+  const progress = statuses && !opened && (
+    <PlanProgress className="progress" summary={summarizePlan(doc, stateOf)} />
+  );
   const act = t?.narrative || {},
     ac = kids(t).filter((c) => c.metadata?.kind === 'acceptance_criterion');
   function criterion(a) {
@@ -323,13 +367,14 @@ export function DocumentViewer({
         <div className="meta">
           {items.length} work items · {countAC(p)} criteria · {edges.length} relationships
         </div>
+        {progress}
         {Object.entries(p.narratives || {}).map(([k, v]) => (
           <section key={k}>
             <h2>
               {human(k)}
               {pen(k, [[['plan', 'narratives'], [k]]])}
             </h2>
-            <p>{txt(v)}</p>
+            {prose(v)}
           </section>
         ))}
         {pen('plan narratives', [[['plan', 'narratives']]], 'Manage narratives')}
@@ -343,7 +388,12 @@ export function DocumentViewer({
           >
             {[...list(p.references), ...list(p.uris)].map((r, i) => (
               <div key={i}>
-                <strong>{txt(r.label || r.title || r.type)}</strong> {txt(r.uri || r)}
+                <strong>
+                  {rich && r.uri
+                    ? rich.link(txt(r.uri), txt(r.label || r.title || r.uri))
+                    : txt(r.label || r.title || r.type)}
+                </strong>{' '}
+                {txt(r.uri || r)}
                 {typeof r === 'object' && (
                   <details>
                     <summary>Reference details</summary>
@@ -446,8 +496,8 @@ export function DocumentViewer({
           <code>{t.id || 'Item ' + (idx + 1)}</code>
           <span className="state">
             <Mark s={stateOf(t)} />
-            {t.status === 'auto' && 'Auto · '}
-            {t.status === 'auto' ? human(rollup(t) || 'mixed') : human(t.status)}
+            {statusOf(t) === 'auto' && 'Auto · '}
+            {human(stateOf(t) === 'auto' ? 'mixed' : stateOf(t))}
           </span>
           <b />
           {pen(
@@ -464,7 +514,7 @@ export function DocumentViewer({
           <GitBranch />
           Work details & dependencies ({prev.length + next.length})<ArrowDown />
         </button>
-        {t.summary && <p>{txt(t.summary)}</p>}
+        {t.summary && prose(t.summary)}
         {Object.entries(act).map(([k, v]) => (
           <section className="action" key={k}>
             <h2>
@@ -481,7 +531,7 @@ export function DocumentViewer({
                 </button>
               )}
             </h2>
-            <p>{txt(v)}</p>
+            {prose(v)}
           </section>
         ))}
         {!Object.keys(act).length &&
@@ -690,21 +740,19 @@ export function DocumentViewer({
             <PictureInPicture2 />
           </button>
         )}
-        <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
-          <FolderOpen />
-          <span>Open file</span>
-        </button>
+        {/* Another file opened over a followed plan would hide the plan with no way back. */}
+        {!(follow && locked) && (
+          <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
+            <FolderOpen />
+            <span>Open file</span>
+          </button>
+        )}
         <button className="export" aria-label="Export copy" onClick={download}>
           <Download />
           <span>Export copy</span>
         </button>
         {onClose && (
-          <button
-            aria-label="Close document"
-            onClick={() => {
-              if (!modified || confirm('Discard draft edits?')) onClose();
-            }}
-          >
+          <button aria-label="Close document" onClick={close}>
             <X />
           </button>
         )}
@@ -724,6 +772,7 @@ export function DocumentViewer({
             {nav('plan', 'Plan overview', BookOpen)}
             {nav('decisions', 'Decisions', Milestone, list(p.autoDecisions).length)}
             {nav('map', 'Dependency map', Network, edges.length)}
+            {nav('readiness', 'Readiness', ListChecks)}
           </div>
           <div className="listhead">
             <h2>
@@ -769,20 +818,30 @@ export function DocumentViewer({
             )}
           </div>
           <div className="list">
-            {shown.map(({ item: i, position }) => (
-              <button
-                key={position}
-                onClick={() => jump(position)}
-                className={'item ' + (selected && idx === position ? 'selected' : '')}
-                title={i.title}
-              >
-                <span className="num">{String(position + 1).padStart(2, '0')}</span>
-                <span>
-                  <strong>{i.id || txt(i.type) || 'Work item'}</strong>
-                  <span>{i.title}</span>
-                </span>
-              </button>
-            ))}
+            {shown.map(({ item: i, position }) => {
+              const checks = kids(i).filter((c) => c.metadata?.kind === 'acceptance_criterion');
+              const state = stateOf(i);
+              return (
+                <button
+                  key={position}
+                  onClick={() => jump(position)}
+                  className={'item ' + (selected && idx === position ? 'selected' : '')}
+                  title={[i.title, human(state), i.priority, i.metadata?.difficulty].filter(Boolean).join(' · ')}
+                >
+                  <span className="num">{String(position + 1).padStart(2, '0')}</span>
+                  <span>
+                    <strong>{i.id || txt(i.type) || 'Work item'}</strong>
+                    {checks.length > 0 && (
+                      <small title="Criteria completed">
+                        {checks.filter((c) => stateOf(c) === 'completed').length}/{checks.length}
+                      </small>
+                    )}
+                    <Mark s={state} />
+                    <span>{i.title}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <button className="source" onClick={() => edit({ title: 'Document source', raw: true })}>
             <FileJson2 />
@@ -800,7 +859,9 @@ export function DocumentViewer({
                 ? 'Dependency map'
                 : page === 'decisions'
                   ? 'Decisions'
-                  : 'Plan overview'}
+                  : page === 'readiness'
+                    ? 'Readiness'
+                    : 'Plan overview'}
             <b />
             {selected && (
               <>
@@ -860,7 +921,7 @@ export function DocumentViewer({
                 current={items[idx]?.id}
                 zoom={zoom}
                 direction={direction}
-                onOpen={(id) => (id.startsWith('@') ? jump(+id.slice(1)) : target(id))}
+                progress={progress}
                 stateOf={stateOf}
                 pen={pen}
                 target={target}
@@ -880,7 +941,7 @@ export function DocumentViewer({
                               {txt(v?.summary ?? v)}
                               {pen('decision ' + (i + 1), [[['plan', 'autoDecisions', String(i)]]])}
                             </h2>
-                            <p>{txt(v?.rationale)}</p>
+                            {prose(v?.rationale)}
                             {v &&
                               typeof v === 'object' &&
                               Object.keys(v).some((k) => !['summary', 'rationale'].includes(k)) && (
@@ -893,6 +954,12 @@ export function DocumentViewer({
                         ))}
                         {pen('decisions', [[ip, fields.decisions]], 'Manage decisions')}
                       </>
+                    ) : page === 'readiness' ? (
+                      <ReadinessPage
+                        verdict={buildReadinessVerdict(doc, stateOf)}
+                        criticalPath={opened ? undefined : criticalPath}
+                        onOpen={target}
+                      />
                     ) : (
                       plan()
                     )}
@@ -914,7 +981,27 @@ export function DocumentViewer({
                         <b />
                         {pen('document information', [[hp]])}
                       </h2>
-                      <Data v={uid} />
+                      <Data
+                        v={uid}
+                        only={policy ? Object.keys(uid).filter((k) => k !== 'inspectionPolicy') : undefined}
+                      />
+                      {policy && (
+                        <>
+                          <label className="input">
+                            <span>Inspection policy</span>
+                            <select
+                              value={policy.value}
+                              disabled={policy.disabled}
+                              onChange={(e) => policy.onChange(e.target.value)}
+                            >
+                              {words('auto never fast deep').map((k) => (
+                                <option key={k}>{k}</option>
+                              ))}
+                            </select>
+                          </label>
+                          {policy.note && <p className="meta">{policy.note}</p>}
+                        </>
+                      )}
                       {validate(doc).map((message) => (
                         <p key={message} className="meta">
                           {message}

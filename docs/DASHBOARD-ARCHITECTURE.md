@@ -6661,18 +6661,19 @@ project root answers `409 EDIT_WORKSPACE_REQUIRED`.
 **Plan viewer (PAN-6949, PAN-7058).** The document viewer in
 `src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
 document and callbacks and does no file I/O. `packages/xbrief` bundles it for
-`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
-so page CSS does not reach it. Its layout uses container
-queries, because a pane is narrower than the window. Parsing, validation and
+`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root.
+Its layout uses container queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
 
-- **Colors (PAN-7200):** every color is a variable of
-  `src/dashboard/frontend/src/themes/blueprint.css`, which has a light and a dark
-  block. `PlanFrame` reads the file as text into the shadow root, and
-  `packages/xbrief/build.mjs` puts it before the viewer's rules. The class `dark`
-  does not cross a shadow root, so `PlanFrame` sets it on the viewer's `#app` from
-  `useTheme`, and the npx page (`app.jsx`) sets it from the system's setting. A
-  color literal in `document/style.css` would be wrong in one of the modes.
+- **Colors (PAN-7198, PAN-7200):** `style.css` names its variables `--x-*`, because
+  the dashboard's own variables inherit into the shadow root, and has no color
+  literal. `dashboard-theme.css` sets every name from the variables of the page
+  around it. In the dashboard these are the theme's, so a theme or mode change
+  reaches the viewer without a render. The npx page has no theme: its `#app` carries
+  the light and dark palette of `src/themes/blueprint.css`, which
+  `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
+  class `dark` from the system's setting. A new color needs one row in
+  `dashboard-theme.css`, and a variable in the palette when it has none.
 - **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
   the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout
   of the Backlog page's focus map in `dagRows.ts`): the map always fits the width,
@@ -6691,11 +6692,19 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   reload works, and it is no pane type: that would need a deck, docking and
   adoption for a plan that is no tab. The address is untrusted: `decodeTarget` and
   `decodePlace` accept only a plan and a place, and the server still decides which
-  files it reads. `live` shows the merged plan of
-  `GET /api/workspaces/<id>/plan` read only and follows its refetch. That plan is
-  not a valid xBRIEF, because it uses the statuses `in_progress` and `planned`;
-  `livePlan()` maps them to `running` and `pending` before the viewer sees it.
-
+  files it reads. `live` shows the issue's plan read only, with its live statuses, and
+  `copy` opens it for editing; both are `IssuePlanDocument`, like the Plan tab and
+  full screen, whose viewers open these windows.
+- **Props that only the dashboard passes:** `statuses`, `criticalPath`, `rich`
+  (Markdown and links, `planRichText.tsx`), `inspection`, `follow` (show a new
+  document in place) and `keepsDraft`. Each is optional and does nothing when it
+  is absent, so the standalone viewer stays inert: no links, images or requests.
+- **An issue's plan:** `IssuePlanPanel` and `XBriefFullscreen` read
+  `GET /api/workspaces/:issueId/plan?source=file` and share `IssuePlanDocument`
+  and one draft per issue (`issueDraftKey`). See [XBRIEF.md](XBRIEF.md#dashboard-viewer).
+- **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
+  the brief or handoff document of the issue's newest conversation. A brief reads
+  like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with

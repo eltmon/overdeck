@@ -304,6 +304,14 @@ Limitations:
 - Overdeck cannot tell a person from an agent that runs `pan start` with operator provenance.
 - Hand edits of the continue file are not prevented; review checks that stage items were completed.
 
+### Read an issue's plan
+
+Open an issue and choose **Plan**. The Map view shows the plan in the plan viewer, on its dependency map. The colors and signs show which items are done, happening now, waiting or in need of attention, and they change while an agent works. The viewer also has the plan overview with the progress, each work item with its criteria, the decisions, and a **Readiness** page: the critical path, which items can start together, and which ones touch the same files.
+
+To try out changes, choose the full-screen button. You edit a copy, and the Plan tab shows your edits until you choose **Discard edits**. **Export copy** saves them as a file. Edits never change the issue's plan, because agents work from it. To change the plan itself, plan the issue again with `pan plan <id>`. You can change the inspection policy on the plan overview at any time, and it saves at once.
+
+An issue that was started without a plan shows **Plan** with a dash instead of a check mark, and the reason as its tooltip. Its Plan tab shows the brief that the agent worked from, or the issue's description when there is no brief. "No plan is on record" means that Overdeck found none. An older issue, or one from another computer, may have had one.
+
 ### Read and edit a plan file
 
 Overdeck opens a plan file in the plan viewer from a link in a chat, from the [file explorer](/features/file-explorer#xbrief-plans), and with [`pan open <file>`](/features/open-in-overdeck#xbrief-plans). The plan can belong to an issue or to none. The viewer has the plan overview, the work items with their criteria, the decisions, a dependency map and the complete document source.
@@ -318,13 +326,11 @@ To edit, choose the pencil beside a section, apply your changes to the draft, th
 
 Renaming or removing a work item breaks the dependencies that name it. The editor lists them and **Update links** repairs them.
 
-**Open in its own window**, in the viewer's top bar, moves the plan to a separate browser window on the same page, item and zoom, so you can keep it beside your work. An issue's **Plan** tab and its full-screen plan have the same button. They open the issue's live plan, read only, and its statuses update while the window is open. If the plan has unsaved edits, no window opens: save the file first, or export or reset an edited copy.
-
-The viewer follows the dashboard between light and dark.
+**Open in its own window**, in the viewer's top bar, moves the plan to a separate browser window on the same page, item and zoom, so you can keep it beside your work. An issue's **Plan** tab has the same button: its window shows the live plan, read only, and the statuses update while the window is open. From full screen the window opens a copy to edit. If the plan has unsaved edits, no window opens: save the file first, or export or discard your edits.
 
 The dependency map runs from top to bottom and wraps to the width of the viewer. The two arrows above the map change between **Top to bottom** and **Left to right**, and your browser remembers the choice. **Fit** shows the whole map when its text stays readable, and otherwise you scroll. Choose a percentage to see more of a large plan at once.
 
-The viewer shows what the file says. Live progress is in the issue's own plan view, and saving a file does not finalize, approve or start a plan. In a chat, right-click a plan link for **Open as JSON** or **Open in editor**. A file that isn't a valid plan opens as JSON, with the reason.
+The viewer shows what the file says. Live progress is in the [issue's Plan tab](#read-an-issues-plan), and saving a file does not finalize, approve or start a plan. In a chat, right-click a plan link for **Open as JSON** or **Open in editor**. A file that isn't a valid plan opens as JSON, with the reason.
 
 To read or edit a plan without Overdeck, see [Open a local xBRIEF](/cli/pipeline-commands#open-a-local-xbrief).
 

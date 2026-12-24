@@ -29,7 +29,7 @@ count_fixed() {
   local needle="$2"
   # `|| true` keeps a zero-match grep from killing the script under
   # `set -euo pipefail` before the error report prints.
-  { grep -F -- "$needle" "$ROOT/$file" || true; } | wc -l | tr -d ' '
+  grep -cF -- "$needle" "$ROOT/$file" || true
 }
 
 check_forbidden_strings() {

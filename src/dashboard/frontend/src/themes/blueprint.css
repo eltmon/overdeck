@@ -1,10 +1,10 @@
 /*
- * The Blueprint palette: the colors of the xBRIEF viewer, in light and dark.
- *
- * The viewer reads this file as text into its shadow root (components/xbrief/document/PlanFrame.tsx),
- * and packages/xbrief/build.mjs puts it before the viewer's rules for `npx @overdeck/xbrief`.
+ * The Blueprint palette, in light and dark. It colors the page of `npx @overdeck/xbrief`:
+ * packages/xbrief/build.mjs puts it before the viewer's rules, and document/dashboard-theme.css
+ * maps it to the viewer's own names. In the dashboard the viewer uses the dashboard's theme.
  */
 [data-theme="blueprint"] {
+  --pan-color-scheme: light;
   --background: #ffffff;
   --foreground: #162b3d;
   --body-foreground: #33495b;
@@ -33,11 +33,17 @@
   --destructive-foreground: #b91c1c;
   --success-foreground: #3a6b0a;
   --warning-foreground: #92400e;
+  --info: #1d5fc4;
+  --success: #4d8b12;
+  --warning: #d97706;
+  --destructive: #dc2626;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 }
 
 .dark[data-theme="blueprint"],
 .dark [data-theme="blueprint"] {
+  --pan-color-scheme: dark;
   --background: #132330;
   --foreground: #e7eff4;
   --body-foreground: #c9d7e0;
@@ -66,5 +72,10 @@
   --destructive-foreground: #fca5a5;
   --success-foreground: #a5dc68;
   --warning-foreground: #fbbf24;
+  --info: #5b9dff;
+  --success: #8fcf4c;
+  --warning: #f59e0b;
+  --destructive: #ef4444;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 }
