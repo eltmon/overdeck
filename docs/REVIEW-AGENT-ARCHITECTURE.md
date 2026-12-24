@@ -378,12 +378,11 @@ stale or misplaced report file cannot pass or fail anything on its own.
 ## Review convergence
 
 The PR's own review thread is the convergence record: each request-changes
-round's comments stay visible alongside the next round's, so a reversal
-(a defect count rising instead of falling) or a stall (repeated non-decreasing
-findings across three or more rounds) is visible directly in the PR history —
-no separate counter is kept. When rounds are not converging, the work agent
-escalates to the operator (`needs-you`) rather than looping the convoy
-indefinitely; the operator decomposes the work or intervenes on the branch.
+round's comments stay visible alongside the next round's. A loop does not
+converge when a blocker comes back that the author was told about before
+(PAN-7298). The author still gets the verdict, the Flywheel one line, and
+Overdeck starts no further round by itself; see "Review Convergence Gate" in
+[PIPELINE-GATES.md](PIPELINE-GATES.md).
 
 This cross-cycle judgment is separate from a single review parent's assessment
 of which findings matter in one convoy.

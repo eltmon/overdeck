@@ -68,7 +68,9 @@ export type StartRequestReviewOutcome =
   /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
   | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string }
   /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */
-  | { started: false; reason: 'awaiting-push'; error: string };
+  | { started: false; reason: 'awaiting-push'; error: string }
+  /** PAN-7298: the review loop does not converge, and nobody asked for this round (`automatic-review-hold.ts`). */
+  | { started: false; reason: 'not-converging'; error: string };
 
 /** Who asked for the review — journalled as the `review.requested` source. */
 export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpause' | 'webhook' | 'deacon-lite' | 'api' | 'conflict-repair' | 'verification-adoption' | 'remote-reap' | 'merge-train' | 'stale-approval' | 'operator-push';
@@ -119,6 +121,8 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'dirty-workspace' | 'external-worktree'; error: string }
   /** PAN-7128: the operator has not pushed the branch yet. */
   | { kind: 'awaiting-push'; error: string }
+  /** PAN-7298: an automatic round of a loop that does not converge. */
+  | { kind: 'not-converging'; error: string }
   | { kind: 'no-project'; autoRequeueCount: number }
   | { kind: 'already-running' }
   /** PAN-4820: the issue runs on Deft's pipeline; Overdeck review is off. */

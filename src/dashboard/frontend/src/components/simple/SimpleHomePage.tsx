@@ -11,6 +11,7 @@
  * top bar; selectActivePauses for the operator's holds (D-6). One action per
  * row; destructive actions do not exist here (Advanced only).
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useDashboardStore } from '../../lib/store';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
@@ -75,7 +76,7 @@ export function SimpleHomePage() {
           ) : (
             <StatusLine
               items={[
-                { id: 'needs-you', count: needsYouCount(needsItems.length, needsYouGaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
+                { id: 'needs-you', count: needsYouCount(countNeedsYou(needsItems), needsYouGaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
                 { id: 'working', count: working.length, label: S.statusWorking, target: 'home-working', tone: 'live' },
                 { id: 'ready', count: buckets.ready.length, label: S.statusReady, target: 'home-ready' },
                 { id: 'finished', count: buckets.finished.length, label: S.statusFinished, target: 'home-finished' },

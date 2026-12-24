@@ -45,6 +45,8 @@ export function guardedReviewResponse(issueId: string, guarded: GuardedReviewReq
       return jsonResponse({ success: false, error: guarded.error }, { status: 400 });
     case 'awaiting-push':
       return jsonResponse({ success: false, error: guarded.error, code: 'awaiting-push' }, { status: 409 });
+    case 'not-converging':
+      return jsonResponse({ success: false, notConverging: true, error: guarded.error, code: 'not-converging' }, { status: 409 });
     case 'no-project':
       return jsonResponse(
         {

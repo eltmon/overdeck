@@ -36,9 +36,9 @@ import { jsonResponse } from '../http-helpers.js';
 import { type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from '../services/issue-states-known.js';
 import { ReadModelService } from '../read-model.js';
 import { buildNeedsYou, type NeedsYouAgent, type NeedsYouFeed } from '../services/needs-you-feed.js';
-import { NEEDS_YOU_INPUT_ROUTES, type NeedsYouListAnswer, type NeedsYouReader, readNeedsYouList } from '../services/needs-you-list.js';
+import { mayReadFeed, type NeedsYouCaller, needsYouReader } from '../services/needs-you-access.js';
+import { type NeedsYouListAnswer, readNeedsYouList } from '../services/needs-you-list.js';
 import { type NeedsYouFeedName, type NeedsYouFeeds, readNeedsYouFeeds } from '../services/needs-you-state.js';
-import { requiredScopeFor } from '../route-scopes.js';
 import { redactPermissionInputPreview } from './agent-permissions.js';
 import { credentialScopes, rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 
@@ -181,36 +181,9 @@ const needsYouRoute = HttpRouter.add(
   }),
 );
 
-/** Their own routes answer only the operator's session or the internal token. */
-const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connectorRequests', 'connectorNotices', 'budgetHolds']);
-
-export interface NeedsYouCaller {
-  kind: string | undefined;
-  viaChannel: boolean;
-  scopes: readonly string[];
-}
-
 function needsYouCaller(request: HttpServerRequest.HttpServerRequest): NeedsYouCaller {
   const credential = resolveRequestCredential(request);
   return { kind: credential?.kind, viaChannel: channelOfRequest(request) !== null, scopes: credential ? credentialScopes(credential) : [] };
-}
-
-/** Each source of the list follows the access rule of its own route, so the list gives no caller more than those routes do. */
-export function needsYouReader(caller: NeedsYouCaller): NeedsYouReader {
-  return {
-    feed: (name) => mayReadFeed(name, caller),
-    input: (name) => {
-      const route = NEEDS_YOU_INPUT_ROUTES[name];
-      return route === null || caller.scopes.includes('admin') || caller.scopes.includes(requiredScopeFor('GET', route));
-    },
-  };
-}
-
-function mayReadFeed(name: NeedsYouFeedName, caller: Pick<NeedsYouCaller, 'kind' | 'viaChannel'>): boolean {
-  if (name === 'fleet') return !caller.viaChannel || caller.kind === 'phone';
-  // PAN-7201: this answer holds every question, and an agent's token may read only its own (`GET /api/questions`).
-  if (name === 'questions') return caller.kind !== undefined && caller.kind !== 'token';
-  return caller.kind === 'root-session' || caller.kind === 'internal-token' || !ROOT_FEEDS.has(name);
 }
 
 /** PAN-7177: only the feeds this caller may read on their own routes. */
