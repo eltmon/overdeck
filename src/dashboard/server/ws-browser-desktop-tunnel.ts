@@ -37,6 +37,7 @@ import {
 import type { ChannelMarker } from './channel-peer.js';
 import { isPersonCredential } from './person-credential.js';
 import { guardSocket } from '../../lib/connection-guard.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 import { dialAndPipe, fail, tunnelRefusedPorts } from './ws-browser-tunnel.js';
 import { rejectUpgradeJson } from './ws-forward.js';
@@ -120,26 +121,17 @@ async function handleUpgrade(request: IncomingMessage, socket: Socket, head: Buf
   });
 }
 
-/** Handles `/ws/browser-desktop-tunnel` upgrades on `server`; every other upgrade listener skips them. */
+/** Handles `/ws/browser-desktop-tunnel` upgrades on `server`. */
 export function setupBrowserDesktopTunnelWebSocket(server: Server, overrides: Partial<DesktopTunnelDeps> = {}): void {
   const deps = { ...defaultDeps, ...overrides };
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
-  const isDoor = (request: IncomingMessage) => new URL(request.url ?? '', 'http://localhost').pathname === BROWSER_DESKTOP_TUNNEL_PATH;
-  const originalOn = server.on.bind(server);
-  server.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer) => {
-        if (isDoor(request)) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    if (!isDoor(request)) return;
-    handleUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
-      if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
-    });
+  onUpgrade(server, {
+    name: 'setupBrowserDesktopTunnelWebSocket',
+    takes: atPath(BROWSER_DESKTOP_TUNNEL_PATH),
+    handle: (request, socket, head) => {
+      handleUpgrade(request, socket, head, wss, deps).catch((error: unknown) => {
+        if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
+      });
+    },
   });
 }
