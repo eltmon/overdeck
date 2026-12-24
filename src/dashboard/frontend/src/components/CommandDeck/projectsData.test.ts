@@ -217,8 +217,20 @@ describe('fetchProjects (PAN-3527)', () => {
       expect.objectContaining({ key: 'overdeck', name: 'Overdeck' }),
     ]);
 
-    for (const url of ['/api/issues/resource-allocated', '/api/registered-projects']) {
+    for (const url of ['/api/issues/resource-allocated?scan=1', '/api/registered-projects']) {
       expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     }
+  });
+
+  it('marks the projects the server has not scanned yet (PAN-7251)', async () => {
+    const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, name: key, path: `/${key}` }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(input === '/api/registered-projects' ? registered : {
+      issues: [{ issueId: 'A-1', projectName: 'a', title: 'x' }],
+      scan: { complete: false, projects: { a: { state: 'waiting' }, b: { state: 'failed' }, c: { state: 'ready' } } },
+    }));
+
+    const projects = await fetchProjects();
+    expect(projects.map((project) => [project.key, project.scan, project.features.length]))
+      .toEqual([['a', 'waiting', 1], ['b', 'failed', 0], ['c', undefined, 0], ['d', undefined, 0]]);
   });
 });

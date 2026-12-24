@@ -179,6 +179,7 @@ describe('fork pipeline recovery and re-entry', () => {
       '## Summary\n\nContinue from here.',
       'summary-fork',
       'auto',
+      { origin: 'handoff' },
     );
   });
 
@@ -283,7 +284,7 @@ describe('fork pipeline recovery and re-entry', () => {
     expect(mocks.authorHandoffExternal).toHaveBeenCalledTimes(1);
     expect(spawnCalls).toEqual(['conv-fork-conv']);
     expect(waitCalls).toEqual(['conv-fork-conv']);
-    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto');
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto', { origin: 'handoff' });
     expect(recovered?.forkStatus).toBeNull();
     expect(recovered?.forkRetryCount).toBe(1);
   });
@@ -316,7 +317,7 @@ describe('fork pipeline recovery and re-entry', () => {
 
     expect(getInFlightForkPipelineCount()).toBe(1);
     expect(mocks.authorHandoffExternal).not.toHaveBeenCalled();
-    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto');
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto', { origin: 'handoff' });
 
     releaseDelivery();
     await expect(recovery).resolves.toBe(1);
@@ -340,7 +341,7 @@ describe('fork pipeline recovery and re-entry', () => {
     const recovered = getConversationByName('fork-conv');
     expect(mocks.authorHandoffExternal).toHaveBeenCalledTimes(1);
     expect(spawnCalls).toEqual(['conv-fork-conv']);
-    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto');
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('conv-fork-conv', docText, 'handoff', 'auto', { origin: 'handoff' });
     expect(recovered?.forkStatus).toBeNull();
     expect(recovered?.forkRetryCount).toBe(1);
   });

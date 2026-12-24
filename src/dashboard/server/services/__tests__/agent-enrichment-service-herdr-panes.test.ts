@@ -143,6 +143,17 @@ describe('agent enrichment service — Herdr pane join by agent key (PAN-4320)',
     expect(createdAgentIds()).toEqual(['agent-pan-herdr-no-tmux'])
   })
 
+  it('names the harness of a newly seen agent, so its token rate is not read as Claude Code (PAN-7208)', async () => {
+    mocks.listRunningAgents.mockImplementation(() => Effect.succeed([{ ...makeAgent('agent-pan-codex', 'running'), harness: 'codex' }]))
+    mocks.getBackendPanes.mockResolvedValue([herdrPane('agent-pan-codex', 1, 'working')])
+
+    await runOneTick()
+
+    const events = mocks.saveAgentStateAndEmitEvent.mock.calls
+      .map(([, event]) => event as { type: string; payload: { agent?: { runtime?: string } } })
+    expect(events.find((event) => event.type === 'agent.created')?.payload.agent?.runtime).toBe('codex')
+  })
+
   it('emits no agent.created for a Herdr-shaped exited pane, even with stored status running', async () => {
     // Herdr work agents run without the PTY supervisor, so when the harness
     // exits nothing rewrites state.json — it can still say 'running' with

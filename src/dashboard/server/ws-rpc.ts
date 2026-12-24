@@ -43,6 +43,7 @@ import type { SearchResult } from '../../lib/conversations/search.js';
 import { CostThresholdError } from '../../lib/conversations/enrichment/index.js';
 import { getConversationsConfig } from '../../lib/config-yaml.js';
 import type { RuntimeConversationsConfig } from '../../lib/config-yaml.js';
+import { streamWithMessageKinds } from '../../lib/overdeck/message-kinds.js';
 import type { ConversationFilter, DiscoveredSession } from '../../lib/overdeck/discovered-sessions.js';
 import type { SessionsFeedRow } from '../../lib/overdeck/sessions-feed.js';
 import { authorizeRpcUpgrade, restrictedRpcGroup, selectRpcHandler, withRpcRevocation } from './ws-rpc-auth.js';
@@ -52,7 +53,9 @@ import { runChunkedConversationScan } from './services/conversation-scan-chunks.
 import { readWorkspaceFileEffect } from './services/read-workspace-file.js';
 import { readFileAtPathEffect, writeFileAtPathEffect } from './services/file-at-path.js';
 import { explorerRpcHandlers } from './ws-rpc-explorer.js';
+import { messageRpcHandlers } from './ws-rpc-message.js';
 import { timelapseRpcHandlers } from './ws-rpc-timelapse.js';
+import { tokenRateRpcHandlers } from './ws-rpc-token-rate.js';
 import { wikiRpcHandlers } from './ws-rpc-wiki.js';
 import { resolveFilePathExistsEffect } from './services/resolve-file-path-exists.js';
 import { getHarnessBehavior } from '../../lib/runtimes/behavior.js';
@@ -758,6 +761,9 @@ const PanRpcLayer = PanRpcGroup.toLayer(
         Stream.unwrap(
           Effect.gen(function* () {
             console.log(formatConversationSubscribeLog(input));
+            // PAN-7204: who sent each message; a subagent's rows have no kind.
+            const withKinds = (session: string, events: FullParseSnapshotStream) =>
+              input.agentId === undefined ? streamWithMessageKinds(session, events) : events;
             const conv = yield* Effect.promise(() =>
               runDashboardDbJob<LegacyConversation | null>('getConversationByName', input.conversationName),
             );
@@ -766,7 +772,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
             // have no conversations-table row. Resolve their durable agent
             // transcript and stream snapshots over the same RPC transport.
             if (!conv && isAgentSessionName(input.conversationName)) {
-              return streamSyntheticAgentTranscript(input.conversationName, input.agentId, input.resume);
+              return withKinds(input.conversationName, streamSyntheticAgentTranscript(input.conversationName, input.agentId, input.resume));
             }
 
             if (!conv) {
@@ -774,7 +780,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
             }
 
             const stream = streamHarnessFullParseSnapshots(conv.tmuxSession, conv.harness, conv.model ?? null, true, conv.cwd ?? null, input.agentId, input.resume);
-            if (stream) return stream;
+            if (stream) return withKinds(conv.tmuxSession, stream);
 
             if (getHarnessBehavior(conv.harness).transcriptKind !== 'claude-jsonl') {
               return conversationDiscoveringStream();
@@ -784,7 +790,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
             // records, or a different file found by the 5 s re-resolve (PAN-6558), switches
             // the stream to the new file with a reset snapshot. A file not yet discovered
             // keeps the subscription alive without a reconnect loop.
-            return followConversationSession(
+            return withKinds(conv.tmuxSession, followConversationSession(
               input.conversationName,
               async () => {
                 const row = await runDashboardDbJob<LegacyConversation | null>('getConversationByName', input.conversationName);
@@ -794,7 +800,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
               (transcript, switched) => transcript
                 ? streamClaudeTranscript(transcript.sessionFile, input.conversationName, transcript.model, input.agentId, switched ? undefined : input.resume, { reset: switched })
                 : conversationDiscoveringStream(),
-            );
+            ));
           }),
         ),
 
@@ -826,6 +832,8 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       // ── File explorer (PAN-5183) — ws-rpc-explorer.ts ──────────────────
       ...explorerRpcHandlers,
       ...timelapseRpcHandlers,
+      ...tokenRateRpcHandlers,
+      ...messageRpcHandlers,
       ...wikiRpcHandlers,
 
       // ── readFileAtPath / writeFileAtPath — absolute-path markdown file

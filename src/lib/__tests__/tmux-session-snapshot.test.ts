@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
   tmuxExecAsync: vi.fn(),
   resolveHostTool: vi.fn((): string | null => '/usr/bin/tmux'),
   noteHostToolSpawnFailed: vi.fn(),
+  census: null as { tmuxAvailable: boolean; stale: boolean; sampledAt: number; sessionNames: Set<string> } | null,
 }));
 vi.mock('../tmux.js', () => ({ tmuxExecAsync: mocks.tmuxExecAsync }));
+vi.mock('../runtime-census.js', () => ({ getRuntimeCensusSnapshot: () => mocks.census }));
 vi.mock('../host-tools.js', () => ({
   resolveHostTool: mocks.resolveHostTool,
   noteHostToolSpawnFailed: mocks.noteHostToolSpawnFailed,
@@ -32,6 +34,7 @@ beforeEach(() => {
   mocks.resolveHostTool.mockReset();
   mocks.resolveHostTool.mockReturnValue('/usr/bin/tmux');
   mocks.noteHostToolSpawnFailed.mockReset();
+  mocks.census = null;
 });
 
 afterEach(() => {
@@ -52,6 +55,21 @@ describe('tmuxSessionNameSnapshot (PAN-5812)', () => {
     await vi.advanceTimersByTimeAsync(2);
     await tmuxSessionNameSnapshot();
     expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the names of a census of the last 5 s, and asks tmux when it is older, stale or failed (PAN-5972)', async () => {
+    const census = { tmuxAvailable: true, stale: false, sampledAt: Date.now(), sessionNames: new Set(['from-census']) };
+    mocks.census = census;
+    expect(await readTmuxSessions()).toEqual({ available: true, names: new Set(['from-census']) });
+    expect(mocks.tmuxExecAsync).not.toHaveBeenCalled();
+
+    for (const unusable of [{ sampledAt: Date.now() - 5_000 }, { stale: true }, { tmuxAvailable: false }]) {
+      __resetTmuxSessionSnapshotForTests();
+      mocks.tmuxExecAsync.mockClear();
+      mocks.census = { ...census, ...unusable };
+      expect((await readTmuxSessions()).names).toEqual(new Set(['conv-legacy', 'agent-pan-1']));
+      expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('stores "no server running" as an empty set (ac2)', async () => {

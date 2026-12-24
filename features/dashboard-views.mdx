@@ -51,6 +51,34 @@ once [Experimental features](#experimental-features) is turned on.
 | Settings | `/settings` | Every configuration section, autosaving. |
 | God View | `/god-view` | Experimental. A live activity river across agents. |
 
+### Token use in the top bar
+
+The "N agents working" button shows a small graph and a number such as `47k/min`. The number is the
+**output** your agents write per minute, averaged over the last 5 full minutes. The graph shows the
+output of each of the last 30 full minutes. Both change once a minute. They leave out tokens read
+again from the cache, which are almost all tokens and would hide how much your agents write.
+
+Point at the button, or move the keyboard focus to it, for the details: output, new input, tokens
+written to and read from the cache, requests per minute, the three sessions that write the most, each
+provider's share of the output, and the cost per hour. The cost is the API price of the last 60
+minutes, without a subscription, so on a plan you pay less than it says. Click the button for the
+agents menu, where each working session has its own rate.
+
+`0/min` and `—` mean different things:
+
+- **`0/min`** with a flat line: the agents at work wrote nothing in the last 5 minutes.
+- **`—`** with a dashed line: the rate is unknown. Either no figures have arrived for a few minutes, or
+  nothing has been counted yet while an agent works whose harness reports late or not at all.
+
+Claude Code reports each request as it ends. Codex, Pi and Oh My Pi report up to 5 minutes late; their
+tokens then appear in the minutes they were written. Kimi Code, OpenCode, Muse Code, Prime Agent, Grok
+Build, Antigravity and other ACP agents are not counted live. Sessions on a linked machine are counted
+on that machine.
+
+In a narrow window the graph goes first (below 1280 px) and then the number (below 1100 px); the agents
+menu shows both at every width. The phone app shows them above its conversation list. To hide all of
+it, turn off **Settings → Appearance → Token use in the top bar**.
+
 ## Home
 
 Home has two modes, **Simple** and **Advanced**, picked with a two-button switch in the Home header

@@ -87,6 +87,7 @@ export interface RawNodeHandlerPolicy {
 }
 
 export const RAW_NODE_HANDLERS: ReadonlyArray<RawNodeHandlerPolicy> = [
+  { name: 'guardConnections', listeners: {}, wrapsOn: false, guard: 'admits nothing: it wraps server.emit so that every connection keeps an error listener and an upgrade handler that throws closes only its own connection (PAN-7249)' },
   { name: 'setupRelayIngressGuard', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'refuses every WebSocket upgrade on an MCP relay socket with 403; every upgrade listener registered after it is skipped for relay sockets (PAN-5492)' },
   { name: 'setupWorkspaceWakeHost', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'answers only wake-router requests (Traefik marker header) from a trusted local caller (isTrustedLocalNodeRequest); mutations go through rejectUnsafeDashboardMutationRequest' },
   { name: 'setupTerminalWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/terminal: authorizeDashboardUpgrade (trusted Origin, credential, operate scope)' },

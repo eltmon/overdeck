@@ -37,6 +37,8 @@ src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
+src/App/topbar/TokenRateCard.test.tsx
+src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
@@ -78,6 +80,7 @@ src/components/CommandDeck/__tests__/ConversationList.select.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.sort.test.ts
 src/components/CommandDeck/__tests__/ConversationList.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.threads.test.tsx
+src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx
 src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts
 src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx
@@ -160,6 +163,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/__tests__/ConnectionStatus.test.tsx
 src/components/__tests__/OperatorPushCard.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
@@ -174,6 +178,7 @@ src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
 src/components/backlog/page/__tests__/focusGraph.test.ts
+src/components/backlog/page/__tests__/runningIssues.test.ts
 src/components/backlog/page/__tests__/useStoredIssueSort.test.tsx
 src/components/backlog/page/__tests__/whyNotRunning.test.ts
 src/components/xbrief/__tests__/dagRows.test.ts
@@ -193,6 +198,7 @@ src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
 src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx
 src/components/chat/__tests__/ComposerFooter.chips.test.tsx
 src/components/chat/__tests__/ComposerFooter.uploads.test.tsx
+src/components/chat/__tests__/ComposerOutageLine.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx
 src/components/chat/__tests__/uploadsBeforeSend.test.tsx
 src/components/chat/__tests__/useStableComposerProps.test.tsx
@@ -256,6 +262,7 @@ src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
 src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
+src/components/needsYou/__tests__/AgentQuestionCard.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
@@ -312,6 +319,7 @@ src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
+src/components/Settings/__tests__/AppearanceSection.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx
 src/components/Settings/__tests__/ColorThemeEditorPreview.test.tsx
 src/components/Settings/__tests__/ColorThemeImportPreview.test.tsx
@@ -478,6 +486,7 @@ src/components/Stage/panes/browser/useBrowserDrop.test.ts
 src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx
 src/components/Stage/useStageShortcuts.test.tsx
 src/components/TasksDialog.test.tsx
+src/components/TasksPanel.sharedPlan.test.tsx
 src/components/XTerminal.test.tsx
 src/components/__tests__/AgentRequestCard.test.tsx
 src/components/__tests__/AgentRequestDialogHost.test.tsx
@@ -487,7 +496,6 @@ src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionCard.test.tsx
-src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
@@ -837,6 +845,7 @@ src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
 src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
 src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
+src/components/mobile/__tests__/MobileTokenRate.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
@@ -1030,10 +1039,12 @@ src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/markdownSectionAnchors.test.ts
+src/lib/__tests__/messageRequest.test.ts
 src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
+src/lib/__tests__/agentQuestions.test.ts
 src/lib/__tests__/needsYouTarget.test.ts
 src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts
@@ -1050,6 +1061,7 @@ src/lib/__tests__/pendingInput.test.ts
 src/lib/__tests__/pendingInputAnswer.test.ts
 src/lib/__tests__/permissionPromptView.test.ts
 src/lib/__tests__/planAction.test.ts
+src/lib/__tests__/pollPause.test.ts
 src/lib/__tests__/queryClientOptions.test.ts
 src/lib/__tests__/remarkHeadingSlugs.test.ts
 src/lib/__tests__/requestFailures.test.ts
@@ -1062,6 +1074,7 @@ src/lib/__tests__/snapshotCache.test.ts
 src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
+src/lib/__tests__/tokenRate.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
 src/lib/__tests__/useChannelMediaSrc.test.tsx
 src/lib/__tests__/useDecisions-permission.test.ts
@@ -1074,6 +1087,7 @@ src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-flapping-link.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
+src/lib/__tests__/wsTransport-open-socket.test.ts
 src/lib/__tests__/wsTransport-outage-log.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/__tests__/wsTransport-silent-reconnect.test.ts
@@ -1137,6 +1151,13 @@ src/components/plan-usage/__tests__/LimitsReadout.test.tsx
 src/components/chat/__tests__/UsageLimitsBanner.test.tsx
 src/lib/__tests__/planUsageAlerts.test.ts
 src/components/chat/__tests__/useCompactAndSend.test.ts
+src/components/chat/messageBars/__tests__/BarPreview.test.tsx
+src/components/chat/messageBars/__tests__/MessageBarShortcuts.test.tsx
+src/components/chat/messageBars/__tests__/MessageBars.test.tsx
+src/components/chat/messageBars/__tests__/marks.test.ts
+src/components/chat/messageBars/__tests__/useConversationOutline.test.tsx
+src/components/chat/messageBars/__tests__/visibleRange.test.ts
+src/components/chat/messagesTimeline/__tests__/useTimelineJump.test.tsx
 src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx
@@ -1149,8 +1170,11 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/IssueNoPlan.test.tsx
 src/components/xbrief/IssuePlanDocument.test.tsx
 src/components/xbrief/IssuePlanPanel.test.tsx
+src/components/xbrief/PlanMapViewer.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/__tests__/DagRenderer.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/planWindow.test.ts
 src/components/xbrief/document/readiness.test.ts
 src/components/xbrief/planRichText.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx

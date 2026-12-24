@@ -92,6 +92,7 @@ const TELEMETRY_MCP_TOOLS = [
   "answer_plan",
   "answer_question",
   "archive_conversation",
+  "ask_operator",
   "browser_act",
   "browser_annotations",
   "browser_capture",
@@ -156,6 +157,7 @@ const TELEMETRY_MCP_TOOLS = [
   "remove_order_book_issue",
   "report_bot_task",
   "request_secret",
+  "resolve_question",
   "resume_conversation",
   "schedule_message",
   "schedule_recurring",
@@ -191,6 +193,7 @@ const TELEMETRY_MCP_TOOLS = [
  * PAN-5100: every `ROUTE_SCOPES` path (`src/dashboard/server/route-scopes.ts`),
  * sorted, then `other`. Literal so the type stays a closed union; regenerate with:
  *   grep -oE "path: '[^']*'" src/dashboard/server/route-scopes.ts | sed "s/path: '//; s/'//" | { cat; echo /api/telemetry/client-config; } | LC_ALL=C sort -u
+ * Then run npx tsx scripts/generate-telemetry-docs.ts to update docs/TELEMETRY.md.
  */
 const TELEMETRY_CLIENT_ROUTES = [
   "/api/activity",
@@ -202,6 +205,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/agents/:id/answer-question",
   "/api/agents/:id/classify-completion",
   "/api/agents/:id/conversation",
+  "/api/agents/:id/conversation/outline",
   "/api/agents/:id/heartbeat",
   "/api/agents/:id/message",
   "/api/agents/:id/permissions/:requestId/respond",
@@ -490,6 +494,10 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/pull-requests",
   "/api/pull-requests/conversations",
   "/api/push/history",
+  "/api/questions",
+  "/api/questions/:id/answer",
+  "/api/questions/:id/dismiss",
+  "/api/questions/:id/resolve",
   "/api/registered-projects",
   "/api/resources/actions/execute",
   "/api/resources/actions/preview",
@@ -649,6 +657,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "projects",
   "pull-requests",
   "push",
+  "questions",
   "rally",
   "registered-projects",
   "registry",

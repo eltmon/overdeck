@@ -74,7 +74,7 @@ async function openHome(browser: Browser, tracker: ProjectIssueTrackerView | nul
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
   }, { data: SNAPSHOT, timestamp: NOW });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [PROJECT] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());

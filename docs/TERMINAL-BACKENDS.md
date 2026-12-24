@@ -1010,6 +1010,11 @@ failures, nudges) run in the dashboard process and pass no sender. So do schedul
 schedules and triggers: Overdeck delivers them later, only to a conversation, and they answer no
 decision. The route's scope and the isolation fence judge who may queue one; the sender is not stored.
 
+Who sent a message is stored when it is delivered (`message_origins`, PAN-7204): the operator or a
+teammate as `typed`, any other sender as `agent` with its name at that moment. A delivery without a
+sender is `system`, unless its caller passes on what a person or a review agent wrote
+(`src/lib/agents/message-origin.ts`), so it never looks like the operator.
+
 `pan tell` answers an open `pan ask` only from an operator shell or a conversation that holds the
 operator credential (the operator's own and the Flywheel's), never from an agent or a lane.
 

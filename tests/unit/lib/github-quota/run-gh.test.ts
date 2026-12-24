@@ -9,6 +9,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { withGitHubCaller } from '../../../../src/lib/github-quota/caller-context.js';
+import * as ghApiFetch from '../../../../src/lib/github-quota/gh-api-fetch.js';
 import { flushLedgerWrites, getGitHubQuotaDir, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import {
   GitHubQuotaPausedError,
@@ -16,7 +17,7 @@ import {
   readActivePause,
   recordGitHubRefusal,
 } from '../../../../src/lib/github-quota/pause-gate.js';
-import { classifyGhInvocation, runGh } from '../../../../src/lib/github-quota/run-gh.js';
+import { answerGhApiReadsInProcess, classifyGhInvocation, runGh } from '../../../../src/lib/github-quota/run-gh.js';
 import { readGraphqlRateLimit, runGitHubGraphql } from '../../../../src/lib/github-graphql-run.js';
 
 describe('runGh (PAN-4264)', () => {
@@ -46,6 +47,26 @@ describe('runGh (PAN-4264)', () => {
     expect(entry).toMatchObject({
       kind: 'call', caller: 'pr-cache', pool: 'user', bucket: 'graphql', cost: 1, estimated: true, outcome: 'ok',
     });
+  });
+
+  it('meters a read the process answers itself like one gh answered (PAN-5972)', async () => {
+    const stub = vi.spyOn(ghApiFetch, 'fetchGhApi').mockResolvedValue('{"id":1}');
+    answerGhApiReadsInProcess();
+    try {
+      expect(await runGh(['api', 'repos/o/r'], { caller: 'ci-repair' })).toEqual({ stdout: '{"id":1}' });
+      expect(stub).toHaveBeenCalledWith(['api', 'repos/o/r'], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, waits: true });
+      stub.mockRejectedValueOnce(Object.assign(new Error('gh'), { code: 1, stderr: 'gh: API rate limit exceeded (HTTP 403)\n' }));
+      await expect(runGh(['api', 'repos/o/r'], { caller: 'merge' })).rejects.toBeInstanceOf(GitHubRateLimitedError);
+      stub.mockClear();
+      const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
+      await runGh(['api', 'repos/o/r'], { caller: 'merge', exec });
+      expect(stub).not.toHaveBeenCalled();
+    } finally {
+      answerGhApiReadsInProcess(false);
+      stub.mockRestore();
+    }
+    await flushLedgerWrites();
+    expect(readLedgerWindow(Date.now())[0]).toMatchObject({ kind: 'call', caller: 'ci-repair', pool: 'user', bucket: 'rest', cost: 1, outcome: 'ok' });
   });
 
   it('takes the caller from the option, else the context, else the fallback (PAN-6698)', async () => {

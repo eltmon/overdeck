@@ -56,7 +56,7 @@ async function installFixtures(page: Page, mode: Mode, open?: 'true'): Promise<v
   await page.route('**/api/settings/available-models', (route) => route.fulfill({ json: { anthropic: [FABLE_MODEL] } }));
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registry/features', (route) => route.fulfill({ json: { entries: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await seedEmptySnapshot(page);

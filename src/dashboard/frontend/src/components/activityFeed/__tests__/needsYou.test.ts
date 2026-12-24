@@ -3,7 +3,7 @@ import type { FeedEntryRow, FeedIssueRow } from '@overdeck/contracts';
 import { buildNeedsYouItems, type NeedsYouItem as TopBarItem } from '../../../lib/selectors/needsYou';
 import { buildProjectResolver } from '../../../lib/selectors/projectOf';
 import type { PendingInputSubject } from '../../../lib/store';
-import type { Decision } from '../../../lib/useDecisions';
+import { agentQuestionDecisions, type Decision } from '../../../lib/useDecisions';
 import { needsYouRows } from '../../flywheel/needsYouRows';
 import { needsYouItems, type NeedsYouItem } from '../needsYou';
 
@@ -21,6 +21,11 @@ describe('needsYouItems', () => {
 
   it("keeps this machine's row when only a linked machine's decision names the issue", () => {
     expect(needsYouItems([decision('@env/a', { issueId: 'PAN-1', remote: true })], [issue('PAN-1')])).toHaveLength(2);
+  });
+
+  it("keeps an issue's own row, with its Retry, beside a question from its agent (PAN-7201)", () => {
+    const asked = agentQuestionDecisions([{ id: 'q-1', askerKind: 'agent', issueId: 'PAN-1', title: 'Restart PAN-1?', askedAt: '' } as never]);
+    expect(needsYouItems(asked, [issue('PAN-1')]).map((item) => item.key)).toEqual(['agent:q-1', 'issue:PAN-1']);
   });
 
   it('drops a system row that a decision card already shows', () => {

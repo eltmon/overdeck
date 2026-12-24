@@ -22,10 +22,11 @@ import {
 import { isPaneDead, sendKeys, sessionExists } from '../tmux.js';
 import { tmuxPermissionPromptOnScreen } from './tmux-permission-prompt.js';
 import { checkPrompt, senderFromEnv, tokensFromLaunchMetadata } from '../terminal-backends/prompt-guard.js';
-import { selectTerminalBackend } from '../terminal-backends/select.js';
 import { describeHerdrRefusal, textLeftInComposer } from '../terminal-backends/agent-pane-io.js';
 import { isPromptDropped, isPromptRefused, isUnsupported } from '../terminal-backends/types.js';
 import { failMissingTmuxTargetOnHerdr } from './delivery-herdr-host.js';
+import { inferMessageOrigin, withMessageOrigin, type MessageOrigin } from './message-origin.js';
+import { deliveryBackendName, isHostBackedTarget, resetDeliveryBackendSelection, targetHarness } from './delivery-target.js';
 import { completeKeyedSubmit, sendKeysDedup } from '../tmux-dedup.js';
 import { BRIDGE_TOKEN_HEADER, readBridgeToken } from '../bridge-token.js';
 import { PTY_TOKEN_HEADER, readPtyToken } from '../pty-token.js';
@@ -41,70 +42,7 @@ import {
   type TranscriptUserRecordSnapshot,
 } from '../transcript-landing.js';
 
-/**
- * `terminal.backend` from config.yaml, for the D10 selection. Read lazily: the
- * delivery door must not pull the config loader into its module graph.
- */
-async function loadTerminalBackendConfig(): Promise<{ terminal?: { backend?: 'herdr' | 'tmux' } }> {
-  try {
-    const { loadConfigSync } = await import('../config-yaml.js');
-    return loadConfigSync().config as { terminal?: { backend?: 'herdr' | 'tmux' } };
-  } catch {
-    return {};
-  }
-}
-
-/**
- * The target's harness: its agent state, or — for a conversation, which has no
- * agent state — the conversation row (PAN-3921, review of #4104 F4).
- */
-async function targetHarness(agentId: string, state: AgentState | null): Promise<RuntimeName | undefined> {
-  if (state?.harness) return state.harness;
-  if (!agentId.startsWith('conv-')) return undefined;
-  try {
-    const { getConversationByTmuxSession } = await import('../overdeck/conversations.js');
-    return getConversationByTmuxSession(agentId)?.harness ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Does this agent run behind a host process with its own delivery socket?
- * codex app-server (the default codex transport), ACP/opencode and Prime Agent do;
- * codex in `transport: tui` mode does not.
- */
-async function isHostBackedTarget(harness: RuntimeName | undefined): Promise<boolean> {
-  if (hostTransportFor(harness) !== null) return true;
-  if (harness !== 'codex') return false;
-  try {
-    const { loadConfigSync } = await import('../config-yaml.js');
-    const loaded = loadConfigSync() as { config?: { codex?: { transport?: string } } };
-    return loaded.config?.codex?.transport !== 'tui';
-  } catch {
-    return true;
-  }
-}
-
-/**
- * Which backend this host delivers through. Resolved once per process: the
- * answer is the host's policy (env, `terminal.backend`, default herdr —
- * PAN-3956), not a property of the message.
- */
-let backendSelection: Promise<'herdr' | 'tmux'> | null = null;
-
-function deliveryBackendName(): Promise<'herdr' | 'tmux'> {
-  backendSelection ??= loadTerminalBackendConfig()
-    .then((config) => selectTerminalBackend(config))
-    .then((selection) => selection.backend)
-    .catch(() => 'herdr' as const);
-  return backendSelection;
-}
-
-/** Tests reset the memoized host selection. */
-export function resetDeliveryBackendSelection(): void {
-  backendSelection = null;
-}
+export { resetDeliveryBackendSelection };
 
 export type DeliveryResult = {
   ok: boolean;
@@ -152,6 +90,8 @@ export interface DeliverAgentMessageOptions {
    * operator shell with none is treated as an operator conversation).
    */
   sender?: PromptSender;
+  /** PAN-7204: who wrote the text, when neither the sender nor the caller says it. */
+  origin?: MessageOrigin;
   /**
    * PAN-4292: `steer` presses Claude Code's send-now chord instead of Enter. Herdr, supervisor and
    * tmux carry it; other tiers answer `steer-unsupported: <tier>`, never a plain submit. Never keyed.
@@ -383,6 +323,17 @@ export async function deliverAgentMessage(
   caller: string = 'unknown',
   deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux',
   opts: DeliverAgentMessageOptions = {},
+): Promise<DeliveryResult> {
+  return withMessageOrigin(normalizeAgentId(agentId), message, inferMessageOrigin(caller, opts), () =>
+    deliverToAgent(agentId, message, caller, deliveryMethod, opts));
+}
+
+async function deliverToAgent(
+  agentId: string,
+  message: string,
+  caller: string,
+  deliveryMethod: 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined,
+  opts: DeliverAgentMessageOptions,
 ): Promise<DeliveryResult> {
   const normalizedId = normalizeAgentId(agentId);
   const dedupKey = opts.dedupKey;

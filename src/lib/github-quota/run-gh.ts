@@ -29,6 +29,7 @@ import { backgroundExecFile } from '../background-exec.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
+import { fetchGhApi } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -97,6 +98,13 @@ function backgroundGh(args: string[], options: GhExecOptions): Promise<{ stdout:
   return backgroundExecFile('gh', args, { ...rest, env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' } });
 }
 
+let answersApiReads = false;
+
+/** PAN-5972: from now on this process sends a plain `gh api` read itself (`gh-api-fetch.ts`). For the dashboard server, whose main thread each child process holds up; a `pan` command starts `gh`. */
+export function answerGhApiReadsInProcess(on = true): void {
+  answersApiReads = on;
+}
+
 /**
  * Which user-pool bucket a `gh` invocation spends, and whether its cost of 1
  * is an estimate. `gh pr|issue|repo|release …` run on GraphQL with no visible
@@ -133,15 +141,19 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   const op = opForGhArgs(args);
   assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
 
-  const exec = opts.exec ?? (NON_ESSENTIAL_GITHUB_CALLERS.has(caller) ? backgroundGh : defaultExec);
+  const waits = NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
+  const exec = opts.exec ?? (waits ? backgroundGh : defaultExec);
+  const timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS;
+  const maxBuffer = opts.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
   try {
-    result = await exec(args, {
+    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, waits }) : null;
+    result = answer !== null ? { stdout: answer } : await exec(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
-      timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
-      maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+      timeout,
+      maxBuffer,
       ...(opts.env ? { env: opts.env } : {}),
       ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
     });

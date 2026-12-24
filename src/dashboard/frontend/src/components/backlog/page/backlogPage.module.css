@@ -208,14 +208,15 @@
   background: var(--state-needs-you);
 }
 
+/* Up to two lines, as on Project Home; the tooltip holds all of it. */
 .factSub {
-  display: block;
+  display: -webkit-box;
   margin-top: 1px;
   overflow: hidden;
   font-size: 12px;
   color: var(--muted-foreground);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Body: the page beside the issue panel */
@@ -704,10 +705,6 @@
   .main [data-testid='issue-table-head'] label:has(input) {
     flex-basis: 100%;
     max-width: none;
-  }
-
-  .factSub {
-    white-space: normal;
   }
 
   .main {

@@ -20,6 +20,8 @@ import { openActivityFeed } from '../activityFeedRoute'
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
+import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
+import { namedQuestionIds, questionIssueIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
@@ -213,7 +215,8 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
     items.set(key, {
       key,
       kind: 'flywheel',
-      title: issueId ? issueTitle(issueId) : 'Flywheel',
+      // Without the issue's title, the row's own text says more than its id (#6158).
+      title: !issueId ? 'Flywheel' : issueTitles.has(issueId) ? issueTitle(issueId) : row.label,
       ask: row.label,
       // The row's card is where the user acts on it; the target stays a secondary link on surfaces.
       open: () => openFlywheel(row.key),
@@ -230,16 +233,26 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
     const key = `decision:${decision.id}`
     if (items.has(key)) continue
     const request = decision.agentRequest
-    const projectKey = request ? agentRequestProjectKey(request, projectOf) : undefined
+    const question = decision.agentQuestion
+    // Only an id a project knows: a title may also hold names such as GPT-5 or UTF-8.
+    const questionIssueId = question ? questionIssueIds(question).find((id) => projectOf.issue(id) !== undefined) : undefined
+    const projectKey = request
+      ? agentRequestProjectKey(request, projectOf)
+      : question
+        // The issue it is about, else the conversation that asked.
+        ? (questionIssueId ? projectOf.issue(questionIssueId) : undefined) ?? (question.askerKind === 'conversation' ? projectOf.conversation(question.askerId) : undefined)
+        : undefined
     items.set(key, {
       key,
       kind: 'decision',
       title: decision.label,
-      ask: request ? agentRequestAsk(request) : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
+      ask: request ? agentRequestAsk(request) : question ? question.context : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
       // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
       // PAN-5856: the usage-limit hold has no subject page; its card lives in Activity.
       open: request
         ? () => openAgentRequestDialog(request.id)
+        : question
+          ? () => openAgentQuestionDialog(question.id)
         : decision.backendRestart
           ? () => useRestartRecoveryDialogStore.getState().openDialog()
           : decision.usageLimitHold
@@ -249,6 +262,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
               ? () => openPlanUsageDetails(decision.planUsageAlert!.provider)
               : () => navigateToDecisionSubject(decision),
       decision,
+      ...(questionIssueId ? { issueId: questionIssueId } : {}),
       ...(decision.since ? { since: decision.since } : {}),
       ...(projectKey ? { projectKey } : {}),
     })
@@ -263,6 +277,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
 
 /**
  * The Flywheel's needs-you rows: the current run's tick, else the previous run's (PAN-5666).
+ * An item that names a question (`q-…`) is left out: the question's own card stands for it (PAN-7201).
  * `poll: false` reads the cache only and never fetches (NFR-1); the top bar's observer polls it.
  */
 export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYouRow[] {
@@ -271,10 +286,11 @@ export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYou
   // Before a fresh run's first tick, the previous run's open items stay listed (PAN-5666).
   const lastTick = flywheelStatus?.lastTick ?? null
   const previousRun = flywheelStatus?.previousRun
+  const questions = useAgentQuestionFeed({ poll })
   return useMemo(() => {
     const tick = needsYouTick({ lastTick, previousRun })
-    return tick ? needsYouRows(tick) : []
-  }, [lastTick, previousRun])
+    return tick ? needsYouRows(tick).filter((row) => namedQuestionIds(row.text, questions).length === 0) : []
+  }, [lastTick, previousRun, questions])
 }
 
 /** PAN-6057: the plan-usage widget's drill-in for a provider (the event PlanUsageWidget listens to). */

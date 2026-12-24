@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../components/DialogProvider';
 import { child, guess, inZones, needs, node, ZONES } from '../../components/backlog/page/__tests__/fixture';
+import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes';
 import type { SequenceResponse } from '../../components/backlog/sequence';
 import { useDashboardStore } from '../../lib/store';
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
@@ -63,8 +64,8 @@ beforeEach(() => {
   reads = [];
   sequence = SEQUENCE;
   useDashboardStore.setState({
-    issuesRaw: [], agentsById: {}, backendPanesById: {},
-    derivedIssueStateByIssueId: { 'A-1': { state: 'working' } },
+    issuesRaw: [], agentsById: {}, backendPanesById: {}, bootstrapComplete: true,
+    derivedIssueStateByIssueId: { 'A-1': LIVE_DERIVED['A-1'] },
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -173,6 +174,70 @@ describe('Backlog page: the list (PAN-6396)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Rank the backlog' }));
     await waitFor(() => expect(posts).toEqual([{ url: '/api/backlog/sequence/regenerate', body: { pass: 'creation' } }]));
     expect(screen.queryByTestId('backlog-facts')).toBeNull();
+  });
+});
+
+describe('Backlog page: what is running, while the server warms up', () => {
+  // After a restart `/api/issues/resource-allocated` lacks issues until the first scan of the project ends.
+  const withoutFeatures = (answer: () => Response | Promise<Response>) => {
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).startsWith('/api/issues/resource-allocated') ? answer() : other(input, init)));
+  };
+  const lanes = () => screen.queryAllByTestId('pipeline-row').map((entry) => entry.dataset.issueId);
+  const setStore = (derived: unknown, bootstrapComplete: boolean) => useDashboardStore.setState({ derivedIssueStateByIssueId: derived, bootstrapComplete } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+
+  it.each([
+    ['answers an empty list', () => Response.json([])],
+    ['fails', () => new Response('{}', { status: 503 })],
+    ['has not answered', () => new Promise<Response>(() => {})],
+  ])('shows every running issue from the live states when the feature list %s', async (_case, answer) => {
+    withoutFeatures(answer);
+    setStore(LIVE_DERIVED, true);
+    mount();
+    const facts = await screen.findByTestId('backlog-facts');
+    await waitFor(() => expect(lanes()).toEqual(['A-1', 'A-2', 'A-3', 'A-4']));
+    expect(facts).toHaveTextContent('4 in progress');
+    expect(facts).toHaveTextContent('1 building · 2 in review · 1 to merge');
+    // Each open issue shows once: in a lane or in the backlog.
+    const backlog = screen.getAllByTestId('backlog-row').map((entry) => entry.dataset.issueId);
+    expect(backlog.filter((id) => lanes().includes(id))).toEqual([]);
+  });
+
+  it('says that it is still reading before either source answers, not that nothing runs', async () => {
+    withoutFeatures(() => Response.json([]));
+    setStore({}, false);
+    mount();
+    expect(await screen.findByTestId('backlog-facts')).toHaveTextContent('Reading what is running');
+    expect(screen.getByTestId('running-unknown')).toHaveTextContent('Reading what is running…');
+    expect(screen.getByTestId('backlog-facts')).not.toHaveTextContent('No issue is in flight');
+    act(() => setStore({}, true));
+    expect(screen.getByTestId('backlog-facts')).toHaveTextContent('No issue is in flight');
+  });
+
+  const scanned = (state: string, issues: unknown[] = []) => () => Response.json({ issues, scan: { complete: false, projects: { demo: { state } } } });
+
+  it('says that it is still reading while the server has not scanned the project, although the states are loaded (PAN-7251)', async () => {
+    withoutFeatures(scanned('waiting'));
+    setStore({}, true);
+    mount();
+    expect(await screen.findByTestId('running-unknown')).toHaveTextContent('Reading what is running…');
+    expect(screen.getByTestId('backlog-facts')).toHaveTextContent('Reading what is running');
+    expect(screen.getByTestId('backlog-facts')).not.toHaveTextContent('No issue is in flight');
+  });
+
+  it('says that what is running is not known when the scan failed (PAN-7251)', async () => {
+    withoutFeatures(scanned('failed'));
+    setStore({}, true);
+    mount();
+    await waitFor(() => expect(screen.getByTestId('backlog-facts')).toHaveTextContent('What is running is not known'));
+    expect(screen.getByTestId('pipeline-empty')).toHaveTextContent('could not be read');
+  });
+
+  it('counts what is known so far while the project is not scanned (PAN-7251)', async () => {
+    withoutFeatures(scanned('waiting'));
+    setStore(LIVE_DERIVED, true);
+    mount();
+    await waitFor(() => expect(screen.getByTestId('backlog-facts')).toHaveTextContent('1 building · 2 in review · 1 to merge so far'));
   });
 });
 

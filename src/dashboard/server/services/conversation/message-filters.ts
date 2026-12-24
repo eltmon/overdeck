@@ -1,4 +1,5 @@
 import { hasPastedContentWrapper, stripPastedContentWrappers } from '../../../../lib/pasted-content.js';
+import type { JsonlEntry } from './types.js';
 import { claudeSlashCommandText } from '../../../../lib/transcript-slash-commands.js';
 
 /**
@@ -43,4 +44,27 @@ export function renderableUserText(text: string, options: { slashCommands?: bool
     return pasted ? pasted : null;
   }
   return isSystemInjection(text) ? null : text;
+}
+
+/** One paste is the whole record: nothing was typed before or after it. */
+const ONE_PASTED_BLOCK = /^\s*<pasted_content\b[^>]*>(?:(?!<pasted_content\b)[\s\S])*<\/pasted_content\b[^>]*>\s*$/;
+
+/**
+ * What a Claude record alone says about who wrote it (PAN-7204 FR-3 rules 2 and
+ * 7): `system` when it was not typed, `agent` when it is one pasted block, which
+ * is how a delivered message arrives. A stored origin record overrides both.
+ */
+export function provisionalKind(
+  entry: Pick<JsonlEntry, 'isMeta' | 'isSidechain' | 'scheduledTaskId' | 'origin' | 'promptSource'>,
+  rawText: string,
+): 'system' | 'agent' | undefined {
+  const originKind = (entry.origin as { kind?: unknown } | null | undefined)?.kind;
+  if (
+    entry.isMeta === true
+    || entry.isSidechain === true
+    || entry.scheduledTaskId !== undefined
+    || (typeof originKind === 'string' && originKind !== 'human')
+    || entry.promptSource === 'system'
+  ) return 'system';
+  return ONE_PASTED_BLOCK.test(rawText) ? 'agent' : undefined;
 }

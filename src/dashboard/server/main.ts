@@ -29,6 +29,8 @@ import {
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './services/project-resource-refresh-queue.js';
+import { loadFirstResourceList } from './services/resource-discovery.js';
+import { liveProjectsFirst } from './services/resource-first-list.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -109,7 +111,7 @@ import { bootConversationEnvironmentOrWarn } from '../../lib/overdeck/conversati
 import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
-import { startServerBootTelemetry } from './telemetry.js';
+import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
@@ -124,6 +126,7 @@ declare const Bun: unknown;
 // record (including conversation-message 500 causes) survives `serve`/npx and
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
+installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line
@@ -651,8 +654,14 @@ void (async () => {
 
     const warmStart = Date.now();
     // PAN-4264: one project at a time over 60 s, not one burst of GitHub calls.
+    // PAN-7251: first the live agents, known at once; then their projects before the others.
+    const live = await loadFirstResourceList().catch((err: unknown) => {
+      console.warn('[overdeck] First issue list failed:', err instanceof Error ? err.message : String(err));
+      return new Set<string>();
+    });
+    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
     await enqueueProjectsResourceRefreshStaggered(
-      listProjectsSync().map((entry) => entry.config),
+      liveProjectsFirst(listProjectsSync().map((entry) => entry.config), live),
       'boot-warm',
       PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
     ).done;

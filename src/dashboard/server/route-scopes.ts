@@ -272,6 +272,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
@@ -284,6 +285,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/memory/facts', scope: 'tell' },
   { method: 'POST', path: '/api/self/memory/search', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-requests', scope: 'read:conversations' },
+  // PAN-7201: questions an agent asks without stopping. Answering and dismissing are the operator's:
+  // a conversation's agent token holds `approve`, so the handler refuses it as well.
+  { method: 'GET', path: '/api/questions', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/questions', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/resolve', scope: 'tell' },
+  { method: 'POST', path: '/api/questions/:id/answer', scope: 'approve' },
+  { method: 'POST', path: '/api/questions/:id/dismiss', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },
@@ -589,6 +597,8 @@ export const RPC_METHOD_SCOPES: Readonly<Record<string, AccessTokenScope>> = {
   'pan.subscribeConversationMessages': 'read:conversations',
   'pan.subscribeDomainEvents': 'read:events',
   'pan.subscribeUiCommands': 'read:events',
+  // PAN-7208: every client that can open the event stream can call this; a refused call would end all its streams.
+  'pan.subscribeTokenRate': 'read:events',
 };
 export const WS_RPC_UPGRADE_SCOPES: ReadonlyArray<AccessTokenScope> = ['read:events', 'read:conversations'];
 

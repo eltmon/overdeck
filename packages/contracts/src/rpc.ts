@@ -18,6 +18,7 @@ import {
 import { BrowserIdSchema, EditorIdSchema, OpenInBrowserInput, OpenInEditorInput } from "./editor"
 import { EffortLevelSchema } from "./effort"
 import { UiCommand } from "./ui-commands"
+import { TokenRateSnapshot } from "./token-rate"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
@@ -49,6 +50,7 @@ import {
   ExplorerWriteFileResult,
 } from "./explorer"
 import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
+import { SendConversationMessageInput, SendConversationMessageResult } from "./conversation-send"
 import { SubscribeTimelapseLiveInput, TimelapseLiveBatch } from "./timelapse"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
@@ -75,6 +77,7 @@ export const WS_METHODS = {
   subscribeConversationMessages: "pan.subscribeConversationMessages",
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
   subscribeUiCommands: "pan.subscribeUiCommands",
+  subscribeTokenRate: "pan.subscribeTokenRate",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -124,6 +127,7 @@ export const WS_METHODS = {
   terminalClose: "pan.terminalClose",
 
   // Commands (trigger mutations via RPC)
+  sendConversationMessage: "pan.sendConversationMessage",
   startPlanning: "pan.startPlanning",
   startAgent: "pan.startAgent",
   deepWipe: "pan.deepWipe",
@@ -223,6 +227,10 @@ export const ChatMessage = Schema.Struct({
    * prompt — working-state heuristics must not treat it as an in-flight turn
    * (PAN-5690 review: D4 amendment). */
   localCommand: Schema.optional(Schema.Boolean),
+  /** PAN-7204: who put a user row into the transcript; absent from an older server. */
+  kind: Schema.optional(Schema.Literals(['typed', 'agent', 'system', 'handoff'])),
+  /** PAN-7204: the recorded sender of an `agent` row; absent when nobody recorded it. */
+  senderName: Schema.optional(Schema.String),
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -401,6 +409,13 @@ export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvent
 export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
   payload: Schema.Struct({}),
   success: UiCommand,
+  stream: true,
+})
+
+/** Token use per minute: one complete snapshot a minute while subscribed (stream, PAN-7208) */
+export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
+  payload: Schema.Struct({}),
+  success: TokenRateSnapshot,
   stream: true,
 })
 
@@ -716,6 +731,13 @@ export const ResolveFilePathExistsRpc = Rpc.make(WS_METHODS.resolveFilePathExist
   error: PanRpcError,
 })
 
+/** Send a message to a conversation (PAN-7164); the operator's own browser session only. */
+export const SendConversationMessageRpc = Rpc.make(WS_METHODS.sendConversationMessage, {
+  payload: SendConversationMessageInput,
+  success: SendConversationMessageResult,
+  error: PanRpcError,
+})
+
 /** 11. Start planning for an issue (command) */
 export const StartPlanningRpc = Rpc.make(WS_METHODS.startPlanning, {
   payload: Schema.Struct({ issueId: IssueId, options: Schema.optional(Schema.Unknown) }),
@@ -977,6 +999,7 @@ export const GetConversationStatsRpc = Rpc.make(WS_METHODS.getConversationStats,
 export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
   SubscribeUiCommandsRpc,
+  SubscribeTokenRateRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,
@@ -1008,6 +1031,7 @@ export const PanRpcGroup = RpcGroup.make(
   TerminalWriteRpc,
   TerminalResizeRpc,
   TerminalCloseRpc,
+  SendConversationMessageRpc,
   StartPlanningRpc,
   StartAgentRpc,
   DeepWipeRpc,

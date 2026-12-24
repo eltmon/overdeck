@@ -96,7 +96,7 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     expect(deps.spawn).toHaveBeenCalledWith('conv-rt-start-ok', TEST_HOME, 'sess-ok', 'opus', undefined, undefined, false, 'claude-code', false, { bareContext: false, skipClaudeMd: false });
     expect(deps.waitReady).toHaveBeenCalledWith('conv-rt-start-ok', 'claude-code', 'spawn');
     expect(deps.deliver).toHaveBeenCalledTimes(1);
-    expect(deps.deliver).toHaveBeenCalledWith('conv-rt-start-ok', 'hello lane', 'conversation-message', expect.any(String));
+    expect(deps.deliver).toHaveBeenCalledWith('conv-rt-start-ok', 'hello lane', 'conversation-message', expect.any(String), { origin: 'system' });
     expect(deps.stop).not.toHaveBeenCalled();
     expect(getConversationByName('rt-start-ok')?.spawnError).toBeNull();
     expect(emitOnlyMock).not.toHaveBeenCalled();
@@ -242,6 +242,21 @@ describe('startConversationRuntime reads declared capabilities for every runtime
     else expect(spawnError).toBeNull();
   });
 
+  it.each([
+    ['operator', 'typed'],
+    ['agent', 'agent'],
+    ['pipeline', 'system'],
+    ['unknown', 'system'],
+  ] as const)('a first message in a conversation started by %s has origin %s', async (startedBy, origin) => {
+    const deps = fakes();
+    const conv = createConversation({ name: `origin-${startedBy}`, tmuxSession: `conv-origin-${startedBy}`, cwd: TEST_HOME, harness: 'claude-code', workspaceId: null });
+    await startConversationRuntime({
+      conv: { ...conv, startedBy }, tmuxSession: conv.tmuxSession, cwd: TEST_HOME, claudeSessionId: `sess-${startedBy}`,
+      harness: 'claude-code', launchContext: { bareContext: false, skipClaudeMd: false }, message: 'go',
+    }, deps as never);
+    expect(deps.deliver).toHaveBeenCalledWith(conv.tmuxSession, 'go', 'conversation-message', expect.any(String), { origin });
+  });
+
   it('kimi-code delivers its context in the first message even when the prompt is empty', async () => {
     const deps = fakes();
     const conv = createConversation({ name: 'caps-kimi-empty', tmuxSession: 'conv-caps-kimi-empty', cwd: TEST_HOME, harness: 'kimi-code', workspaceId: null });
@@ -249,6 +264,6 @@ describe('startConversationRuntime reads declared capabilities for every runtime
       conv, tmuxSession: 'conv-caps-kimi-empty', cwd: TEST_HOME, claudeSessionId: 'sess-kimi-empty',
       harness: 'kimi-code', launchContext: { bareContext: false, skipClaudeMd: false }, message: '',
     }, deps as never);
-    expect(deps.deliver).toHaveBeenCalledWith('conv-caps-kimi-empty', '', 'conversation-message', expect.any(String), { kimiContext: { workspace: TEST_HOME } });
+    expect(deps.deliver).toHaveBeenCalledWith('conv-caps-kimi-empty', '', 'conversation-message', expect.any(String), { kimiContext: { workspace: TEST_HOME }, origin: 'system' });
   });
 });

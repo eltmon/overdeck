@@ -1,0 +1,161 @@
+/* The column lies over the empty margin of the timeline, so the text never moves. */
+.column {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--muted-foreground);
+  border-radius: var(--radius-sm, 4px);
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.column:hover .step,
+.column:focus-within .step {
+  opacity: 1;
+}
+
+.step:hover {
+  color: var(--foreground);
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 24px;
+  height: 8px;
+}
+
+.step:focus-visible,
+.bar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.line {
+  width: var(--bar-width);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--bar-rest);
+  transition: background-color 120ms ease;
+}
+
+.bar[data-on-screen='true'] .line,
+.bar:hover .line,
+.bar:focus-visible .line {
+  background: var(--bar-strong);
+}
+
+/* D-8: three strengths, by width and tone. */
+.bar[data-kind='typed'],
+.bar[data-kind='bookmark'] {
+  --bar-width: 16px;
+  --bar-rest: var(--muted-foreground);
+  --bar-strong: var(--foreground);
+}
+
+.bar[data-kind='agent'] {
+  --bar-width: 10px;
+  --bar-rest: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+  --bar-strong: var(--muted-foreground);
+}
+
+.bar[data-kind='handoff'],
+.bar[data-kind='compaction'] {
+  --bar-width: 6px;
+  --bar-rest: color-mix(in srgb, var(--faint-foreground) 60%, transparent);
+  --bar-strong: var(--faint-foreground);
+}
+
+/* A bookmark keeps the width of its message and has its own colour. */
+.bar[data-bookmarked='true'] {
+  --bar-rest: color-mix(in srgb, var(--primary-ink) 70%, transparent);
+  --bar-strong: var(--primary-ink);
+}
+
+/* A bookmark in a bar that looks like another message. */
+.tick {
+  width: 3px;
+  height: 3px;
+  margin-left: 2px;
+  border-radius: 1px;
+  background: var(--primary-ink);
+}
+
+.incomplete {
+  width: 16px;
+  margin: 4px 0;
+  border-top: 2px dashed var(--faint-foreground);
+}
+
+.bars {
+  position: relative;
+}
+
+.preview {
+  position: absolute;
+  left: 32px;
+  z-index: 6;
+  width: 280px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+}
+
+.previewBookmark {
+  color: var(--primary-ink);
+}
+
+.previewText,
+.previewReply {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.previewText {
+  -webkit-line-clamp: 3;
+}
+
+.previewReply {
+  -webkit-line-clamp: 2;
+  color: var(--muted-foreground);
+}
+
+.previewMeta {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .line {
+    transition: none;
+  }
+}
