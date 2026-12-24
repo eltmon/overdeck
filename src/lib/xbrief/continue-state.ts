@@ -308,14 +308,18 @@ export function updateContinueState(
   return next;
 }
 
-/** Flat `itemId` / `itemId.subItemId` → status map, for overlaying onto a spec. */
-export function readItemStatuses(planHome: string, issueId: string): Record<string, string> {
-  const items = readContinueState(planHome, issueId)?.items ?? {};
+/** Flat `itemId` / `itemId.subItemId` → status map of a continue state. */
+export function itemStatusesOf(state: ContinueState | null): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(items)) {
+  for (const [key, value] of Object.entries(state?.items ?? {})) {
     if (value?.status) out[key] = value.status;
   }
   return out;
+}
+
+/** The item statuses of an issue's continue file, for overlaying onto a spec. */
+export function readItemStatuses(planHome: string, issueId: string): Record<string, string> {
+  return itemStatusesOf(readContinueState(planHome, issueId));
 }
 
 /** Async twin of {@link readItemStatuses} for request paths. */
@@ -329,11 +333,7 @@ export async function readItemStatusesAsync(
   } catch {
     return {};
   }
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(state.items ?? {})) {
-    if (value?.status) out[key] = value.status;
-  }
-  return out;
+  return itemStatusesOf(state);
 }
 
 /** Set an item's (or sub-item's) status without any git verification. */
