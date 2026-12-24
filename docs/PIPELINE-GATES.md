@@ -635,10 +635,11 @@ type check (PAN-6111).
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
 two-machine test) concluded `success`. `test` needs those jobs directly, not
-`test-e2e`, so it waits for a runner only once. `test-frontend (N/2)` runs the
-frontend subset in two shards; the first also runs the desktop suite and the
-resource-discovery benchmark. How the Playwright shards are balanced is in
-[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/3)` runs every
+frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
+three shards; the first also runs the desktop suite and the resource-discovery
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
+how the Playwright shards are balanced, "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -768,8 +769,8 @@ already queued, without killing them:
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
   filters as path substrings, so anything else counts as `suite`: no filters,
   a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
-  `admission`. The frontend subset (about 960 named files) is therefore a
-  `named` run. A `named` run is `heavy` when any named file lies under
+  `admission`. `npm run test:frontend` names no file, only `--exclude` flags,
+  so it is a `suite` run. A `named` run is `heavy` when any named file lies under
   `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
   `.slow.test.ts`, because those start a browser or a Vite harness, so a
   multi-GB e2e peak never becomes the estimate for a two-file unit run
