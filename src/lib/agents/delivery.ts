@@ -25,6 +25,7 @@ import { checkPrompt, senderFromEnv, tokensFromLaunchMetadata } from '../termina
 import { describeHerdrRefusal, textLeftInComposer } from '../terminal-backends/agent-pane-io.js';
 import { isPromptDropped, isPromptRefused, isUnsupported } from '../terminal-backends/types.js';
 import { failMissingTmuxTargetOnHerdr } from './delivery-herdr-host.js';
+import { inferMessageOrigin, withMessageOrigin, type MessageOrigin } from './message-origin.js';
 import { deliveryBackendName, isHostBackedTarget, resetDeliveryBackendSelection, targetHarness } from './delivery-target.js';
 import { completeKeyedSubmit, sendKeysDedup } from '../tmux-dedup.js';
 import { BRIDGE_TOKEN_HEADER, readBridgeToken } from '../bridge-token.js';
@@ -89,6 +90,8 @@ export interface DeliverAgentMessageOptions {
    * operator shell with none is treated as an operator conversation).
    */
   sender?: PromptSender;
+  /** PAN-7204: who wrote the text, when neither the sender nor the caller says it. */
+  origin?: MessageOrigin;
   /**
    * PAN-4292: `steer` presses Claude Code's send-now chord instead of Enter. Herdr, supervisor and
    * tmux carry it; other tiers answer `steer-unsupported: <tier>`, never a plain submit. Never keyed.
@@ -320,6 +323,17 @@ export async function deliverAgentMessage(
   caller: string = 'unknown',
   deliveryMethod?: 'auto' | 'supervisor' | 'channels' | 'tmux',
   opts: DeliverAgentMessageOptions = {},
+): Promise<DeliveryResult> {
+  return withMessageOrigin(normalizeAgentId(agentId), message, inferMessageOrigin(caller, opts), () =>
+    deliverToAgent(agentId, message, caller, deliveryMethod, opts));
+}
+
+async function deliverToAgent(
+  agentId: string,
+  message: string,
+  caller: string,
+  deliveryMethod: 'auto' | 'supervisor' | 'channels' | 'tmux' | undefined,
+  opts: DeliverAgentMessageOptions,
 ): Promise<DeliveryResult> {
   const normalizedId = normalizeAgentId(agentId);
   const dedupKey = opts.dedupKey;

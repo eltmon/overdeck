@@ -277,7 +277,7 @@ export async function deliverReviewVerdictFeedback(
             let ambiguousRetries = 0;
             for (;;) {
               try {
-                deliveryOutcome = await messageAgent(target.agentId, message, 'internal', {
+                deliveryOutcome = await messageAgent(target.agentId, message, 'review-verdict', {
                   owesRework: true,
                   feedbackRedelivery: true,
                   ...(dedupKey ? { dedupKey } : {}),
@@ -312,7 +312,7 @@ export async function deliverReviewVerdictFeedback(
                 deliveryOutcome = await messageAgent(
                   target.agentId,
                   message,
-                  'internal',
+                  'review-verdict',
                   { owesRework: true, feedbackRedelivery: true },
                 );
                 break;
