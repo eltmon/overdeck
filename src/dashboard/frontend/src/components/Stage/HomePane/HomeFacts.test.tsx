@@ -220,6 +220,15 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(fact('In review').value.textContent).toBe('2')
   })
 
+  it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
+    renderFacts({ agents: agents(), needsYouPending: true })
+    expect(fact('Needs you').value.textContent).toBe('–')
+    expect(fact('Needs you').sub.textContent).toContain('not known yet')
+    cleanup()
+    renderFacts({ needsYou: needs(['Answer me']), needsYouPending: true })
+    expect(fact('Needs you').value.textContent).toBe('1')
+  })
+
   it('does not call a project quiet while it is not scanned yet (PAN-7251)', () => {
     renderFacts({ agents: agents(), inReview: { count: 0, prNumbers: [], scan: 'failed' } })
     expect(fact('In review').value.textContent).toBe('–')

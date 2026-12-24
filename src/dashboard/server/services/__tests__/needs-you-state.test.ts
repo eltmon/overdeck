@@ -43,6 +43,24 @@ describe('needs-you state (PAN-7177)', () => {
     expect(reads[name].mock.calls.length).toBe(readsBefore);
   });
 
+  it('names the projects without issue states, and sends an event when that changes (PAN-7255)', async () => {
+    let pending = ['a', 'b'];
+    const { reads } = setup();
+    const emit = vi.fn();
+    const state = createNeedsYouState(reads, emit, () => pending);
+    state.retain();
+    expect((await state.read()).issueStatesPending).toEqual(['a', 'b']);
+    await nextCheck();
+    emit.mockClear();
+    await nextCheck();
+    expect(emit).not.toHaveBeenCalled();
+
+    pending = [];
+    await nextCheck();
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(await state.read(emit.mock.calls[0]![0] as number)).not.toHaveProperty('issueStatesPending');
+  });
+
   it('sends an event when a question is answered elsewhere, too', async () => {
     const { answers, emit } = await watched();
     answers.pendingInput = [{ name: 'conv-a' }];

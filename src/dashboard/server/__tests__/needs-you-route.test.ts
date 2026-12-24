@@ -32,6 +32,11 @@ describe('localNeedsYou (PAN-4944)', () => {
     expect(result).not.toHaveProperty('hash');
   });
 
+  it('names the projects whose issues are not known yet, and nothing once all are (PAN-7255)', async () => {
+    expect((await localNeedsYou(deps({ issueStatesPending: () => ['overdeck'] }))).issuesPending).toEqual(['overdeck']);
+    expect(await localNeedsYou(deps({ issueStatesPending: () => [] }))).not.toHaveProperty('issuesPending');
+  });
+
   it('lists the issues whose derived attention is needs-you, such as a stack that will not start (PAN-5762)', async () => {
     const result = await localNeedsYou(deps({
       snapshot: async () => ({

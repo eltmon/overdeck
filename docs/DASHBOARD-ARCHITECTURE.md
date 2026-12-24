@@ -266,6 +266,17 @@ reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree a
 "loading" or "not known" for it, never a zero. The log lines `first issue list` and `Boot cache warm complete`
 give both times.
 
+**"Needs you" after a start (PAN-7255).** The issues in "Needs you" come from the derived issue states, which
+`IssueDataService.refreshDerivedStates` works out project by project, apart from the resource scan above.
+`services/issue-states-known.ts` keeps which projects had one success since the start; each project's states go
+out before the project counts as known, and a project that fails stays unknown until a later refresh succeeds.
+While one is unknown, `GET /api/needs-you` has `issuesPending: [<project key>]`, `list_pending_input` passes it
+on, and `GET /api/needs-you/feeds` has `issueStatesPending`. A change in it raises the revision, so
+`needs_you.changed` brings it to every page; there is no event of its own, because an open page of an older
+build cannot decode a new one. The top bar, both Home pages and Project Home then say "not known yet" where
+they would say zero (`useNeedsYouPending`). The phone page lists only questions and approvals, which do not
+depend on issue states.
+
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's
 card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with

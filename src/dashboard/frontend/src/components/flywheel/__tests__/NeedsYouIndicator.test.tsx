@@ -21,6 +21,7 @@ vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
   };
 });
 
+import { useNeedsYouPush } from '../../../lib/needsYouPush';
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
@@ -41,6 +42,7 @@ function renderIndicator(items: NeedsYouItem[]) {
 describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   afterEach(() => {
     mocks.items = null;
+    useNeedsYouPush.setState({ issueStatesPending: [] });
     vi.unstubAllGlobals();
   });
 
@@ -49,6 +51,23 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent(`Needs you · ${n}`);
     expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
+  });
+
+  it('shows no zero while the issues of a project are not known yet (PAN-7255)', () => {
+    useNeedsYouPush.setState({ issueStatesPending: ['dfai'] });
+    const { unmount } = renderIndicator([]);
+    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
+    expect(trigger).toHaveTextContent('Needs you · …');
+    expect(trigger).toHaveAttribute('aria-label', 'What needs you is not known yet');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('Not known yet: the issues of 1 project are still being read.');
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+    unmount();
+
+    renderIndicator([item('issue:PAN-1')]);
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 1');
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('More may follow');
   });
 
   it('hides the "Needs you · " words below sm while keeping the full text content (PAN-5585)', () => {

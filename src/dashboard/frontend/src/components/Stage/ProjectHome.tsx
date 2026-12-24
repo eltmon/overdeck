@@ -5,6 +5,7 @@ import type { CreateConversationResult } from '../frame/deck/useCreateConversati
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
+import { useNeedsYouPending } from '../../lib/needsYouPush'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
@@ -140,6 +141,7 @@ export function ProjectHome({
   const agentsWorking = useAgentsWorking({ projectKey })
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
+  const needsYouPending = useNeedsYouPending(projectKey ?? '') > 0
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -226,6 +228,7 @@ export function ProjectHome({
             <HomeFacts
               agents={agentsWorking}
               needsYou={needsYouSplit}
+              needsYouPending={needsYouPending}
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),

@@ -25,6 +25,7 @@ import { trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
+import { expectIssueStates, noteIssueStatesKnown } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
@@ -961,8 +962,9 @@ export class IssueDataService {
     }
 
     let changed = false;
-    const changedStates: DerivedIssueState[] = [];
+    expectIssueStates(byProject.keys());
     for (const [projectPath, ids] of byProject) {
+      const changedStates: DerivedIssueState[] = [];
       try {
         const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()) });
         for (const [issueId, state] of states) {
@@ -974,12 +976,13 @@ export class IssueDataService {
           changedStates.push(state);
           changed = true;
         }
+        if (changedStates.length > 0) this._onDerivedStatesChanged?.(changedStates);
+        noteIssueStatesKnown(projectPath);
       } catch {
         // A forge or git read failed for this project — keep the previous
         // answer rather than blanking every row.
       }
     }
-    if (changedStates.length > 0) this._onDerivedStatesChanged?.(changedStates);
     if (changed && this.started) this.pushSnapshot();
   }
 

@@ -48,7 +48,7 @@ async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<Answ
   const query = revision === askedRevision ? '' : `?revision=${revision}`;
   const res = await fetchWithTimeout(`/api/needs-you/feeds${query}`, { signal });
   if (!res.ok) throw new Error(`GET /api/needs-you/feeds failed: ${res.status}`);
-  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown>; unanswered?: unknown[] };
+  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown>; unanswered?: unknown[]; issueStatesPending?: string[] };
   if (typeof body?.revision !== 'number' || typeof body.feeds !== 'object' || body.feeds === null) {
     throw new Error('GET /api/needs-you/feeds: malformed body');
   }
@@ -62,6 +62,7 @@ async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<Answ
     client.setQueryData(feed.queryKey, data);
   }
   askedRevision = revision;
+  if (!signal.aborted) useNeedsYouPush.setState({ issueStatesPending: Array.isArray(body.issueStatesPending) ? body.issueStatesPending : [] });
   return { revision: body.revision, complete: !body.unanswered?.length };
 }
 

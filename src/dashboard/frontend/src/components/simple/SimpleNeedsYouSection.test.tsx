@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { makeActions } from './__tests__/sheetFixtures';
+import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { SimpleNeedsYouSection } from './SimpleNeedsYouSection';
 
 vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
@@ -20,6 +21,14 @@ function card(key: string): SimpleNeedsYouCard {
 }
 
 describe('SimpleNeedsYouSection', () => {
+  it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
+    useNeedsYouPush.setState({ issueStatesPending: ['a', 'b'] });
+    render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('Not known yet: the issues of 2 projects are still being read.')).toBeInTheDocument();
+    expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
+    useNeedsYouPush.setState({ issueStatesPending: [] });
+  });
+
   it('renders every card in order with no Show more', () => {
     render(<SimpleNeedsYouSection cards={[card('decision:a'), card('decision:b'), card('decision:c')]} onOpenIssue={vi.fn()} />);
     const keys = screen.getAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));

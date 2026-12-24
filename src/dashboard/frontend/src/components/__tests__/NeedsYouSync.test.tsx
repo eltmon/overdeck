@@ -33,6 +33,7 @@ const QUESTION = {
 let supported = true;
 let unanswered: string[] = [];
 let answerRevision = 1;
+let issueStatesPending: string[] | undefined;
 /** Set to hold the next combined answer back until it is called. */
 let release: (() => void) | null = null;
 let holdNext = false;
@@ -46,6 +47,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const body = {
       revision: answerRevision,
       unanswered,
+      issueStatesPending,
       feeds: {
         pendingInput: questions, agentRequests: { requests }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
@@ -101,6 +103,17 @@ describe('NeedsYouSync (PAN-7177)', () => {
     useConnectionState.setState({ streamLive: false });
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
+    issueStatesPending = ['overdeck'];
+    await open();
+    expect(useNeedsYouPush.getState().issueStatesPending).toEqual(['overdeck']);
+    issueStatesPending = undefined;
+    answerRevision = 9;
+    await changed(9);
+    await wait(100);
+    expect(useNeedsYouPush.getState().issueStatesPending).toEqual([]);
   });
 
   it('sends one safety read a minute, where the nine feeds sent 108', async () => {

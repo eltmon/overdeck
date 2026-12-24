@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import { needsYouPendingLine, useNeedsYouPending } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -84,6 +85,7 @@ export function NeedsYouIndicator() {
   }, [open]);
 
   const count = items.length;
+  const pending = useNeedsYouPending();
   const tone = count > 0
     ? 'badge-border-state-needs-you badge-bg-state-needs-you'
     : 'border-border bg-card';
@@ -95,7 +97,7 @@ export function NeedsYouIndicator() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${count} thing${count === 1 ? '' : 's'} need you`}
+        aria-label={count === 0 && pending > 0 ? 'What needs you is not known yet' : `${count} thing${count === 1 ? '' : 's'} need you`}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
         className={`inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
@@ -105,7 +107,7 @@ export function NeedsYouIndicator() {
           aria-hidden="true"
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">Needs you · </span>{count}
+        <span className="max-sm:hidden">Needs you · </span>{count === 0 && pending > 0 ? '…' : count}
       </button>
       {open && (
         <MenuSurface
@@ -116,7 +118,10 @@ export function NeedsYouIndicator() {
           className="absolute right-0 top-full z-50 mt-1.5 w-[380px]"
         >
           <div className="eyebrow px-2 pb-1 pt-1.5">Needs you · all projects</div>
-          {count === 0 ? (
+          {pending > 0 && (
+            <div className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="needs-you-pending">{needsYouPendingLine(pending, count > 0)}</div>
+          )}
+          {count === 0 ? pending === 0 && (
             <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing needs you right now.</div>
           ) : (
             groups.map((group) => (
