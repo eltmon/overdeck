@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadProjectBranchSnapshot } from '../../../dashboard/server/services/project-branches.js';
-import { _resetFeatureBranchCacheForTests, FEATURE_BRANCH_CACHE_TTL_MS, FEATURE_BRANCH_EXACT_MAX_AGE_MS, readFeatureBranchesCached } from '../../overdeck/feature-branch-cache.js';
+import { _resetFeatureBranchCacheForTests, FEATURE_BRANCH_CACHE_TTL_MS, readFeatureBranchesCached } from '../../overdeck/feature-branch-cache.js';
 import { gatherProjectLensSignals, type PipelineMembershipGatherDeps } from '../../pipeline-membership-gather.js';
 import { createRefStoreMemo, REF_ANSWER_MAX_AGE_MS } from '../ref-store-memo.js';
 
@@ -67,6 +67,10 @@ describe('createRefStoreMemo', () => {
     ['a change of a packed branch', () => {
       git(repo, 'pack-refs', '--all');
       git(repo, 'branch', '-D', 'feature/pan-1');
+    }],
+    ['a commit on a branch two folders down', () => {
+      git(repo, 'switch', '-q', '-c', 'feature/a/b/c');
+      git(repo, 'switch', '-q', 'main');
     }],
   ])('asks again after %s', async (_name, change) => {
     const memo = createRefStoreMemo<string>();
@@ -140,13 +144,13 @@ describe('the readers that keep their answers', () => {
     expect((await read()).get('feature/pan-1')?.aheadOfMain).toBe(1);
   });
 
-  it('the feature-branch map sees a nested branch move after a minute', async () => {
+  it('the feature-branch map sees a nested branch move at once', async () => {
     _resetFeatureBranchCacheForTests();
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'main');
     git(repo, 'switch', '-q', '-c', 'feature/a/b');
     expect((await readFeatureBranchesCached(repo)).get('feature/a/b')?.aheadOfMain).toBe(0);
     git(repo, 'commit', '-q', '--allow-empty', '-m', 'work');
-    ahead += FEATURE_BRANCH_EXACT_MAX_AGE_MS;
+    ahead += FEATURE_BRANCH_CACHE_TTL_MS;
     expect((await readFeatureBranchesCached(repo)).get('feature/a/b')?.aheadOfMain).toBe(1);
   });
 

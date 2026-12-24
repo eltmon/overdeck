@@ -96,7 +96,7 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { externalReviewCheckout, type ExternalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
-import { backgroundExecFile } from '../background-exec.js';
+import { gitWorktreeList } from '../git/worktree-list.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
@@ -393,11 +393,6 @@ function approvedAtEveryHead(
 function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undefined): pr is LoadedPr {
   // PAN-7003: a PR reviewed from a recorded external worktree is not outside the pipeline.
   return !!pr && !pr.merged && pr.isDraft !== true && pr.headRef === pipelineBranchFor(issueId) && externalCheckoutOf(issueId) === null;
-}
-
-async function gitWorktreeList(projectPath: string): Promise<string> {
-  const { stdout } = await backgroundExecFile('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, timeout: 15_000 });
-  return stdout;
 }
 
 /** PAN-7003: the recorded external review worktree, or null. A damaged record reads as none: a board read never throws. */

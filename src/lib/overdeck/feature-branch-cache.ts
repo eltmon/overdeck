@@ -25,9 +25,6 @@ export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
 
-/** PAN-5972: how long a move of a nested branch (`feature/a/b`) can go unseen; every other move is seen at once. */
-export const FEATURE_BRANCH_EXACT_MAX_AGE_MS = 60_000;
-
 /** `%(ahead-behind:<ref>)` first shipped in git 2.41. */
 const AHEAD_BEHIND_MIN = { major: 2, minor: 41 } as const;
 
@@ -97,7 +94,7 @@ function buildMap(
 type ExactRead = { ok: true; branches: Map<string, DerivedBranchState> } | { ok: false; deterministic: boolean };
 
 /** A deterministic failure (no `origin/main`) also lasts until a ref changes. */
-const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || read.deterministic, maxAgeMs: FEATURE_BRANCH_EXACT_MAX_AGE_MS });
+const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || read.deterministic });
 
 /** One call with exact ahead counts, or the failure kind when the listing fails. */
 async function readExact(projectPath: string): Promise<ExactRead> {

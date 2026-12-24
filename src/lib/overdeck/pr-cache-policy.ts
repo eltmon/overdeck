@@ -8,6 +8,7 @@
 
 import { backgroundExecFile } from '../background-exec.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
+import { readGitRemoteState } from '../git/git-dir-fs.js';
 import { findProjectByPath } from '../projects.js';
 import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import { PR_LISTING_ACTIVE_TTL_MS, PR_LISTING_IDLE_TTL_MS, prListingIdleTtlMs } from './pr-freshness.js';
@@ -27,6 +28,9 @@ const cachedHasRemote = createSettledTtlPromiseCache<string, boolean>(PR_CACHE_R
  */
 function hasGitRemote(projectPath: string): Promise<boolean> {
   return cachedHasRemote(projectPath, async () => {
+    // PAN-5972: the repository's config file answers without a process, unless it uses what the reader does not model.
+    const state = await readGitRemoteState(projectPath);
+    if (state) return state.hasRemotes;
     const { stdout } = await backgroundExecFile('git', ['remote'], { cwd: projectPath, timeout: 5_000 });
     return stdout.trim().length > 0;
   });
