@@ -141,7 +141,19 @@ describe('needs-you state (PAN-7177)', () => {
 
     reads.fleet.mockImplementation(() => ({ machines: ['desk'] }));
     await vi.advanceTimersByTimeAsync(SOURCE_LIMIT_MS + CHECK_INTERVAL_MS);
-    expect((await state.read(0)).feeds.fleet).toEqual({ machines: ['desk'] });
+    expect((await state.read()).feeds.fleet).toEqual({ machines: ['desk'] });
+  });
+
+  it('never repeats a revision after a restart, and reads anew for one from before it', async () => {
+    const before = await watched();
+    before.answers.fleet = { machines: ['desk'] };
+    await nextCheck();
+    const old = before.emit.mock.calls.at(-1)![0] as number;
+
+    const after = await watched();
+    expect((await after.state.read()).revision).toBeGreaterThan(old);
+    after.answers.fleet = { machines: ['laptop'] };
+    expect((await after.state.read(old)).feeds.fleet).toEqual({ machines: ['laptop'] });
   });
 
   it('leaves out a feed that has never answered', async () => {

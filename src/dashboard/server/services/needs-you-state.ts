@@ -9,7 +9,8 @@
  * differs, the revision goes up and `needs_you.changed` goes out (`emitOnly`:
  * derived runtime state, never stored). The page then reads
  * `GET /api/needs-you/feeds?revision=N`, which serves the answer that the check
- * already computed. A read without a revision always reads the sources again.
+ * already computed. A read without a revision, or with one from before this
+ * server run, always reads the sources again.
  *
  * Sources are independent. One that fails or hangs keeps its last good answer
  * and never delays another source's event; a read waits `READ_WAIT_MS` for it
@@ -55,7 +56,10 @@ function changeKey(name: NeedsYouFeedName, data: unknown): string {
 
 export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: number) => void) {
   const slots = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, {}])) as Record<NeedsYouFeedName, Slot>;
-  let revision = 0;
+  // Revisions of one server run start at its start time, so a page that outlives a restart never
+  // meets the number it already holds. A number from before this run says nothing about it.
+  const startRevision = Date.now();
+  let revision = startRevision;
   let emitTimer: ReturnType<typeof setTimeout> | null = null;
   let wakeTimer: ReturnType<typeof setTimeout> | null = null;
   let checkTimer: ReturnType<typeof setInterval> | null = null;
@@ -114,7 +118,7 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
   return {
     /** The nine answers: the checked ones when they are at least as new as `wanted`, else read again now. */
     async read(wanted?: number): Promise<NeedsYouFeeds> {
-      if (wanted !== undefined && revision >= wanted) return snapshot();
+      if (wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS); });
       await Promise.race([Promise.all(NEEDS_YOU_FEEDS.map(refresh)), limit]);
