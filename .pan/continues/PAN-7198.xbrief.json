@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:56:02.537Z",
+  "updated": "2026-12-24T05:45:22.089Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-24T05:45:03.024Z"
+    }
+  ],
   "items": {
     "origin-plans": {
       "status": "completed",
@@ -370,9 +376,31 @@
       "doneAt": "2026-12-24T04:56:01.754Z"
     },
     "browser-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7198",
-      "claimedAt": "2026-12-24T04:56:02.537Z"
+      "claimedAt": "2026-12-24T04:56:02.537Z",
+      "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "browser-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:45:22.089Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-6"
 }
