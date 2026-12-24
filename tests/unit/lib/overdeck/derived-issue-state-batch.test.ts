@@ -10,7 +10,7 @@
  * reported, and keep the injected `deps.readBranch` seam per-issue (and
  * git-free).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -98,6 +98,8 @@ import {
   specExistsFor,
   type GhPrRow,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
+
+import { localPlanDir, localPlanSpecPath } from '../../../../src/lib/xbrief/local-plan-store.js';
 
 const sha = (ch: string) => ch.repeat(40);
 
@@ -878,6 +880,47 @@ describe('batch door pre-indexing (PAN-6480)', () => {
     expect(states.get('PAN-8')?.state).toBe('planned');
     expect(states.get('PAN-9')?.state).toBe('planned');
     expect(states.get('PAN-10')?.state).toBe('backlog');
+  });
+
+  it('counts a spec that only the local plan store holds, and sees it at once (PAN-7128)', async () => {
+    const previousHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = join(projectPath, 'overdeck-home');
+    try {
+      mkdirSync(join(projectPath, 'workspaces', 'feature-pan-12'), { recursive: true });
+      const stateOf12 = async () => (await loadIssueStatesForProject(projectPath, ['PAN-12'], {
+        panes: [], issues: openIssues(['PAN-12']), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+      })).get('PAN-12')?.state;
+      expect(await stateOf12()).toBe('backlog');
+      mkdirSync(localPlanDir('PAN-12'), { recursive: true });
+      writeFileSync(localPlanSpecPath('PAN-12'), '{}\n', 'utf8');
+      expect(await stateOf12()).toBe('planned');
+      expect(specExistsFor('PAN-12', projectPath)).toBe(true);
+    } finally {
+      if (previousHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = previousHome;
+    }
+  });
+
+  it('keeps a specs listing until the folder changes (PAN-7176)', async () => {
+    const specsDir = join(projectPath, 'workspaces', 'feature-pan-9', '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    const settled = new Date(Date.now() - 60_000);
+    utimesSync(specsDir, settled, settled);
+    const stateOf9 = async () => (await loadIssueStatesForProject(projectPath, ['PAN-9'], {
+      panes: [], issues: openIssues(['PAN-9']), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
+    })).get('PAN-9')?.state;
+    const spec = join(specsDir, 'pan-9.xbrief.json');
+
+    expect(await stateOf9()).toBe('backlog');
+    // The old mtime put back: the folder looks unchanged, so nothing lists it again.
+    writeFileSync(spec, '{}\n', 'utf8');
+    utimesSync(specsDir, settled, settled);
+    expect(await stateOf9()).toBe('backlog');
+    // A real change is seen at once, and so is one right after it.
+    writeFileSync(join(specsDir, 'other.txt'), '', 'utf8');
+    expect(await stateOf9()).toBe('planned');
+    rmSync(spec);
+    expect(await stateOf9()).toBe('backlog');
   });
 
   it('derives parked only for the issue named in parked.md, equal to parkedListedIn', async () => {
