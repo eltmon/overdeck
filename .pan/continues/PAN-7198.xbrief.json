@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:12:19.655Z",
+  "updated": "2026-12-24T04:19:14.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "origin-plans": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7198",
-      "claimedAt": "2026-12-24T04:12:19.655Z"
+      "claimedAt": "2026-12-24T04:12:19.655Z",
+      "doneAt": "2026-12-24T04:19:14.965Z"
+    },
+    "origin-plans.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:19:14.965Z"
+    },
+    "origin-plans.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:19:14.965Z"
+    },
+    "origin-plans.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:19:14.965Z"
+    },
+    "origin-plans.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:19:14.965Z"
     }
   }
 }
