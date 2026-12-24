@@ -278,8 +278,25 @@ export function editedFiles(input: {
   return editsOf(input.parsed, input.cwd, { repoRoot: input.repoRoot, realRoot: input.repoRoot }, new Map());
 }
 
-/** Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. */
-function editDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
+const editDirsByParse = new WeakMap<ConversationDiffParseResult, Map<string, ReadonlySet<string>>>();
+
+/**
+ * Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. Collected once
+ * per parse result and folder (PAN-7161): a refresh asks for each other conversation too, changed or not.
+ */
+function editDirs(parsed: ConversationDiffParseResult, cwd: string): ReadonlySet<string> {
+  let known = editDirsByParse.get(parsed);
+  if (!known) editDirsByParse.set(parsed, known = new Map());
+  let dirs = known.get(cwd);
+  if (!dirs) {
+    dirs = conversationWork('editDirs', parsed, () => collectEditDirs(parsed, cwd));
+    if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
+    known.set(cwd, dirs);
+  }
+  return dirs;
+}
+
+function collectEditDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
   const dirs = new Set<string>();
   for (const edits of parsed.fileEditsByAssistantId?.values() ?? []) {
     for (const edit of edits) dirs.add(dirname(isAbsolute(edit.filePath) ? edit.filePath : resolve(cwd, edit.filePath)));

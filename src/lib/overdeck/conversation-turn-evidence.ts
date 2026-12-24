@@ -411,7 +411,7 @@ export async function conversationTurnEvidence(input: {
     // No turn windows pair with nothing, so the refs need not be listed.
     if (windows.length === 0) return new Map();
     const snapshots = await listTurnSnapshotsMemo(input.cwd, input.tmuxSession, windows);
-    const pairs = pairTurnSnapshots(windows, snapshots);
+    const pairs = conversationWork('pairTurnSnapshots', input.parsed, () => pairTurnSnapshots(windows, snapshots));
     if (pairs.length === 0) return new Map();
     const pathspec = relative(input.repoRoot, input.cwd);
     const filesByKey = new Map<string, DiffFiles>();

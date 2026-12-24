@@ -25,6 +25,7 @@ import { readGitRemoteState, resolveGitCommonDir, type GitRemoteState } from '..
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import { timeOf, turnIdAt } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -225,7 +226,10 @@ export async function listConversationCommits(input: {
 
   // Tool-output commits' files are read together, in one diff-tree, after the loop (PAN-6185).
   const pending: string[] = [];
-  for (const candidate of toolOutputCommitCandidates(parsed?.workLog ?? [])) {
+  const candidates = parsed
+    ? conversationWork('toolOutputCommitCandidates', parsed, () => toolOutputCommitCandidates(parsed.workLog))
+    : [];
+  for (const candidate of candidates) {
     const full = await reachableCommit(repoRoot, candidate.shortSha, head);
     if (!full) continue;
     const existing = found.get(full);
