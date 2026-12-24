@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7390",
   "created": "2026-12-24T18:57:30.040Z",
-  "updated": "2026-12-24T19:09:34.749Z",
+  "updated": "2026-12-24T19:09:35.329Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "checks-after-update.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T19:09:34.749Z"
+    },
+    "reuse-passed-checks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7390",
+      "claimedAt": "2026-12-24T19:09:35.329Z"
     }
   }
 }
