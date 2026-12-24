@@ -110,4 +110,36 @@ describe('IssueHeader', () => {
     expect(warning).toBeInTheDocument();
     expect(warning).toHaveTextContent('3 stashes');
   });
+
+  // PAN-7198: the Plan pill reads done only when a plan exists.
+  it.each([
+    ['missing', 'Plan: Started without a plan'],
+    ['unrecorded', 'Plan: No plan is on record for this issue'],
+  ] as const)('shows Plan as skipped, with the reason, when the plan is %s', (plan, title) => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-895': { issueId: 'PAN-895', state: 'working', plan } },
+    });
+    renderHeader();
+
+    const pill = screen.getByTitle(title);
+    expect(pill).toHaveTextContent('Plan');
+    expect(pill.querySelector('.lucide-minus')).not.toBeNull();
+    expect(pill.querySelector('[class*="circle-check"], [class*="check-circle"]')).toBeNull();
+  });
+
+  it('shows Plan as running while a plan is being written', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-895': { issueId: 'PAN-895', state: 'working', plan: 'planning' } },
+    });
+    renderHeader();
+    expect(screen.getByTitle('Plan: running')).toBeInTheDocument();
+  });
+
+  it('shows Plan as done when nothing says that the plan is missing', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-895': { issueId: 'PAN-895', state: 'in-review' } },
+    });
+    renderHeader();
+    expect(screen.getByTitle('Plan: done').querySelector('[class*="circle-check"], [class*="check-circle"]')).not.toBeNull();
+  });
 });
