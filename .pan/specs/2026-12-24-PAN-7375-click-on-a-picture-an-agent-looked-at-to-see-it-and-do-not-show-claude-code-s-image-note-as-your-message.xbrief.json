@@ -4,17 +4,17 @@
     "created": "2026-12-24T17:52:29.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7375: Click on a picture an agent looked at to see it, and do not show Claude Code's image note as your message",
-    "updated": "2026-12-24T17:56:51.707Z"
+    "updated": "2026-12-24T17:57:29.259Z"
   },
   "plan": {
     "id": "pan-7375",
     "title": "Click on a picture an agent looked at to see it, and do not show Claude Code's image note as your message",
-    "status": "proposed",
+    "status": "running",
     "uid": "70d13f03-b9eb-45bb-bfcd-e77797216be3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 4,
+    "sequence": 7,
     "created": "2026-12-24T17:52:29.000Z",
-    "updated": "2026-12-24T17:56:51.707Z",
+    "updated": "2026-12-24T17:57:29.259Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7375",
@@ -542,5 +542,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
