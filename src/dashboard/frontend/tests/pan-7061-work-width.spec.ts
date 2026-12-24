@@ -18,6 +18,7 @@
 
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
+import { waitForDelayedBanner } from './fixtures/delayed-banner.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
@@ -267,6 +268,7 @@ test.describe('PAN-7061 column buttons and drag', () => {
     // column still on screen at 480px of board width. A card further right (e.g. PAN-7061,
     // the in_progress column) is already scrolled out of view and its bounding box lies
     // outside the viewport, which CDP's touch synthesis rejects.
+    await waitForDelayedBanner(page);
     const title = page.locator('[data-testid="issue-card-PAN-7002"] h3');
     const box = (await title.boundingBox())!;
     const cdp = await context.newCDPSession(page);
@@ -296,6 +298,7 @@ test.describe('PAN-7061 column buttons and drag', () => {
     await expect(page.locator('[data-testid="board-columns"]')).toBeVisible({ timeout: 30_000 });
     await setWorkPanelWidth(page, 1656);
 
+    await waitForDelayedBanner(page);
     const card = page.locator('[data-testid="issue-card-PAN-7081"]');
     const box = (await card.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

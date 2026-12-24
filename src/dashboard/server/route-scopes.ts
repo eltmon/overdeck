@@ -124,10 +124,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/agents/:id/send-now', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/kickoff', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/archived-children', scope: 'read:conversations' }, // PAN-7110
+  // PAN-7135: only a person reads. A pipeline agent's read must not clear the operator's mark.
+  { method: 'POST', path: '/api/conversations/:name/read-state', scope: 'approve' },
   { method: 'POST', path: '/api/conversations/:name/kickoff', scope: 'tell' },
   // PAN-6985: link a conversation to a ticket; the handler refuses every isolated agent token.
   { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },
@@ -200,6 +203,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/fleet/needs-you', scope: 'read:conversations' },
   // PAN-4944 (PAN-4927 W-APPR1): this machine's Needs-You for list_pending_input.
   { method: 'GET', path: '/api/needs-you', scope: 'read:conversations' },
+  // PAN-7177: the nine feeds behind Needs you in one read; the route leaves out what the caller may not read.
+  { method: 'GET', path: '/api/needs-you/feeds', scope: 'read:conversations' },
   // PAN-5111: the last 50 pushes sent, for Settings and paired phones.
   { method: 'GET', path: '/api/push/history', scope: 'read:conversations' },
   // PAN-4651 WI-21: palette search across linked machines.

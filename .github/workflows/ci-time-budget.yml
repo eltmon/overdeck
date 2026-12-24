@@ -1,0 +1,25 @@
+name: CI time budget
+
+# PAN-7199: once a day, name the CI jobs that grew over their time budget. It is
+# its own workflow so that no CI run waits for it.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  ci-time-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare job times with their budgets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/job-budget.mjs

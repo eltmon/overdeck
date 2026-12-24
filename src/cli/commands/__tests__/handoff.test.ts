@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const conversationMocks = vi.hoisted(() => ({
   getConversationById: vi.fn(() => null),
@@ -206,6 +207,40 @@ describe('handoffCommand', () => {
       focus: 'ship it',
       handoffAuthor: 'external',
       handoffAuthorModel: undefined,
+      onCreated: expect.any(Function),
+    });
+  });
+
+  describe('the id before polling (PAN-6087)', () => {
+    const source = { id: 123, name: 'source-conv', title: 'Source conversation', cwd: '/workspace', claudeSessionId: 'session-id' };
+    const printed = () => logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+
+    it('prints the id, the link and that it is still in progress while the fork is running', async () => {
+      conversationMocks.getConversationById.mockReturnValue(source);
+      forkMocks.forkConversationViaServer.mockImplementation((_name: string, opts: { onCreated: (conv: unknown) => void }) => {
+        opts.onCreated({ id: 456, name: 'new-conv', tmuxSession: 'conv-new' });
+        return new Promise(() => {});
+      });
+      const { handoffCommand } = await import('../handoff.js');
+
+      void handoffCommand('123', ['ship', 'it'], {});
+
+      await eventually(() => expect(printed()).toContain('Created conversation 456: https://overdeck.localhost/conv/456'));
+      expect(printed()).toContain('Still in progress');
+    });
+
+    it("prints the server's refusal and exits 1", async () => {
+      conversationMocks.getConversationById.mockReturnValue(source);
+      const { ForkServerError } = await import('../fork-client.js');
+      const refusal = 'Fork request rejected: A handoff of source-conv into /workspace with the same focus is still in progress: conversation 456 (new-conv).';
+      forkMocks.forkConversationViaServer.mockRejectedValue(new ForkServerError(refusal));
+      const { handoffCommand } = await import('../handoff.js');
+
+      await expect(handoffCommand('123', ['ship', 'it'], {})).rejects.toThrow('process.exit');
+
+      expect(printed()).toContain(refusal);
+      expect(printed()).not.toContain('Created conversation');
+      expect(exitSpy).toHaveBeenCalledWith(1);
     });
   });
 

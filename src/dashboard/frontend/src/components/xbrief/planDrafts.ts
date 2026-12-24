@@ -89,6 +89,9 @@ export const hasPlanDraft = (key: string): boolean => key in usePlanDrafts.getSt
 /** The draft key of a plan open by absolute path, which has no explorer root. */
 export const pathDraftKey = (path: string): string => `path\u0000${path}`;
 
+/** The draft key of an issue's own plan (PAN-7198). The Plan tab and the full-screen viewer share it. */
+export const issueDraftKey = (issueId: string): string => `issue\u0000${issueId.toUpperCase()}`;
+
 /** Paths with a plan draft on `rootId`, copies included. */
 export function planPathsIn(drafts: Record<string, PlanDraft>, rootId: string): string[] {
   const prefix = `${rootId}\u0000`;

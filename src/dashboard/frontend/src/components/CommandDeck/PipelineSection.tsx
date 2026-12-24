@@ -12,7 +12,7 @@
  */
 import { useState, type Ref } from 'react';
 import { BacklogRowContextMenu } from '../backlog/BacklogRowContextMenu';
-import type { SequenceNode } from '../backlog/BacklogDAG';
+import type { SequenceNode } from '../backlog/sequence';
 import { IssueRow } from '../backlog/list/IssueRow';
 import {
   compareSortable,
@@ -57,6 +57,8 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
+  /** The issue the page's side panel shows (the Backlog page). */
+  selectedIssueId?: string | null;
 }
 
 interface LaneRow {
@@ -65,6 +67,7 @@ interface LaneRow {
   status: ReturnType<typeof pipelineRowStatus>;
   rank: number | null;
   size: string | null;
+  score: number | null;
   last: number;
 }
 
@@ -79,6 +82,7 @@ export function PipelineSection({
   nodeById,
   onOpenIssue,
   onStartIssue,
+  selectedIssueId = null,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
@@ -102,8 +106,10 @@ export function PipelineSection({
             entry,
             needsYou,
             status: pipelineRowStatus(entry, needsYou, options),
-            rank: node && Number.isFinite(node.rank) ? node.rank : null,
+            // An issue in flight has left the line, so it has no number (PAN-6396).
+            rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
+            score: node?.score ?? null,
             last: lastActivityAt(entry),
           };
         });
@@ -116,6 +122,7 @@ export function PipelineSection({
           headline: row.status.headline,
           sizeOrder: sizeOrderOf(row.size),
           ageMs: row.last > 0 ? Math.max(0, now - row.last) : null,
+          score: row.score,
         });
         rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
       }
@@ -182,6 +189,7 @@ export function PipelineSection({
                     status={status}
                     filter={text}
                     testId="pipeline-row"
+                    selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,

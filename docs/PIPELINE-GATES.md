@@ -329,7 +329,7 @@ failure surfaces.
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
-| CI | `lint-group` (`core`, `effect`, `skills`, `state`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all four groups. |
+| CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
 
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
 and `lint:slash-commands` — because each one dominates a per-item wall clock on its
@@ -342,7 +342,8 @@ run, which it skips and why) without running anything.
 
 Every agent runs these guards for every item, so a guard must not start a program for
 each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
-starts about 290 now; the target is under 200). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+starts about 180 now; keep it under 200). Count with `strace -f -c -e trace=execve`
+(calls minus errors); lines of a plain `strace` log can be split and are easy to miss. Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
 file contents at a commit with one `git cat-file --batch`.
 `tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
 starts more programs for 40 files than for 5; add a new per-file guard to that list.
@@ -615,7 +616,9 @@ main's CI treat a commit without a decisive run as "keep looking," not
 The repo is public, so it gets GitHub's free-tier concurrency of about 20
 jobs at once, which is roughly one full `CI` run. A run works in two stages:
 
-1. **`dist` builds once.** It runs `npm run build`, uploads every file the
+1. **`dist` builds once.** It runs `npm run build` without the frontend's type
+   check (`SKIP_FRONTEND_TYPECHECK=1`; `build (22)` checks the same tsconfig, and
+   `clean-install` runs the full build), uploads every file the
    build wrote as the `build-output` artifact, and packs the bare-host subject.
    Jobs that need no build (`mobile-android`, `integrations`, `prompt-gate`,
    `bare-host-changes`, `clean-install`) run beside it.
@@ -631,10 +634,23 @@ type check (PAN-6111).
 
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
-two-machine test) concluded `success`. `test-frontend (N/2)` runs the frontend
-subset in two shards; the first also runs the desktop suite and the
+two-machine test) concluded `success`. `test` needs those jobs directly, not
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/2)` runs the
+frontend subset in two shards; the first also runs the desktop suite and the
 resource-discovery benchmark. How the Playwright shards are balanced is in
 [TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
+
+More jobs are not always faster: jobs over the limit wait for a free runner.
+Before you split a job, look for work it repeats.
+
+The longest path is `dist`, then `bare-host-linux` (about 11 minutes). That
+smoke waits through about 5.5 minutes of measuring and settling windows, which
+are calibrated and must not be shortened (PAN-5836).
+
+The `CI time budget` workflow runs daily (`scripts/ci/job-budget.mjs`). It
+compares each job's median time over the last 8 successful main runs with its
+budget (8 minutes, 9 for `bare-host-linux`) and names the jobs over it in one
+open issue, "CI: jobs over their time budget".
 
 Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
 a path filter or an `if:` condition; only a failed `dist` skips them. The aggregator requires each one to
@@ -3326,6 +3342,16 @@ Auto-resume is intentionally suppressible:
   Ticket and owner files are published atomically (written to a temp file,
   then hard-linked into place), and a waiter whose ticket disappears
   recreates it in place with its original queue position (PAN-4610).
+  **What waiting costs (PAN-7218).** One waiter, the judge, lists the queue and
+  measures memory once a second, reading only the running gates' process trees.
+  It writes `queue-board.json` with a word for every waiter: a wait reason, or
+  `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
+  second. The board never admits anyone: a waiter told to act runs the complete
+  poll with its own readings and all the rules above. A judge that leaves names
+  the next waiter; when its process is dead, or its board is older than 5 s,
+  another waiter takes over. A waiter in another PID namespace polls for itself
+  while records from its namespace exist that the judge cannot check. Older
+  checkouts ignore the board and are judged from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it
@@ -4755,8 +4781,8 @@ running is skipped and logged, never stacked.
       sequencer has no issue and its next pass is the retry. Until a pass
       runs or submits, `GET /api/backlog/sequencer-status` returns the
       recorded reason as `failure: { reason, at }`
-      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
-      failed to start: <reason>". A work agent's
+      (`getSequencerStartFailure`), and the Backlog page shows "The last
+      pass did not start: <reason>". A work agent's
       live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
       resubmits the kickoff instead. `spawnRun` now holds the start claim
       for the whole role-run launch, as `spawnAgent` does, and writes a

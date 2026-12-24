@@ -134,7 +134,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 - **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Overview › Verification shows the gates in every state.
 - **Pickup chip** — `PickupGateControls variant="strip"` renders `PickupChip` (PAN-6327 D-5). `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown), `picked-up` (working, in review, changes requested, ready) or `finished` (merged, closed). The stage always comes from the derived issue state, never from the server's `inPipeline` field, which only says that a workspace folder exists (D-14). In the `open` stage one chip shows the pickup status and opens the pickup panel in a popover. In the `picked-up` stage a quiet **Pickup** button opens the panel, and a red **Blocks main** badge shows only when the label is on. A `finished` issue renders nothing and makes no request. Escape inside the popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
 
-  **The pickup status** (`components/backlog/pickupStatus.ts`) is one word for where an issue stands with Flywheel pickup. The header chip, the pickup panel, the backlog list and the forecast all use it. First match wins:
+  **The pickup status** (`components/backlog/pickupStatus.ts`) is one word for where an issue stands with Flywheel pickup. The header chip and the pickup panel use it. The backlog table on Project Home and on the Backlog page words the same facts in `components/backlog/list/rowStatus.ts` (PAN-6396). First match wins:
 
   | # | Condition | Label | Verdict |
   | --- | --- | --- | --- |
@@ -290,9 +290,24 @@ A planning node derives Plan finalized from `planningComplete` or, when that is 
 
 A plan agent that ends its turn raises the "waiting for your answer" Needs-you item (PAN-2765). After finalize the planner stays at a live prompt on purpose (PAN-3338), so once it has handed off its idle prompt raises nothing. Handed off means complete-planning journaled `planning.finalized` after this planner's current launch, or a work agent launched after it (`plannerHasHandedOff`, `src/lib/planning/planner-handoff.ts`). A planner resumed to revise its plan raises the item again until it finalizes again. An AskUserQuestion, a permission prompt, a runtime `waiting-on-human` state or a `pan ask` decision always raises the item; a prose question asked after finalize does not.
 
+### A phase that did not happen
+
+The Plan phase is done only when a plan exists (PAN-7198). The server says so in `DerivedIssueState.plan`:
+
+| `plan` | When | How Plan shows |
+| --- | --- | --- |
+| `missing` | The workspace is on this machine and has no plan | Skipped: "Started without a plan" |
+| `unrecorded` | The workspace is gone, and no plan is on disk or on the remote default branch | Skipped: "No plan is on record for this issue" |
+| `planning` | A planner is live and has not finalized a plan | Current |
+| absent | A plan exists, nothing has started, or it cannot be known | As the state says |
+
+`planEvidenceFor` (`src/lib/overdeck/derived-plan-fact.ts`) looks wherever the plan route looks: the spec, a workspace draft, the legacy `vbrief/` folders and the remote default branch. `phaseRailState(state, plan)` applies the fact for the strip, the rail, the dots, the peek and the Overview table. `derivePipeline` does the same for the issue tree, and `deriveStageStatuses` for `IssueHeader`. A new surface that draws phases must pass `derived?.plan` too. A skipped phase has a neutral sign, no check mark, and the reason as its tooltip.
+
+Only Plan can be skipped. No recorded fact says that Review or Test did not happen: a merged pull request reports no review state, and no test status is stored.
+
 ### Full-screen artifact overlays
 
-The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
+The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. The first name is a protected key and stays, although `IssuePlanPanel` now renders the section (PAN-7198). They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. It edits a copy of the plan, and the Plan tab shows the same draft. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
 
 The tasks and PRD resource chips follow the same global-mount pattern with their own store fields. Keep the originating chip or expand control inside its protected section, and keep overlay hosts beside `IssueDrawer` in `App.tsx`.
 

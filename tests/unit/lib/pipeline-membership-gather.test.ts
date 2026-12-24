@@ -291,6 +291,7 @@ describe('snapshotBranchRefs', () => {
     });
 
     await expect(snapshotBranchRefs('/expected/repo', 'main', refPatterns, run)).resolves.toEqual({
+      defaultBranch: 'main',
       refs: 'bbb feature/pan-1\n',
       unmergedRefs: 'feature/pan-2\n',
       firstParentShas: 'aaa\n',
