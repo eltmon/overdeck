@@ -35,6 +35,8 @@ export interface MergeRun {
   /** Operator-facing explanation, usually of a failure. */
   readonly notes?: string;
   readonly updatedAt: string;
+  /** PAN-7238: this merge request gave its slot back once to wait for new checks; kept until it merges or fails. */
+  readonly gaveSlotBack?: true;
 }
 
 /** A partial update to the run. `notes: null` clears the note. */
@@ -42,6 +44,7 @@ export interface MergeRunPatch {
   phase?: MergeRunPhase;
   step?: string;
   notes?: string | null;
+  gaveSlotBack?: true;
 }
 
 const mergeRuns = new Map<string, MergeRun>();
@@ -50,12 +53,15 @@ const mergeRuns = new Map<string, MergeRun>();
 export function setMergeRun(issueId: string, patch: MergeRunPatch): MergeRun {
   const key = issueId.toUpperCase();
   const previous = mergeRuns.get(key);
+  const phase = patch.phase ?? previous?.phase ?? 'merging';
+  const ended = phase === 'merged' || phase === 'failed';
   const next: MergeRun = {
     issueId: key,
-    phase: patch.phase ?? previous?.phase ?? 'merging',
+    phase,
     updatedAt: new Date().toISOString(),
     ...(patch.step !== undefined ? { step: patch.step } : previous?.step !== undefined ? { step: previous.step } : {}),
     ...(patch.notes === null ? {} : patch.notes !== undefined ? { notes: patch.notes } : previous?.notes !== undefined ? { notes: previous.notes } : {}),
+    ...(!ended && (patch.gaveSlotBack ?? previous?.gaveSlotBack) ? { gaveSlotBack: true as const } : {}),
   };
   mergeRuns.set(key, next);
   return next;

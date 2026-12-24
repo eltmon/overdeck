@@ -489,6 +489,52 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     expect(drops[0]?.[1]).toContain('Cannot merge: after 10 minutes, not known yet');
   });
 
+  // Review of #7271: another merge moves main during the CI run, so mergeability is unknown just as CI turns green.
+  it('gives mergeability its own 10 minutes after a 25-minute CI run', async () => {
+    const computing: MergeGateVerdict = { ready: false, reason: 'the forge has not computed mergeability yet', facts: { headBranch: 'feature/pan-7176', headSha: head, open: true, checks: 'green', mergeable: null } };
+    let verdict = pending;
+    const { deps, triggered, drops } = waitingHarness(() => verdict, ['PAN-7176']);
+
+    const walk = advanceMergeQueue(deps, 'pan');
+    await vi.advanceTimersByTimeAsync(25 * 60_000);
+    verdict = computing;
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(drops).toEqual([]);
+    verdict = { ready: true };
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(drops).toEqual([]);
+    expect(triggered).toEqual([['PAN-7176', undefined]]);
+  });
+
+  it('keeps 60 minutes as the bound over all reasons', async () => {
+    const unstarted: MergeGateVerdict = { ready: false, reason: 'no CI checks', facts: { headBranch: 'feature/pan-7176', headSha: head, open: true, checks: 'none' } };
+    let reads = 0;
+    const { deps, drops } = waitingHarness(() => (Math.floor(reads++ / 30) % 2 ? unstarted : pending), ['PAN-7176']);
+
+    const walk = advanceMergeQueue(deps, 'pan');
+    await vi.advanceTimersByTimeAsync(60 * 60_000 - 10_000);
+    expect(drops).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(drops[0]?.[1]).toContain('Cannot merge: after 60 minutes');
+  });
+
+  it('forgets the wait of a cancelled entry, so a later merge of it waits from the start', async () => {
+    const { deps, queue, drops } = waitingHarness(() => pending);
+    await advanceMergeQueue(deps, 'pan');
+    queue.splice(queue.indexOf('PAN-7176'), 1);
+    await advanceMergeQueue(deps, 'pan');
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    queue.unshift('PAN-7176');
+
+    await advanceMergeQueue(deps, 'pan');
+
+    expect(drops).toEqual([]);
+  });
+
   it('starts nothing while a merge holds the slot: that merge advances the queue when it ends', async () => {
     const { deps, triggered, waits } = waitingHarness(() => pending);
 

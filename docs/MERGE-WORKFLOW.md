@@ -797,18 +797,28 @@ the project's slot.
    with the other due rows. It merges as soon as the gate passes, with no
    second cooldown.
 4. **The wait ends** with a failing check (the entry is dropped, the row
-   blocked), after 60 minutes of running checks, or after 10 minutes in which
-   the checks do not start, the forge does not compute mergeability, or no read
-   succeeds. The reason names the bound. The wait of a head is counted across
-   walks. A restart starts it again.
+   blocked) or after 60 minutes at one head. A queue entry also ends after 10
+   minutes in which the checks do not start, the forge does not compute
+   mergeability, or no read succeeds. Each reason has its own clock, so the CI
+   run does not count against those 10 minutes. The reason names the bound. The
+   wait is counted across walks. A restart starts it again.
 5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,
    for example "waits for 20 checks of #7227". `pan merge cancel <id>` and the
    car's **Cancel** button end the wait.
 
 A merge still waits in place, up to 15 minutes in the slot, when the approval
-cannot be carried (the rebase changed the patch), when branch protection
-demands the newest `main` (GitHub calls the pull request `behind`), and for a
-strike, a GitLab project or a merge set.
+cannot be carried (the rebase changed the patch), for a strike, a GitLab project
+or a merge set, and when the next try could not simply land the pushed head:
+
+- no GitHub App covers the repository, or branch protection demands the newest
+  `main` (GitHub calls the pull request `behind`). That try would bring the
+  branch up to date again each time another merge moved `main`. For the same
+  reason one merge request gives its slot back only once;
+- `verification.acceptance.merge: enforce`: the evidence is judged at the
+  reviewed head, and no receipt names the pushed one.
+
+`pan merge cancel` cannot end a wait in place; it answers that the merge is in
+progress.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

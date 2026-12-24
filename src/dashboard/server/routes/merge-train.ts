@@ -72,7 +72,7 @@ import {
   type ScheduleAutoMergeResult,
 } from '../../../lib/overdeck/merge-sync.js';
 import { removeQueuedMerge } from '../../../lib/overdeck/merge.js';
-import { clearManualQueueRun } from '../services/merge-queue-service.js';
+import { clearManualQueueRun, getMergeRun } from '../services/merge-queue-service.js';
 import {
   issueIdFromBranch,
   listReadyIssuesForProject,
@@ -736,6 +736,10 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
     // PAN-7238: a manual merge has no auto-merge row. It waits only in the project merge queue.
     if ((deps.removeQueued ?? removeQueuedMergeAndRun)(issueId) > 0) {
       return { status: 200, body: { issueId, status: 'cancelled' as const, queued: true, remainingActionable: 0 } };
+    }
+    const phase = getMergeRun(issueId)?.phase;
+    if (phase === 'merging' || phase === 'verifying') {
+      return { status: 409, body: { error: `The merge of ${issueId} is in progress and cannot be cancelled` } };
     }
     return { status: 404, body: { error: `No pending auto-merge or waiting merge for ${issueId}` } };
   }

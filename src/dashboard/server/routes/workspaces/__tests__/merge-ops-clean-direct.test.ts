@@ -1241,6 +1241,31 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
   });
 
+  // Review of #7271: each of these tries would push again, or be refused, after a whole CI run.
+  it.each([
+    ['no GitHub App covers the repository', () => { mocks.appCoversRepo.mockResolvedValue(false); }],
+    ['this merge request gave its slot back before', () => { mocks.mergeRun = { phase: 'queued', step: 'queued', gaveSlotBack: true } as never; }],
+    ['acceptance evidence is enforced at the reviewed head', () => { mocks.mergeGate.mockResolvedValue({ ready: true, facts, acceptance: { mode: 'enforce' } }); }],
+  ])('waits in place and merges when %s', async (_name, arrange) => {
+    arrange();
+    try {
+      await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'merged' });
+      expect(mocks.carryApproval).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
+      // PAN-6514: the evidence is judged at the reviewed head, never at the pushed one.
+      expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: HEAD_SHA }], expect.anything());
+    } finally {
+      mocks.appCoversRepo.mockResolvedValue(true);
+    }
+  });
+
+  it('says which merge a queued one waits for, not why its last merge failed', async () => {
+    mocks.mergeRun = { phase: 'failed', notes: 'Rebase conflicts' } as never;
+    mocks.getCurrentMerge.mockReturnValue('PAN-9');
+    await triggerMerge('PAN-3110');
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', step: 'queued', notes: 'waits for the merge of PAN-9' });
+  });
+
   it('merges a clean pull request at once', async () => {
     mocks.getPullRequestState.mockResolvedValue(pullRequestState());
 

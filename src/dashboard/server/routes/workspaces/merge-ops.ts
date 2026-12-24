@@ -269,7 +269,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   const { requiresMergeSet } = await import('../../../../lib/merge-set.js');
   const routesToSet = (config: ReturnType<typeof findProjectByTeam>) => requiresMergeSet(issueId, config) || config?.workspace?.type === 'polyrepo';
   const gate = request.kind === 'normal' && approvedHead && routesToSet(findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0]))
-    ? { refusal: (await waitForGitLab(async () => (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead))).refusal, facts: undefined }
+    ? { refusal: (await waitForGitLab(async () => (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead))).refusal, facts: undefined, acceptanceMode: undefined }
     : await waitForGitLab(() => forgeMergeGate(issueId, request));
   // PAN-7238: a second `pan merge` of an entry that waits in the queue changes nothing; the walk judges it.
   if (gate.refusal && request.kind === 'normal' && !approvedHead && run?.phase === 'queued' && run.step === 'queued' && run.notes) {
@@ -312,7 +312,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   if (currentlyMerging && currentlyMerging !== normalizedId) {
     // Another merge is in progress — queue this one
     const position = enqueueMerge(projectKey, normalizedId);
-    setStatus(issueId, { phase: 'queued', step: 'queued' });
+    setStatus(issueId, { phase: 'queued', step: 'queued', notes: `waits for the merge of ${currentlyMerging}` });
     const blocker = getMergeRun(currentlyMerging)?.notes;
     const waitingFor = `${currentlyMerging}${blocker ? `: ${blocker}` : ''}`;
     console.log(`[merge] Queued ${issueId} (position ${position}, waiting for ${waitingFor})`);
@@ -376,7 +376,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
    */
   const giveSlotBack = (note: string, rebasedHead: string): TriggerMergeResult => {
     console.log(`[merge] ${issueId} gives the merge slot back: ${note}`);
-    setStatus(issueId, { phase: 'queued', ...(approvedHead ? {} : { step: 'queued' }), notes: note });
+    setStatus(issueId, { phase: 'queued', ...(approvedHead ? {} : { step: 'queued' }), notes: note, gaveSlotBack: true });
     completePendingOperation(issueId, null);
     if (approvedHead) return { success: false, statusCode: 409, error: note, deferred: true, outcome: 'queued', rebasedHead };
     markMergeProcessing(projectKey, normalizedId, false);
@@ -698,11 +698,15 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     const targetSha = target.sha;
 
     // PAN-7238: the server pushed a new head, so CI starts again on it. The merge waits for that outside
-    // the slot, and comes back through the whole gate, which needs the approval at the new head. When the
-    // approval cannot be carried there, the merge waits in place, pinned to this head, as before. So does one
-    // the forge calls `behind`: it demands the newest main, so another merge would send this one back each time.
+    // the slot, and comes back through the whole gate, which needs the approval at the new head.
+    // It waits in place, pinned to this head, when the next try could not simply land it:
+    // - the PR's state is unknown (no GitHub App), or `behind` the base the forge demands: that try would
+    //   push again whenever another merge moved main. For the same reason a merge gives the slot back once.
+    // - acceptance evidence is enforced: it is judged at the reviewed head, and no receipt names this one.
+    // - the approval cannot be carried to this head.
     const reviewedHead = approvedHead ?? gate.facts?.headSha;
-    if (request.kind === 'normal' && githubPrRef && preMergePrState?.mergeableState !== 'behind' && reviewedHead && gate.facts?.checks === 'green' && gate.facts.approvedAtHead === true && !sameKnownCommit(targetSha, reviewedHead)) {
+    const nextTryLandsIt = preMergePrState !== undefined && preMergePrState.mergeableState !== 'behind' && !run?.gaveSlotBack && gate.acceptanceMode !== 'enforce';
+    if (request.kind === 'normal' && githubPrRef && nextTryLandsIt && reviewedHead && gate.facts?.checks === 'green' && gate.facts.approvedAtHead === true && !sameKnownCommit(targetSha, reviewedHead)) {
       const checksNote = checksWaitNote(githubPrRef.number);
       setStatus(issueId, { notes: checksNote });
       const { carryApprovalAcrossCatchUp } = await import('../../../../lib/cloister/merge-approval-carry.js');
