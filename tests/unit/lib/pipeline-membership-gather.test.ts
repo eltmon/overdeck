@@ -482,55 +482,46 @@ describe('gatherProjectLensSignals', () => {
   // PAN-7108 (WI-12, membership-closed-out): ticketClosedOut is set only when all
   // three hold — the policy says kept, work landed, and Overdeck's own cleanup ran.
   // In the shared fixture, PAN-1 has both a merged PR on record and a currently
-  // unmerged branch ref, so overdeckClosedOut is correctly never reached for it —
-  // the CodeRabbit 5039870514 case (merged-but-renewed), proven precisely below.
-  it('never consults overdeckClosedOut for PAN-4, which has no merged PR and no landed branch work', async () => {
+  // unmerged branch ref — the ordinary squash-merge-with-kept-branch case
+  // (Overdeck's merges are squash by default, and close_out.delete_feature_branch
+  // defaults to false), proven explicitly below.
+  it('sets ticketClosedOut when the ticket is kept, its PR merged, and Overdeck closed it out', async () => {
     mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
     mocks.overdeckClosedOut.mockReturnValue(true);
 
     const result = await gatherProjectLensSignals(project, deps());
 
     const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, ticketClosedOut: true });
+    expect(mocks.overdeckClosedOut).toHaveBeenCalledWith(project.path, 'PAN-1');
     // PAN-4 is open with no merged PR and no landed branch work — kept or not, nothing to close out.
     expect(byId.get('PAN-4')).not.toHaveProperty('ticketClosedOut');
   });
 
-  // CodeRabbit (thread 5039870514): a historical merged PR must not count as
-  // closed out once the branch carries new, genuinely unmerged commits.
-  it('leaves ticketClosedOut unset for a merged PR whose branch now has new unmerged commits', async () => {
+  // Review (run 397a12da): a reverted fix had guarded mergedPrIssues with
+  // !unmergedBranchIssues too, which reads every ordinary squash-merged ticket
+  // whose feature branch is still on disk as still open — squash leaves the
+  // branch's own commits forever unreachable from the target, so the ref never
+  // leaves --no-merged's output. This is the exact default-settings scenario
+  // (squash merge, close_out.delete_feature_branch: false) the review's probe
+  // named; it must resolve ticketClosedOut: true, not stay open indefinitely.
+  it('sets ticketClosedOut for a squash-merged PR whose branch is kept on disk (default settings)', async () => {
     mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
     mocks.overdeckClosedOut.mockReturnValue(true);
-    const renewedDeps = deps();
-    renewedDeps.run = vi.fn().mockImplementation(async (command: string, args: string[], cwd?: string) => {
+    const squashDeps = deps();
+    squashDeps.run = vi.fn().mockImplementation(async (command: string, args: string[], cwd?: string) => {
       if (command === 'git' && args[0] === 'rev-parse') return cwd;
-      // feature/pan-1 is unmerged (new commits); no other branch ref for PAN-1.
+      // Squash merge: feature/pan-1's commits are never reachable from main,
+      // so the ref stays listed by --no-merged for as long as it exists.
       if (command === 'git' && args.includes('--no-merged=main')) return 'feature/pan-1\n';
       if (command === 'git') return 'feature/pan-1\n';
       throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
     });
 
-    const result = await gatherProjectLensSignals(project, renewedDeps);
+    const result = await gatherProjectLensSignals(project, squashDeps);
 
     const byId = new Map(result.map((signal) => [signal.issueId, signal]));
-    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, branchUnmerged: true });
-    expect(byId.get('PAN-1')).not.toHaveProperty('ticketClosedOut');
-  });
-
-  it('sets ticketClosedOut for a kept, merged PR with no unmerged branch work', async () => {
-    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
-    mocks.overdeckClosedOut.mockReturnValue(true);
-    const cleanDeps = deps();
-    cleanDeps.run = vi.fn().mockImplementation(async (command: string, args: string[], cwd?: string) => {
-      if (command === 'git' && args[0] === 'rev-parse') return cwd;
-      if (command === 'git' && args.includes('--no-merged=main')) return '';
-      if (command === 'git') return '';
-      throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
-    });
-
-    const result = await gatherProjectLensSignals(project, cleanDeps);
-
-    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
-    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, branchUnmerged: false, ticketClosedOut: true });
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, branchUnmerged: true, ticketClosedOut: true });
   });
 
   it('leaves ticketClosedOut unset when the policy says kept but Overdeck has not cleaned up yet', async () => {
