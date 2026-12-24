@@ -4369,6 +4369,57 @@ worktree, and every later review of the issue reads it.
   to recover a stalled or undispatched review and to announce a failed or
   deferred verification.
 
+#### A follow-up pull request (PAN-7222)
+
+`feature/<issue>-<anything>` is a follow-up of the issue. When such a pull
+request is opened, reopened or marked ready, the webhook gives it to
+`handleOutsidePr` (`cloister/follow-up-pr.ts`). For an open issue it records the
+worktree that holds the branch, as `pan review request --workspace` does, starts
+the review, and tells the conversation there to keep the worktree on the branch.
+So everything above applies: the review reads that worktree,
+and the merge happens on the forge.
+
+- **After the first merge.** The merged-PR guard of every dispatch
+  (`shouldSkipDispatchAsMerged`) judges the branch under review
+  (`reviewBranchFor`), so a merged `feature/<issue>` does not stop the review of
+  its follow-up.
+- **Two open pull requests of one issue.** The record holds one worktree, so
+  they are reviewed one after the other: the one under review goes on, then
+  `feature/<issue>`, then the follow-ups by number. Each waiting one is told which
+  one it waits for (`ownPrWaits` for `feature/<issue>`). When a pull request of the
+  issue is merged or closed, `startNextFollowUp` removes its record and starts the
+  next one. After a merge that happens when the post-merge lifecycle has ended,
+  because it closes the agents of the issue.
+- **Unfinished work of the issue itself.** While a worktree is recorded, no agent
+  of Overdeck works on the issue. So a webhook never records one while the issue
+  has a workspace on `feature/<issue>` without a merged pull request; the
+  follow-up is refused and the message says what decides it.
+- **A recorded worktree counts first.** `pan review request --workspace` takes any
+  branch, so a pull request from a recorded worktree is under review, whatever its
+  branch is called.
+- **No review possible.** The issue is closed, the branch names no issue, no
+  worktree holds the branch, the branch name is not plain, the issue has unfinished
+  work, or the worktree fails a check above. The live conversation in the worktree
+  gets a message, the pull request a comment, and the activity feed an entry, each
+  with the reason and the commands. The comment names no local path. The entry is a
+  "Needs you" when no conversation was reached. It is said once per head.
+- **Whose pull request.** A branch without an issue counts only when a worktree
+  of this machine holds it. Others, forks and drafts are left alone.
+- **`pan pr wait --until review`** and `wait_pull_request` ask `noReviewComing`,
+  the same judgement, and end with `no-review-coming` and that text.
+- All of this starts from webhooks. An event that arrives while the dashboard is
+  down is not made up for; `pan pr wait` still answers.
+
+#### Who gets the feedback of such a pull request (PAN-7222)
+
+`resolveIssueFeedbackTarget` serves verdicts, red checks and conflicts. When the
+issue has no work agent and no live conversation, it reads the
+`Overdeck-Conversation` trailers of the branch's own commits
+(`cloister/feedback-commit-author.ts`), newest first, and answers the first live
+conversation. When all are gone it asks who started them, up to five steps. A
+trailer is only text in a commit, so a conversation of another project is never
+an answer. With nobody left it is a "Needs you", as before.
+
 Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and

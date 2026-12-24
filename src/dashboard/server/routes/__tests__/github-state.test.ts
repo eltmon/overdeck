@@ -39,11 +39,29 @@ const request = (params: Record<string, string>, query = '') => ({ params, query
 beforeEach(() => {
   vi.useFakeTimers();
   fake = fakeSource();
-  deps = { source: fake.source, isPeer: () => false, isIsolated: () => false, isRegistered: async () => false, defaultBranch: () => 'main' };
+  deps = { source: fake.source, isPeer: () => false, isIsolated: () => false, isRegistered: async () => false, defaultBranch: () => 'main', noReviewComing: async () => null };
 });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('PR and CI state routes (PAN-6698 WI-7)', () => {
+  // PAN-7222: a wait for a review that nobody will write used to run into its timeout.
+  it('ends a review wait at once with the reason when no review can come', async () => {
+    const noReviewComing = vi.fn(async () => 'PAN-7199 is closed. Reopen it.');
+    expect(await handlePrWait(request(PR, 'until=review'), { ...deps, noReviewComing })).toMatchObject({
+      status: 200, body: { status: 'done', outcome: 'failure', reason: 'no-review-coming', detail: 'PAN-7199 is closed. Reopen it.' },
+    });
+    expect(noReviewComing).toHaveBeenCalledWith('eltmon/overdeck', 42);
+  });
+
+  it('keeps a verdict that exists, and asks only for a review wait', async () => {
+    const noReviewComing = vi.fn(async () => 'no');
+    fake.source.readPr.mockResolvedValue(prView({ reviewState: 'approved', checks: 'green' }));
+    expect(await handlePrWait(request(PR, 'until=review'), { ...deps, noReviewComing })).toMatchObject({ body: { reason: 'approved' } });
+    noReviewComing.mockClear();
+    await handlePrWait(request(PR, 'until=checks'), { ...deps, noReviewComing });
+    expect(noReviewComing).not.toHaveBeenCalled();
+  });
+
   it('a peer dashboard answers 503 on every route and reads nothing', async () => {
     const peer = { ...deps, isPeer: () => true };
     for (const handle of [handlePrState, handlePrWait, handleCiState, handleCiWait, handlePrByIssue]) {
