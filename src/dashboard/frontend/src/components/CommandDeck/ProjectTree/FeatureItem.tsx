@@ -23,6 +23,7 @@ import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
 import { resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
@@ -532,7 +533,7 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
       return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
     },
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('mergeTrain', 60_000),
   });
   return useMemo(() => {
     const map = new Map<string, UatTrainBadgeInfo>();

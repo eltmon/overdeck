@@ -134,7 +134,10 @@ export function subscribePageStatus(listener: (change: PageStatusChange) => void
   if (!hearsEvents) {
     hearsEvents = true;
     // Kept for good: a change while no page is visible must be read when one is again.
-    getEventStore().subscribe((event) => { if (WORKSPACE_LIST_EVENTS.has(event.type)) state.touch('workspaceRegistry'); });
+    getEventStore().subscribe((event) => {
+      if (WORKSPACE_LIST_EVENTS.has(event.type)) state.touch('workspaceRegistry');
+      if (event.type === 'system.health_severity_changed') state.wake('systemHealth');
+    });
   }
   listeners.add(listener);
   const release = state.retain();

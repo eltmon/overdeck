@@ -12,20 +12,24 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
 }));
 
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
+import { useConversationSearchStatus } from '../../hooks/useConversationSearchStatus';
 import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
 import { useOverdeckBusy } from '../../hooks/useOverdeckBusy';
+import { unavailableSystemHealthSnapshot, useSystemHealth } from '../../hooks/useSystemHealth';
 import { useConnectionState } from '../../lib/connectionState';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { isNotificationsPausedNow, refreshNotificationPause, useNotificationPauseStore, useNotificationPauseSync } from '../../lib/notificationPause';
 import { usePageStatusPush } from '../../lib/pageStatusPush';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
 import { useDashboardStore } from '../../lib/store';
+import { useDecisions } from '../../lib/useDecisions';
 import { setTabHidden } from '../../test-utils/tabVisibility';
 import { useScheduledMessages } from '../chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
 import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../NeedsYouSync';
 import { PageStatusSync } from '../PageStatusSync';
+import { useOnlineMachineCount } from '../sidebar/MachinesNavItem';
 import { TTS_CONTROL_QUERY_KEY, useTtsControl } from '../tts/ttsControlModel';
 
 const COMBINED = '/api/page-status';
@@ -39,6 +43,7 @@ const OWN: Record<string, unknown> = {
   '/api/workspace-registry': { workspaces: [] },
   '/api/conversations': [],
 };
+const HEALTH = { ...unavailableSystemHealthSnapshot(), state: 'healthy' };
 const NAMES: Record<string, string> = {
   '/api/deacon/pause': 'deaconPause', '/api/linear-mcp-auth': 'linearMcpAuth', '/api/settings/codex-auth': 'codexAuth',
   '/api/notifications/pause': 'notificationPause', '/api/tts/control': 'ttsControl',
@@ -72,7 +77,7 @@ const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url
 const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
 const changed = (revision: number, names?: string[]) => act(() => { for (const listener of streams) listener(names ? { revision, changed: names } : { revision }); });
 /** The server has just read every answer again. */
-const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000], ['conversations', ages.conversations ?? 3_600_000]]); };
+const readNow = () => { ages = Object.fromEntries([...Object.entries(ages).filter(([name]) => !Object.values(NAMES).includes(name)), ...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000], ['conversations', ages.conversations ?? 3_600_000]]); };
 
 async function open(live = true) {
   useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: live });
@@ -231,6 +236,27 @@ describe('PageStatusSync (PAN-7177)', () => {
     changed(7, ['conversations']);
     await wait(100);
     expect(sent('/api/conversations')).toBe(1);
+  });
+
+  it.each([
+    ['machines', '/api/machines', useOnlineMachineCount],
+    ['githubApp', '/api/github/app', useDecisions],
+    ['conversationSearch', '/api/settings/conversation-search/status', useConversationSearchStatus],
+    ['systemHealth', '/api/system/health', useSystemHealth],
+  ] as const)('reads %s only when the server names it (PAN-7355)', async (name, path, useReader) => {
+    ages[name] = 3_600_000;
+    OWN[path] = name === 'systemHealth' ? HEALTH : {};
+    await open();
+    const { unmount } = renderHook(() => useReader(), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    await wait(1_000);
+    fetchMock.mockClear();
+    await wait(120_000);
+    expect(sent(path)).toBe(0);
+    changed(7, [name]);
+    await wait(100);
+    delete OWN[path];
+    expect(sent(path)).toBe(1);
+    unmount();
   });
 
   it('gives the stamps of the scheduled messages to the queue on screen (PAN-7355)', async () => {

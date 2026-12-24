@@ -6,6 +6,7 @@ import {
 } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Effect, Schema } from 'effect';
+import { usePageStatusPush } from '../lib/pageStatusPush';
 
 const MEASURING_POLL_MS = 1_000;
 const UNAVAILABLE_POLL_MS = 15_000;
@@ -91,16 +92,22 @@ export async function fetchSystemHealth(): Promise<SystemHealthSnapshot> {
   }
 }
 
-export function useSystemHealth() {
+/**
+ * The server announces a new state or reason (PAN-7355), so a reader that shows only those does not poll.
+ * `live`: the reader shows the host's numbers now, which no announcement carries.
+ */
+export function useSystemHealth({ live = false }: { live?: boolean } = {}) {
+  const pushed = usePageStatusPush((state) => state.pushed.has('systemHealth'));
   return useQuery<SystemHealthSnapshot>({
     queryKey: ['system-health'],
     queryFn: fetchSystemHealth,
     refetchInterval: (query) => {
       const snapshot = query.state.data;
       if (!snapshot) return false;
-      return snapshot.state === 'measuring'
-        ? MEASURING_POLL_MS
-        : snapshot.nextPollMs;
+      if (snapshot.state === 'measuring') return MEASURING_POLL_MS;
+      // `unavailable` is also what this page makes of its own failed request, and the server knows nothing of that.
+      return pushed && !live && snapshot.state !== 'unavailable' ? false : snapshot.nextPollMs;
     },
+    refetchOnWindowFocus: live || !pushed,
   });
 }

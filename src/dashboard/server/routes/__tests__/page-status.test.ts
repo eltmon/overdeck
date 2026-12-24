@@ -10,7 +10,7 @@ const ALL = {
   unanswered: [...PAGE_STATUS_NAMES],
 };
 /** The ones whose own routes ask for one of these scopes; the rest are for the operator. */
-const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate'];
+const STATE = ['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'githubApp'];
 const CONVERSATIONS = ['conversations', 'scheduledMessages'];
 
 describe('pageStatusFor', () => {
@@ -21,7 +21,7 @@ describe('pageStatusFor', () => {
   it.each([
     [['read:state'], STATE],
     [['read:conversations'], CONVERSATIONS],
-    [['read:state', 'read:conversations'], [...STATE, ...CONVERSATIONS]],
+    [['read:state', 'read:conversations'], PAGE_STATUS_NAMES.filter((name) => [...STATE, ...CONVERSATIONS].includes(name))],
   ])('gives a reader with %j only what those routes give, in each part of the answer', (scopes, names) => {
     const answer = pageStatusFor(ALL, scopes);
     expect(Object.keys(answer.feeds)).toEqual(names);

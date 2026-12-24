@@ -1,6 +1,6 @@
 import type { SystemHealthSnapshot } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import {
   afterEach,
@@ -11,6 +11,9 @@ import {
   vi,
 } from 'vitest';
 
+import { DialogProvider } from '../components/DialogProvider';
+import { SystemHealthPill } from '../components/SystemHealthPill';
+import { usePageStatusPush } from '../lib/pageStatusPush';
 import { fetchSystemHealth, useSystemHealth } from './useSystemHealth';
 
 function createWrapper(client: QueryClient) {
@@ -173,6 +176,88 @@ describe('useSystemHealth polling', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     unmount();
+  });
+});
+
+describe('system health that the server announces (PAN-7355)', () => {
+  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    usePageStatusPush.setState({ pushed: new Set(['systemHealth']) });
+  });
+  afterEach(() => {
+    cleanup();
+    usePageStatusPush.setState({ pushed: new Set() });
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['a healthy server', 'healthy', {}, 0],
+    ['a critical one', 'critical', {}, 0],
+    ['a view that shows the numbers', 'healthy', { live: true }, 4],
+    ['an unavailable answer', 'unavailable', {}, 4],
+    ['a server that still measures', 'measuring', {}, 60],
+  ] as const)('sends for %s (%s, %j) %i reads a minute', async (_case, state, options, reads) => {
+    const fetchMock = vi.fn(async () => jsonResponse(healthFixture({ state })));
+    vi.stubGlobal('fetch', fetchMock);
+    renderHook(() => useSystemHealth(options), { wrapper: createWrapper(client()) });
+    await wait(500);
+    fetchMock.mockClear();
+    await wait(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(reads);
+  });
+
+  it('polls as before while the server does not announce it', async () => {
+    usePageStatusPush.setState({ pushed: new Set() });
+    const fetchMock = vi.fn(async () => jsonResponse(healthFixture()));
+    vi.stubGlobal('fetch', fetchMock);
+    renderHook(() => useSystemHealth(), { wrapper: createWrapper(client()) });
+    await wait(60_500);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('gives the dot the free memory of now when the pointer or the focus comes to it, and polls while it is open', async () => {
+    let free = 41;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) !== '/api/system/health') return jsonResponse([]);
+      const health = healthFixture();
+      const availableMemoryBytes = free * 1024 ** 3;
+      return jsonResponse({
+        ...health,
+        host: { ...health.host, metrics: { ...health.host.metrics, availableMemoryBytes } },
+        admission: { ...health.admission, availableMemoryBytes },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const reads = () => { const count = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/system/health').length; fetchMock.mockClear(); return count; };
+    render(<DialogProvider><SystemHealthPill /></DialogProvider>, { wrapper: createWrapper(client()) });
+    await wait(500);
+    const pill = screen.getByTestId('system-health-pill');
+    expect(pill.title).toContain('41 GB');
+    expect(reads()).toBe(1);
+
+    fireEvent.pointerEnter(pill);
+    await wait(100);
+    expect(reads()).toBe(0);
+
+    free = 7;
+    await wait(60_000);
+    expect(reads()).toBe(0);
+    fireEvent.pointerEnter(pill);
+    fireEvent.focus(pill);
+    await wait(100);
+    expect(reads()).toBe(1);
+    expect(pill.title).toContain('7 GB');
+
+    fireEvent.click(pill);
+    await wait(60_000);
+    expect(reads()).toBe(4);
+    fireEvent.click(pill);
+    await wait(60_000);
+    expect(reads()).toBe(0);
   });
 });
 

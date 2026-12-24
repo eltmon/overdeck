@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const events = vi.hoisted(() => ({ hear: null as ((event: { type: string }) => void) | null }));
-const answers = vi.hoisted(() => ({ paused: false, pauseReads: 0, listReads: 0, rows: [] as string[], listFails: false, speaking: false, queueDepth: 0, daemonReads: 0 }));
+const answers = vi.hoisted(() => ({ paused: false, pauseReads: 0, listReads: 0, rows: [] as string[], listFails: false, speaking: false, queueDepth: 0, daemonReads: 0, health: 'healthy' }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ subscribe: (fn: typeof events.hear) => { events.hear = fn; return () => {}; } }) }));
 vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isDeaconGloballyPaused: () => { answers.pauseReads += 1; return answers.paused; } }));
 vi.mock('../../routes/workspace-registry.js', () => ({ workspaceRegistryList: async () => { answers.listReads += 1; if (answers.listFails) throw new Error('busy'); return { workspaces: answers.rows }; } }));
@@ -22,7 +22,10 @@ vi.mock('../harness-auto-update-service.js', () => ({ getHarnessAutoUpdateSnapsh
 vi.mock('../system-health-service.js', () => ({ getDeployStaleness: async () => null }));
 
 // The announced sources read the real machine; page-status-announced.test.ts covers them.
-vi.mock('../page-status-announced.js', () => ({ ANNOUNCED_ROUTES: {}, announcedSources: {} }));
+vi.mock('../page-status-announced.js', () => ({
+  ANNOUNCED_ROUTES: { systemHealth: '/api/system/health' },
+  announcedSources: { systemHealth: { everyMs: 15_000, large: true, read: () => answers.health } },
+}));
 
 import { type PageStatusChange, readPageStatus, subscribePageStatus } from '../page-status.js';
 import { wakePageStatus } from '../page-status-wake.js';
@@ -83,6 +86,19 @@ it('names a changed answer, and sends no names when an answer came or went', asy
   // toStrictEqual: an old page ignores the field, but a present `changed: undefined` is not what the server means.
   expect(await change({ listFails: true })).toStrictEqual([{ revision: expect.any(Number) }]);
   expect(await change({ listFails: false })).toStrictEqual([{ revision: expect.any(Number) }]);
+  release();
+});
+
+it('names the system health within 2 s of the event that its state changed', async () => {
+  const heard: PageStatusChange[] = [];
+  const release = subscribePageStatus((change) => heard.push(change));
+  await readPageStatus();
+  await vi.advanceTimersByTimeAsync(1_000);
+  heard.length = 0;
+  answers.health = 'critical';
+  events.hear!({ type: 'system.health_severity_changed' });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(heard).toEqual([{ revision: expect.any(Number), changed: ['systemHealth'] }]);
   release();
 });
 

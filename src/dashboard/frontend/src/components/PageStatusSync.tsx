@@ -34,6 +34,8 @@ import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
 import { applyScheduledStamps } from './chat/scheduledMessages';
 import { DEACON_PAUSE_QUERY_KEY } from './DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from './deft/queries';
+import { MACHINES_QUERY_KEY } from './Settings/anywhere/machinesApi';
+import { GITHUB_APP_QUERY_KEY } from './Settings/sections/githubAppApi';
 import { TTS_CONTROL_QUERY_KEY, type TtsControlSnapshot } from './tts/ttsControlModel';
 
 export const PAGE_STATUS_QUERY_KEY = ['page-status'] as const;
@@ -57,6 +59,11 @@ const QUERY_KEYS: Record<string, readonly string[]> = {
 const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
   workspaceRegistry: ['workspace-registry'],
   conversations: ['conversations'],
+  systemHealth: ['system-health'],
+  machines: MACHINES_QUERY_KEY,
+  githubApp: GITHUB_APP_QUERY_KEY,
+  conversationSearch: ['conversation-search-status'],
+  mergeTrain: ['uat-generations'],
 };
 
 interface StatusChange {
