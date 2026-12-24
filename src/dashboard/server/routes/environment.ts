@@ -43,6 +43,7 @@ export async function buildEnvironmentDescriptor(): Promise<EnvironmentDescripto
       machineLinks: true,
       phoneApp: true,
       connector: true,
+      tokenRate: true,
     },
     machineKey: publicKeyHex(machineKey),
     linkProtocol: LINK_PROTOCOL_VERSION,
