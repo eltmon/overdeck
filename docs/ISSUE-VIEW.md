@@ -290,9 +290,24 @@ A planning node derives Plan finalized from `planningComplete` or, when that is 
 
 A plan agent that ends its turn raises the "waiting for your answer" Needs-you item (PAN-2765). After finalize the planner stays at a live prompt on purpose (PAN-3338), so once it has handed off its idle prompt raises nothing. Handed off means complete-planning journaled `planning.finalized` after this planner's current launch, or a work agent launched after it (`plannerHasHandedOff`, `src/lib/planning/planner-handoff.ts`). A planner resumed to revise its plan raises the item again until it finalizes again. An AskUserQuestion, a permission prompt, a runtime `waiting-on-human` state or a `pan ask` decision always raises the item; a prose question asked after finalize does not.
 
+### A phase that did not happen
+
+The Plan phase is done only when a plan exists (PAN-7198). The server says so in `DerivedIssueState.plan`:
+
+| `plan` | When | How Plan shows |
+| --- | --- | --- |
+| `missing` | The workspace is on this machine and has no plan | Skipped: "Started without a plan" |
+| `unrecorded` | The workspace is gone, and no plan is on disk or on the remote default branch | Skipped: "No plan is on record for this issue" |
+| `planning` | A planner is live and has not finalized a plan | Current |
+| absent | A plan exists, nothing has started, or it cannot be known | As the state says |
+
+`planEvidenceFor` (`src/lib/overdeck/derived-plan-fact.ts`) looks wherever the plan route looks: the spec, a workspace draft, the legacy `vbrief/` folders and the remote default branch. `phaseRailState(state, plan)` applies the fact for the strip, the rail, the dots, the peek and the Overview table. `derivePipeline` does the same for the issue tree, and `deriveStageStatuses` for `IssueHeader`. A new surface that draws phases must pass `derived?.plan` too. A skipped phase has a neutral sign, no check mark, and the reason as its tooltip.
+
+Only Plan can be skipped. No recorded fact says that Review or Test did not happen: a merged pull request reports no review state, and no test status is stored.
+
 ### Full-screen artifact overlays
 
-The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
+The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. The first name is a protected key and stays, although `IssuePlanPanel` now renders the section (PAN-7198). They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. It edits a copy of the plan, and the Plan tab shows the same draft. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
 
 The tasks and PRD resource chips follow the same global-mount pattern with their own store fields. Keep the originating chip or expand control inside its protected section, and keep overlay hosts beside `IssueDrawer` in `App.tsx`.
 

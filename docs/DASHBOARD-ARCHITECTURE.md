@@ -6595,11 +6595,27 @@ project root answers `409 EDIT_WORKSPACE_REQUIRED`.
 **Plan viewer (PAN-6949, PAN-7058).** The document viewer in
 `src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
 document and callbacks and does no file I/O. `packages/xbrief` bundles it for
-`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
-so its palette stays its own in both color modes. Its layout uses container
-queries, because a pane is narrower than the window. Parsing, validation and
+`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root.
+Its layout uses container queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
 
+- **Theme (PAN-7198):** in the dashboard the viewer follows the theme and mode in
+  use. `style.css` names its variables `--x-*`, because the dashboard's own
+  variables inherit into the shadow root, and each color literal is the fallback
+  of such a name. `dashboard-theme.css`, which only `PlanFrame` loads, maps the
+  names to dashboard variables. The fixed palette is for the standalone viewer
+  only. A new color needs both: a fallback in `style.css` and a row in
+  `dashboard-theme.css`.
+- **Props that only the dashboard passes:** `statuses`, `criticalPath`, `rich`
+  (Markdown and links, `planRichText.tsx`), `inspection`, `follow` (show a new
+  document in place) and `keepsDraft`. Each is optional and does nothing when it
+  is absent, so the standalone viewer stays inert: no links, images or requests.
+- **An issue's plan:** `IssuePlanPanel` and `XBriefFullscreen` read
+  `GET /api/workspaces/:issueId/plan?source=file` and share `IssuePlanDocument`
+  and one draft per issue (`issueDraftKey`). See [XBRIEF.md](XBRIEF.md#dashboard-viewer).
+- **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
+  the brief or handoff document of the issue's newest conversation. A brief reads
+  like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with
