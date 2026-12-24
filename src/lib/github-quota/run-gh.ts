@@ -144,15 +144,16 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   const waits = NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
   const exec = opts.exec ?? (waits ? backgroundGh : defaultExec);
   const timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS;
+  const maxBuffer = opts.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
   try {
-    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, waits }) : null;
+    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, waits }) : null;
     result = answer !== null ? { stdout: answer } : await exec(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout,
-      maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+      maxBuffer,
       ...(opts.env ? { env: opts.env } : {}),
       ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
     });

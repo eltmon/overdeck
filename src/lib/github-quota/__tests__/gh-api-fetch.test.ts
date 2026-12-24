@@ -6,7 +6,7 @@ import { fetchGhApi, parseGhApiRead } from '../gh-api-fetch.js';
 
 const fetchImpl = vi.fn<typeof fetch>();
 const deps = { fetchImpl, userToken: async () => 'token' };
-const ask = (args: string[], options = { timeout: 1_000, waits: false }) => fetchGhApi(args, options, deps);
+const ask = (args: string[], options = { timeout: 1_000, maxBuffer: 1_000, waits: false }) => fetchGhApi(args, options, deps);
 const answer = (body: string, init?: ResponseInit) => new Response(body, init);
 
 beforeEach(() => {
@@ -76,10 +76,23 @@ describe('fetchGhApi', () => {
     fetchImpl.mockRejectedValueOnce(new TypeError('fetch failed'));
     expect(await ask(['api', 'repos/o/r'])).toBeNull();
     fetchImpl.mockClear();
-    expect(await fetchGhApi(['api', 'repos/o/r'], { timeout: 1_000, waits: false }, { fetchImpl, userToken: async () => null })).toBeNull();
+    expect(await fetchGhApi(['api', 'repos/o/r'], { timeout: 1_000, maxBuffer: 1_000, waits: false }, { fetchImpl, userToken: async () => null })).toBeNull();
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example');
     expect(await ask(['api', 'repos/o/r'])).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('stops reading past maxBuffer, over all pages, and fails as execFile does', async () => {
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(new Uint8Array(400)),
+      cancel: () => { cancelled = true; },
+    });
+    fetchImpl
+      .mockResolvedValueOnce(answer('x'.repeat(900), { headers: { link: '<https://api.github.com/p2>; rel="next"' } }))
+      .mockResolvedValueOnce(new Response(endless));
+    await expect(ask(['api', '--paginate', '--slurp', 'repos/o/r/issues'])).rejects.toMatchObject({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
+    expect(cancelled).toBe(true);
   });
 
   it('stops at the time limit like a killed gh', async () => {
@@ -95,7 +108,7 @@ describe('fetchGhApi', () => {
   it('sends at most 8 waiting requests together, and an urgent one at once', async () => {
     const open: Array<() => void> = [];
     fetchImpl.mockImplementation(() => new Promise((resolve) => { open.push(() => resolve(answer('{}'))); }));
-    const waiting = Array.from({ length: 10 }, () => ask(['api', 'repos/o/r'], { timeout: 60_000, waits: true }));
+    const waiting = Array.from({ length: 10 }, () => ask(['api', 'repos/o/r'], { timeout: 60_000, maxBuffer: 1_000, waits: true }));
     await eventually(() => expect(open).toHaveLength(8));
     const urgent = ask(['api', 'repos/o/r']);
     await eventually(() => expect(open).toHaveLength(9));

@@ -54,7 +54,7 @@ describe('runGh (PAN-4264)', () => {
     answerGhApiReadsInProcess();
     try {
       expect(await runGh(['api', 'repos/o/r'], { caller: 'ci-repair' })).toEqual({ stdout: '{"id":1}' });
-      expect(stub).toHaveBeenCalledWith(['api', 'repos/o/r'], { timeout: 30_000, waits: true });
+      expect(stub).toHaveBeenCalledWith(['api', 'repos/o/r'], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, waits: true });
       stub.mockRejectedValueOnce(Object.assign(new Error('gh'), { code: 1, stderr: 'gh: API rate limit exceeded (HTTP 403)\n' }));
       await expect(runGh(['api', 'repos/o/r'], { caller: 'merge' })).rejects.toBeInstanceOf(GitHubRateLimitedError);
       stub.mockClear();

@@ -93,11 +93,38 @@ export interface GhApiFetchDeps {
 /** What `execFile` rejects with when it kills `gh` at its `timeout`. */
 const timedOut = () => Object.assign(new Error('Command failed: gh api (timed out)'), { code: null, killed: true, signal: 'SIGTERM', stderr: '', stdout: '' });
 
-/** The answer's text, or null when the connection failed. The limit covers every page. */
-function send(request: GhApiRequest, token: string, limitMs: number, fetchImpl: typeof fetch): Promise<string | null> {
+/** What `execFile` rejects with when `gh` prints more than its `maxBuffer`. */
+class TooLongError extends RangeError {
+  readonly code = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+  readonly stderr = '';
+  readonly stdout = '';
+  constructor() {
+    super('stdout maxBuffer length exceeded');
+  }
+}
+
+/** The body as text. Stops reading, and throws `TooLongError`, past `maxBytes`. */
+async function readText(response: Response, maxBytes: number): Promise<{ text: string; bytes: number }> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  const reader = response.body?.getReader();
+  for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
+    bytes += part.value.byteLength;
+    if (bytes > maxBytes) {
+      void reader!.cancel().catch(() => undefined);
+      throw new TooLongError();
+    }
+    chunks.push(part.value);
+  }
+  return { text: Buffer.concat(chunks).toString('utf-8'), bytes };
+}
+
+/** The answer's text, or null when the connection failed. Both limits cover every page. */
+function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number }, fetchImpl: typeof fetch): Promise<string | null> {
   const { body } = request;
-  return withRequestLimit('gh api', limitMs, async (signal) => {
+  return withRequestLimit('gh api', limits.timeout, async (signal) => {
     const pages: string[] = [];
+    let bytesLeft = limits.maxBuffer;
     let url: string | null = `${ORIGIN}/${request.path}`;
     while (url !== null) {
       let response: Response;
@@ -112,8 +139,11 @@ function send(request: GhApiRequest, token: string, limitMs: number, fetchImpl: 
           ...(body === undefined ? {} : { body }),
           signal,
         });
-        text = await response.text();
+        const read = await readText(response, bytesLeft);
+        text = read.text;
+        bytesLeft -= read.bytes;
       } catch (error) {
+        if (error instanceof TooLongError) throw error;
         if (!signal.aborted) console.warn(`[gh-api] ${request.path.split('?')[0]}: ${error instanceof Error ? error.message : String(error)}; gh asks instead`);
         return null;
       }
@@ -139,18 +169,18 @@ function send(request: GhApiRequest, token: string, limitMs: number, fetchImpl: 
 const inTurn = createPromiseConcurrencyLimiter(REQUESTS_MAX);
 
 /**
- * The stdout of `gh <args>` without starting it, or null when `gh` must run. A `waits` caller, one whose data
+ * The stdout of `gh <args>` without starting it, or null when `gh` must run. `timeout` and `maxBuffer` as for `execFile`. A `waits` caller, one whose data
  * may be late, takes its turn among at most `REQUESTS_MAX`; the others are sent at once.
  */
 export async function fetchGhApi(
   args: readonly string[],
-  options: { timeout: number; waits: boolean },
+  options: { timeout: number; maxBuffer: number; waits: boolean },
   deps: GhApiFetchDeps = {},
 ): Promise<string | null> {
   const request = parseGhApiRead(args);
   if (!request || options.timeout <= 0 || GH_ENVIRONMENT.some((name) => process.env[name])) return null;
   const token = await (deps.userToken ?? getGhUserToken)();
   if (token === null) return null;
-  const run = () => send(request, token, options.timeout, deps.fetchImpl ?? fetch);
+  const run = () => send(request, token, options, deps.fetchImpl ?? fetch);
   return options.waits ? inTurn(run) : run();
 }
