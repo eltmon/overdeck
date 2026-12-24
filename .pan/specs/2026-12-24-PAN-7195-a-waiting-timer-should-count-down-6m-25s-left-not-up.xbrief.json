@@ -4,17 +4,17 @@
     "created": "2026-12-24T03:41:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7195: A waiting timer should count down (\"6m 25s left\"), not up",
-    "updated": "2026-12-24T03:47:22.213Z"
+    "updated": "2026-12-24T03:48:02.688Z"
   },
   "plan": {
     "id": "pan-7195",
     "title": "A waiting timer should count down (\"6m 25s left\"), not up",
-    "status": "proposed",
+    "status": "running",
     "uid": "95189f8d-4443-463a-94a4-91ed3da8659a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T03:41:39Z",
-    "updated": "2026-12-24T03:47:22.213Z",
+    "updated": "2026-12-24T03:48:02.688Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7195",
@@ -307,5 +307,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
