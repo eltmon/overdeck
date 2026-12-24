@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:52:10.076Z",
+  "updated": "2026-12-24T04:52:10.977Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -346,6 +346,11 @@
     "other-hosts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:52:10.076Z"
+    },
+    "remove-old-viewer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7198",
+      "claimedAt": "2026-12-24T04:52:10.977Z"
     }
   }
 }
