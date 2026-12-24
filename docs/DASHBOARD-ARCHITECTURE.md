@@ -4958,9 +4958,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
-  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
-  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
-  rows change.
+  then drop the rows and ask without `after`. The index holds only what the transcript
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once

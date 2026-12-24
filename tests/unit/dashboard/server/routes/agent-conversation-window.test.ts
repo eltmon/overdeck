@@ -152,7 +152,7 @@ describe('buildAgentOutlineResult (PAN-7204)', () => {
     vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([{ kind: 'claude', path: file }] as never);
     const { status, body } = await buildAgentOutlineResult('agent-pan-4558', url);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ supported: true, complete: true, transcript: expect.stringMatching(/^\d+:\d+$/), rows: [{ messageId: 'u0', position: 0, kind: 'typed' }, { messageId: 'u1' }] });
+    expect(body).toMatchObject({ supported: true, complete: true, transcript: expect.stringMatching(/^\d+:\d+:\d+$/), rows: [{ messageId: 'u0', position: 0, kind: 'typed' }, { messageId: 'u1' }] });
     const next = await buildAgentOutlineResult('agent-pan-4558', `${url}?after=0`);
     expect(next.body).toMatchObject({ rows: [{ messageId: 'u1' }] });
   });
