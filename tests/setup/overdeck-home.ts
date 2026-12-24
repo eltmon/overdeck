@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const runRoot = process.env.OVERDECK_TEST_HOME_ROOT ?? join(tmpdir(), `pan-test-root-${process.pid}`);
+const runRoot = process.env.OVERDECK_TEST_HOME_ROOT ?? join(tmpdir(), `pt-${process.pid}`);
 process.env.OVERDECK_TEST_HOME_ROOT = runRoot;
 
 const workerId = process.env.VITEST_POOL_ID ?? '0';

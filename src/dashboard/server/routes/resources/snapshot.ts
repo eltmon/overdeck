@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
@@ -69,6 +69,10 @@ let resourcesTickInFlight: Promise<void> | null = null;
 /** When the last full build finished (ms epoch); null before the first. */
 let lastSnapshotBuiltAtMs: number | null = null;
 
+function readContainers() {
+  return enrichContainersWithLimits(getCurrentDockerStats());
+}
+
 /** PAN-5840 D13: issue id (uppercased) → title from the server's issue cache. */
 function readIssueTitles(): Map<string, string> {
   const titles = new Map<string, string>();
@@ -119,7 +123,7 @@ function readHostDiskOnce(): ReturnType<typeof readHostDiskUsage> {
 /** PAN-6438 / PAN-6484: the inputs both the full build and the idle light tick need. */
 function buildHostVitalsInputsEffect(options: { includeAgentStats: boolean }) {
   return Effect.gen(function* () {
-    const containers = enrichContainersWithLimits(getCurrentDockerStats());
+    const containers = readContainers();
     const healthEvidence = yield* getResourcesHealthEvidenceEffect();
 
     // PAN-3917 FR-12: the agent inventory is the terminal backend's, read
@@ -369,6 +373,18 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
   );
 }
 
+/**
+ * PAN-7176: `?view=containers` answers `{ containers }` from the Docker
+ * collector's cache. The issue list needs nothing else, so it is no viewer: it
+ * neither builds the snapshot nor keeps the 3 s cadence going.
+ */
+export function getResourcesResponseEffect(view: string | null): ReturnType<typeof getResourcesSnapshotEffect> {
+  if (view === 'containers') {
+    return Effect.sync(() => jsonResponse({ containers: readContainers() }));
+  }
+  return getResourcesSnapshotEffect();
+}
+
 function resourcesViewerActive(nowMs = Date.now()): boolean {
   return isResourcesViewerActive(RESOURCES_VIEWER_TTL_MS, nowMs);
 }
@@ -480,5 +496,8 @@ export function resetResourcesSnapshotForTests(): void {
 export const getResourcesRoute = HttpRouter.add(
   'GET',
   '/api/resources',
-  httpHandler(getResourcesSnapshotEffect()),
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* getResourcesResponseEffect(new URL(request.url, 'http://localhost').searchParams.get('view'));
+  })),
 );

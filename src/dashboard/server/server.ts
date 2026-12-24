@@ -114,6 +114,7 @@ import { fleetWorkRouteLayer } from './routes/fleet-work.js'
 import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
+import { staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
 import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
@@ -186,11 +187,13 @@ import { paletteRouteLayer } from './routes/palette.js';
 import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
 import { conversationArchivedChildrenRouteLayer } from './routes/conversation-archived-children.js';
+import { conversationReadStateRouteLayer } from './routes/conversation-read-state.js';
 import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
 import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
+import { conversationOutlineRouteLayer } from './routes/conversation-outline.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
@@ -466,31 +469,14 @@ const staticRouteLayer = HttpRouter.add(
       if (!indexInfo || indexInfo.type !== 'File') {
         return HttpServerResponse.text('Not Found', { status: 404 });
       }
-      // index.html must never be cached: it references hashed JS bundles that
-      // change on every build. If the browser caches an old index.html, it will
-      // load stale JS bundles and the user sees outdated UI.
-      return yield* HttpServerResponse.file(indexPath).pipe(
-        Effect.map((res) => HttpServerResponse.setHeader(res, 'Cache-Control', 'no-cache, no-store, must-revalidate')),
-        Effect.catch(() =>
-          Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 })),
-        ),
+      return yield* staticFileResponse(indexPath, 'index.html', request.headers['accept-encoding']).pipe(
+        Effect.catch(() => Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 }))),
       );
     }
 
-    const res = yield* HttpServerResponse.file(filePath).pipe(
-      Effect.catch(() =>
-        Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 })),
-      ),
+    return yield* staticFileResponse(filePath, pathService.relative(staticRoot, filePath), request.headers['accept-encoding']).pipe(
+      Effect.catch(() => Effect.succeed(HttpServerResponse.text('Internal Server Error', { status: 500 }))),
     );
-
-    // index.html must never be cached: it references hashed JS bundles that
-    // change on every build. If the browser caches an old index.html, it will
-    // load stale JS bundles and the user sees outdated UI.
-    if (filePath.endsWith('index.html')) {
-      return HttpServerResponse.setHeader(res, 'Cache-Control', 'no-cache, no-store, must-revalidate');
-    }
-
-    return res;
   }),
 );
 
@@ -578,11 +564,13 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationsRouteLayer,
   conversationKickoffRouteLayer,
   conversationArchivedChildrenRouteLayer,
+  conversationReadStateRouteLayer,
   conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,
   conversationPreviewPortsRouteLayer,
   linkedOpenRouteLayer,
   conversationBookmarksRouteLayer,
+  conversationOutlineRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,

@@ -30,7 +30,8 @@
  *
  * `PATCH /api/conversations/<name>/issue` (PAN-6985: linking a conversation to an issue) is
  * refused for an agent actor outright, before the provenance check, even for a conversation its
- * own machine started — linking is operator only.
+ * own machine started — linking is operator only. So is `POST /api/conversations/<name>/read-state`
+ * (PAN-7135): only a person reads, and an agent's report must not clear the operator's unread mark.
  *
  * Operator actors and every other credential pass. The remote request gate and the
  * upgrade handlers call it right after the credential resolves, so it stays
@@ -78,9 +79,9 @@ const LANE_STOP_PATH = /^\/api\/lanes\/([^/]+)\/stop$/;
 const AGENT_MESSAGE_PATH = /^\/api\/agents\/[^/]+\/(?:message|tell|send-now)$/;
 const CONVERSATION_AGENT_PREFIX = 'conv-';
 
-/** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking a conversation to an issue is
- * operator only, refused for a linked machine's agent actor even for a conversation it started. */
-const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
+/** Operator only, refused for a linked machine's agent actor even for a conversation it started:
+ * linking to an issue (`…/issue`, PAN-6985) and the unread mark (`…/read-state`, PAN-7135). */
+const CONVERSATION_OPERATOR_ONLY_PATH = /^\/api\/conversations\/[^/]+\/(?:issue|read-state)\/?$/;
 
 /** `'/api/lanes/<ref>/stop'` → the one name the route acts on (`laneNameOfRef`, PAN-6258); null otherwise. */
 function laneStopNameOf(pathname: string): string | null {
@@ -136,7 +137,7 @@ export function linkActorFence(
   if (method === 'GET' || method === 'HEAD') return null;
   const surface = `${method} ${lower}`;
   if (OPEN_ROUTES.has(surface) || OPEN_PATTERNS.some((pattern) => pattern.test(surface))) return null;
-  if (CONVERSATION_ISSUE_LINK_PATH.test(lower)) return AGENT_FENCED;
+  if (CONVERSATION_OPERATOR_ONLY_PATH.test(lower)) return AGENT_FENCED;
   const ownWork = (name: string): boolean => startedByCaller(name, credential.environmentId, deps);
   if (method === 'POST') {
     const laneStop = laneStopNameOf(pathname);

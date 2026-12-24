@@ -1323,3 +1323,21 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Before 19:45 local time on 2026-12-24 (2026-12-25 00:45 UTC)** PR #7196 must be merged AND live. Until then the 14-day sweep (`src/lib/cloister/agent-tmp-sweep.ts`) does not recognize live agents under `~/.overdeck/tmp/claude-<uid>/s/` and would delete their folders (PAN-7190). Fallback: pause the Deacon; the sweep does not run while it is paused.
 - Two answers are open with the operator: delete about 43 GB of old release-check folders (first table in the PAN-7178 comment 8019315464), and the size rule for scratch folders (proposed: over 500 MB after 3 idle days, the rest after 14). Delete nothing before the answer.
 - PR #7180 (PAN-7164, sending goes first) is a draft on purpose until its author's 300-run experiment shows whether `pan-7160-attachment-upload.spec.ts:221` hangs because of the test or the read gate.
+
+## 2026-12-24 05:00 UTC — night of the performance sweep
+
+- **Queue for local tests (PAN-7218, P0).** Every waiting gate polled once a second and walked `/proc` and all tickets: 27 waiters used 7.3 cores. High load then stops admissions, so the queue grows. Until the fix is live, few agents help more than more slots. Paused for that: PAN-7134, 7200, 7208, 6087 (resume with `pan unpause` and `pan resume`). `maxAgents` 16, `quality_gate_slots` 4 (config backup `config.yaml.bak-20261223-limits`).
+- **Pull requests of handoff agents.** The branch must be exactly `feature/pan-<open issue>`; anything else is never reviewed and nobody is told (PAN-7222). The worktree must be detached (`git switch --detach`, no untracked files in the way of the check) BEFORE `pan review request`. Otherwise Overdeck reviews in that worktree, and `pan merge` refuses at the end ("built outside pan start"): then merge on GitHub with `gh pr merge --squash --match-head-commit`, only when approved on that head, green and CLEAN (PAN-7097). Done so for #7196; #7224 (PAN-7201) needs it too.
+- **Unstable browser tests.** `pan-7160-attachment-upload.spec.ts:221` and `pan-7144-conversation-room.spec.ts:153`; the repair is #7220 (PAN-7210). The banner "Live updates are delayed" moves the page by 35 px (PAN-7212).
+- **CI.** #7202 cut a run from 28-30 to 15 minutes; the second round is moving from #7209 to `feature/pan-7199`. GitHub's runners are the bottleneck: combine changes, one push per round.
+- **After the deploy of #7224:** ask the operator one real question with `pan ask` and check that the answer arrives. **After #7219:** `curl -I` with `Accept-Encoding: gzip` on one `/assets` script. **After #7180:** two tabs at http://localhost:3011, send a message.
+- **Release 0.101.0** waits for the performance fixes to be live and quiet; ask the operator for the go.
+
+## 2026-12-24 06:55 UTC — what is live, what to check next
+
+- Live since 01:48 local: d9dce5478 (Backlog page, unread mark, cheap test queue, fewer reads). Next deploy after 02:14 local, because PAN-7176 takes a 60 s profile at 02:08.
+- **After the next deploy (504796ac4 or newer, with #7219):** `node /home/eltmon/.overdeck/tmp/claude-1000/s/340488328306/scratchpad/m.cjs idle /conv/<id> 90` (2.5 min, one headless page, reads only). Before: 235 requests a minute visible, 63 hidden, 12.7 MB a minute; expected 80-100 and under 10. Also: `GET /api/needs-you/feeds` about once a minute and none of the nine old routes; `Content-Encoding: gzip` and `Cache-Control: immutable` on an `/assets` script.
+- **PAN-6396 bug:** the Backlog page says "0 in progress" with live data; fix comes on `feature/pan-6396`.
+- **Order of merges** because of `docs/TELEMETRY.md` and the viewer files: #7224 (PAN-7201), #7241 (PAN-7204), #7240 (PAN-7200, after #7235), #7242 (PAN-7208), #7233 (PAN-7164; clashes with #7242 in `ws-rpc.ts`), #7245 (PAN-5972). #7224 must be merged on GitHub itself (built in a handoff worktree).
+- **PAN-7210 is no freeze:** 22 recorded hangs, the page kept working; only the old test was stuck in its cleanup.
+- Merge queue: a pull request that waits for CI blocks ready ones, and after a restart the queue stands still until the next `pan merge` (PAN-7238).

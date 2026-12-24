@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BACKGROUND_STARTS_PER_TURN, backgroundExecFile } from '../../../../lib/background-exec.js';
 import {
   _recordChildSpawnCallerForTests,
   _resetChildSpawnCounterForTests,
@@ -155,6 +156,20 @@ describe('recordCaller cap and ranking (PAN-6174, ac4)', () => {
     const taken = takeChildSpawnCallers(500);
     expect(taken.find((entry) => entry.caller === 'caller-200')).toBeUndefined();
     expect(taken.find((entry) => entry.caller === '(other callers)')).toEqual({ caller: '(other callers)', count: 1 });
+  });
+
+  it('names the caller of a background child that waited for its turn (PAN-6176)', async () => {
+    startChildSpawnCounter();
+    async function readBranches(): Promise<void> {
+      await backgroundExecFile(process.execPath, ['-e', '']);
+    }
+    async function refreshAll(): Promise<void> {
+      await Promise.all(Array.from({ length: BACKGROUND_STARTS_PER_TURN + 2 }, async function refreshOne() { await readBranches(); }));
+    }
+    await refreshAll();
+    const [taken, ...others] = takeChildSpawnCallers();
+    expect(others).toEqual([]);
+    expect(taken).toMatchObject({ caller: expect.stringMatching(/readBranches<refreshOne$/), count: BACKGROUND_STARTS_PER_TURN + 2 });
   });
 
   it('names 60 callers for the metrics and 8 in the warning (PAN-5972)', () => {

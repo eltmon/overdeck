@@ -28,6 +28,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { EffortLevel } from '@overdeck/contracts';
+import { isBookkeepingOnlyDiff } from '../cloister/bookkeeping-paths.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { hasLocalPlan, localPlanContinuePath } from './local-plan-store.js';
 import type { XBriefDifficulty } from './types.js';
@@ -308,14 +309,18 @@ export function updateContinueState(
   return next;
 }
 
-/** Flat `itemId` / `itemId.subItemId` → status map, for overlaying onto a spec. */
-export function readItemStatuses(planHome: string, issueId: string): Record<string, string> {
-  const items = readContinueState(planHome, issueId)?.items ?? {};
+/** Flat `itemId` / `itemId.subItemId` → status map of a continue state. */
+export function itemStatusesOf(state: ContinueState | null): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(items)) {
+  for (const [key, value] of Object.entries(state?.items ?? {})) {
     if (value?.status) out[key] = value.status;
   }
   return out;
+}
+
+/** The item statuses of an issue's continue file, for overlaying onto a spec. */
+export function readItemStatuses(planHome: string, issueId: string): Record<string, string> {
+  return itemStatusesOf(readContinueState(planHome, issueId));
 }
 
 /** Async twin of {@link readItemStatuses} for request paths. */
@@ -329,11 +334,7 @@ export async function readItemStatusesAsync(
   } catch {
     return {};
   }
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(state.items ?? {})) {
-    if (value?.status) out[key] = value.status;
-  }
-  return out;
+  return itemStatusesOf(state);
 }
 
 /** Set an item's (or sub-item's) status without any git verification. */
@@ -458,13 +459,15 @@ async function pushedRef(repoRoot: string, env: NodeJS.ProcessEnv | undefined): 
   }
 }
 
-/** Commits on the current branch that origin has not seen yet. */
+/** Commits on the current branch that origin has not seen yet; 0 when they carry only bookkeeping, whose push is held (PAN-6114). */
 async function unpushedCommitCount(repoRoot: string): Promise<number> {
   const env = await hostGitEnv(repoRoot);
   const pushed = await pushedRef(repoRoot, env);
   if (pushed === null) {
     throw new ItemNotVerifiable(`the branch in ${repoRoot} has no upstream — push it with \`pan task push <issue>\` before completing the item`);
   }
+  const { stdout: diff } = await execFileAsync('git', ['diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', pushed, 'HEAD', '--'], { cwd: repoRoot, env });
+  if (isBookkeepingOnlyDiff(diff)) return 0;
   const { stdout } = await execFileAsync('git', ['rev-list', '--count', `${pushed}..HEAD`], { cwd: repoRoot, env });
   return Number.parseInt(stdout.trim(), 10) || 0;
 }

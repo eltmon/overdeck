@@ -5,7 +5,7 @@ import { getOverdeckHome } from '../paths.js'
 import { readCpuPsi } from '../system-health/cpu-psi.js'
 import { readProcessTreeRssBytes } from '../system-health/process-tree-rss.js'
 import { fileAgeMs, isErrnoException, publishExclusive, readJson, replaceFile, unlinkIfExists } from './quality-gate-admission-files.js'
-import { currentPidNamespace, recordLiveness, type RecordLiveness } from './quality-gate-admission-pidns.js'
+import { currentPidNamespace, recordLiveness } from './quality-gate-admission-pidns.js'
 import {
   clearQueueCpuBlock,
   markQueueCpuBlocked,
@@ -29,6 +29,21 @@ import {
   sumOwnerMemory,
   type MemoryHeadroomVerdict,
 } from './quality-gate-memory.js'
+import {
+  claimQueueBoard,
+  countNamespaces,
+  handOverQueueBoard,
+  hearBoard,
+  listLiveTickets,
+  publishQueueBoard,
+  readQueueBoard,
+  type QualityGateQueueBlocker,
+  type QueueWord,
+  type TicketCache,
+} from './quality-gate-queue-board.js'
+import { clearStaleOwner, listSlotOwnerFiles, ownerIsStale, sameOwner, slotOwnerPath } from './quality-gate-slot-files.js'
+
+export type { QualityGateQueueBlocker } from './quality-gate-queue-board.js'
 
 /**
  * Machine-wide CPU and memory admission for quality gates, direct Vitest runs,
@@ -77,6 +92,10 @@ import {
  * system-wide PSI and load while other cores sit idle, so contention counts
  * only from 50 % utilization; 75 % is pressure on its own.
  * Admitted parents set OVERDECK_GATE_ADMITTED=1 for child-process reentrancy.
+ *
+ * PAN-7218: only the judge and the waiters it tells to act run the full poll;
+ * the rest read one small file (see quality-gate-queue-board.ts). Every
+ * admission still goes through the full poll of the waiter that is admitted.
  */
 
 const QUALITY_GATE_ADMISSION_POLL_MS = 1_000
@@ -121,13 +140,6 @@ export interface QualityGateAdmissionRequest {
   footprintKey?: string
   /** PAN-5248 FR-12: reserve the whole footprint until release (container gates, whose memory is outside the host tree). */
   fullReservation?: boolean
-}
-
-/** Who a queued waiter is behind (PAN-5285). */
-export interface QualityGateQueueBlocker {
-  gateName: string
-  issueId?: string
-  workspacePath: string
 }
 
 export type QualityGateWaitReason =
@@ -181,6 +193,8 @@ interface AdmissionTicket extends QualityGateAdmissionRequest {
   memoryBlockedSince?: number
   /** PAN-5520: when this waiter, as head, first sampled CPU pressure; cleared only by admission. */
   cpuBlockedSince?: number
+  /** PAN-7218: this waiter reads the queue board, so it can be named judge. */
+  followsBoard?: boolean
 }
 
 interface AdmissionOwner extends AdmissionTicket {
@@ -191,12 +205,6 @@ interface AdmissionOwner extends AdmissionTicket {
   admittedAlone?: boolean
   /** PAN-5520: admitted alone past the CPU bypass bound. */
   cpuBypassed?: boolean
-}
-
-interface AdmissionBreaker {
-  pid: number
-  acquiredAt: number
-  pidNs?: string
 }
 
 export interface QualityGateAdmissionDeps {
@@ -230,6 +238,7 @@ export interface QualityGateAdmissionDeps {
 }
 
 type MemoryWaitReason = Extract<QualityGateWaitReason, { kind: 'memory' }>
+type QueueWords = Record<string, QueueWord<QualityGateWaitReason>>
 type QueueWaitReason = Extract<QualityGateWaitReason, { kind: 'queue' }>
 
 export class QualityGateAdmissionTimeoutError extends Error {
@@ -263,127 +272,8 @@ function admissionRoot(rootDir?: string): string {
   return rootDir ?? join(getOverdeckHome(), 'verification-workers', 'admission')
 }
 
-function slotOwnerPath(root: string, slot: number): string {
-  return join(root, slot === 0 ? 'owner.json' : `slot-${slot}.json`)
-}
-
-function slotBreakerPath(root: string, slot: number): string {
-  return join(root, slot === 0 ? 'owner.break' : `slot-${slot}.break`)
-}
-
-/** Canonical slot owner files only; aliases such as `slot-0.json` or `slot-01.json` are not slots (D6a). */
-async function listSlotOwnerFiles(root: string): Promise<{ slot: number; path: string }[]> {
-  const files: { slot: number; path: string }[] = []
-  for (const entry of await readdir(root)) {
-    if (entry === 'owner.json') {
-      files.push({ slot: 0, path: join(root, entry) })
-      continue
-    }
-    const slot = Number(/^slot-([1-9]\d*)\.json$/.exec(entry)?.[1])
-    if (Number.isSafeInteger(slot)) files.push({ slot, path: join(root, entry) })
-  }
-  return files
-}
-
 function ticketPath(root: string, ticketId: string): string {
   return join(root, `waiter-${ticketId}.json`)
-}
-
-function sameOwner(left: AdmissionOwner | null, right: AdmissionOwner): boolean {
-  return left?.ticketId === right.ticketId
-    && left.pid === right.pid
-    && left.acquiredAt === right.acquiredAt
-}
-
-function ownerIsStale(
-  owner: AdmissionOwner,
-  now: number,
-  staleMs: number,
-  isProcessAlive: RecordLiveness,
-): boolean {
-  return now - owner.acquiredAt > staleMs || !isProcessAlive(owner.pid, owner.pidNs)
-}
-
-async function acquireBreaker(
-  root: string,
-  slot: number,
-  now: () => number,
-  staleMs: number,
-  isProcessAlive: RecordLiveness,
-): Promise<boolean> {
-  const path = slotBreakerPath(root, slot)
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await publishExclusive(path, { pid: process.pid, acquiredAt: now(), pidNs: currentPidNamespace() })
-      return true
-    } catch (error) {
-      if (!isErrnoException(error) || error.code !== 'EEXIST') throw error
-      const existing = await readJson<AdmissionBreaker>(path)
-      if (
-        existing
-        && now() - existing.acquiredAt <= staleMs
-        && isProcessAlive(existing.pid, existing.pidNs)
-      ) return false
-      await unlinkIfExists(path)
-    }
-  }
-  return false
-}
-
-async function clearStaleOwner(
-  root: string,
-  slot: number,
-  observed: AdmissionOwner | null,
-  now: () => number,
-  staleMs: number,
-  isProcessAlive: RecordLiveness,
-): Promise<void> {
-  if (!await acquireBreaker(root, slot, now, staleMs, isProcessAlive)) return
-  const path = slotOwnerPath(root, slot)
-  try {
-    const current = await readJson<AdmissionOwner>(path)
-    if (
-      (!observed && !current)
-      || (observed && sameOwner(current, observed)
-        && ownerIsStale(observed, now(), staleMs, isProcessAlive))
-    ) {
-      await unlinkIfExists(path)
-    }
-  } finally {
-    await unlinkIfExists(slotBreakerPath(root, slot))
-  }
-}
-
-async function listLiveTickets(
-  root: string,
-  isProcessAlive: RecordLiveness,
-  tornGraceMs: number,
-): Promise<AdmissionTicket[]> {
-  const entries = await readdir(root)
-  const tickets: AdmissionTicket[] = []
-  for (const entry of entries) {
-    const tempPid = /^\.tmp-(\d+)-/.exec(entry)?.[1]
-    if (tempPid) {
-      // D16: a process killed between write and link leaks its temp file.
-      if (!isProcessAlive(Number(tempPid))) await unlinkIfExists(join(root, entry))
-      continue
-    }
-    if (!entry.startsWith('waiter-') || !entry.endsWith('.json')) continue
-    const path = join(root, entry)
-    const ticket = await readJson<AdmissionTicket>(path)
-    if (!ticket || typeof ticket.ticketId !== 'string' || !Number.isFinite(ticket.createdAt)) {
-      const ageMs = await fileAgeMs(path)
-      if (ageMs != null && ageMs > tornGraceMs) await unlinkIfExists(path)
-      continue
-    }
-    if (!isProcessAlive(ticket.pid, ticket.pidNs, ticket.createdAt)) {
-      await unlinkIfExists(path)
-      continue
-    }
-    tickets.push(ticket)
-  }
-  return tickets.sort((left, right) => left.createdAt - right.createdAt
-    || left.ticketId.localeCompare(right.ticketId))
 }
 
 /**
@@ -600,6 +490,7 @@ export async function acquireQualityGateAdmission(
     ...(pidNs !== undefined ? { pidNs } : {}),
     createdAt,
     admissionVersion: ADMISSION_TICKET_VERSION,
+    followsBoard: true,
     ...(footprintKey ? { footprintBytes: await readFootprintEstimate(footprintKey) } : {}),
   }
   const ownTicketPath = ticketPath(root, ticketId)
@@ -656,7 +547,19 @@ export async function acquireQualityGateAdmission(
     await persistTicket()
   }
   /** Older-version peers first seen "fitting" with a slot free, by ticket id (PAN-5285). */
-  const legacyFitSince = new Map<string, number>()
+  let legacyFitSince = new Map<string, number>()
+  /** PAN-7218: a judge refreshes the board every poll, except while it settles into a slot. */
+  const boardStaleMs = 3 * pollMs + settleMs + 500
+  const ticketCache: TicketCache<AdmissionTicket> = new Map()
+  let waiters: AdmissionTicket[] = []
+  let queuedAt = createdAt
+  /** This poll's estimates by footprint key, so waiters of one kind cost one read. */
+  let estimates = new Map<string, Promise<number>>()
+  const estimateOf = (key: string): Promise<number> => {
+    let estimate = estimates.get(key)
+    if (!estimate) estimates.set(key, estimate = readFootprintEstimate(key))
+    return estimate
+  }
 
   let reportedKey: string | null = null
   let reportedAt = 0
@@ -753,7 +656,7 @@ export async function acquireQualityGateAdmission(
     for (const peer of ahead) {
       if (!peer.footprintKey) return { block: keepPlace(peer) }
       // Older tickets are judged by the estimate they froze at enqueue, as they judge themselves.
-      const estimate = peer.admissionVersion ? await readFootprintEstimate(peer.footprintKey) : peer.footprintBytes ?? 0
+      const estimate = peer.admissionVersion ? await estimateOf(peer.footprintKey) : peer.footprintBytes ?? 0
       const verdict = verdictFor(poll, estimate)
       if (verdict.ok) {
         if (peer.admissionVersion) return { block: keepPlace(peer) }
@@ -776,7 +679,45 @@ export async function acquireQualityGateAdmission(
     return { block: null, head: allHopeless }
   }
 
+  /** PAN-5285: a due head starts alone once the slots are empty, as long as it would leave the hard reserve free. */
+  const mayStartAlone = (waiter: AdmissionTicket, estimateBytes: number, head: boolean, poll: PollMemory, taken: number): boolean =>
+    head && taken === 0 && memoryBlockOutlasts(headBypassMs, now(), waiter.memoryBlockedSince, poll.queueBlockedSince)
+      && fitsAlone(poll, estimateBytes)
+
+  /**
+   * PAN-7218: what each waiter's own full poll would do now that a slot is free. A waiter that
+   * could start, or whose clocks or the queue's memory marker need a change, must act; for any
+   * other the poll would only report the wait reason given here.
+   */
+  const judgeQueue = async (poll: PollMemory | null, taken: number): Promise<QueueWords> => {
+    const words: QueueWords = {}
+    /** The first block found holds everyone behind it too. */
+    let shared: QueueWaitReason | null = null
+    for (const [position, waiter] of waiters.entries()) {
+      const { memoryBlockedSince, cpuBlockedSince } = waiter
+      let head = position === 0
+      if (position > 0 && !shared) {
+        const judged = await queueBlock(waiters.slice(0, position), poll)
+        shared = judged.block
+        head = judged.block === null && judged.head
+      }
+      if (shared) {
+        words[waiter.ticketId] = memoryBlockedSince != null || cpuBlockedSince != null ? 'act' : { ...shared, position }
+        continue
+      }
+      const estimate = waiter.footprintKey && poll ? await estimateOf(waiter.footprintKey) : null
+      const verdict = estimate != null ? verdictFor(poll!, estimate) : null
+      const settled = verdict && !verdict.ok
+        && !mayStartAlone(waiter, estimate!, head, poll!, taken)
+        && (memoryBlockedSince != null) === head
+        && (head ? poll!.queueBlockedSince != null : cpuBlockedSince == null)
+      words[waiter.ticketId] = settled ? memoryReason(poll!, verdict) : 'act'
+    }
+    return words
+  }
+
   await publishExclusive(ownTicketPath, ticket)
+  queuedAt = now()
 
   try {
     for (;;) {
@@ -787,7 +728,23 @@ export async function acquireQualityGateAdmission(
         const kind = memoryBlocked ? 'memory' : lastWaitKind
         throw new QualityGateAdmissionTimeoutError(maxWaitMs, kind, kind === 'memory' ? lastMemory : undefined)
       }
-      const waiters = await listLiveTickets(root, isProcessAlive, tornGraceMs)
+
+      // PAN-7218: hear the judge first; only a waiter that must act goes on to the full poll.
+      const at = now()
+      const board = await readQueueBoard<QualityGateWaitReason>(root)
+      const heard = hearBoard(board, { ticketId, pidNs, slots, queuedAt, now: at, boardStaleMs, isProcessAlive })
+      if (typeof heard === 'object') await notifyWaiting(heard.reason)
+      const self = { judge: ticketId, pid, pidNs }
+      const lost = heard === 'judge' && board?.judge !== ticketId
+        && !await claimQueueBoard(root, board, { ...self, at, legacyFitSince: board?.legacyFitSince })
+      if (typeof heard === 'object' || heard === 'wait' || lost) {
+        await sleep(pollMs)
+        continue
+      }
+      if (board) legacyFitSince = new Map(Object.entries(board.legacyFitSince ?? {}))
+      estimates = new Map()
+
+      waiters = await listLiveTickets(root, isProcessAlive, tornGraceMs, ticketCache)
       const position = waiters.findIndex((waiter) => waiter.ticketId === ticketId)
       if (position < 0) {
         // D15: another poller deleted our ticket; republish it to keep our FIFO place.
@@ -796,6 +753,7 @@ export async function acquireQualityGateAdmission(
         } catch (error) {
           if (!isErrnoException(error) || error.code !== 'EEXIST') throw error
         }
+        queuedAt = now()
         await sleep(pollMs)
         continue
       }
@@ -826,24 +784,42 @@ export async function acquireQualityGateAdmission(
           taken.add(slot)
         }
       }
+      // PAN-7218: the first waiter also takes the role from a judge behind it.
+      const judging = heard === 'judge' || (position === 0 && board?.pidNs === pidNs)
+      const publishWords = (words: QueueWords): Promise<void> => publishQueueBoard(root, {
+        ...self,
+        at,
+        taken: taken.size,
+        slots,
+        records: countNamespaces([...liveOwners, ...waiters]),
+        words,
+        legacyFitSince: Object.fromEntries(legacyFitSince),
+      })
+      const wordsBy = (reasonAt: (index: number) => QualityGateWaitReason): QueueWords =>
+        Object.fromEntries(waiters.map((waiter, index) => [waiter.ticketId, reasonAt(index)]))
       // `taken` counts every slot file, so a held slot above a lowered N still counts (D3).
       if (reclaimed || taken.size >= slots) {
         if (taken.size >= slots) {
-          await notifyWaiting(position === 0 ? { kind: 'slots' } : { kind: 'queue', position, blocker: queueBlocker(waiters[0]!) })
+          const fullReason = (index: number): QualityGateWaitReason =>
+            index === 0 ? { kind: 'slots' } : { kind: 'queue', position: index, blocker: queueBlocker(waiters[0]!) }
+          if (judging) await publishWords(wordsBy(fullReason))
+          await notifyWaiting(fullReason(position))
         }
         await sleep(pollMs)
         continue
       }
 
       // PAN-5285: re-read the estimate every poll, so a corrected footprint file unblocks a queued waiter.
-      if (footprintKey) ticket.footprintBytes = await readFootprintEstimate(footprintKey)
+      if (footprintKey) ticket.footprintBytes = await estimateOf(footprintKey)
       const reading = footprintKey || position > 0 ? await readPollMemory(liveOwners) : null
       if (reading === 'unknown' && taken.size > 0) {
+        if (judging) await publishWords(wordsBy(() => ({ kind: 'slots' })))
         await notifyWaiting({ kind: 'slots' }) // PAN-7076: neither none nor plenty, so not beside another gate
         await sleep(pollMs)
         continue
       }
       const poll = reading === 'unknown' ? null : reading
+      if (judging) await publishWords(await judgeQueue(poll, taken.size))
       const ownVerdict = footprintKey && poll ? verdictFor(poll, ticket.footprintBytes!) : null
       let alone = false
       // PAN-6448: the first waiter behind only hopeless waiters takes the head's role.
@@ -864,10 +840,7 @@ export async function acquireQualityGateAdmission(
       if (ownVerdict) await setMemoryBlocked(head && !ownVerdict.ok)
       else if (!head && ticket.memoryBlockedSince != null) await setMemoryBlocked(false) // FR-7
       if (ownVerdict && !ownVerdict.ok) {
-        // PAN-5285: a head blocked on memory for longer than the bypass bound starts alone
-        // once the slots are empty, as long as it would leave the hard reserve free.
-        alone = head && taken.size === 0 && memoryBlockOutlasts(headBypassMs, now(), ticket.memoryBlockedSince, poll!.queueBlockedSince)
-          && fitsAlone(poll!, ticket.footprintBytes!)
+        alone = mayStartAlone(ticket, ticket.footprintBytes!, head, poll!, taken.size)
         if (!alone) {
           await notifyWaiting(memoryReason(poll!, ownVerdict))
           await sleep(pollMs)
@@ -958,6 +931,7 @@ export async function acquireQualityGateAdmission(
       }
 
       await unlinkIfExists(ownTicketPath)
+      await handOverQueueBoard(root, ticket, waiters, now())
       // PAN-5621: best-effort; the starvation module's episode rule tolerates a missing or stale marker.
       await replaceFile(join(root, QUALITY_GATE_LAST_ADMITTED_FILE), { at: owner.acquiredAt }).catch(() => undefined)
       // PAN-5588: the head's two CPU samples were low, so the pressure cleared and the queue's block ends.
@@ -995,6 +969,7 @@ export async function acquireQualityGateAdmission(
     }
   } catch (error) {
     await unlinkIfExists(ownTicketPath)
+    await handOverQueueBoard(root, ticket, waiters, now())
     throw error
   }
 }

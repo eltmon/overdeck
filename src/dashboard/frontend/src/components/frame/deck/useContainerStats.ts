@@ -1,8 +1,10 @@
 /**
  * useContainerStats — Docker container stats for the deck's issues (PAN-5293
- * §6.1, F-D4, moved from CommandDeck/index.tsx). Reads `/api/resources` every
- * 30 s through the `['resources']` query it shares with the Resources page, and
- * only while some issue reports containers and the tab is visible (PAN-7177).
+ * §6.1, F-D4, moved from CommandDeck/index.tsx). Reads the container rows every
+ * 30 s, only while some issue reports containers and the tab is visible
+ * (PAN-7177). `view=containers` spares the server the full snapshot (PAN-7176);
+ * a server that does not know it answers the full one, which has the rows too.
+ * The key is not `['resources']`: the Resources page needs the full answer.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -22,8 +24,8 @@ export interface ContainerStats {
 
 export const CONTAINER_STATS_REFETCH_MS = 30_000;
 
-async function fetchResources(): Promise<{ containers: ContainerStats[] }> {
-  const res = await fetch('/api/resources');
+async function fetchContainerStats(): Promise<{ containers: ContainerStats[] }> {
+  const res = await fetch('/api/resources?view=containers');
   if (!res.ok) throw new Error('Failed to fetch resources');
   return res.json();
 }
@@ -33,8 +35,8 @@ export function useContainerStats(projectsWithSessions: readonly ProjectData[]):
     p.features.some((f) => (f.resourceDetails?.dockerContainerCount ?? 0) > 0),
   );
   const { data } = useQuery({
-    queryKey: ['resources'],
-    queryFn: fetchResources,
+    queryKey: ['resources', 'containers'],
+    queryFn: fetchContainerStats,
     enabled: hasContainers,
     refetchInterval: CONTAINER_STATS_REFETCH_MS,
   });

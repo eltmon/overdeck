@@ -29,6 +29,9 @@ describe('pipelineStepKind', () => {
     ['done', 'current', false, false, 'done'],
     ['work', 'current', false, false, 'next'],
     ['test', 'pending', false, false, 'pending'],
+    ['plan', 'skipped', false, false, 'skipped'],
+    ['plan', 'skipped', true, false, 'live'],
+    ['plan', 'skipped', false, true, 'paused'],
   ])('pipelineStepKind follows the D-6 table: (%s, %s, live=%s, paused=%s) -> %s', (phase, state, live, paused, kind) => {
     expect(pipelineStepKind(phase, state, live, paused)).toBe(kind);
   });
@@ -66,6 +69,19 @@ describe('PipelineStripView', () => {
     const buttons = within(group).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('data-phase'))).toEqual(['plan', 'work', 'review', 'test', 'ship', 'done']);
     expect(buttons.map((button) => button.textContent)).toEqual(['Plan', 'Work', 'Review', 'Test', 'Ship', 'Done']);
+  });
+
+  it('a skipped Plan has no check mark and says why', () => {
+    render(<PipelineStripView rail={{ ...RAIL, plan: 'skipped' }} meta={{ plan: '05/18' }} skippedReason="Started without a plan" />);
+    const plan = phaseButton('plan');
+    expect(plan).toHaveAttribute('title', 'Started without a plan');
+    expect(plan.querySelector('.lucide-check')).toBeNull();
+    expect(plan.querySelector('.lucide-minus')).not.toBeNull();
+  });
+
+  it('a done Plan keeps its check mark', () => {
+    render(<PipelineStripView rail={RAIL} />);
+    expect(phaseButton('plan').querySelector('.lucide-check')).not.toBeNull();
   });
 
   it('a live phase carries the pulse dot and data-kind="live"', () => {

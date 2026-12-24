@@ -180,6 +180,35 @@ export function useWorkspacePlanQuery(
   });
 }
 
+/** An issue's plan for the document viewer: the file's own text, with the live statuses beside it (PAN-7198). */
+export interface WorkspacePlanFile {
+  source: string;
+  /** Live status by item and criterion ID. */
+  statuses: Record<string, string>;
+  criticalPath: string[];
+  /** The plan is only on the remote default branch, so it cannot be written here. */
+  originOnly?: true;
+}
+
+/** `live` refreshes fast while an agent works. The key starts like `useWorkspacePlanQuery`'s, so one invalidation covers both. */
+export function useWorkspacePlanFileQuery(
+  issueId: string,
+  options: { enabled?: boolean; live?: boolean } = {},
+): UseQueryResult<WorkspacePlanFile | null> {
+  return useQuery({
+    queryKey: ['workspace-plan', issueId, 'file'],
+    queryFn: async () => {
+      const url = `/api/workspaces/${issueId}/plan?source=file`;
+      const res = await fetch(url);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} — ${url}`);
+      return res.json() as Promise<WorkspacePlanFile>;
+    },
+    enabled: options.enabled,
+    refetchInterval: options.live ? 5_000 : 30_000,
+  });
+}
+
 export function useSettingsQuery(
   options?: Omit<UseQueryOptions<SettingsConfig>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<SettingsConfig> {

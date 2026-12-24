@@ -7,6 +7,7 @@ import { CloisterStatusBar } from '../components/CloisterStatusBar';
 import { StoppedAgentsBanner } from '../components/StoppedAgentsBanner';
 import { CodexAuthBanner } from '../components/CodexAuthBanner';
 import { ConversationSearchBanner } from '../components/ConversationSearchBanner';
+import { HttpsAddressBanner } from '../components/HttpsAddressBanner';
 import { InotifyPressureBanner } from '../components/InotifyPressureBanner';
 import { LinearMcpAuthBanner } from '../components/LinearMcpAuthBanner';
 import { RestartApprovalBanner } from '../components/RestartApprovalBanner';
@@ -98,6 +99,9 @@ export function AppChrome({
 
         {/* Linear MCP Auth Banner — shown when agents are blocked on Linear OAuth (PAN-2997) */}
         <LinearMcpAuthBanner />
+
+        {/* A plain HTTP page shares six connections between all tabs; offer the HTTPS address (PAN-7164) */}
+        <HttpsAddressBanner />
       </div>
 
       {/* Degraded mode (PAN-4279) and the health/status banners live in leaf

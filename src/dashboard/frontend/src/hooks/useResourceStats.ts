@@ -17,6 +17,8 @@ export function useResourceStats(): void {
   useEffect(() => {
     if (resources) {
       queryClient.setQueryData(['resources'], resources);
+      // The issue list reads only the container rows, under its own key (useContainerStats).
+      queryClient.setQueryData(['resources', 'containers'], { containers: resources.containers });
     }
   }, [resources, queryClient]);
 }

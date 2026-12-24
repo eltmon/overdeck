@@ -71,7 +71,7 @@ export async function checkAgentTmp(opts: CheckAgentTmpOptions = {}): Promise<Ch
       name,
       status: 'warn',
       message: `${size} in ${root} (over 10 GiB)`,
-      fix: `The Deacon removes session directories idle for 14 days each hour, except those under ${root}/claude-<uid>/s/, which it cannot match to an agent; delete stale ones under ${root}/claude-<uid>/ by hand if the disk is full`,
+      fix: `The Deacon removes folders of ended sessions after 14 idle days, or after 3 when they are over 500 MB; delete others under ${root}/claude-<uid>/ by hand if the disk is full`,
     }];
   }
   return [{ name, status: 'ok', message: `${size} in ${root}` }];

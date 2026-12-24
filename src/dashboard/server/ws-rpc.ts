@@ -34,7 +34,7 @@ import {
 } from '../../lib/agents/transcript-resolver.js';
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
-import { getRuntimeCensus } from '../../lib/runtime-census.js';
+import { readTmuxSessions } from '../../lib/tmux-sessions.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
@@ -60,6 +60,7 @@ import { normalizeSessionsFeedFilter, toDiscoveredSessionSnapshot, toSessionsFee
 import { listCodexSubagents, resolveCodexSubagentTranscript } from './services/conversation/codex-subagents.js';
 import { subagentTranscriptPath } from './services/conversation/subagents.js';
 
+import { retainNeedsYouWatch } from './services/needs-you-state.js';
 import { sharedTranscriptParser } from './services/shared-transcript-parser.js';
 import { streamClaudeTranscript } from './services/claude-transcript-stream.js';
 import { followConversationSession, resolveConversationTranscriptFile } from './services/conversation-session-follow.js';
@@ -567,9 +568,9 @@ function startSharedPresencePoller(): void {
 
   const tick = async () => {
     try {
-      const census = await getRuntimeCensus();
-      if (!census.available) return;
-      const current = new Set(census.sessionNames);
+      const { available, names } = await readTmuxSessions();
+      if (!available) return;
+      const current = new Set(names);
       for (const s of sharedPresencePoller.knownSessions) {
         if (!current.has(s)) {
           const issueId = extractIssueIdFromSession(s);
@@ -653,16 +654,20 @@ const PanRpcLayer = PanRpcGroup.toLayer(
 
     return PanRpcGroup.of({
       // ── subscribeDomainEvents ────────────────────────────────────────────────
-      [WS_METHODS.subscribeDomainEvents]: (_input) => {
+      [WS_METHODS.subscribeDomainEvents]: (input) => {
         console.log('[ws-rpc] subscribeDomainEvents invoked');
         const heartbeats = Stream.tick('15 seconds').pipe(
           Stream.map(createSystemHeartbeatEvent),
         );
-        return eventStore.streamEvents.pipe(
+        const needsYou = input.needsYou === true;
+        const events = eventStore.streamEvents.pipe(
           Stream.map((stored) => validateBroadcastDomainEvent(stored)),
-          Stream.filter((event): event is DomainEvent => event !== null),
+          Stream.filter((event): event is DomainEvent => event !== null && (needsYou || event.type !== 'needs_you.changed')),
           Stream.merge(heartbeats),
         );
+        if (!needsYou) return events;
+        // PAN-7177: the nine needs-you feeds are checked while such a page listens.
+        return Stream.suspend(() => events.pipe(Stream.ensuring(Effect.sync(retainNeedsYouWatch()))));
       },
 
       // ── subscribeUiCommands (PAN-5349) ───────────────────────────────────────
