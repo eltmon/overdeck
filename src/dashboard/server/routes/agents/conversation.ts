@@ -296,7 +296,7 @@ export async function buildAgentConversationWindowResult(
   if (page) {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
     const transcript = await transcriptIdAt(result.transcriptPath);
-    return { status: 200, body: withKinds(await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript)) };
+    return { status: 200, body: withKinds(await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript, { pageMaxBytes: page.maxBytes })) };
   }
   if (query.get('window') === 'initial') {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };

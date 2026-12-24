@@ -630,7 +630,7 @@ export async function getConversationMessagesRead(
       const parsed = await getCachedMessages(sessionFile, false);
       if (options.mode === 'page') {
         const transcript = transcriptIdOf(await stat(sessionFile));
-        return result(withKinds(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript)));
+        return result(withKinds(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript, { pageMaxBytes: options.maxBytes })));
       }
       // PAN-7155: a read that began inside the file has partial totals, so they never replace the stored ones.
       const partialTotals = (parsed.parsedFromOffset ?? 0) > 0;

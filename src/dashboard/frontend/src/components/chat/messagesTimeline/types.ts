@@ -4,6 +4,7 @@ import type { TurnChanges } from './turnChanges';
 import type { FailedMessage } from '../ConversationPanel';
 import type { RoundVerdict } from '../../CommandDeck/RoundCard';
 import type { AnsweredPaneChoice, PendingPaneChoice } from '../../../lib/paneChoice';
+import type { JumpTarget } from '../useOlderHistory';
 import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 
 /**
@@ -77,6 +78,6 @@ export interface MessagesTimelineProps {
   history?: { hasOlder: boolean; loadingOlder: boolean; loadedOlder?: boolean; bounded?: boolean };
   /** PAN-4558 — load the next older page (scroll near the top). */
   onLoadOlder?: () => void;
-  /** PAN-4558 — load older pages until a message id is loaded; resolves false at the start. */
-  onLoadOlderUntil?: (messageId: string) => Promise<boolean>;
+  /** PAN-4558 — load older rows until the target is loaded; resolves false when it is not in the transcript. */
+  onLoadOlderUntil?: (target: string | JumpTarget) => Promise<boolean>;
 }

@@ -170,6 +170,8 @@ export interface DiskPageOptions {
   /** The range accumulator's window limits (defaults: the in-memory window's). */
   readonly maxRetainedChars?: number;
   readonly windowTargetChars?: number;
+  /** Encoded entry bytes the page may carry; `maxBytes` above bounds what is read from disk. */
+  readonly pageMaxBytes?: number | undefined;
 }
 
 export interface RowsBefore {
@@ -257,14 +259,14 @@ export async function selectHistoryPageBefore(
   const historyStart = parsed.historyStartOffset ?? 0;
   // A cursor before the in-memory rows came from a disk page, so those rows are all shown already.
   if (historyStart <= 0 || !sessionFile || before[1] >= historyStart) {
-    const page = selectPageBefore(parsed, before, limit, transcript);
+    const page = selectPageBefore(parsed, before, limit, transcript, options?.pageMaxBytes);
     if (historyStart <= 0) return page;
     if (page.messages.length + page.workLog.length > 0 || !sessionFile) {
       return { ...page, window: { ...page.window, hasOlder: true, bounded: true } };
     }
   }
   const older = await readRowsBefore(sessionFile, Math.min(before[1], historyStart), limit, options, parsed.historyFormat);
-  const selected = selectNewestRecords(older, limit, transcript);
+  const selected = selectNewestRecords(older, limit, transcript, options?.pageMaxBytes);
   // A disk-page call whose output lies after the range has no result here. Mark its body as omitted so
   // expanding it asks the server, which reads forward from the call's offset (`?seq=`) to its output.
   const diskPage = {

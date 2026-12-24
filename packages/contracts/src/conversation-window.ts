@@ -15,6 +15,10 @@ export const CONVERSATION_PAYLOAD_BUDGET_BYTES = 1_048_576
 export const CONVERSATION_PAGE_DEFAULT_LIMIT = 75
 /** Largest `limit` a paged read accepts; larger values clamp to it. */
 export const CONVERSATION_PAGE_MAX_LIMIT = 200
+/** Rows of one page of a jump (`?before=…&jump=1`), so that a far target needs few requests (PAN-7204). */
+export const CONVERSATION_JUMP_PAGE_MAX_ROWS = 2000
+/** Encoded entry bytes of one page of a jump (4 MiB). */
+export const CONVERSATION_JUMP_PAGE_MAX_BYTES = 4_194_304
 /** A tool `result` (or `detail`/`toolInput` string) above this many UTF-8 bytes leaves the wire. */
 export const TOOL_BODY_INLINE_MAX_BYTES = 4096
 /** Characters kept from an oversized `detail`/`toolInput` string. */
