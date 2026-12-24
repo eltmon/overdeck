@@ -117,7 +117,7 @@ const IDENTITY: Record<string, string | null> = {
   '--chrome-success': '--success', '--chrome-warning': '--warning', '--chrome-warning-foreground': '--warning-foreground',
   '--chrome-destructive': '--destructive', '--chrome-warning-ink': null, '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
   '--selection-foreground': null, '--selection-rail': null, '--selection-rail-width': null, '--bubble-user': null, '--success-ink': null,
-  '--destructive-ink': null, '--warning-ink': null, '--info-ink': null, '--step-done': null, '--viewer-done': null, '--viewer-live': null, '--viewer-warning': null, '--viewer-broken': null,
+  '--destructive-ink': null, '--warning-ink': null, '--info-ink': null, '--step-done': null, '--extension-badge-ink': null, '--viewer-done': null, '--viewer-live': null, '--viewer-warning': null, '--viewer-broken': null,
   '--viewer-head': null, '--viewer-export': null,
 };
 

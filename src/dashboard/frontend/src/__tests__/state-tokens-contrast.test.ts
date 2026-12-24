@@ -184,6 +184,7 @@ describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', ()
     check('--selection-foreground on --selection', color('--selection-foreground'), color('--selection'));
     check('--primary-foreground on --primary', color('--primary-foreground'), color('--primary'));
     for (const base of ['--success', '--destructive', '--warning', '--info']) check(`${base}-ink on ${base}`, color(`${base}-ink`), color(base));
+    check('--extension-badge-ink on --foreground', color('--extension-badge-ink'), color('--foreground'));
     expect(failures).toEqual([]);
   });
 

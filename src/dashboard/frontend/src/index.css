@@ -924,6 +924,7 @@
   --warning-ink: initial;
   --info-ink: initial;
   --step-done: initial;
+  --extension-badge-ink: initial;
   --viewer-done: initial;
   --viewer-live: initial;
   --viewer-warning: initial;
@@ -968,6 +969,7 @@
   --warning-ink: initial;
   --info-ink: initial;
   --step-done: initial;
+  --extension-badge-ink: initial;
   --viewer-done: initial;
   --viewer-live: initial;
   --viewer-warning: initial;

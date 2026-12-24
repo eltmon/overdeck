@@ -92,6 +92,7 @@
   --warning-ink: #ffffff;
   --info-ink: #ffffff;
   --step-done: var(--success-foreground);
+  --extension-badge-ink: #ffffff;
   --warning: #a34a0c;
   --warning-foreground: #92400e;
   --signal-review: #8b2fdb;
@@ -244,6 +245,7 @@
   --warning-ink: #04120c;
   --info-ink: #04120c;
   --step-done: var(--success-foreground);
+  --extension-badge-ink: #132330;
   --warning: #f59e0b;
   --warning-foreground: #fbbf24;
   --signal-review: #c792ff;
@@ -283,6 +285,7 @@
   content: none;
 }
 
-[data-theme="blueprint"] :focus-visible {
+/* The dashboard only: on the npx page the theme is on #app, and the viewer has its own focus colors. */
+:where(html)[data-theme="blueprint"] :focus-visible {
   outline-color: var(--ring);
 }
