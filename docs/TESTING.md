@@ -316,6 +316,11 @@ env state is reused, or a separate process per attempt. Remove fixture directori
 `rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })` so most late
 writes do not fail cleanup with `ENOTEMPTY`.
 
+`tests/global-setup.ts` points `TMPDIR` at the run's own `pan-test-root-*` folder (PAN-7192), so
+`os.tmpdir()`, `mktemp` and the programs a test starts all create their files there, and the run
+removes the folder when it ends. Still remove your own fixtures: they take space for the whole run,
+and a run that is killed leaves its folder behind.
+
 Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).
 
 ### Fake timers over real I/O

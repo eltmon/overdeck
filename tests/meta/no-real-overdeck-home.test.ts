@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { appendFile, copyFile, mkdir, open, rm, unlink, writeFile } from 'node:fs/promises';
 import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -26,6 +27,14 @@ describe('real OVERDECK_HOME test guard', () => {
     expect(homedir()).toContain('pan-test-root-');
     expect(homedir()).not.toBe(REAL_HOME);
     expect(join(homedir(), OVERDECK_SEGMENT)).not.toBe(process.env.OVERDECK_HOME);
+  });
+
+  // PAN-7192: a folder a test leaves behind goes away with the run's own folder.
+  it('puts the temp directory of tests, and of the programs they start, in the folder of the run', () => {
+    expect(tmpdir()).toBe(process.env.OVERDECK_TEST_HOME_ROOT);
+    expect(tmpdir()).toContain('pan-test-root-');
+    expect(execFileSync('mktemp', ['-u'], { encoding: 'utf-8' }).startsWith(`${tmpdir()}/`)).toBe(true);
+    expect(process.env.OVERDECK_HOME!.startsWith(`${tmpdir()}/`)).toBe(true);
   });
 
   it('blocks writes to the real ~/.claude.json, its temp files and its lock', async () => {
