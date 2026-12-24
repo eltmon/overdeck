@@ -180,6 +180,7 @@
     "pretest": "npm run build:contracts && npm run build:pi-extension && npm run build:ohmypi-extension && npm run build:timelapse && npm run build:cli",
     "test": "vitest run --configLoader runner && npm run test:frontend",
     "test:frontend": "node scripts/run-frontend-tests.mjs",
+    "test:related": "node scripts/gate-admitted.mjs chain:test:related -- node scripts/test-related.mjs",
     "test:unit": "vitest run --configLoader runner tests/unit",
     "test:integration": "vitest run --configLoader runner tests/integration",
     "test:e2e": "vitest run --configLoader runner tests/e2e",

@@ -11,6 +11,7 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests, except browser specs | Vitest (`tests/e2e/`) |
 | `npm run test:frontend` | Frontend unit tests, except the exclusions list | Vitest (`scripts/run-frontend-tests.mjs`) |
+| `npm run test:related` | Changed test files and the tests nearest to the changed files, both suites | Vitest (`scripts/test-related.mjs`), in the gate queue |
 | `npm run test:e2e:browser` | Browser specs (Vite dev server and Chromium), one file at a time; CI only | Vitest (`tests/e2e/browser/`, `VITEST_INCLUDE_SLOW=1`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
 | `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
@@ -672,6 +673,40 @@ cd src/dashboard/frontend && npx vitest run <file>
 ```
 
 Remove its line in the same change that repairs or deletes the file.
+
+### Related tests (PAN-7337)
+
+`npm run test:related` finds a red unit test before CI does. It takes one gate
+admission and works on two suites, the root suite and then the frontend suite.
+
+**What is selected.** A test file is related to a change when it imports a changed
+file, directly or through other files. A changed test file is related to itself.
+Changed means committed, uncommitted or untracked, compared with the merge base of
+`HEAD` and `origin/main`; nothing is fetched. A test that still imports a deleted
+or renamed file is related to it. Quarantined root tests and the files in
+`scripts/frontend-test-exclusions.txt` are never selected.
+
+**Rank.** For each changed file, a test's rank is the number of related tests that
+are at most as many import steps away as this one. The only test of a leaf module
+therefore comes before the hundreds of tests that reach a shared module. A changed
+file's own test (same name, direct import) comes before all of them.
+
+**Limit.** At most 100 test files per suite run, nearest first. Changed test files
+are always selected, even when there are more than 100.
+
+**Options.** `npm run test:related -- --list` prints the selection and runs no
+test. `TEST_RELATED_BASE=<ref>` compares with another ref than `origin/main`.
+
+The run retries a failed test once, as CI does, and removes the `OVERDECK_*`
+variables of an agent shell except `OVERDECK_HOME` and the gate variables. A
+failure ends the output with each red file, its first error and a `Rerun:` line,
+and exits 1. Exit 2 means the selection could not be made: an unknown base, a
+failed import read, or a suite for which Vitest reports no imports.
+
+**What it cannot see:** Playwright specs, `*.slow.test.ts` files, tests outside the
+two suites, tests that read source files as text (also prompts, roles, skills,
+shell scripts and JSON tables), and a deleted file that was imported through an
+alias.
 
 ### Frontend Playwright specs in CI (PAN-6567)
 
