@@ -161,6 +161,21 @@ CREATE TABLE `conversation_schedules` (
 --> statement-breakpoint
 CREATE INDEX `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`);--> statement-breakpoint
 CREATE INDEX `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`);--> statement-breakpoint
+CREATE TABLE `epic_items` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`epic_key` text NOT NULL,
+	`kind` text NOT NULL,
+	`subject` text NOT NULL,
+	`target` text NOT NULL DEFAULT '',
+	`until` text,
+	`confirmed_at` integer,
+	`merge_commit` text,
+	`snapshot_json` text,
+	`created_at` integer NOT NULL,
+	UNIQUE (`epic_key`, `kind`, `subject`, `target`)
+);
+--> statement-breakpoint
+CREATE INDEX `idx_epic_items_pair` ON `epic_items` (`kind`, `subject`, `target`);--> statement-breakpoint
 CREATE TABLE `conversations` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
