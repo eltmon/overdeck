@@ -18,28 +18,27 @@
  *
  * Async `execFile` with argument arrays only: the dashboard server calls this.
  */
-import { execFile } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { UncommittedFile } from '@overdeck/contracts';
 
+import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
 import { turnIdAt } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
-const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
   const env = await gitEnvForFolder(repoRoot);
-  const { stdout } = await execFileAsync('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
+  const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
     ...(env ? { env } : {}),
-    encoding: 'utf8',
+    timeout: 60_000,
     maxBuffer: 64 * 1024 * 1024,
   });
   return stdout;
@@ -260,7 +259,8 @@ function editsOf(
   if (!known) editsByParse.set(parsed, known = new Map());
   let edits = known.get(key);
   if (!edits) {
-    edits = collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs));
+    edits = conversationWork('collectEdits', parsed, () =>
+      collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs)));
     if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
     known.set(key, edits);
   }
@@ -276,8 +276,25 @@ export function editedFiles(input: {
   return editsOf(input.parsed, input.cwd, { repoRoot: input.repoRoot, realRoot: input.repoRoot }, new Map());
 }
 
-/** Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. */
-function editDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
+const editDirsByParse = new WeakMap<ConversationDiffParseResult, Map<string, ReadonlySet<string>>>();
+
+/**
+ * Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. Collected once
+ * per parse result and folder (PAN-7161): a refresh asks for each other conversation too, changed or not.
+ */
+function editDirs(parsed: ConversationDiffParseResult, cwd: string): ReadonlySet<string> {
+  let known = editDirsByParse.get(parsed);
+  if (!known) editDirsByParse.set(parsed, known = new Map());
+  let dirs = known.get(cwd);
+  if (!dirs) {
+    dirs = conversationWork('editDirs', parsed, () => collectEditDirs(parsed, cwd));
+    if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
+    known.set(cwd, dirs);
+  }
+  return dirs;
+}
+
+function collectEditDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
   const dirs = new Set<string>();
   for (const edits of parsed.fileEditsByAssistantId?.values() ?? []) {
     for (const edit of edits) dirs.add(dirname(isAbsolute(edit.filePath) ? edit.filePath : resolve(cwd, edit.filePath)));

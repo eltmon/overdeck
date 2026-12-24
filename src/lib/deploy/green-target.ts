@@ -11,7 +11,7 @@
 import { dashboardFetch } from '../dashboard-client/agent-credential.js';
 import { parseRepoUrl } from '../projects/repo-url.js';
 import { isAncestorCommit, runGitAsync, type BuildFromOriginDeps } from './build-from-origin.js';
-import { readRunningBuildCommit } from './running-boot-gates.js';
+import { requireRunningBuildCommit } from './running-boot-gates.js';
 
 export interface GreenTargetInput {
   repoRoot: string;
@@ -21,7 +21,8 @@ export interface GreenTargetInput {
 
 export interface GreenTargetDeps {
   runGit?: BuildFromOriginDeps['runGit'];
-  readRunningCommit?: (apiPort: number) => Promise<string | null>;
+  /** The running build's commit; rejects with the cause when it cannot be read. */
+  readRunningCommit?: (apiPort: number) => Promise<string>;
   /** GET on the dashboard; `path` starts with `/api/`. */
   fetchDashboard?: (path: string) => Promise<Response>;
 }
@@ -38,8 +39,7 @@ function describeError(error: unknown): string {
 }
 
 const defaultRunGit: NonNullable<GreenTargetDeps['runGit']> = runGitAsync;
-const defaultReadRunningCommit: NonNullable<GreenTargetDeps['readRunningCommit']> = (apiPort) =>
-  readRunningBuildCommit(apiPort, { timeoutMs: 8_000 });
+const defaultReadRunningCommit: NonNullable<GreenTargetDeps['readRunningCommit']> = (apiPort) => requireRunningBuildCommit(apiPort);
 const defaultFetchDashboard: NonNullable<GreenTargetDeps['fetchDashboard']> = (path) =>
   dashboardFetch(path, { signal: AbortSignal.timeout(20_000) });
 
@@ -55,6 +55,14 @@ function resolveDeps(deps: GreenTargetDeps | undefined): ResolvedDeps {
     readRunningCommit: deps?.readRunningCommit ?? defaultReadRunningCommit,
     fetchDashboard: deps?.fetchDashboard ?? defaultFetchDashboard,
   };
+}
+
+async function readRunning(apiPort: number, deps: ResolvedDeps): Promise<string> {
+  try {
+    return await deps.readRunningCommit(apiPort);
+  } catch (error) {
+    throw new Error(`the running dashboard did not report its build (${describeError(error)}), so --green cannot tell what is newer`);
+  }
 }
 
 /** The repository's main CI state, read fresh: never cached between calls. */
@@ -117,8 +125,7 @@ async function candidatesBetween(repoRoot: string, running: string, tip: string,
 /** Throws, with the reason, when the answer is unknown. */
 export async function resolveGreenTarget(input: GreenTargetInput, deps?: GreenTargetDeps): Promise<GreenTarget> {
   const resolved = resolveDeps(deps);
-  const running = await resolved.readRunningCommit(input.apiPort);
-  if (!running) throw new Error('the running dashboard did not report its build, so --green cannot tell what is newer');
+  const running = await readRunning(input.apiPort, resolved);
 
   const greenCommits = await readMainGreenCommits(input.repoRoot, resolved);
 
@@ -148,8 +155,7 @@ export async function resolveGreenTarget(input: GreenTargetInput, deps?: GreenTa
 /** Under the lock: null when the target may still be built, else the message that says why not. Throws when the answer is unknown. */
 export async function recheckGreenTarget(input: Omit<GreenTargetInput, 'originMainSha'>, targetSha: string, deps?: GreenTargetDeps): Promise<string | null> {
   const resolved = resolveDeps(deps);
-  const running = await resolved.readRunningCommit(input.apiPort);
-  if (!running) throw new Error('the running dashboard did not report its build, so --green cannot tell what is newer');
+  const running = await readRunning(input.apiPort, resolved);
 
   const greenCommits = await readMainGreenCommits(input.repoRoot, resolved);
 

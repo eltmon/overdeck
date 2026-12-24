@@ -28,6 +28,15 @@ export function isBookkeepingPath(path: string): boolean {
 }
 
 /**
+ * PAN-6114: whether `git diff --name-only -z <pushed>..<local>` output names only
+ * bookkeeping. False for no paths: an empty commit is a deliberate push.
+ */
+export function isBookkeepingOnlyDiff(stdoutZ: string): boolean {
+  const paths = stdoutZ.split('\0').filter(Boolean);
+  return paths.length > 0 && paths.every(isBookkeepingPath);
+}
+
+/**
  * PAN-5925: the one tracked file Overdeck itself leaves uncommitted in a
  * workspace — the issue's continue file, which `resumeAgent` appends a
  * `resume` entry to — as a repo-relative path. Requests Overdeck makes itself

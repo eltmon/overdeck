@@ -1,5 +1,6 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
+import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import ora from 'ora';
 import { existsSync, mkdirSync } from 'fs';
 import { rm } from 'fs/promises';
@@ -445,6 +446,13 @@ export async function strikeCommand(ids: string[], options: StrikeOptions = {}):
 
   let failures = 0;
   for (const id of ids) {
+    // PAN-7128: a strike pushes its branch; refuse before the worktree is made.
+    const policyRefusal = operatorPushWorkflowRefusal(id.toUpperCase());
+    if (policyRefusal) {
+      console.error(chalk.red(policyRefusal));
+      failures += 1;
+      continue;
+    }
     try {
       await runOne(id, options);
     } catch {

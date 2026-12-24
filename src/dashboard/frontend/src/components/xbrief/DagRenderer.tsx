@@ -5,8 +5,7 @@
  * per-view DAG renderings (wrong zoom, missing arrows). Design contract:
  * docs/design/mockups/issue-cockpit-redesign.html §"The plan, as a map".
  *
- * - Layered layout by topological rank, from left to right, or from top to
- *   bottom with `direction="down"` (PAN-7200); no overlapping nodes.
+ * - Layered left-to-right layout by topological rank; no overlapping nodes.
  * - Directed edges with arrowheads (SVG marker), curved bezier paths.
  * - Fit-to-container by default: viewBox derived from layout bounds, so the
  *   graph can never render clipped or mis-zoomed.
@@ -16,6 +15,7 @@
  */
 
 import { useMemo } from 'react';
+import { DagRowsMap, type DagRowsView } from './DagRowsMap';
 
 export interface DagNode {
   id: string;
@@ -30,10 +30,9 @@ export interface DagEdge {
   /** Must finish first. */
   from: string;
   to: string;
+  /** Not confirmed: drawn as a dashed line by the wrapped view (`rows`). */
+  soft?: boolean;
 }
-
-/** `right`: ranks are columns. `down`: ranks are rows. */
-export type DagDirection = 'right' | 'down';
 
 export interface DagRendererProps {
   nodes: DagNode[];
@@ -42,15 +41,15 @@ export interface DagRendererProps {
   /** Compact mode shrinks nodes for sidebar embeds. */
   compact?: boolean;
   showLegend?: boolean;
-  direction?: DagDirection;
-  /** Font size of the line under the title, the map's smallest text. */
+  /** Font size of the line under a box's title, the smallest text of the left-to-right map. */
   subtitleSize?: number;
+  /** PAN-6396: the wrapped top-to-bottom view, fitted to a width, with the caller's own boxes, bands and frames. */
+  rows?: DagRowsView;
 }
 
 const NODE_W = 176;
 const NODE_H = 54;
 const COL_GAP = 92;
-const DOWN_RANK_GAP = 46;
 const ROW_GAP = 26;
 const PAD = 18;
 
@@ -60,14 +59,9 @@ interface Positioned extends DagNode {
   rank: number;
 }
 
-/** Layered layout: topological ranks along `direction`, rank members side by side
- * across it, with a simple barycenter pass so edges stay short. Deterministic, no
- * randomness. */
-export function layoutDag(
-  nodes: DagNode[],
-  edges: DagEdge[],
-  direction: DagDirection = 'right',
-): { positioned: Positioned[]; width: number; height: number } {
+/** Layered layout: topological ranks left→right, rank members stacked with a
+ * simple barycenter pass so edges stay short. Deterministic, no randomness. */
+export function layoutDag(nodes: DagNode[], edges: DagEdge[]): { positioned: Positioned[]; width: number; height: number } {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const parents = new Map<string, string[]>();
   const children = new Map<string, string[]>();
@@ -114,43 +108,26 @@ export function layoutDag(
     ranks.set(r, scored.map((entry) => entry.node));
   }
 
-  const down = direction === 'down';
-  const [rankSize, rankGap, memberSize] = down ? [NODE_H, DOWN_RANK_GAP, NODE_W] : [NODE_W, COL_GAP, NODE_H];
-  const maxMembers = Math.max(1, ...[...ranks.values()].map((members) => members.length));
-  const across = PAD * 2 + maxMembers * memberSize + (maxMembers - 1) * ROW_GAP;
-  const along = PAD * 2 + sortedRankKeys.length * rankSize + Math.max(0, sortedRankKeys.length - 1) * rankGap;
+  const maxRows = Math.max(1, ...[...ranks.values()].map((members) => members.length));
+  const height = PAD * 2 + maxRows * NODE_H + (maxRows - 1) * ROW_GAP;
+  const width = PAD * 2 + sortedRankKeys.length * NODE_W + Math.max(0, sortedRankKeys.length - 1) * COL_GAP;
 
   const positioned: Positioned[] = [];
   for (const r of sortedRankKeys) {
     const members = ranks.get(r)!;
-    const rankLength = members.length * memberSize + (members.length - 1) * ROW_GAP;
-    const start = PAD + (across - PAD * 2 - rankLength) / 2;
-    members.forEach((node, index) => {
-      const main = PAD + r * (rankSize + rankGap);
-      const cross = start + index * (memberSize + ROW_GAP);
-      positioned.push({ ...node, rank: r, x: down ? cross : main, y: down ? main : cross });
+    const columnHeight = members.length * NODE_H + (members.length - 1) * ROW_GAP;
+    const yStart = PAD + (height - PAD * 2 - columnHeight) / 2;
+    members.forEach((node, row) => {
+      positioned.push({
+        ...node,
+        rank: r,
+        x: PAD + r * (NODE_W + COL_GAP),
+        y: yStart + row * (NODE_H + ROW_GAP),
+      });
     });
   }
 
-  return { positioned, width: down ? across : along, height: down ? along : across };
-}
-
-/** The curve of one edge, from the box that finishes first to 3 px before the box that waits. */
-function edgePath(from: Positioned, to: Positioned, direction: DagDirection): string {
-  if (direction === 'down') {
-    const x1 = from.x + NODE_W / 2;
-    const y1 = from.y + NODE_H;
-    const x2 = to.x + NODE_W / 2;
-    const y2 = to.y - 3;
-    const my = (y1 + y2) / 2;
-    return `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
-  }
-  const x1 = from.x + NODE_W;
-  const y1 = from.y + NODE_H / 2;
-  const x2 = to.x - 3;
-  const y2 = to.y + NODE_H / 2;
-  const mx = (x1 + x2) / 2;
-  return `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+  return { positioned, width, height };
 }
 
 /** Wrap a title onto at most two lines at word boundaries; ellipsize line 2. */
@@ -169,24 +146,17 @@ function wrapTitle(title: string, perLine = 24): string[] {
   return [line1, rest.length > perLine ? `${rest.slice(0, perLine - 1)}…` : rest];
 }
 
-const STATUS_LABEL: Record<DagNode['status'], string> = {
+export const STATUS_LABEL: Record<DagNode['status'], string> = {
   done: 'done',
   'in-progress': 'happening now',
   waiting: 'waiting its turn',
   blocked: 'needs attention',
 };
 
-export function DagRenderer({
-  nodes,
-  edges,
-  onNodeClick,
-  compact = false,
-  showLegend = true,
-  direction = 'right',
-  subtitleSize = 10,
-}: DagRendererProps) {
-  const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges, direction), [nodes, edges, direction]);
+export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true, subtitleSize = 10, rows }: DagRendererProps) {
+  const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges), [nodes, edges]);
   const byId = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
+  if (rows) return <DagRowsMap edges={edges} view={rows} />;
   if (nodes.length === 0) {
     return <div className="text-xs text-muted-foreground px-2 py-4">No plan tasks to map yet.</div>;
   }
@@ -210,10 +180,15 @@ export function DagRenderer({
             const from = byId.get(edge.from);
             const to = byId.get(edge.to);
             if (!from || !to) return null;
+            const x1 = from.x + NODE_W;
+            const y1 = from.y + NODE_H / 2;
+            const x2 = to.x - 3;
+            const y2 = to.y + NODE_H / 2;
+            const mx = (x1 + x2) / 2;
             return (
               <path
                 key={`${edge.from}->${edge.to}`}
-                d={edgePath(from, to, direction)}
+                d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
                 markerEnd="url(#dag-arrow)"
               />
             );

@@ -9,6 +9,7 @@
  * Same limits as the other harnesses' reader (`incremental-transcript-reader.ts`, PAN-5211).
  */
 import { open, stat, type FileHandle } from 'node:fs/promises';
+import { conversationWork } from '../../../../lib/conversation-work.js';
 import type { WorkLogEntry } from '@overdeck/contracts';
 import { lineStartAtOrAfter } from './line-starts.js';
 import { mergeFileEdits, parseChunksToEnd, parseConversationMessages } from './parser.js';
@@ -38,6 +39,8 @@ export interface ClaudeTranscriptRead {
   readonly tail: Buffer;
   /** Open tool calls are in `pendingToolUse`, not in `workLog`. */
   readonly result: ParseResult;
+  /** Size of the rows in `result`, kept so that an append only measures the new rows (PAN-7161). */
+  readonly retainedChars: number;
 }
 
 export interface ClaudeTranscriptReadOptions {
@@ -81,8 +84,12 @@ const headOf = (handle: FileHandle, parsedTo: number) => bytesAt(handle, 0, Math
 const tailOf = (handle: FileHandle, parsedTo: number) => bytesAt(handle, Math.max(0, parsedTo - FINGERPRINT_BYTES), parsedTo);
 
 /** Past `maxRetainedChars`, drops the oldest rows down to `windowTargetChars`, keeping at least the newest. */
-function slideWindow(result: ParseResult, options: ClaudeTranscriptReadOptions): ParseResult {
-  if (estimateParseResultChars(result) <= (options.maxRetainedChars ?? TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS)) return result;
+function slideWindow(
+  result: ParseResult,
+  retainedChars: number,
+  options: ClaudeTranscriptReadOptions,
+): Pick<ClaudeTranscriptRead, 'result' | 'retainedChars'> {
+  if (retainedChars <= (options.maxRetainedChars ?? TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS)) return { result, retainedChars };
   const rows = [
     ...result.messages.map((row) => ({ sequence: row.sequence ?? 0, chars: estimateMessageChars(row) })),
     ...result.workLog.map((row) => ({ sequence: row.sequence ?? 0, chars: estimateWorkLogEntryChars(row) })),
@@ -98,7 +105,8 @@ function slideWindow(result: ParseResult, options: ClaudeTranscriptReadOptions):
   // The window only moves forward: a late row from before it never brings its start back.
   oldestKept = Math.max(oldestKept, result.historyStartOffset ?? 0);
   const kept = (row: { sequence?: number }) => (row.sequence ?? 0) >= oldestKept;
-  return { ...result, messages: result.messages.filter(kept), workLog: result.workLog.filter(kept), historyStartOffset: oldestKept, historyFormat: 'claude' };
+  const window: ParseResult = { ...result, messages: result.messages.filter(kept), workLog: result.workLog.filter(kept), historyStartOffset: oldestKept, historyFormat: 'claude' };
+  return { result: window, retainedChars: estimateParseResultChars(window) };
 }
 
 /** Adds the rows and totals parsed from appended bytes; the parser carried every other field forward. */
@@ -140,7 +148,7 @@ export async function readClaudeTranscript(
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     // A freshly spawned conversation has no transcript yet.
     const result = await parseConversationMessages(sessionFile, 0, emptyState());
-    return { dev: 0, ino: 0, size: 0, mtimeMs: 0, head: Buffer.alloc(0), tail: Buffer.alloc(0), result };
+    return { dev: 0, ino: 0, size: 0, mtimeMs: 0, head: Buffer.alloc(0), tail: Buffer.alloc(0), result, retainedChars: estimateParseResultChars(result) };
   }
   try {
     const { dev, ino, size, mtimeMs } = await handle.stat();
@@ -151,30 +159,33 @@ export async function readClaudeTranscript(
     const grew = sameFile && size >= parsedTo
       && previous.head.equals(await headOf(handle, parsedTo)) && previous.tail.equals(await tailOf(handle, parsedTo));
     let result: ParseResult;
+    let retainedChars: number;
     if (grew) {
       const appended = await parseChunksToEnd(sessionFile, parsedTo, parseStateFromSnapshot(previous.result));
       // The file was cut or removed after the check above: the rows already held may be gone.
       if (appended && appended.byteOffset < parsedTo) return await readClaudeTranscript(sessionFile, undefined, options);
-      result = appended ? appendTo(previous.result, appended) : previous.result;
+      result = appended ? conversationWork('appendTo', sessionFile, () => appendTo(previous.result, appended)) : previous.result;
+      retainedChars = previous.retainedChars + (appended ? estimateParseResultChars(appended) : 0);
     } else {
       result = await readFromEnd(handle, sessionFile, size, options);
+      retainedChars = estimateParseResultChars(result);
     }
-    result = slideWindow(result, options);
-    return { dev, ino, size, mtimeMs, head: await headOf(handle, result.byteOffset), tail: await tailOf(handle, result.byteOffset), result };
+    ({ result, retainedChars } = conversationWork('slideWindow', sessionFile, () => slideWindow(result, retainedChars, options)));
+    return { dev, ino, size, mtimeMs, head: await headOf(handle, result.byteOffset), tail: await tailOf(handle, result.byteOffset), result, retainedChars };
   } finally {
     await handle.close();
   }
 }
 
-const reads = new Map<string, { read: ClaudeTranscriptRead; retainedChars: number }>();
+const reads = new Map<string, ClaudeTranscriptRead>();
 const running = new Map<string, Promise<ParseResult>>();
 
 /** `readClaudeTranscript` over a cache of the files read in this process or worker (PAN-5211 budget). */
 export function readCachedClaudeTranscript(sessionFile: string): Promise<ParseResult> {
   const next = (running.get(sessionFile) ?? Promise.resolve()).catch(() => undefined).then(async () => {
-    const read = await readClaudeTranscript(sessionFile, reads.get(sessionFile)?.read);
+    const read = await readClaudeTranscript(sessionFile, reads.get(sessionFile));
     reads.delete(sessionFile);
-    reads.set(sessionFile, { read, retainedChars: estimateParseResultChars(read.result) });
+    reads.set(sessionFile, read);
     let retained = 0;
     for (const entry of reads.values()) retained += entry.retainedChars;
     for (const [file, entry] of reads) {

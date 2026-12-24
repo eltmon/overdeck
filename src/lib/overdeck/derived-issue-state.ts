@@ -56,7 +56,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -65,6 +65,7 @@ import type {
   BackendPane,
   DerivedBranchState,
   DerivedIssueState,
+  DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedTicket,
@@ -77,12 +78,14 @@ import type {
 import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
+
+export { specExistsFor };
 import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
-import { findSpecByIssue } from '../xbrief/io.js';
-import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
@@ -93,6 +96,7 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { externalReviewCheckout, type ExternalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
+import { backgroundExecFile } from '../background-exec.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
@@ -196,6 +200,8 @@ export interface IssueStateFacts {
   /** PAN-6944: a spanning issue's landed and required member PR counts (`derived-member-state.ts`). */
   readonly landedCount?: number;
   readonly requiredCount?: number;
+  /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
+  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
 }
@@ -266,6 +272,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.
   if (livePanes.some((pane) => pane.state === 'blocked')) return 'needs-you';
+  if (visibleOperatorPush(facts)) return 'awaiting-push'; // PAN-7128: the operator has the next move.
 
   if (facts.apiError) return 'api-error';
   // PAN-6824: a conversation still working on the branch requests the review itself.
@@ -275,7 +282,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   const unpushedWork = facts.branch !== undefined
     && facts.branch.aheadOfMain > 0
     && !facts.branch.pushed;
-  if (!unpushedWork) return undefined;
+  if (!unpushedWork || facts.operatorPushPolicy === true) return undefined; // PAN-7128: unpushed is the plan there.
   const idled = livePanes.some((pane) => (
     (pane.state === 'idle' || pane.state === 'done')
     && pane.stateSince !== undefined
@@ -302,6 +309,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
+  const operatorPush = visibleOperatorPush(facts); if (operatorPush) derived.operatorPush = operatorPush;
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
@@ -388,7 +396,7 @@ function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undef
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+  const { stdout } = await backgroundExecFile('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, timeout: 15_000 });
   return stdout;
 }
 
@@ -534,24 +542,6 @@ async function readBranchWithGit(projectPath: string, branch: string): Promise<D
     aheadOfMain: Number.parseInt(ahead, 10) || 0,
     pushed: remote !== null && local !== null && remote === local,
   };
-}
-
-/**
- * `<planHome>/.pan/specs/` holds the issue's spec once it is planned. The
- * filename is whatever planning wrote — `PAN-1.xbrief.json`, or the dated
- * `2026-07-28-PAN-1-title.xbrief.json` — so the shared resolver reads the
- * directory rather than guessing two names. Both plan homes are checked: the
- * issue workspace's, where the planning agent writes, and the main checkout's,
- * where the promoted spec lands, so an absent workspace is not "no spec".
- */
-export function specExistsFor(issueId: string, projectPath: string): boolean {
-  const workspace = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  return [projectPath, workspace].some((root) => {
-    if (findSpecByIssue(root, issueId) !== null) return true;
-    const { specsDir } = getProjectPanPaths(root);
-    return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
-      || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
-  });
 }
 
 /** `<planHome>/.pan/parked.md` is the operator's parked list. */
@@ -776,6 +766,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
+    ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
     ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
@@ -810,27 +801,6 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 function issueMatchesParkedText(issueId: string, parkedText: string): boolean {
   if (!parkedText) return false;
   return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(parkedText);
-}
-
-/** PAN-6480: upper-case ids with a promoted spec in `<planHome>/.pan/specs/`, from one async listing. */
-async function listPromotedSpecIssues(projectPath: string): Promise<Set<string>> {
-  const { specsDir } = getProjectPanPaths(projectPath);
-  const filenames = await readdir(specsDir).catch(() => [] as string[]);
-  const ids = new Set<string>();
-  for (const filename of filenames) {
-    const parts = parseXBriefFilename(filename);
-    if (parts) { ids.add(parts.issueId.toUpperCase()); continue; }
-    if (filename.toLowerCase().endsWith('.xbrief.json')) ids.add(filename.slice(0, -'.xbrief.json'.length).toUpperCase());
-  }
-  return ids;
-}
-
-/** `specExistsFor`'s workspace half, for a workspace the batch saw on disk. */
-function specExistsInWorkspace(workspacePath: string, issueId: string): boolean {
-  if (findSpecByIssue(workspacePath, issueId) !== null) return true;
-  const { specsDir } = getProjectPanPaths(workspacePath);
-  return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
-    || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
 }
 
 /**
@@ -902,7 +872,7 @@ export async function loadIssueStatesForProject(
   const [panes, parkedText, promotedSpecIssues, workspaceDirs] = await Promise.all([
     deps.panes ? Promise.resolve(deps.panes) : listPanesWithBackend(now),
     readFile(join(panDir, 'parked.md'), 'utf-8').catch(() => ''),
-    listPromotedSpecIssues(projectPath),
+    listSpecIssues(projectPath),
     readdir(join(projectPath, 'workspaces')).then((entries) => new Set(entries), () => new Set<string>()),
   ]);
   const panesByIssue = new Map<string, BackendPane[]>();
@@ -971,7 +941,7 @@ export async function loadIssueStatesForProject(
     const workspaceDirName = `feature-${issueId.toLowerCase()}`;
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
     const specExists = promotedSpecIssues.has(issueId)
-      || (hasWorkspaceDir && specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
+      || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
     const facts: IssueStateFacts = {
       issueId,
       issueOpen: issue ? issue.open : null,
@@ -992,6 +962,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
+      ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
       ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));

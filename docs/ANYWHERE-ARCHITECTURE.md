@@ -13,7 +13,7 @@ routes, two-screen approval and the webhook inbox (sections below; the Worker is
 ## Running the two-machine smoke
 
 AC-1 of the release criteria runs in CI as
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` (the `test-e2e` job, PAN-4774): two
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` (the `test-e2e-anywhere` job, PAN-4774): two
 peer dashboards on free ports with a fake `claude`. The full smoke below stays a script (it binds
 two LAN-visible ports and needs a built tree). The whole release run, AC-1 to AC-15, is in the
 [release checklist](ANYWHERE-RELEASE-CHECKLIST.md).
