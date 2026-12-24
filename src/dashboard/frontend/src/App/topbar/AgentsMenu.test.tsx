@@ -29,6 +29,7 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
 }));
 
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow';
+import { useShownConnection } from '../../components/ConnectionStatus';
 import { useTokenRateStore } from '../../lib/tokenRate';
 import { AgentsMenu } from './AgentsMenu';
 
@@ -350,6 +351,21 @@ describe('AgentsMenu', () => {
 
       fireEvent.click(trigger);
       expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+    });
+
+    it('shows the connection words over the rate, which keeps its place (PAN-7212)', () => {
+      setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+      renderMenu();
+      act(() => setTokenRate(47_000));
+      expect(screen.queryByTestId('token-rate-connection')).toBeNull();
+
+      act(() => useShownConnection.setState({ phase: 'unreachable' }));
+      expect(screen.getByTestId('token-rate-connection')).toHaveTextContent('Offline');
+      expect(screen.getByTestId('token-rate-value')).toHaveTextContent('47k/min');
+      expect(screen.getByTestId('agents-menu-trigger')).toHaveAccessibleName('1 agent working, 47k tokens per minute');
+
+      act(() => useShownConnection.setState({ phase: null }));
+      expect(screen.queryByTestId('token-rate-connection')).toBeNull();
     });
 
     it('shows 0/min and a flat grey line when only Claude Code works and writes nothing', () => {
