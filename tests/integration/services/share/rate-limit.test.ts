@@ -12,7 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startShareWorker, tokenFor, type ShareTestUser, type ShareWorker } from '../../../helpers/share/share-worker.js';
 
 const SERVICE_DIR = resolve(import.meta.dirname, '../../../../services/share');
-const OWNER: ShareTestUser = { id: 1, login: 'owner' };
+/** One id per attempt: an attempt uses up its id's limit. */
+const OWNERS: ShareTestUser[] = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, login: `owner-${i + 1}` }));
 const VIEWER_A: ShareTestUser = { id: 100, login: 'alice' };
 
 interface RateLimitEntry {
@@ -30,7 +31,7 @@ beforeAll(async () => {
   if (!found) throw new Error('services/share/wrangler.jsonc has no ROOM_CREATE_LIMIT ratelimits entry');
   entry = found;
   worker = await startShareWorker({
-    users: [OWNER, VIEWER_A],
+    users: [...OWNERS, VIEWER_A],
     rateLimit: { namespace: entry.namespace_id, limit: entry.simple.limit, period: entry.simple.period },
   });
 }, 180_000);
@@ -38,6 +39,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await worker?.dispose();
 }, 60_000);
+
+/** The window a request falls in. The limiter's windows follow the wall clock, for every id at once. */
+const windowNow = () => Math.floor(Date.now() / (entry.simple.period * 1000));
 
 async function createRoom(user: ShareTestUser, conversationId: string): Promise<Response> {
   return (await worker.mf.dispatchFetch(`${worker.base}/v1/rooms`, {
@@ -51,13 +55,21 @@ describe('room-creation rate limit on real workerd (PAN-4482 WI-7)', () => {
   it('the committed limit is 10 rooms per 60 s per GitHub id', async () => {
     expect(entry.simple).toEqual({ limit: 10, period: 60 });
 
-    for (let i = 0; i < 10; i += 1) {
-      const res = await createRoom(OWNER, `c-${i}`);
-      await res.text();
-      expect(res.status, `room ${i + 1}`).toBe(201);
+    // PAN-5174: a new window restarts the count, so only an attempt inside one window says anything.
+    let refused: Response | undefined;
+    while (!refused) {
+      const owner = OWNERS.shift();
+      if (!owner) throw new Error('no attempt stayed inside one rate-limit window');
+      const started = windowNow();
+      for (let i = 0; i < 10; i += 1) {
+        const res = await createRoom(owner, `c-${owner.id}-${i}`);
+        await res.text();
+        expect(res.status, `room ${i + 1}`).toBe(201);
+      }
+      const eleventh = await createRoom(owner, `c-${owner.id}-10`);
+      if (windowNow() === started) refused = eleventh;
+      else await eleventh.text();
     }
-
-    const refused = await createRoom(OWNER, 'c-10');
     expect(refused.status).toBe(429);
     expect(refused.headers.get('Retry-After')).toBe('60');
     expect(await refused.json()).toEqual({ error: 'rate_limited' });

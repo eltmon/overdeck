@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+// PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
+import { cloisterRouteLayer } from '../cloister.js';
 
 const mocks = vi.hoisted(() => ({
   loadCloisterConfigSync: vi.fn(() => ({ startup: { auto_start: true } })),
@@ -25,7 +27,6 @@ interface RouteResult {
 }
 
 async function requestCloisterRoute(path: string, init: RequestInit = {}): Promise<RouteResult> {
-  const { cloisterRouteLayer } = await import('../cloister.js');
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
     Effect.scoped(
