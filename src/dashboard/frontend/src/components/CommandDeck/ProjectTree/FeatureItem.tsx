@@ -639,6 +639,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     workStart: storeDerived?.workStart,
     prOutsidePipeline: storeDerived?.prOutsidePipeline,
     operatorPush: storeDerived?.operatorPush,
+    agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
   });
 
   // Dominant session state for the feature row StatusDot (blocker-7)

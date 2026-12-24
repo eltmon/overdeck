@@ -70,6 +70,8 @@ interface CacheEntry {
   mtimeMs: number;
   head: string;
   snapshots: number;
+  /** False when there was no transcript or it could not be read, so the next refresh tries again. */
+  complete: boolean;
   at: number;
   body: ConversationChanges;
   /** Full shas tied to the conversation only by tool output (scope `main` needs them). */
@@ -178,6 +180,32 @@ async function fileStamp(sessionFile: string | null): Promise<{ size: number; mt
   }
 }
 
+/**
+ * PAN-7159: a background refresh of one row's totals. When the transcript, its turn snapshots and `HEAD`
+ * are as they were for the last result, those totals still stand and nothing is computed. The check reads
+ * files and runs no git process. Two things can stay old until the conversation changes or is opened: an
+ * edit by hand, and `commitsLocal` after a push, which no list row shows.
+ */
+async function refreshTotals(name: string, deps: ConversationChangesDependencies): Promise<void> {
+  const cached = cache.get(name);
+  const known = totalsMap.get(name);
+  const conv = cached?.complete && known ? lookupConversation(name) : null;
+  if (cached && known && conv) {
+    const now = deps.now();
+    const stamp = await fileStamp(await deps.resolveSessionFile(conv));
+    if (
+      stamp.size === cached.size && stamp.mtimeMs === cached.mtimeMs
+      && turnSnapshotGeneration(conv.tmuxSession) === cached.snapshots
+      && await readRepoHeadFast(cached.body.repoRoot) === cached.head
+    ) {
+      // A request may have computed newer totals during the reads above.
+      if (totalsMap.get(name) === known) totalsMap.set(name, { totals: known.totals, at: now });
+      return;
+    }
+  }
+  await getConversationChanges(name, { scope: 'conversation' }, deps);
+}
+
 async function fullResult(
   conv: Conversation,
   repoRoot: string,
@@ -229,7 +257,7 @@ async function fullResult(
   const turnOrder = (parsed ? messagesInTimeOrder(parsed.messages) : [])
     .filter((m) => m.role === 'assistant')
     .map((m) => m.id);
-  const entry: CacheEntry = { ...stamp, head, snapshots, at: now, body, toolOutputOnly, turnOrder };
+  const entry: CacheEntry = { ...stamp, head, snapshots, complete: parsed !== null, at: now, body, toolOutputOnly, turnOrder };
   remember(conv.name, entry);
   const { files, additions, deletions, uncommittedFiles, commitsLocal } = body.totals;
   totalsMap.set(conv.name, { totals: { files, additions, deletions, uncommittedFiles, commitsLocal }, at: now });
@@ -430,13 +458,13 @@ function totalsRefreshTtlMs(row: StampableRow, idleForMs: number): number {
  * in the last 24 h. Never computes in the caller's path: rows whose entry is
  * missing, or older than its refresh window (30 s, or 5 min for long-idle
  * ended, not-live and idle nested rows, PAN-6483), are queued for a background
- * computation (at most 2 running, at most 20 queued per call, deduplicated by
+ * refresh, which computes only when the conversation changed (PAN-7159; at most 2 running, at most 20 queued per call, deduplicated by
  * name). Input rows are never mutated, and Session Vault copies are skipped.
  */
 export function stampChangeTotals<T extends StampableRow>(
   rows: readonly T[],
   deps: ConversationChangesDependencies,
-  compute: (name: string) => Promise<unknown> = (name) => getConversationChanges(name, { scope: 'conversation' }, deps),
+  compute: (name: string) => Promise<unknown> = (name) => refreshTotals(name, deps),
 ): Array<T & { changeTotals?: ConversationChangeTotals }> {
   const now = deps.now();
   let scheduled = 0;

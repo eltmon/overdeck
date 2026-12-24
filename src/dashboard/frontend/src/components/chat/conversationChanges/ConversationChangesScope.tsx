@@ -61,7 +61,7 @@ function trimSlash(path: string): string {
 /** The query and the diff-window action both mounts share. */
 function useScopeChanges(conversation: Conversation, rootId: string | null) {
   const enabled = hasConversationChanges(conversation);
-  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled });
+  const { data } = useConversationChanges(conversation, 'conversation', { rootId, enabled, live: false });
   const changes = enabled ? (data ?? null) : null;
   const openDiffWindow = useMemo(
     () => (filePath?: string) => openConversationDiffWindow(conversation, { filePath, rootId }),

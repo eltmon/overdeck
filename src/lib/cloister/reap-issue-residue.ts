@@ -12,8 +12,7 @@ import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
 import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
-import { getWorkspaceForIssue } from '../workspaces/resolver.js';
-import { archiveWorkspace } from '../workspaces/writer.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
@@ -159,6 +158,13 @@ export async function reapIssueResidue(
   }
 
   if (!reapDisk) {
+    // PAN-7130: archive the row even when the merge is not proven — the
+    // folder being gone is the only fact that matters here.
+    const retiredName = await retireIssueWorkspaceRow(issueId);
+    if (retiredName) {
+      actions.push(`archived workspace row ${retiredName}`);
+      didWork = true;
+    }
     // PAN-6066: a patrol-path call that did nothing (no session killed, no
     // pane closed, no teardown run) reports nothing — repeating the "merge
     // not proven" verdict after every restart is noise; the reactive close
@@ -216,21 +222,12 @@ export async function reapIssueResidue(
     }
   }
 
-  // PAN-5233: retire the registry row once its directory is gone, whoever
-  // removed it. Without this every reaped issue left a live `kind='issue'` row
-  // pointing at a deleted path. Archive, never delete — the row owns the
-  // issue's memory home.
-  if (!existsSync(workspacePath)) {
-    try {
-      const row = getWorkspaceForIssue(issueId.toUpperCase());
-      if (row) {
-        await archiveWorkspace(row.id);
-        actions.push(`archived workspace row ${row.name}`);
-      }
-    } catch {
-      // Registry unavailable — the disk reap above already succeeded.
-    }
-  }
+  // PAN-5233/PAN-7130: retire the registry row once its directory is gone,
+  // whoever removed it. Without this every reaped issue left a live
+  // `kind='issue'` row pointing at a deleted path. Archive, never delete —
+  // the row owns the issue's memory home.
+  const archivedName = await retireIssueWorkspaceRow(issueId);
+  if (archivedName) actions.push(`archived workspace row ${archivedName}`);
 
   // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
   if (isAdoptedBranch(issueId, branchName)) {

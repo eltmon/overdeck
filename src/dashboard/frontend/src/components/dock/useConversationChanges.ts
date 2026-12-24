@@ -1,8 +1,11 @@
 // What a conversation changed, from GET /api/conversations/:name/changes (PAN-5289 §6.5).
 //
-// The query refetches every 5 s only while the conversation is working (NFR-2)
-// and again on every explorer watch batch for the root. `useScopeChangedPaths`
-// turns the scope=conversation answer into the root paths the Files tab dots
+// A list of changes that is open on screen refetches every 5 s while the
+// conversation is working (NFR-2) and on every explorer watch batch for the
+// root. A summary (`live: false`: the header count, the turn cards) refetches
+// every 30 s while working and when the turn ends, and watches nothing, so an
+// open conversation costs little while no list is open (PAN-7159).
+// `useScopeChangedPaths` turns the scope=conversation answer into the root paths the Files tab dots
 // and the palette rank first; it shares the Changes tab's cache.
 
 import { useEffect, useMemo, useRef } from 'react'
@@ -17,6 +20,7 @@ import { changedPathsOf } from './changes-model'
 import type { DockScope } from './dockScope'
 
 export const CHANGES_REFETCH_MS = 5000
+export const CHANGES_SUMMARY_REFETCH_MS = 30_000
 export const CHANGES_SETTLE_REFETCH_MS = [3000, 10000] as const
 const CHANGES_STALE_MS = 4000
 
@@ -38,16 +42,18 @@ async function fetchConversationChanges(name: string, scope: ChangeScope, turnId
 export function useConversationChanges(
   conversation: Pick<Conversation, 'name' | 'isWorking'> | null,
   scope: ChangeScope,
-  opts: { rootId: string | null; enabled: boolean; turnId?: string },
+  /** `live: false` for a summary of the changes; a list or an editor that shows them is live. */
+  opts: { rootId: string | null; enabled: boolean; turnId?: string; live?: boolean },
 ): UseQueryResult<ConversationChanges> {
   const queryClient = useQueryClient()
+  const live = opts.live ?? true
   const name = conversation?.name ?? ''
   const key = conversationChangesKey(name, scope, opts.turnId)
   const query = useQuery({
     queryKey: key,
     queryFn: () => fetchConversationChanges(name, scope, opts.turnId),
     enabled: opts.enabled && conversation !== null,
-    refetchInterval: conversation?.isWorking ? CHANGES_REFETCH_MS : false,
+    refetchInterval: conversation?.isWorking ? (live ? CHANGES_REFETCH_MS : CHANGES_SUMMARY_REFETCH_MS) : false,
     staleTime: CHANGES_STALE_MS,
   })
   const keyRef = useRef(key)
@@ -69,8 +75,8 @@ export function useConversationChanges(
       for (const timer of timers) clearTimeout(timer)
     }
   }, [conversation?.isWorking, enabled, name, queryClient])
-  // Watch the root only while the query runs: a closed dock subscribes to nothing.
-  useExplorerWatch(enabled ? (opts.rootId ?? undefined) : undefined, { onDirsChanged: refresh, onResync: refresh })
+  // Watch the root only for a list on screen: a closed dock subscribes to nothing.
+  useExplorerWatch(enabled && live ? (opts.rootId ?? undefined) : undefined, { onDirsChanged: refresh, onResync: refresh })
   return query
 }
 

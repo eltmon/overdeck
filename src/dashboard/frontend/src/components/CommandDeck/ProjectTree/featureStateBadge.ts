@@ -23,6 +23,8 @@ export interface FeatureStateBadgeInput {
   prOutsidePipeline?: DerivedPrOutsidePipeline | null;
   /** PAN-7128: push_policy is operator and the work waits for the operator's push. */
   operatorPush?: DerivedOperatorPush | null;
+  /** PAN-7130: a live pane carries this issue's token right now. */
+  agentLive?: boolean;
 }
 
 const STATE_BADGES: Record<IssueState, Omit<FeatureStateBadge, 'key'>> = {
@@ -88,6 +90,16 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
         label: 'Work start retrying',
         tone: 'machine',
         title: 'The automatic work-agent start was refused and is being retried.',
+      };
+    }
+    // PAN-7130: "working" with no live pane is a branch with commits ahead of
+    // main and no agent running it.
+    if (state === 'working' && !input.agentLive) {
+      return {
+        key: 'unmerged-commits',
+        label: 'Unmerged commits',
+        tone: 'rest',
+        title: 'The branch has commits that are not on main, and no agent is running.',
       };
     }
     return { key: state, ...STATE_BADGES[state] };

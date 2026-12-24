@@ -154,7 +154,9 @@ export async function readWatchdogTranscriptFile(file: string): Promise<Flywheel
       const message = parsed.messages[i];
       if (message && message.role !== 'system') last = message;
     }
-    const atTurnBoundary = parsed.pendingToolUse.size === 0
+    // A call older than the last message never got its result (the session was killed); it is not running.
+    const callOpen = [...parsed.pendingToolUse.values()].some((call) => (call.sequence ?? 0) > (last?.sequence ?? 0));
+    const atTurnBoundary = !callOpen
       && last?.role === 'assistant'
       && Boolean(last.completedAt)
       && !last.streaming;

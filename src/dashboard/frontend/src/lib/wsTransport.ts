@@ -6,6 +6,7 @@
  * subscribe (persistent stream with auto-reconnect) operations.
  * subscribe() also re-issues every in-flight stream after a silent socket
  * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
+ * A busy server does not count as a ping timeout (PAN-7155, see ./busyServerSocket).
  * Console logging for every retry across every subscription floods the
  * console after a sleep/wake; each per-subscription warning instead reports
  * to the pool's WsOutageLog, which logs one line per outage (PAN-6720).
@@ -21,6 +22,7 @@ import { RpcClient, RpcSerialization } from 'effect/unstable/rpc'
 import * as Socket from 'effect/unstable/socket/Socket'
 import { PanRpcGroup } from '@overdeck/contracts'
 import { useConnectionState } from './connectionState'
+import { tolerateBusyServer } from './busyServerSocket'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { isNativeShell } from './nativeShell'
 import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
@@ -185,7 +187,7 @@ export async function dashboardMutationJsonHeaders(url?: string): Promise<Record
 function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, outageLog: WsOutageLog, url?: string) {
   const resolvedUrl = resolveRpcUrl(url)
 
-  const socketLayer = Socket.layerWebSocket(resolvedUrl).pipe(
+  const socketLayer = Layer.effect(Socket.Socket)(Effect.map(Socket.makeWebSocket(resolvedUrl), tolerateBusyServer)).pipe(
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   )
 

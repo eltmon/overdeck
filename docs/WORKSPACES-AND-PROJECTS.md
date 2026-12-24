@@ -547,17 +547,32 @@ rebuild follows. In order:
    every non-archived `kind='issue'` row whose worktree directory no longer
    exists. Rows created less than 10 minutes before the scan are skipped —
    `workspace-manager/create.ts` writes the row *before* `git worktree add`
-   runs, so a young row mid-creation is not yet "dead". The rows stay because
-   they own their memory homes; they remain readable through
-   `listWorkspaces({ includeArchived: true })` and `unarchiveWorkspace()`
-   reverses it (and `backfillIssueWorkspaces()` enrolls a fresh row if the
-   directory comes back).
+   runs, so a young row mid-creation is not yet "dead". PAN-7130: a row is
+   also skipped when its folder's *parent* directory is missing too — an
+   unmounted disk must not read as every workspace's folder being gone. The
+   rows stay because they own their memory homes; they remain readable
+   through `listWorkspaces({ includeArchived: true })` and
+   `unarchiveWorkspace()` reverses it (and `backfillIssueWorkspaces()`
+   enrolls a fresh row if the directory comes back).
 
-`reapIssueResidue()` (`src/lib/cloister/reap-issue-residue.ts`) already
-archives an issue's row the moment the closed-issue reaper removes its
-worktree, so step 5 here is a repeatable hygiene pass for whatever that
-reaper missed — a manual directory deletion, a crash, an install predating
-the fix — not the primary archival path.
+**Every teardown path archives its row (PAN-7130).** `retireIssueWorkspaceRow()`
+(`src/lib/workspaces/retire-issue-row.ts`) is the one leaf: it archives an
+issue's row once `existsSync(row.path)` is false, or does nothing. `teardownWorkspace()`
+calls it unconditionally, after worktree removal, so every one of its
+callers (close-out, `pan close`, bulk close-out, the dashboard's reap-workspace
+route) archives the row through it — `closeOutIssue` no longer archives it
+separately. `removeWorkspace()` (the workspace-manager's own removal door)
+calls it too, right before computing its result. `reapIssueResidue()`
+(`src/lib/cloister/reap-issue-residue.ts`) calls it both when the merge is
+not proven (the folder can still be gone) and after a proven merge's disk
+reap, so the closed-issue reaper archives a dead row whether or not it can
+prove the merge. Step 5 above is now the backstop for whatever none of
+these paths caught — a manual directory deletion, a crash, an install
+predating this item — not the primary archival path, and it runs
+automatically at every dashboard start (`reconcileWorkspacesAtBoot()` in
+`src/lib/workspaces/rebuild.ts`, wired into `main.ts`'s boot sequence right
+after the backfill and memory-home migration it depends on), not only
+through the manual CLI command.
 
 `--dry-run` previews step 3 (the memory-home scan) and step 5 (the archival
 pass, which writes nothing under it) — steps 1, 2, and 4 are idempotent upserts
@@ -1040,6 +1055,22 @@ pinned at the foot of the navigation block. The three saved heights
 (`overdeck.ui.leftColumnTopHeight`, `leftColumnWorkspacesHeight`,
 `leftColumnListsSplit`) are wishes: the minimum heights win on a shorter
 window.
+
+**Wording (PAN-7130).** The blue signal reads "Agent working" only with a
+live pane carrying the issue's token (the derived state's `agentLive`); a
+branch ahead of main with no live agent reads "Unmerged commits", muted,
+never blue. With no tracker answer and no live agent or unmerged PR to show
+instead, the row reads "Status unknown", muted — a squash merge leaves a
+branch ahead of main for good, so leftover commits alone no longer derive
+`working` once the tracker is unknown (`derived-issue-state.ts`).
+
+A ticket's row is archived — never deleted — once its workspace folder is
+gone, whichever teardown path removed it (close-out, `pan close`, the
+closed-issue reaper, or the dashboard-boot sweep below); an archived row is
+excluded from `GET /api/workspace-registry` by default, so the ticket leaves
+this list and the All-workspaces page as soon as its folder goes, even
+without a tracker answer. The row, and the ticket's history, stay reachable
+on the issue page.
 
 The section reads `GET /api/workspace-registry` only. Each issue row carries
 `memberProjects` (the membership record's keys, home first), `gathered`

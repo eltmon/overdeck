@@ -34,6 +34,7 @@ import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.j
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
@@ -746,6 +747,18 @@ function removeHumeEviConfig(
 }
 
 /**
+ * PAN-7130: archive the issue's registry row once its folder is gone.
+ */
+function retireWorkspaceRow(issueId: string): Effect.Effect<StepResult> {
+  return Effect.promise(async () => {
+    const name = await retireIssueWorkspaceRow(issueId);
+    return name
+      ? stepOk('teardown:workspace-row', [`Archived workspace row ${name}`])
+      : stepSkipped('teardown:workspace-row', ['No workspace row to archive']);
+  });
+}
+
+/**
  * Full workspace teardown.
  */
 export function teardownWorkspace(
@@ -851,6 +864,10 @@ export function teardownWorkspace(
     if (!shouldDeleteWorkspace) {
       results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower));
     }
+
+    // 9c. PAN-7130: archive the registry row once its folder is gone, whether
+    // that happened just above or earlier out of band.
+    results.push(yield* retireWorkspaceRow(ctx.issueId));
 
     // 10. Remove agent state
     results.push(yield* removeAgentState(issueLower));

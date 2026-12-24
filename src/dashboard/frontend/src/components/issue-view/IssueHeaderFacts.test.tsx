@@ -31,7 +31,8 @@ describe('IssueStateBadge', () => {
     ['working', 'Working', 'badge-bg-info'],
     ['merged', 'Merged', 'badge-bg-success'],
   ] as const)('IssueStateBadge shows the derived state with its tone class (%s)', (state, label, toneClass) => {
-    seedDerived(state);
+    // PAN-7130: "working" needs a live agent to read as "Working".
+    seedDerived(state, state === 'working' ? { agentLive: true } : {});
     render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
     const badge = screen.getByTestId('drawer-state-badge');
     expect(badge).toHaveTextContent(label);
@@ -47,6 +48,21 @@ describe('IssueStateBadge', () => {
   it('IssueStateBadge renders nothing without a state or a tracker status', () => {
     const { container } = render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  // PAN-7130 (correctness regression): "working" with no live agent is unmerged
+  // commits, never "Working" — and a running work agent in the agents prop
+  // (not yet reflected in the store's derived state) still reads "Working".
+  it('shows Unmerged commits for "working" with no live agent', () => {
+    seedDerived('working');
+    render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Unmerged commits');
+  });
+
+  it('shows Working for "working" with a running work agent, even before the derived state catches up', () => {
+    seedDerived('working');
+    render(<IssueStateBadge issueId="PAN-1" agents={[{ id: 'agent-pan-1', role: 'work', status: 'running' }]} />);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Working');
   });
 
   // PAN-7108 (WI-14, issue-page-both-facts.ac1/ac4): the tracker's own status,

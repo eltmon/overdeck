@@ -30,7 +30,8 @@ describe('resolveFeatureStateBadge', () => {
   it.each(Object.entries(EXPECTED_BY_STATE) as [IssueState, { label: string; tone: string }][])(
     'returns the §5.1 label and tone for restState %s',
     (restState, expected) => {
-      const badge = resolveFeatureStateBadge({ restState });
+      // PAN-7130: "working" needs a live agent to read as the ordinary Working badge.
+      const badge = resolveFeatureStateBadge({ restState, agentLive: restState === 'working' });
       expect(badge?.label).toBe(expected.label);
       expect(badge?.tone).toBe(expected.tone);
     },
@@ -135,9 +136,34 @@ describe('resolveFeatureStateBadge', () => {
     });
   });
 
-  it('shows the ordinary Working badge when workStart is absent', () => {
-    const badge = resolveFeatureStateBadge({ restState: 'working' });
+  it('shows the ordinary Working badge when workStart is absent and the agent is live', () => {
+    const badge = resolveFeatureStateBadge({ restState: 'working', agentLive: true });
     expect(badge?.label).toBe('Working');
+  });
+
+  // PAN-7130: "working" with no live pane is a branch ahead of main with no
+  // agent running it, never the ordinary Working badge.
+  describe('(ac1) working without a live agent', () => {
+    it('returns the unmerged-commits key and label', () => {
+      const badge = resolveFeatureStateBadge({ restState: 'working' });
+      expect(badge).toEqual({
+        key: 'unmerged-commits',
+        label: 'Unmerged commits',
+        tone: 'rest',
+        title: 'The branch has commits that are not on main, and no agent is running.',
+      });
+    });
+
+    it('also applies when storeState (not restState) carries working', () => {
+      const badge = resolveFeatureStateBadge({ storeState: 'working' });
+      expect(badge?.key).toBe('unmerged-commits');
+    });
+  });
+
+  // PAN-7130 ac2: with a live agent, the ordinary Working badge returns.
+  it('(ac2) returns the Working label when agentLive is true', () => {
+    const badge = resolveFeatureStateBadge({ restState: 'working', agentLive: true });
+    expect(badge).toEqual({ key: 'working', label: 'Working', tone: 'machine', title: 'A work agent owns this issue.' });
   });
 
   // PAN-4210, review non-blocking #3: a frozen Deacon holds the retry, so the

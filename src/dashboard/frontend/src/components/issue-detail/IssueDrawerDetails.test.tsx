@@ -182,12 +182,24 @@ describe('IssueDrawerDetails', () => {
   });
 
   it('the Status section reads as running for a pane-only work phase (no work agent)', () => {
+    // PAN-7130: "working" needs a live agent (agentLive) to read as running.
     useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Waiting to start');
     expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Planning what to build');
+  });
+
+  // PAN-7130 ac4: unmerged commits with no live agent and no work agent
+  // record is not "running" — workRunning resolves false.
+  it('does not read as running for "working" with no live agent and no work agent record', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const status = screen.getByTestId('drawer-details-status');
+    expect(status).toHaveTextContent('work begins when it’s picked up');
   });
 
   it('renders the six pipeline rows in order', () => {

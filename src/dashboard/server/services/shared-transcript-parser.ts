@@ -1,6 +1,7 @@
 /** Coalesce full-parser jobs and reuse unchanged snapshots across browser subscribers. */
 import { stat } from 'node:fs/promises';
-import type { ParseResult, ParseState } from './conversation/types.js';
+import type { ParseResult } from './conversation/types.js';
+export { parseStateFromSnapshot } from './conversation/claude-transcript-reader.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 import {
   estimateParseResultChars,
@@ -9,7 +10,7 @@ import {
   TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS,
 } from './conversation/tool-result-bounds.js';
 
-type Parser = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'muse' | 'kimi' | 'prime-agent' | 'claude-initial';
+type Parser = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'muse' | 'kimi' | 'prime-agent' | 'claude-initial' | 'claude-window';
 interface CachedParse {
   signature: string;
   /** PAN-5211: retained characters of the settled result; 0 while the job is pending. */
@@ -36,25 +37,6 @@ function keepOversized(key: string, entry: CachedParse): void {
     retained -= old.retainedChars;
     oversized.delete(oldKey);
   }
-}
-
-/** A cached snapshot is shared; the incremental parser mutates priorState containers in place. */
-export function parseStateFromSnapshot(initial: ParseResult): ParseState {
-  return {
-    pendingToolUse: new Map(initial.pendingToolUse),
-    unresolvedResults: new Map(initial.unresolvedResults),
-    lastSequence: initial.lastSequence,
-    planToolUseIds: new Set(initial.planToolUseIds),
-    proposedPlan: initial.proposedPlan,
-    latestAssistantUsage: initial.latestAssistantUsage,
-    observedEffort: initial.observedEffort,
-    contextBoundaryOffset: initial.contextBoundaryOffset,
-    permissionMode: initial.permissionMode,
-    countedUsageIds: new Set(initial.countedUsageIds),
-    fileEditsByAssistantId: new Map([...(initial.fileEditsByAssistantId ?? [])].map(([id, edits]) => [id, [...edits]])),
-    pendingAssistantId: initial.pendingAssistantId,
-    orphanToolUseIds: new Set(initial.orphanToolUseIds),
-  };
 }
 
 export function sharedTranscriptParser(parser: Parser) {
