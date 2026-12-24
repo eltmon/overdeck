@@ -232,7 +232,9 @@ export interface QualityGateRunOptions {
   shouldStop?: () => Promise<boolean>;
   /**
    * PAN-6115: true when the caller just installed this workspace's dependencies.
-   * The `install` gate then has nothing to do, so it does not queue for a slot.
+   * The `install` gate then does not queue for a slot. With most package managers
+   * it has nothing left to do; a command that always installs again (`npm ci`)
+   * costs the same as the install before it, which never queued either.
    */
   dependenciesInstalled?: boolean;
   /** Durable worker phase update; queued time does not consume execution timeout. */

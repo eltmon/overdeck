@@ -57,8 +57,9 @@ runs these steps in order. Each step that fails returns early with the named
    each `workspace_packages[].build_command` (30 s timeout). Warn-only — a
    failure here is logged, not a `failedCheck`, and does not block the run.
    When the install succeeds, a declared gate named `install` runs without
-   queueing for an admission slot in step 7, because it has nothing left to
-   install (PAN-6115).
+   queueing for an admission slot in step 7 (PAN-6115). It usually has nothing
+   left to install; a command that always installs again, such as `npm ci`,
+   costs the same as this step, which does not queue either.
 5. Run the test-skip diff check (`evaluateTestSkipGate`) — `failedCheck:
    test-skip`. See [Test-skip gate](#test-skip-gate-pan-3847-pan-3906).
 6. If step 5 passed, run the plan-integrity check (`evaluatePlanIntegrityGate`)
@@ -340,8 +341,8 @@ verification attempt budget. `npm run lint:changed -- --list` prints the plan (w
 run, which it skips and why) without running anything.
 
 Every agent runs these guards for every item, so a guard must not start a program for
-each file or each match (PAN-7178: `lint:changed` started 12,600 programs, and starts
-about 185 now). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
+starts about 290 now; the target is under 200). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
 file contents at a commit with one `git cat-file --batch`.
 `tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
 starts more programs for 40 files than for 5; add a new per-file guard to that list.
