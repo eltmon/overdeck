@@ -3223,8 +3223,10 @@ before CI does: it runs the changed test files and the tests nearest to the
 changed files, at most 100 per suite ([TESTING.md](TESTING.md), "Related tests").
 It is the last row, so the short checks run first, and it can take a few minutes.
 It is not `vitest related`, whose full set was a third of the root suite on the
-mean merged change and two thirds at p90, the run PAN-3965 moved to CI
-(PAN-7337).
+mean merged change and two thirds at p90, the run PAN-3965 moved to CI. The
+limit is 100 files because, of 33 recent red CI runs, the nearest 100 per suite
+would have selected a red file in 19, the nearest 50 in 15, and the nearest 300
+in only 21 while adding about 2 minutes to most issues (PAN-7337).
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
