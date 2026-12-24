@@ -37,6 +37,9 @@ const OWNER_PID = 9_000
 const low = { cpuUtilization: 0.2, loadPerCore: 0.2, psiSomeAvg10: null, pressured: false }
 const homes: string[] = []
 
+// PAN-6580: real fs work on a loaded CI shard can pass the 5 s default; a slow runner is slower, never red.
+vi.setConfig({ testTimeout: 30_000 })
+
 afterEach(() => {
   for (const path of homes.splice(0)) rmSync(path, { recursive: true, force: true })
 })
