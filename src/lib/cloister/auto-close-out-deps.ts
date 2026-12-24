@@ -23,7 +23,7 @@ import type { AutoCloseOutCandidate, AutoCloseOutDeps, AutoCloseOutMerge, AutoCl
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { readCloseOutSettings } from './close-out-settings.js';
-import { emitOnce } from './deferred-verification-patrol.js';
+import { emitOnceOutcome } from './deferred-verification-patrol.js';
 import { verifyEveryMemberPr } from './merge-completeness.js';
 
 const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
@@ -158,6 +158,6 @@ export function productionAutoCloseOutDeps(
     async notifyClosed(issueId) {
       await sendCloseOutMembershipRefresh(issueId);
     },
-    announce: emitOnce,
+    announce: emitOnceOutcome,
   };
 }

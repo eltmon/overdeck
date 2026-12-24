@@ -4851,7 +4851,9 @@ running is skipped and logged, never stacked.
       the phase as a label, so their issues are closed out by hand.
       Every 30 minutes also the open issues that a merged pull request of
       **another** issue closes by reference (`Closes #7192` in the pull
-      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). An
+      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). The
+      branch of that pull request must name an issue of the same project, so
+      a registered repository that others run is never touched. An
       issue with work of its own is left out: an epic, a label such as
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
       below apply. The delay counts from the merge, and the close comment

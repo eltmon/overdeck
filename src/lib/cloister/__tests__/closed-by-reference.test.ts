@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests } from '../closed-by-reference.js';
 
 interface Ref { number: number; branch: string; state?: string; repository?: string }
-const issue = (number: number, refs: Ref[], labels: string[] = []) => ({
-  number,
+const issue = (number: number, refs: Ref[], labels: string[] = [], state = 'OPEN') => ({
+  number, state,
   labels: { nodes: labels.map((name) => ({ name })) },
   closedByPullRequestsReferences: {
     nodes: refs.map(({ number: pr, branch, state = 'MERGED', repository = 'eltmon/overdeck' }) => ({
@@ -49,6 +49,11 @@ describe('listClosedByReferenceIssues', () => {
 
   it("counts only a merged pull request of the issue's own repository", async () => {
     expect(await ids([issue(1, [{ ...PR_7230, state: 'OPEN' }]), issue(2, [{ ...PR_7230, state: 'CLOSED' }]), issue(3, [{ ...PR_7230, repository: 'stranger/overdeck' }])])).toEqual([]);
+  });
+
+  it('leaves out work that Overdeck did not do, and an issue that was closed a moment ago', async () => {
+    const others = ['main', 'fix/scroll', 'feature/orc-12'].map((branch, n) => issue(300 + n, [{ number: 9, branch }]));
+    expect(await ids([...others, issue(310, [PR_7230], [], 'CLOSED')])).toEqual([]);
   });
 
   it('reads every page, and each repository once', async () => {

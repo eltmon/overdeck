@@ -109,8 +109,8 @@ export interface AutoCloseOutDeps {
   readHolds(ctx: LifecycleContext): Promise<CloseOutHold[]>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
-  /** `emitOnce`: post an activity entry once per id. */
-  announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<boolean>;
+  /** `emitOnceOutcome`: post an activity entry once per id. */
+  announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<'posted' | 'duplicate' | 'failed'>;
 }
 
 let lastScanAt: number | null = null;
@@ -218,14 +218,14 @@ async function announceHolds(issueId: string, holds: readonly CloseOutHold[], no
   const period = Math.floor(now / CLOSE_OUT_HOLD_REPOST_MS);
   const last = lastHold.get(issueId);
   if (reasons.length > 0 && (last?.reasons !== key || last.period !== period)) {
-    const posted = await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${last && last.reasons !== key ? now : period}:${key}`, {
+    const outcome = await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${last && last.reasons !== key ? now : period}:${key}`, {
       level: 'info',
       audience: 'timeline',
       message: `Automatic close-out leaves ${issueId} open: ${reasons.join('; ')}`,
       issueId,
       details: `The issue closes by itself after a pull request that says "Closes #${issueId.replace(/^.*-/, '')}" merges and nothing else of it is open. If it is finished already, run \`pan close ${issueId}\`.`,
     });
-    if (posted) lastHold.set(issueId, { reasons: key, period });
+    if (outcome !== 'failed') lastHold.set(issueId, { reasons: key, period });
   }
   return `auto-close-out: ${issueId} waits: ${holds.map((hold) => hold.text).join('; ')}`;
 }

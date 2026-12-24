@@ -143,7 +143,7 @@ export async function checkPostMergeRow(
       return result(
         'post-merge',
         blockingAgents.length === 0 ? 'pass' : 'miss',
-        observe(`landed through PR #${landing.closing.pr.number} of another issue; the post-merge lifecycle ran for that issue`),
+        observe(`landed through PR #${landing.closing.pr.number} of another issue; the post-merge lifecycle belongs to that pull request's own issue`),
       );
     }
     // PAN-5225: a non-GitHub-tracked issue has no canonical state and no PR mergedAt;

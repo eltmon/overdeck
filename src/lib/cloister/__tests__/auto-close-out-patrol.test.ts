@@ -104,9 +104,9 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
     announce: vi.fn(async (id: string, entry: { message: string; details?: string }) => {
-      if (posted.has(id)) return false;
+      if (posted.has(id)) return 'duplicate' as const;
       posted.set(id, { message: entry.message, details: entry.details });
-      return true;
+      return 'posted' as const;
     }),
     ...overrides,
   };
@@ -480,6 +480,15 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     vi.advanceTimersByTime(CLOSE_OUT_HOLD_REPOST_MS);
     await pass(deps);
     expect(messages()).toHaveLength(4);
+
+    // A restart in between: the entry is there already, and a change after it is still posted.
+    __resetAutoCloseOutPatrolForTests();
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    await pass(deps);
+    readHolds.mockResolvedValue([open]);
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    await pass(deps);
+    expect(messages().slice(4)).toEqual([open.text]);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
   });
 
@@ -500,14 +509,14 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
   });
 
   it('tries a hold reason again when it could not be posted (PAN-7265)', async () => {
-    const announce = vi.fn(async () => false);
+    const announce = vi.fn(async () => 'failed' as 'failed' | 'posted');
     const deps = makeDeps({
       announce, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')),
       readHolds: vi.fn(async () => [{ kind: 'partial' as const, text: '#7 merged without closing it' }]),
     });
     at(61);
     await pass(deps);
-    announce.mockResolvedValue(true);
+    announce.mockResolvedValue('posted');
     at(95);
     await pass(deps);
     at(130);

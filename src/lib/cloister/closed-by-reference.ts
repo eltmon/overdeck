@@ -7,6 +7,9 @@
  * automatic close-out never saw them either. This listing hands them to it; the
  * holds, the delay after the deploy and the Definition-of-Done gate then decide.
  *
+ * Only a pull request whose branch names an issue of the same project counts, so
+ * a registered repository that others run is never touched.
+ *
  * An issue with work of its own is left out: an epic, one that is planned or
  * worked on by its label or its workspace, and one whose own branch delivered
  * the pull request (the label `verifying-on-main` decides there).
@@ -30,7 +33,7 @@ const QUERY = `query($search: String!, $after: String) {
   search(type: ISSUE, first: 100, after: $after, query: $search) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on Issue {
-      number
+      number state
       labels(first: 30) { nodes { name } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
         nodes { number state mergedAt headRefName repository { nameWithOwner } }
@@ -41,6 +44,8 @@ const QUERY = `query($search: String!, $after: String) {
 
 interface IssueNode {
   number: number;
+  /** The search index can lag behind an issue that was just closed. */
+  state: string;
   labels: { nodes: Array<{ name: string }> };
   closedByPullRequestsReferences: { nodes: ClosingPullRequestRef[] };
 }
@@ -84,12 +89,15 @@ async function openIssuesWithPullRequests(slug: string, deps: ClosedByReferenceD
   return issues;
 }
 
-function isClosedByAnotherIssue(issue: IssueNode, issueId: string, slug: string): boolean {
+function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string): boolean {
+  if (issue.state !== 'OPEN') return false;
+  const issueId = `${prefix}-${issue.number}`;
+  const namesIssue = new RegExp(`(^|[^a-z0-9])${prefix}-\\d+`, 'i');
   const labels = issue.labels.nodes.map(({ name }) => name.toLowerCase());
   if (hasEpicLabel(labels) || labels.some((label) => OWN_WORK_LABELS.has(label))) return false;
   const merged = issue.closedByPullRequestsReferences.nodes
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase());
-  return merged.length > 0 && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
+  return merged.some((ref) => namesIssue.test(ref.headRefName ?? '')) && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
 }
 
 /** The issues, at most once per `CLOSED_BY_REFERENCE_SCAN_MS`; empty in between. A repository that fails is skipped. */
@@ -106,7 +114,7 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
     try {
       for (const issue of await openIssuesWithPullRequests(slug, deps)) {
         const issueId = `${prefix}-${issue.number}`;
-        if (!isClosedByAnotherIssue(issue, issueId, slug) || deps.hasWorkspace(issueId)) continue;
+        if (!isClosedByAnotherIssue(issue, prefix, slug) || deps.hasWorkspace(issueId)) continue;
         candidates.push({ issueId, labels: issue.labels.nodes.map(({ name }) => name) });
       }
     } catch (error) {

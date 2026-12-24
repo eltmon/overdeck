@@ -171,7 +171,7 @@ describe('the 02:52 case', () => {
   it('does not close #7176 after a pull request that is only a part of it', async () => {
     vi.useFakeTimers({ now: CLOSED_AT });
     const runCloseOut = vi.fn();
-    const announce = vi.fn(async () => true);
+    const announce = vi.fn(async () => 'posted' as const);
     const deps = {
       readSettings: async () => ({ auto: true, delayMinutes: 60 }),
       listCandidates: async () => [{ issueId: 'PAN-7176', labels: ['verifying-on-main'] }],
