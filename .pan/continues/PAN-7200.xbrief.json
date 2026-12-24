@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7200",
   "created": "2026-12-24T04:12:23.700Z",
-  "updated": "2026-12-24T05:48:49.599Z",
+  "updated": "2026-12-24T05:48:56.775Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,22 @@
     "npx-system-mode.ac2": {
       "status": "completed",
       "doneAt": "2026-12-24T05:48:49.598Z"
+    },
+    "map-direction": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:48:56.774Z"
+    },
+    "map-direction.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:48:56.774Z"
+    },
+    "map-direction.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:48:56.774Z"
+    },
+    "map-direction.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:48:56.774Z"
     }
   },
   "agentModel": "claude-opus-5-6"
