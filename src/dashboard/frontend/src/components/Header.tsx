@@ -30,4 +30,5 @@ export type Tab =
   | 'workspace-new'
   | 'workspaces'
   | 'workspace'
+  | 'epic'
   | 'project-new';

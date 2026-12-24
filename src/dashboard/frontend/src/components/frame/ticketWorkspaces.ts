@@ -14,7 +14,14 @@
  * restraint): red when checks fail or an agent is stuck, amber when a human
  * must act, blue while an agent works, emerald when finished, otherwise a
  * neutral rest state. Every signal has text beside its dot.
+ *
+ * `nestEpics` (PAN-7139) puts the active ticket rows under the epics that the
+ * operator keeps. It changes no rule above: which ticket is active stays the
+ * answer of `groupTicketWorkspaces`.
  */
+import type { EpicSummary } from '@overdeck/contracts';
+
+import { TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
 export type TicketSignalTone = 'destructive' | 'warning' | 'info' | 'success' | 'muted';
@@ -31,7 +38,7 @@ export interface TicketWorkspaceSummary {
   signal: TicketSignal;
 }
 
-/** The section shows this many active rows; the rest are on the All workspaces page. */
+/** The section shows this many active rows, an epic counting as one; the rest are on the All workspaces page. */
 export const SECTION_ACTIVE_LIMIT = 4;
 /** The section shows this many finished rows, under a "Finished" caption. */
 export const SECTION_FINISHED_LIMIT = 1;
@@ -116,6 +123,86 @@ export function groupTicketWorkspaces(rows: readonly WorkspaceRegistryRow[], pro
   const finished: WorkspaceRegistryRow[] = [];
   for (const row of tickets) (ticketWorkspaceSummary(row).finished ? finished : active).push(row);
   return { active, finished };
+}
+
+/** An epic shows this many of its tickets in the section; the rest are on its page. */
+export const EPIC_TICKET_LIMIT = 4;
+
+export type SectionRow =
+  | { type: 'ticket'; row: WorkspaceRegistryRow }
+  | { type: 'epic'; epic: EpicSummary; tickets: WorkspaceRegistryRow[] };
+
+export interface SectionRows {
+  active: SectionRow[];
+  finished: SectionRow[];
+  /** The active ticket workspaces, those under an epic included. */
+  activeTickets: number;
+}
+
+export interface NestEpicsInput {
+  groups: TicketWorkspaceGroups;
+  epics: readonly EpicSummary[];
+  /** When this browser last opened each epic's page, by key. */
+  openedAt: Readonly<Record<string, number>>;
+  /** Every registry row: what an epic's tickets span. */
+  rows: readonly WorkspaceRegistryRow[];
+  /** One-project mode. */
+  project?: { key: string; prefixes: readonly string[] };
+}
+
+/** `ABC` of `ABC-12`, and `US` of `US123`. */
+const keyPrefix = (key: string) => key.replace(/-?\d+$/, '').toUpperCase();
+
+/**
+ * The epics and tickets as one list, newest first. A ticket is under the active
+ * epic that was opened last, else under the first in the server's order. A
+ * finished epic takes none, so its active tickets stay in the list.
+ */
+export function nestEpics({ groups, epics, openedAt, rows, project }: NestEpicsInput): SectionRows {
+  const keysOf = (epic: EpicSummary) => [epic.key, ...(epic.ticketKeys ?? [])].map((key) => key.toUpperCase());
+  const opened = (epic: EpicSummary) => openedAt[epic.key.toUpperCase()] ?? 0;
+  const inProject = (epic: EpicSummary): boolean => {
+    if (!project) return true;
+    const keys = new Set(keysOf(epic));
+    const prefixes = new Set(project.prefixes.map((prefix) => prefix.toUpperCase()));
+    return [...keys].some((key) => prefixes.has(keyPrefix(key)))
+      || rows.some((row) => row.issueId !== null && keys.has(row.issueId.toUpperCase()) && ticketProjects(row).includes(project.key));
+  };
+  const listed = epics.filter(inProject);
+  const nested = new Map(listed.map((epic) => [epic.key, [] as WorkspaceRegistryRow[]]));
+
+  const epicOfTicket = new Map<string, string>();
+  for (const epic of listed.filter((entry) => entry.finished !== true).sort((a, b) => opened(b) - opened(a))) {
+    for (const key of epic.ticketKeys ?? []) if (!epicOfTicket.has(key.toUpperCase())) epicOfTicket.set(key.toUpperCase(), epic.key);
+  }
+  const flat: WorkspaceRegistryRow[] = [];
+  for (const row of groups.active) (nested.get(epicOfTicket.get(row.issueId?.toUpperCase() ?? '') ?? '') ?? flat).push(row);
+
+  const ofEpics = (finished: boolean) => listed.filter((epic) => (epic.finished === true) === finished).map((epic) => {
+    const tickets = nested.get(epic.key)!;
+    return { time: Math.max(opened(epic), ...tickets.map((row) => row.lastAccessedAt)), entry: { type: 'epic', epic, tickets } satisfies SectionRow };
+  });
+  const ofTickets = (tickets: readonly WorkspaceRegistryRow[]) => tickets.map((row) => ({ time: row.lastAccessedAt, entry: { type: 'ticket', row } satisfies SectionRow }));
+  const newestFirst = (entries: Array<{ time: number; entry: SectionRow }>) => entries.sort((a, b) => b.time - a.time).map(({ entry }) => entry);
+  return {
+    active: newestFirst([...ofEpics(false), ...ofTickets(flat)]),
+    finished: newestFirst([...ofEpics(true), ...ofTickets(groups.finished)]),
+    activeTickets: groups.active.length,
+  };
+}
+
+/** Whether the page on screen is this ticket's: its workspace, or its page by key. */
+export function isTicketOnScreen(row: WorkspaceRegistryRow, onScreen: string | null): boolean {
+  if (onScreen === null) return false;
+  return row.id === onScreen || onScreen.toUpperCase() === `${TICKET_ROUTE_PREFIX}${row.issueId}`.toUpperCase();
+}
+
+/** The tickets an epic shows in the section. The one on screen always has a place. */
+export function shownEpicTickets(tickets: readonly WorkspaceRegistryRow[], onScreen: string | null): { shown: WorkspaceRegistryRow[]; more: number } {
+  const shown = tickets.slice(0, EPIC_TICKET_LIMIT);
+  const current = tickets.findIndex((row) => isTicketOnScreen(row, onScreen));
+  if (current >= EPIC_TICKET_LIMIT) shown[EPIC_TICKET_LIMIT - 1] = tickets[current]!;
+  return { shown, more: tickets.length - shown.length };
 }
 
 export const SIGNAL_DOT_CLASSES: Record<TicketSignalTone, string> = {

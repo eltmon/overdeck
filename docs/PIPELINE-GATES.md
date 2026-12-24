@@ -330,7 +330,7 @@ failure surfaces.
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
-| CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
+| CI | `lint-group` (`core`, `effect`) | Runs every step of `scripts.lint` on the PR head, the prompt trailer check among them; the required `lint` check needs both groups. |
 
 Until PAN-7333 the changed-file lint ran after every item, 12.9 times per issue on average.
 
@@ -370,7 +370,7 @@ the PR head is the test gate**:
   not just every present check to be green (#4021, see
   [The merge gate](#the-merge-gate-4016-4021-4036)): at least one check the
   test matcher recognizes (the `test` aggregate, `test-shard (N/4)`,
-  `test-e2e`, …) must have concluded `SUCCESS`. No test check, or a test job
+  `test-browser`, …) must have concluded `SUCCESS`. No test check, or a test job
   that only `SKIPPED` (a path filter, a job-level `if:`, a renamed or deleted
   job), blocks the merge. `PrFacts.testChecks` is the verdict over just the
   test job; `PrFacts.testJobSucceeded` is the positive evidence. The matcher
@@ -614,17 +614,21 @@ main's CI treat a commit without a decisive run as "keep looking," not
   where a candidate was built, and the green check itself is judged
   separately.
 
-#### CI job layout and runner cost (PAN-6765, PAN-7199)
+#### CI job layout and runner cost (PAN-6765, PAN-7199, PAN-7336)
 
-The repo is public, so it gets GitHub's free-tier concurrency of about 20
-jobs at once, which is roughly one full `CI` run. A run works in two stages:
+At most 40 jobs run at once (measured on 2026-12-24; macOS has its own limit). A
+full `CI` run has about 20 jobs and takes about 115 runner minutes, so two or
+three runs at a time fill the limit and every further job waits. A run works in
+two stages:
 
 1. **`dist` builds once.** It runs `npm run build` without the frontend's type
    check (`SKIP_FRONTEND_TYPECHECK=1`; `build (22)` checks the same tsconfig, and
    `clean-install` runs the full build), uploads every file the
-   build wrote as the `build-output` artifact, and packs the bare-host subject.
-   Jobs that need no build (`mobile-android`, `integrations`, `prompt-gate`,
-   `bare-host-changes`, `clean-install`) run beside it.
+   build wrote as the `build-output` artifact, and does nothing else, because
+   most jobs wait for it. The jobs that install the packed package pack it
+   themselves (`.github/actions/bare-host-subject`). `integrations` runs beside
+   it. It is also the path check of the run (below), so `mobile-android` and
+   `clean-install` start after it.
 2. **Every other job needs `dist`** and unpacks its output with
    `.github/actions/restore-build` instead of building again. Add a job that
    needs built files the same way. `clean-install` builds by itself, because
@@ -635,10 +639,20 @@ smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
 skipped job. The bare-host jobs need only `dist`, so they do not wait for the
 type check (PAN-6111).
 
-`test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
-jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
-two-machine test) concluded `success`. `test` needs those jobs directly, not
-`test-e2e`, so it waits for a runner only once. `test-frontend (N/3)` runs every
+**Jobs that a pull request can skip (PAN-7336).** The first step of `integrations`
+says which paths changed. On a pull request `mobile-android` runs when the phone
+app or something it bundles changed (the dashboard frontend, `packages/`, a few
+files of `src/lib`), and `clean-install` when a manifest, the lockfile, a build
+configuration or a script changed. A change in `.github/` runs both. They run
+without a clear "false" from the path check too. On `main` and the batch branches
+they always run. The non-blocking flake lane runs only there.
+
+`test` needs every job that runs tests, directly, so it waits for a runner only
+once. It accepts the skipped `mobile-android` only on a pull request whose path
+check passed and said "false"; any other skip is red.
+`tests/unit/ci-workflow.test.ts` runs that script, fails for a new job that
+`test` does not need, and computes what the phone app imports. `test-browser` runs
+the browser specs and the Anywhere AC-1 two-machine test. `test-frontend (N/3)` runs every
 frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
 three shards; the first also runs the desktop suite and the resource-discovery
 benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
@@ -657,9 +671,9 @@ budget (8 minutes, 9 for `bare-host-linux`) and names the jobs over it in one
 open issue, "CI: jobs over their time budget".
 
 Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
-a path filter or an `if:` condition; only a failed `dist` skips them. The aggregator requires each one to
-conclude `success`, so a skipped job fails it, and DoD row 6 requires both
-names on main. The workflow-level `paths-ignore` must equal
+a path filter or an `if:` condition; only a failed `dist` skips them. There the
+aggregator requires each one to conclude `success`, so a skipped job fails it, and
+DoD row 6 requires both names on main. The workflow-level `paths-ignore` must equal
 `BOOKKEEPING_PATH_GLOBS` in `cloister/bookkeeping-paths.ts`, so docs-only pushes
 are not added to it; contract tests also read docs, so a docs-only change
 can still turn `test` red.
@@ -2812,9 +2826,9 @@ other branch.
 Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, which installs the packed `@overdeck/core` on a host with no `docker`, `tmux`, `systemctl`, `journalctl` or `brew` on `PATH` (see "Bare-host smoke" in `docs/RELEASING.md`). On Linux the smoke decides on `min(idle) - min(baseline)` over 5 windows per side, since 2 of the 5 are structurally elevated by the dashboard's own post-boot probes and a permanent periodic check, leaving 3 genuinely steady samples (PAN-5361); macOS keeps its single-window traced-cost measure.
 
 - `bare-host-linux` runs on every PR and every CI-triggering push to `main`.
-- `bare-host-macos` runs on every CI-triggering push to `main`, and on a PR that touches `src/dashboard/server/**`, `src/lib/**`, `src/cli/**`, `package.json`, `bun.lock`, the smoke script (`scripts/bare-host-smoke.sh` or `scripts/bare-host-smoke/**`) or `ci.yml`. The `bare-host-changes` job computes that filter.
+- `bare-host-macos` runs on every CI-triggering push to `main`, and on a PR that touches `src/dashboard/server/**`, `src/lib/**`, `src/cli/**`, `package.json`, `bun.lock`, the smoke script (`scripts/bare-host-smoke.sh` or `scripts/bare-host-smoke/**`) or `.github/**`. The `integrations` job computes that filter in its first step.
 - `bare-host-macos-known-bad` runs only when the smoke script changes. It smokes `@overdeck/core@0.81.0` and passes only if the smoke still fails it for the PAN-5168/5169 reasons.
-- `bare-host-linux-spawner-canary` runs only when the smoke script changes (same `bare-host-changes` `smoke` filter). It smokes the packed subject with a steady spawner in the idle dashboard (`--idle-spawner-ms 500`, about +60 PIDs per window) and passes only if the Linux check fails `pid-net` with `idle.attribution.source === "dashboard-tree"` — the positive control proving the min-of-5 measure and its `/proc` attribution still catch a real regression.
+- `bare-host-linux-spawner-canary` runs only when the smoke script changes (same `smoke` filter). It smokes the packed subject with a steady spawner in the idle dashboard (`--idle-spawner-ms 500`, about +60 PIDs per window) and passes only if the Linux check fails `pid-net` with `idle.attribution.source === "dashboard-tree"` — the positive control proving the min-of-5 measure and its `/proc` attribution still catch a real regression.
 
 None of them has `continue-on-error`. A failing one blocks merge through the merge gate's any-failing-check rule (`cloister/pr-facts.ts` marks the PR failed when a completed check concludes anything other than SUCCESS, NEUTRAL or SKIPPED). A job that its `if:` skips reports SKIPPED, which counts as passing, so the macOS filter never strands a PR. `main` has no GitHub branch protection; this rule is what makes the jobs required.
 
@@ -3496,10 +3510,11 @@ Auto-resume is intentionally suppressible:
   `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
   second. The board never admits anyone: a waiter told to act runs the complete
   poll with its own readings and all the rules above. A judge that leaves names
-  the next waiter; when its process is dead, or its board is older than 5 s,
-  another waiter takes over. A waiter in another PID namespace polls for itself
-  while records from its namespace exist that the judge cannot check. Older
-  checkouts ignore the board and are judged from their tickets as before.
+  the next waiter whose ticket is still in the queue (PAN-7364); when its process
+  is dead, or its board is older than 5 s, another waiter takes over. A waiter in
+  another PID namespace polls for itself while records from its namespace exist
+  that the judge cannot check. Older checkouts ignore the board and are judged
+  from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it

@@ -90,7 +90,19 @@ function AllProjectsCrumb() {
   );
 }
 
-export function Breadcrumb({ activeTab, selectedProjectKey }: { activeTab: Tab; selectedProjectKey: string | null }) {
+function EpicCrumb({ epicKey }: { epicKey: string }) {
+  return (
+    <div className={CRUMB_CLASS} data-testid="topbar-crumb" title={`${TAB_TITLES.workspaces} / ${epicKey}`}>
+      <span className="min-w-0 truncate font-medium text-foreground">{TAB_TITLES.workspaces}</span>
+      <span className="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
+      <span className="min-w-[2.25rem] shrink-[9999] truncate font-mono-ui text-muted-foreground">{epicKey}</span>
+    </div>
+  );
+}
+
+/** `epicKey`: the epic whose page is on screen (PAN-7139). */
+export function Breadcrumb({ activeTab, selectedProjectKey, epicKey }: { activeTab: Tab; selectedProjectKey: string | null; epicKey?: string | null }) {
+  if (activeTab === 'epic' && epicKey) return <EpicCrumb epicKey={epicKey} />;
   if (activeTab === 'command-deck') {
     if (selectedProjectKey === ALL_PROJECTS_KEY) return <AllProjectsCrumb />;
     if (selectedProjectKey) return <DeckCrumb projectKey={selectedProjectKey} />;

@@ -80,6 +80,7 @@ const AUDITED_REGISTRY_KEYS = [
   'open',
   'resetIssue',
   'viewPr',
+  'openEpicPage',
   'cancel',
   'tasks',
   'inference',

@@ -68,8 +68,9 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PAN-6056),
     // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipeline, kanban
     // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522),
-    // +1 for the All workspaces page (PAN-6979).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 11);
+    // +1 for the All workspaces page (PAN-6979), +1 for the epic page (PAN-7139).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 12);
+    expect(TAB_PATHS.epic).toBe('/epics');
     expect(TAB_PATHS.workspaces).toBe('/workspaces');
     expect(TAB_PATHS.bots).toBe('/bots');
     expect(TAB_PATHS.feedback).toBe('/work/feedback');

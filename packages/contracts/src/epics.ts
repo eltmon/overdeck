@@ -32,6 +32,8 @@ export interface EpicMention {
   title: string
   state: "open" | "merged" | "closed"
   headRef: string
+  /** Null when the forge gave none. */
+  author: string | null
   matchedBy: EpicMatchField[]
 }
 
@@ -163,6 +165,8 @@ export interface EpicListedPullRequest extends EpicPullRequest {
   itemId?: number
   /** Its last read failed; this is the state before it. */
   stale?: true
+  /** It can merge now: open, no draft, mergeable, checks pass, approved on the forge or by Overdeck's merge gate. A wait does not change this. */
+  ready?: true
   waits: EpicWait[]
 }
 

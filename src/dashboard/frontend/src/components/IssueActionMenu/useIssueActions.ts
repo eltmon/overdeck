@@ -22,6 +22,7 @@ import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
 import { selectActiveAgentForIssue, selectBackendPanes, selectDerivedIssueState, selectIssueByIdentifier, useDashboardStore } from '../../lib/store';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
+import { navigateToEpic } from '../epics/openEpic';
 import { DEFT_ISSUES_QUERY_KEY, useDeftIssueSummary } from '../deft/queries';
 import { STATUS_LABELS, type Agent, type Issue, type WorkAgentLifecycle } from '../../types';
 
@@ -159,6 +160,8 @@ function disabledReasonForAction(action: IssueActionEntry) {
       return 'Re-run review is available while review, test, or merge work is active or failed.';
     case 'viewPr':
       return 'No pull request URL is available yet.';
+    case 'openEpicPage':
+      return 'Only an epic has an epic page.';
     case 'addToOrderBook':
       return 'Available only for open issues that are not already in a non-complete order book.';
     case 'open':
@@ -278,6 +281,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
   const { isDeft } = useDeftIssueSummary(issueId);
 
+  const isEpic = isEpicIssue(issue?.title, issue?.labels);
+
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
     return {
@@ -299,8 +304,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       orderBooksLoaded: orderBooksQuery.isSuccess,
       isInActiveOrderBook,
       isDeftPipeline: isDeft,
+      isEpic,
     };
-  }, [agent, derived, isDeft, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
+  }, [agent, derived, isDeft, isEpic, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
 
   const phase = useMemo(() => deriveIssueActionPhase(state), [state]);
 
@@ -453,6 +459,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
+    if (action.key === 'openEpicPage') {
+      navigateToEpic(issueId);
+      return;
+    }
 
     // PAN-4198 (D9): "Open planning session" is navigation, not a POST — the
     // drawer's conversation tab is where the live planning agent renders.
@@ -500,7 +510,6 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   }, [confirm, issueId, openIssue, state, submitDialogAction]);
 
   const writeBlocked = isWriteBlockedPhase(useConnectionPhase());
-  const isEpic = isEpicIssue(issue?.title, issue?.labels);
   const all = useMemo<IssueActionView[]>(() => ISSUE_ACTIONS.map((action) => {
     const stateEnabled = action.enabledWhen(state);
     const blockedOffline = stateEnabled && action.endpoint !== null && writeBlocked;

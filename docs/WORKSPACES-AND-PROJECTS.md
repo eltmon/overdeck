@@ -1023,6 +1023,9 @@ repository that no project registers keeps the key `owner/repo#12`.
 - `mentions`: names the key only in its body or in a commit message.
 - `leftOut`: the operator said that it does not belong to the ticket.
 
+`found`, `mentions` and `leftOut` carry the pull request's `author`, null when
+the forge gave none.
+
 An answer moves a pull request from `found` or `mentions` to `pullRequests` or
 `leftOut`. The row decides, not the search: a confirmed one counts right after
 a restart, and also when its title no longer names the key. Its checks and
@@ -1055,6 +1058,11 @@ first row that matches wins. "Open" and "merged" mean counting pull requests.
 | 12 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
 | 13 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
 | 14 | `not-started` | None of these. | `Not started` |
+
+Row 8 is one rule, `isReadyToMerge`. Each listed pull request that meets it
+also has `ready: true`, a loose one too, so the page can offer Merge per pull
+request. A wait does not change `ready`: the ticket is `blocked` (row 4) and its
+pull request can still be ready.
 
 A closed pull request, and one that could not be read, match no row.
 What could not be read is `unknown`, never passing. The epic's own `finished`
@@ -1240,6 +1248,64 @@ from a listing.
   and its row becomes stale. The listing has no pipeline, so the checks of an
   open one are always unknown.
 
+## The epic page (PAN-7139)
+
+`/epics/:key` shows one epic: the answer of `GET /api/epics/:key` with its
+conversations. The approved design is `docs/design/workstreams.md`, approach A.
+`/epics` without a key shows All workspaces. The files are in
+`src/dashboard/frontend/src/components/epics/`:
+
+| File | What it does |
+| --- | --- |
+| `EpicPage.tsx` | The header, the notices, which panel is open, and the facts. |
+| `epicModel.ts` | Pure: the groups, "Open next", the progress, the loops of waits. |
+| `epicText.ts` | The words and tones, also for the epic's row in the section. |
+| `EpicWorkList.tsx` | The list. A row follows the width of the list (container query), not of the window. |
+| `EpicFound.tsx`, `EpicWaits.tsx`, `EpicAttach.tsx`, `EpicRowMenu.tsx`, `EpicConversations.tsx` | One kind of answer each: finds, waits, attachments, marks, conversations. |
+| `epicApi.ts`, `useEpic.ts`, `useEpicList.ts` | The requests. `useEpicList.ts` imports nothing from `components/frame`, because the section's hook imports it. |
+
+**Open next.** `epicNext` picks one item, first match wins. A found pull
+request and one on a blocked ticket never qualify.
+
+1. A pull request with `ready` and no open wait of its own. The one that most
+   tickets and loose pull requests wait for comes first.
+2. A conversation with a question.
+3. An open pull request with failing checks, then one with requested changes,
+   on an item that needs the operator.
+4. Any other ticket that needs the operator.
+5. The tracker says that the epic is finished.
+6. All needed tickets are finished; the epic itself is still open.
+7. A blocked item, with what it waits for.
+8. Found pull requests that have no answer.
+9. The first item that moves by itself.
+
+**Polling.** The page reads its epic every 3 seconds while the search runs,
+else every 30. The kept epics are read every 30 seconds, or every 10 while one
+has no facts yet after a restart. Nothing is asked per ticket.
+
+**Conversations.** `epicConversations` (`useIssueConversations.ts`) takes a
+conversation that is linked to the epic, linked to one of its tickets, or on
+this machine in a workspace of either. A ticket's own page can list more: it
+also asks the server which conversations wrote its commits, and 40 tickets
+would be 40 such polls. A question counts in "N wait for you" on the page and
+in the section. The conversation list does not carry every question, so
+`useAskingConversations` folds in the pending-input and agent-request feeds.
+
+**Writes.** Every write goes to the routes of the section before this one, or
+to `PATCH /api/conversations/:name/issue` for a conversation. Undo sends the
+opposite request, with the addresses of the pull requests. The page changes no
+tracker and never merges. "It's deployed" is a button where no deploy is
+visible, and a quiet link where Overdeck says that it is not deployed.
+
+**More than a ticket workspace shows.** The page can list several pull requests
+of one ticket in one project. A ticket's membership record holds one per project
+until #7118 lands, so the ticket's own page shows only that one.
+
+**Ways in.** "Open epic page" in the issue action menu of an epic
+(`openEpicPage` in `lib/issueActions.ts`), "Part of <key>" on a ticket's page,
+and a key field on All workspaces. The ticket's page also shows what its open
+pull requests wait for; it is changed on the epic's page.
+
 ## One ticket, many repos (PAN-6979)
 
 One ticket's work often already exists as pull requests opened by hand in
@@ -1314,6 +1380,28 @@ tabs and a filter, under the same rule and count. In one-project mode it lists o
 include that project. A ticket is Finished when every member PR merged or
 the issue is merged or closed. The rules are in
 `components/frame/ticketWorkspaces.ts` and `useWorkspacesSectionRows.ts`.
+
+**Epics in the section (PAN-7139).** Each kept epic is one row, and
+`nestEpics` (`ticketWorkspaces.ts`) puts its active ticket workspaces under it.
+The rule for active, finished and "Agent working" above does not change.
+
+- Epics and tickets are one list, newest first, and an epic counts as one of the
+  four rows. Its time is the later of its last opening and its newest ticket.
+  The number in "All workspaces · N active" stays the number of active ticket
+  workspaces, those under an epic included.
+- When an epic was last opened is kept in this browser
+  (`overdeck.ui.epicOpenedAt`). It decides only the order, and which epic takes
+  a ticket that is in two.
+- An epic is open while its page or the page of one of its tickets is on screen.
+  The chevron overrules that until the operator goes there or leaves. It shows
+  four tickets, the one on screen always among them, then "N more".
+- An epic that is finished in the tracker moves to Finished, and its still
+  active tickets go back to the list. A finished ticket never nests.
+- In one-project mode an epic shows when a workspace of the epic or of one of
+  its tickets includes the project, or when one of their keys has a prefix of it.
+- All workspaces lists every kept epic above the tickets, because a fifth one
+  would have no row in the section.
+- After a restart an epic says "Not read yet" until its first read.
 
 **Heights in the left column (PAN-7144).** `WorkspacesBlock.tsx` gives the
 section its rows' height, at most a quarter of the column, and a drag line
@@ -1469,8 +1557,8 @@ what the operator made:
 
 - The Workspaces rail is the left column's Workspaces section
   (`components/frame/WorkspacesSection.tsx`, PAN-5293), above Conversations.
-  It lists tickets that span projects or were gathered first, in every mode
-  (see "One ticket, many repos" below). With a project selected, the
+  It lists the kept epics and the tickets that span projects or were gathered
+  first, in every mode (see "One ticket, many repos" above). With a project selected, the
   project's other rows follow: active rows (favorites, then most recent),
   then an **Archived (N)** expander. The rules below filter those other
   active rows only; the expander lists the project's archived rows except

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
+import { preview, pullRequest, summary, wait } from '../epics/__tests__/epicFixtures';
 import { TicketWorkspacePage } from './TicketWorkspacePage';
 import { attentionRows, memberMergeState, mergeabilityText, mergeFootnote, trackerOwnsStatus } from './ticketWorkspaceText';
 import type { MemberChangesRow } from '../issue-detail/MemberChanges';
@@ -96,6 +97,37 @@ describe('TicketWorkspacePage (PAN-6979 W4)', () => {
     expect(screen.getByTestId('ticket-repo-review-deploy')).toHaveTextContent('No review yet');
     expect(within(screen.getByTestId('ticket-repo-row-web')).getByText('Gathered from an existing PR · branch kept as is')).toBeInTheDocument();
     expect(screen.getByTestId('ticket-workspace-summary')).toHaveTextContent('3 repositories · 0 of 3 PRs merged');
+  });
+
+  it('names the epics that it is part of, and shows what its open PRs wait for beside the Merge link (PAN-7139)', async () => {
+    // A stored address is lower case; the member's own is not.
+    const web = { ...MEMBERS.members[1]!, pr: { ...MEMBERS.members[1]!.pr!, url: 'https://github.com/Acme/Web/pull/1288' } };
+    const deploy = { ...MEMBERS.members[2]!, pr: { ...MEMBERS.members[2]!.pr!, state: 'merged' as const } };
+    const from = pullRequest('web', 1288);
+    const gate = wait(from, preview('gate', 9), { id: 41 });
+    const epics = [
+      summary('FERRY-200', { ticketKeys: ['abc-123'], waits: [gate, wait(from, preview('gate', 9), { id: 42 }), wait(pullRequest('deploy', 77), preview('gate', 9), { id: 43 })] }),
+      summary('FERRY-300', { ticketKeys: ['ABC-1'], waits: [wait(from, preview('gate', 9), { id: 44 }), wait(from, preview('gate', 10), { id: 45, until: 'deployed', done: true, status: 'deployed', statusText: 'Deployed' })] }),
+      summary('FERRY-400', { ticketKeys: null }),
+    ];
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/epics') return Response.json({ epics });
+      if (String(input) === '/api/issues/ABC-123/members') return Response.json({ ...MEMBERS, members: [MEMBERS.members[0], web, deploy] });
+      return answer(input);
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('ticket-epics')).toHaveTextContent(/^Part of FERRY-200$/);
+    const row = await screen.findByTestId('ticket-repo-row-web');
+    expect(within(row).getAllByTestId(/^ticket-repo-wait-/).map((line) => line.textContent)).toEqual([
+      'Waits for gate #9 to be merged. Still open. Change it on FERRY-200.', 'Waited for gate #10 to be deployed. Deployed. Change it on FERRY-300.',
+    ]);
+    expect(within(row).getByRole('link', { name: /Merge on GitHub/ })).toHaveAttribute('href', 'https://github.com/Acme/Web/pull/1288');
+    expect(screen.queryByTestId('ticket-repo-wait-43')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('ticket-epics')).getByRole('button'));
+    expect(window.location.pathname).toBe('/epics/FERRY-200');
+    window.history.replaceState(null, '', '/');
   });
 
   it("shows 'Mergeability unknown' for a member whose mergeable is null", async () => {
