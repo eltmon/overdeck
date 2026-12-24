@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-23T23:55:02.701Z",
+  "updated": "2026-12-24T00:06:28.084Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -376,9 +376,26 @@
       "doneAt": "2026-12-23T23:55:01.795Z"
     },
     "merge-side-push-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7128",
-      "claimedAt": "2026-12-23T23:55:02.701Z"
+      "claimedAt": "2026-12-23T23:55:02.701Z",
+      "doneAt": "2026-12-24T00:06:28.083Z"
+    },
+    "merge-side-push-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T00:06:28.083Z"
+    },
+    "merge-side-push-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T00:06:28.083Z"
+    },
+    "merge-side-push-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T00:06:28.083Z"
+    },
+    "merge-side-push-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T00:06:28.083Z"
     }
   },
   "agentModel": "claude-opus-5-5"
