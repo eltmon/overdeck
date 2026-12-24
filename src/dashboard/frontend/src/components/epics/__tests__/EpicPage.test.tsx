@@ -42,7 +42,7 @@ describe('EpicPage', () => {
       'Waiting for you 1', 'Blocked 1', 'In progress 2', 'Merged, not finished 1', 'Not started 1', 'Finished2F-1, F-5 (replaced)',
     ]);
     expect(within(screen.getByTestId('epic-row-F-4')).getAllByTestId(/^epic-pr-/).map((line) => line.textContent)).toEqual([
-      'web #41Draft · No review yet · checks passing', 'api #42No review yet · checks passing', 'docs #43Merged',
+      'web #41Draft · No review yet · checks passingWaits for…', 'api #42No review yet · checks passingWaits for…', 'docs #43Merged',
     ]);
     expect(screen.getByTestId('epic-row-F-2')).toHaveTextContent('Optional');
     expect(screen.getByTestId('epic-row-F-2')).toHaveTextContent('No pull request yet');
