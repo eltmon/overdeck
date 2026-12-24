@@ -18,6 +18,10 @@ fail() {
 # unavailable (e.g., shallow clone without fetch-depth: 0), skip gracefully.
 resolve_merge_base() {
   if ! git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
+    if [[ -n "${PROMPT_CHANGE_REQUIRE_BASE:-}" ]]; then
+      fail "base ref $BASE_REF not found, so nothing can be checked"
+      exit 1
+    fi
     log "base ref $BASE_REF not found; skipping"
     exit 0
   fi
