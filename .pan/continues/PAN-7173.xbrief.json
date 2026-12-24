@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7173",
   "created": "2026-12-24T04:00:56.102Z",
-  "updated": "2026-12-24T04:04:35.950Z",
+  "updated": "2026-12-24T04:07:53.283Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-24T04:04:31.687Z"
     },
     "green-says-why": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7173",
-      "claimedAt": "2026-12-24T04:04:35.950Z"
+      "claimedAt": "2026-12-24T04:04:35.950Z",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
+    },
+    "green-says-why.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:07:53.282Z"
     }
   }
 }
