@@ -236,6 +236,27 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
       }
     });
 
+    it.each([
+      ['the event stream', (off: boolean) => useConnectionState.setState({ streamLive: !off })],
+      ['the view of the tab', (off: boolean) => setTabHidden(off)],
+    ])('is not hidden by a read that began before a short break of %s (PAN-7318)', async (_name, setBreak) => {
+      feedsTake = 1_500;
+      show(<NeedsYouIndicator />);
+      await wait(500);
+      // The break falls within the first read, whose answer does not know the new question.
+      act(() => setBreak(true));
+      await wait(100);
+      act(() => useDashboardStore.setState({ agentsById: { 'agent-pan-9': { id: 'agent-pan-9', issueId: 'PAN-9', status: 'running', pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: { toolUseId: 'tu-9', askedAt: '', questions: [{ question: 'Nine?', options: [] }] } } } as never }));
+      act(() => setBreak(false));
+      // The first answer would come at 1.5 s, the next one not before 2.1 s.
+      await wait(1_100);
+      fireEvent.click(topBar());
+      expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('PAN-9');
+      await wait(1_500);
+      expect(requested.filter((url) => url.startsWith('/api/needs-you/feeds?')).length).toBeGreaterThanOrEqual(2);
+      expect(topBar()).toHaveTextContent('Needs you · 5');
+    });
+
     it('is counted as soon as a hidden tab is shown', async () => {
       show(<NeedsYouIndicator />);
       await wait(100);
