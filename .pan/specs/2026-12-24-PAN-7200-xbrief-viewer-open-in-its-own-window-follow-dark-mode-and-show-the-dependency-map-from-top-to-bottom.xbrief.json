@@ -4,17 +4,17 @@
     "created": "2026-12-24T04:05:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7200: xBRIEF viewer: open in its own window, follow dark mode, and show the dependency map from top to bottom",
-    "updated": "2026-12-24T04:11:08.633Z"
+    "updated": "2026-12-24T04:11:57.642Z"
   },
   "plan": {
     "id": "pan-7200",
     "title": "xBRIEF viewer: open in its own window, follow dark mode, and show the dependency map from top to bottom",
-    "status": "proposed",
+    "status": "running",
     "uid": "34be6330-8ce7-491a-8bef-3d4fd77bc75e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T04:05:01Z",
-    "updated": "2026-12-24T04:11:08.633Z",
+    "updated": "2026-12-24T04:11:57.642Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7200",
@@ -1043,5 +1043,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
