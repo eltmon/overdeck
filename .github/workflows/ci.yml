@@ -606,8 +606,8 @@ jobs:
       - name: Restore the shared build
         uses: ./.github/actions/restore-build
 
-      - name: Frontend test subset
-        run: npm run test:frontend-subset -- --shard=${{ matrix.shard }}/2
+      - name: Frontend tests
+        run: npm run test:frontend -- --shard=${{ matrix.shard }}/2
 
       # PAN-5702: the root vitest include skips apps/desktop, so run its suite here.
       - name: Desktop app tests

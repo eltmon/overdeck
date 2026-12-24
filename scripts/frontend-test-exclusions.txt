@@ -1,0 +1,6 @@
+# Frontend Vitest files CI does NOT run (PAN-7175). Every other test file under
+# src/dashboard/frontend/src runs by default, so a new test needs no entry here.
+#
+# Format: <path relative to src/dashboard/frontend>  # <issue>: <reason>
+# The issue is the one that will repair the file. Remove the line when it passes.
+# scripts/run-frontend-tests.mjs refuses a malformed, repeated or stale entry.
