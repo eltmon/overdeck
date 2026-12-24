@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:59:07.251Z",
+  "updated": "2026-12-24T13:59:07.604Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "inline-rules.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "task-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:59:07.604Z"
     }
   }
 }
