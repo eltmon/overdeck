@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFile, copyFile, mkdir, open, rm, unlink, writeFile } from 'node:fs/promises';
 import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const OVERDECK_SEGMENT = `.${'overdeck'}`;
@@ -15,7 +15,7 @@ const REAL_CLAUDE_JSON = join(REAL_HOME, '.claude.json');
 describe('real OVERDECK_HOME test guard', () => {
   it('sets OVERDECK_HOME to a per-worker temp directory', () => {
     expect(process.env.OVERDECK_HOME).toBeTruthy();
-    expect(process.env.OVERDECK_HOME).toContain('pan-test-root-');
+    expect(process.env.OVERDECK_HOME).toContain('/pt-');
     expect(process.env.OVERDECK_HOME).toContain('worker-');
     expect(process.env.OVERDECK_HOME).not.toBe(join(REAL_HOME, OVERDECK_SEGMENT));
   });
@@ -24,7 +24,7 @@ describe('real OVERDECK_HOME test guard', () => {
   // a per-worker temp dir, apart from OVERDECK_HOME.
   it('sets HOME to a per-worker temp directory', () => {
     expect(process.env.OVERDECK_TEST_REAL_HOME).toBeTruthy();
-    expect(homedir()).toContain('pan-test-root-');
+    expect(homedir()).toContain('/pt-');
     expect(homedir()).not.toBe(REAL_HOME);
     expect(join(homedir(), OVERDECK_SEGMENT)).not.toBe(process.env.OVERDECK_HOME);
   });
@@ -32,7 +32,7 @@ describe('real OVERDECK_HOME test guard', () => {
   // PAN-7192: a folder a test leaves behind goes away with the run's own folder.
   it('puts the temp directory of tests, and of the programs they start, in the folder of the run', () => {
     expect(tmpdir()).toBe(process.env.OVERDECK_TEST_HOME_ROOT);
-    expect(tmpdir()).toContain('pan-test-root-');
+    expect(basename(tmpdir())).toMatch(/^pt-\w{6}$/);
     expect(execFileSync('mktemp', ['-u'], { encoding: 'utf-8' }).startsWith(`${tmpdir()}/`)).toBe(true);
     expect(process.env.OVERDECK_HOME!.startsWith(`${tmpdir()}/`)).toBe(true);
   });
