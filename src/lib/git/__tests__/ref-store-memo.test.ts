@@ -144,6 +144,23 @@ describe('the readers that keep their answers', () => {
     expect((await read()).get('feature/pan-1')?.aheadOfMain).toBe(1);
   });
 
+  it('the feature-branch map asks again when git did not start, and not when it refused', async () => {
+    _resetFeatureBranchCacheForTests();
+    const read = () => readFeatureBranchesCached(repo);
+    expect((await read()).size).toBe(0); // no origin/main: git refuses
+    ahead += FEATURE_BRANCH_CACHE_TTL_MS;
+    expect(await startsOf(read)).toBe(0);
+
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'main');
+    const path = process.env.PATH;
+    vi.stubEnv('PATH', root);
+    ahead += FEATURE_BRANCH_CACHE_TTL_MS;
+    expect((await read()).size).toBe(0);
+    vi.stubEnv('PATH', path);
+    ahead += FEATURE_BRANCH_CACHE_TTL_MS;
+    expect([...(await read()).keys()]).toEqual(['feature/pan-1']);
+  });
+
   it('the feature-branch map sees a nested branch move at once', async () => {
     _resetFeatureBranchCacheForTests();
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'main');
