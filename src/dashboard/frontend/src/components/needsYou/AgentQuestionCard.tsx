@@ -22,6 +22,8 @@ import { targetHostLabel } from '../../lib/needsYouTarget';
 import { cn } from '../../lib/utils';
 import { RowButton } from '../home/sheet/RowButton';
 
+/** `RowButton` is 28 px high; a finger needs 44. */
+const TOUCH_BUTTONS = 'max-sm:[&_button]:min-h-11';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** The context, the choices and their outcome, without a frame: the card's body, and the dialog's. */
@@ -43,7 +45,7 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
 
   if (question.askerEnded) {
     return (
-      <div className="space-y-2 text-[12.5px]">
+      <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
         <p className="text-body-foreground">
           {question.answer === null
             ? 'The conversation that asked has ended, so an answer would reach nobody.'
@@ -72,7 +74,7 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   const problem = error ?? question.lastError;
 
   return (
-    <div className="space-y-2 text-[12.5px]">
+    <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
       <p className="whitespace-pre-line break-words text-muted-foreground">{question.context}</p>
       {question.link ? (
         <a href={question.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">
@@ -180,7 +182,7 @@ function AcceptButton({ questions, className }: { questions: readonly AgentQuest
   if (listed === null) {
     if (acceptable.length === 0) return null;
     return (
-      <div className={className}>
+      <div className={cn(TOUCH_BUTTONS, className)}>
         <RowButton testId="accept-recommendations" onClick={() => setListed(acceptable)}>Accept all recommendations</RowButton>
       </div>
     );
@@ -198,7 +200,7 @@ function AcceptButton({ questions, className }: { questions: readonly AgentQuest
   };
 
   return (
-    <div data-testid="accept-recommendations-list" onClick={(event) => event.stopPropagation()} className={cn('rounded-md border border-border bg-card px-3 py-2 text-[12.5px]', className)}>
+    <div data-testid="accept-recommendations-list" onClick={(event) => event.stopPropagation()} className={cn('rounded-md border border-border bg-card px-3 py-2 text-[12.5px]', TOUCH_BUTTONS, className)}>
       <p className="font-medium text-foreground">{`These ${listed.length} answers will be sent:`}</p>
       <ul className="mt-1.5 space-y-1.5">
         {listed.map((question) => (

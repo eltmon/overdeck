@@ -130,7 +130,10 @@ test('the card at phone width', async ({ browser }) => {
   const first = card(page, 'q-0000000a');
   await first.getByRole('button', { name: /Close epic/ }).tap();
   const choice = first.getByTestId('agent-question-choice').first();
-  expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Every control is large enough for a finger.
+  for (const control of [choice, first.getByRole('button', { name: 'Send' }), page.getByTestId('accept-recommendations')]) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: path.join(SHOT_DIR, 'phone-three-light.png') });
   await choice.tap();
