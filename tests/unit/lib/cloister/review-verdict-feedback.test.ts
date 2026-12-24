@@ -423,7 +423,7 @@ describe('ambiguous keyed delivery retry (PAN-1837)', () => {
     }
   });
 
-  it('surfaces needs-you only after exhausting the bounded retries', async () => {
+  it('journals the feedback as undelivered only after exhausting the bounded retries', async () => {
     vi.useFakeTimers();
     try {
       const workspace = await makeWorkspace();
@@ -441,11 +441,9 @@ describe('ambiguous keyed delivery retry (PAN-1837)', () => {
 
       expect(result.agentMessageSent).toBe(false);
       expect(mockMessageAgent).toHaveBeenCalledTimes(4);
-      expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-        'PAN-1059',
-        expect.stringContaining('ambiguous keyed delivery'),
-        expect.anything(),
-      );
+      expect(result.undeliveredReason).toContain('ambiguous keyed delivery');
+      // PAN-7274: the undelivered-feedback patrol raises the row, so that it can also clear it.
+      expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

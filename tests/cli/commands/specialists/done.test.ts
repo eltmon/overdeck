@@ -761,7 +761,7 @@ describe('specialists done command', () => {
     });
   });
 
-  it('PAN-4030: surfaces a uat-agent needs-you when UAT relay exceeds the advisory deadline', async () => {
+  it('PAN-4030: journals undelivered feedback when the UAT relay exceeds the advisory deadline', async () => {
     vi.useFakeTimers();
     mockRelayUatFailureFeedback.mockReturnValue(new Promise(() => {}));
     const {
@@ -774,15 +774,15 @@ describe('specialists done command', () => {
     await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
     await expect(completion).resolves.toBeUndefined();
 
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('UAT failure feedback delivery exceeded'),
-      { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
-      { id: expect.stringMatching(/^uat-feedback-timeout:PAN-1059:/) },
-    );
+    // PAN-7274: journaled, so the undelivered-feedback patrol raises the row and clears it again.
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith('/project/workspaces/feature-pan-1059', expect.objectContaining({
+      type: 'feedback.undelivered',
+      data: expect.objectContaining({ kind: 'uat', reason: expect.stringContaining('timed out') }),
+    }));
   });
 
-  it('PAN-2524/PAN-3642: surfaces needs-you when feedback delivery exceeds the advisory deadline', async () => {
+  it('PAN-2524/PAN-3642: journals undelivered feedback when delivery exceeds the advisory deadline', async () => {
     vi.useFakeTimers();
     mockDeliverReviewVerdictFeedback.mockReturnValue(new Promise(() => {}));
     const {
@@ -799,45 +799,12 @@ describe('specialists done command', () => {
     await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
     await expect(completion).resolves.toBeUndefined();
 
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('retry remains required'),
-      {
-        specialist: 'review-agent',
-        retryable: true,
-        source: 'specialists-done-timeout',
-        runId: 'agent-pan-1059-review-abcdef12',
-      },
-      { id: 'review-feedback-timeout:PAN-1059:agent-pan-1059-review-abcdef12' },
-    );
-  });
-
-  it('PAN-6687: a review feedback timeout with no runId passes {} as the fourth argument', async () => {
-    vi.useFakeTimers();
-    mockDeliverReviewVerdictFeedback.mockReturnValue(new Promise(() => {}));
-    const {
-      doneCommand,
-      FEEDBACK_DELIVERY_TIMEOUT_MS,
-    } = await import('../../../../src/cli/commands/specialists/done.js');
-
-    const completion = doneCommand('review', 'pan-1059', {
-      status: 'blocked',
-      notes: 'durable first',
-    });
-
-    await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
-    await expect(completion).resolves.toBeUndefined();
-
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('retry remains required'),
-      {
-        specialist: 'review-agent',
-        retryable: true,
-        source: 'specialists-done-timeout',
-      },
-      {},
-    );
+    // PAN-7274: journaled, so the undelivered-feedback patrol raises the row and clears it again.
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith('/project/workspaces/feature-pan-1059', expect.objectContaining({
+      type: 'feedback.undelivered',
+      data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('timed out'), runId: 'agent-pan-1059-review-abcdef12' }),
+    }));
   });
 
   it('doneAndExitCommand exits 0 after the verdict is posted', async () => {

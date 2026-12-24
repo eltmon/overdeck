@@ -189,6 +189,16 @@ describe('NewConversationDialog', () => {
     expect((screen.getByLabelText('Working directory') as HTMLInputElement).value).toBe('/home/me/Projects/myapp');
   });
 
+  it('opens with the preset folder, issue and first message (PAN-7274)', async () => {
+    renderHost();
+    act(() => openNewConversationDialog({ projectKey: 'myapp', cwd: '/home/me/Projects/myapp/workspaces/feature-app-7', issueId: 'APP-7', message: 'Read the feedback' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New conversation' });
+    await waitFor(() => expect((within(dialog).getByLabelText('Project') as HTMLSelectElement).value).toBe('myapp'));
+    expect((screen.getByLabelText('Working directory') as HTMLInputElement).value).toBe('/home/me/Projects/myapp/workspaces/feature-app-7');
+    expect((screen.getByLabelText('First message') as HTMLTextAreaElement).value).toBe('Read the feedback');
+    expect(dialog).toHaveTextContent('APP-7');
+  });
+
   it('renders five sections in order', async () => {
     act(() => openNewConversationDialog());
     renderHost();
