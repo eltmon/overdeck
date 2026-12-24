@@ -4,17 +4,17 @@
     "created": "2026-12-24T01:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7160: Message box: an upload can show 'Uploading…' forever; give it a time limit, a retry and a cancel",
-    "updated": "2026-12-24T01:41:17.864Z"
+    "updated": "2026-12-24T01:42:49.358Z"
   },
   "plan": {
     "id": "pan-7160",
     "title": "Message box: an upload can show 'Uploading…' forever; give it a time limit, a retry and a cancel",
-    "status": "proposed",
+    "status": "running",
     "uid": "3dee3636-7cba-430d-aa92-24a256b52334",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T01:45:00Z",
-    "updated": "2026-12-24T01:41:17.864Z",
+    "updated": "2026-12-24T01:42:49.358Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7160",
@@ -1185,5 +1185,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
