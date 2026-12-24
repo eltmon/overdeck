@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T04:14:00.333Z",
+  "updated": "2026-12-24T04:14:02.711Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "identity-tokens.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:14:00.332Z"
+    },
+    "blueprint-tokens": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T04:14:02.710Z"
     }
   }
 }
