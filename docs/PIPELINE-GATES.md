@@ -56,6 +56,9 @@ runs these steps in order. Each step that fails returns early with the named
 4. Non-polyrepo only: run the package manager's install (60 s timeout) and
    each `workspace_packages[].build_command` (30 s timeout). Warn-only — a
    failure here is logged, not a `failedCheck`, and does not block the run.
+   When the install succeeds, a declared gate named `install` runs without
+   queueing for an admission slot in step 7, because it has nothing left to
+   install (PAN-6115).
 5. Run the test-skip diff check (`evaluateTestSkipGate`) — `failedCheck:
    test-skip`. See [Test-skip gate](#test-skip-gate-pan-3847-pan-3906).
 6. If step 5 passed, run the plan-integrity check (`evaluatePlanIntegrityGate`)

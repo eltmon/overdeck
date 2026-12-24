@@ -423,10 +423,11 @@ export async function runVerificationForIssueInProcess(
 
       // Install dependencies for monorepo workspaces.
       // Polyrepo workspaces manage deps per-repo via quality gate commands or containers.
+      let dependenciesInstalled = false;
       if (decidedBeforeGates) {
         console.log(`[${logPrefix}] Outcome for ${issueId} already decided (${decided.stop!.kind}) — running no local gate`);
       } else if (!isPolyrepo) {
-        await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix, { keepLockfile: isExternalReviewWorktree(workspacePath) });
+        dependenciesInstalled = await installWorkspaceDependencies(workspacePath, projectConfig, logPrefix, { keepLockfile: isExternalReviewWorktree(workspacePath) });
       } else {
         console.log(`[${logPrefix}] Polyrepo workspace — per-repo dependencies managed by quality gates`);
       }
@@ -467,6 +468,7 @@ export async function runVerificationForIssueInProcess(
         ? await runQualityGates(gates, workspacePath, 'pre_push', {
         issueId,
         shouldStop: () => decided.isDecided(),
+        dependenciesInstalled,
         isRemote: workspaceInfo.isRemote,
         vmName: workspaceInfo.vmName,
         placeholders,
