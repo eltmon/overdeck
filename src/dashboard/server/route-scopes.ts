@@ -130,6 +130,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6985: link a conversation to a ticket; the handler refuses every isolated agent token.
   { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },

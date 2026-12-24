@@ -196,7 +196,8 @@ per request — a stdio server serves one caller for its whole life.
   registered checkout (`ResolvedProjectRepo.repoPath`): its common dir, then the `worktrees/<name>` entry whose
   `gitdir` names the root and whose `commondir` leads back (both write-denied to the agent); the root's own
   `.git` file is never read. It pushes `refs/heads/<b>:refs/heads/<b>` to `origin`, only for the issue's own
-  branch, never the target branch, `main` or `master`, never forced. It never passes `--set-upstream`: git writes
+  branch, never the target branch, `main` or `master`, never forced. It holds a push that would carry only
+  bookkeeping paths, since that restarts the PR's CI (PAN-6114). It never passes `--set-upstream`: git writes
   `config` by renaming a lock over it, and a host rename over a file the sandbox mounts read-only detaches that
   mount, so the running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18; the same
   holds for any host git that writes `config` while an isolated agent runs). `markItemsDone` falls back to

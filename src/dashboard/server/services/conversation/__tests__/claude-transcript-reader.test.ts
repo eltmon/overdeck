@@ -34,6 +34,7 @@ const { findClaudeToolEntryFrom, readCachedClaudeTranscript, readClaudeTranscrip
 const { resolveToolBodyEntry, selectHistoryPageBefore } = await import('../codex-transcript-ranges.js');
 const { parseEntireConversation } = await import('../parser.js');
 const { selectInitialWindow, selectNewest } = await import('../window.js');
+const { estimateParseResultChars } = await import('../tool-result-bounds.js');
 const { resolveConversationMessageLocator } = await import('../../conversation-message-resolver.js');
 
 const KIB = 1024;
@@ -146,6 +147,8 @@ describe('readClaudeTranscript', () => {
     for (let i = 5; i < 40; i++) {
       await appendFile(file, turn(i));
       read = await readClaudeTranscript(file, read, limits);
+      // The size carried from read to read is the size of the rows held, also after the window moved.
+      expect(read.retainedChars).toBe(estimateParseResultChars(read.result));
     }
     expect(read.result.messages.at(-1)?.id).toBe('a39');
     expect(read.result.messages.length).toBeLessThan(25);
