@@ -17,6 +17,9 @@ export type BlockerType = 'failing_checks' | 'merge_conflict' | 'unresolved_conv
 
 export interface CarBlocker { type: BlockerType; summary: string; details?: string }
 
+/** PAN-7352: a cancel that still holds this PR. `by` is `operator`, or a conversation or agent id. */
+export interface AutoMergeCancelled { by: string; at: string | null }
+
 /** One PR link: `#4758`, or `frontend !612` for a polyrepo member. */
 export interface CarPr { label: string; url: string | null }
 
@@ -42,6 +45,8 @@ export interface TrainCar {
   mergeAt: string | null;
   /** The pending auto-merge row, for Cancel. */
   autoMergeRowId: number | null;
+  /** Who cancelled the auto-merge of this PR, while that holds. */
+  autoMergeCancelled?: AutoMergeCancelled | null;
   /** Merge-run step for `merging` / `failed`. */
   step: MergeStepKey | null;
   /** Merge-run notes or the failure reason. */
@@ -65,6 +70,7 @@ export interface TrainStrike {
   route: 'auto-merge' | 'batch';
   /** Journal `review.verdict` summary when flagged. */
   reviewSummary: string | null;
+  autoMergeCancelled?: AutoMergeCancelled | null;
   notes: string | null;
   step: MergeStepKey | null;
   blockers: CarBlocker[];

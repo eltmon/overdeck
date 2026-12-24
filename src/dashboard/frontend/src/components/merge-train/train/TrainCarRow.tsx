@@ -18,6 +18,7 @@ import { useConfirm } from '../../DialogProvider';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
 import { postJson } from '../mergeTrainApi';
 import type { ManualMergeReason, TrainCar } from './boardTypes';
+import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
 import { BlockerList } from './BlockerList';
 import { CarStatusPill, ROW_BORDER, carTone } from './CarStatusPill';
 import { MergeStepTracker } from './MergeStepTracker';
@@ -139,6 +140,14 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
         <CarStatusPill car={shown} waitsFor={waitsFor} />
         {action}
       </div>
+      {car.autoMergeCancelled && (
+        <AutoMergeCancelledLine
+          issueId={car.issueId}
+          kind="feature"
+          cancelled={car.autoMergeCancelled}
+          canSchedule={car.route === 'auto-merge' && !manualMerge && (car.state === 'ready' || car.state === 'failed')}
+        />
+      )}
       {expanded && (
         <div className="space-y-2 border-t border-border px-3 py-2 text-[11px]" data-testid={`train-car-detail-${car.issueId}`}>
           <p className="text-[12px] leading-snug text-foreground">{car.title}</p>

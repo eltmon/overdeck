@@ -24,6 +24,7 @@ describe('merge CLI', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.ensureInternalToken.mockReturnValue('secret-token');
     vi.stubEnv('OVERDECK_DASHBOARD_URL', 'http://dashboard.test/');
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-flywheel');
     process.exitCode = undefined;
   });
 
@@ -41,7 +42,7 @@ describe('merge CLI', () => {
 
     expect(fetchImpl).toHaveBeenCalledWith('http://dashboard.test/api/merge-train/auto-merge/PAN-123', {
       method: 'DELETE',
-      headers: { 'x-pan-test-token': 'secret-token' },
+      headers: { 'x-pan-test-token': 'secret-token', 'x-overdeck-sender': 'conv-flywheel' },
     });
     expect(logSpy).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
     expect(errorSpy).not.toHaveBeenCalled();
@@ -121,7 +122,7 @@ describe('merge CLI', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('http://dashboard.test/api/merge-train/auto-merge/PAN-123', {
       method: 'DELETE',
-      headers: { 'x-pan-test-token': 'secret-token' },
+      headers: { 'x-pan-test-token': 'secret-token', 'x-overdeck-sender': 'conv-flywheel' },
     });
     expect(logSpy).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
     expect(process.exitCode).toBeUndefined();
