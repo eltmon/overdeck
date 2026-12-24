@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T06:37:55.182Z",
+  "updated": "2026-12-24T06:37:55.947Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -355,6 +355,11 @@
     "mockup-comparison.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T06:37:55.182Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T06:37:55.947Z"
     }
   },
   "agentModel": "claude-opus-5-6"
