@@ -455,6 +455,8 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       const [row] = groupPipelineEntries([epic]).find(g => g.key === 'parents')!.entries;
       expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Parent ticket', rest: ': not checked yet' });
       expect(sublineFor(row)).toBe('parent ticket before the server started; not checked yet');
+      // Also while the agent data is loading: "not checked yet" has no dot of live work.
+      expect(pipelineRowStatus(old, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Building' });
       // A live agent confirms it at once.
       expect(pipelineRowStatus({ ...old, derived: derivedState('working', { agentLive: true }) }, false)).toMatchObject({ tone: 'live', rest: ': sonnet-5' });
     });

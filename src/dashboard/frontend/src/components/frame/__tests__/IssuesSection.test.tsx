@@ -115,7 +115,7 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
 
     renderSection({ projects: [{ ...project, scan: 'waiting', keptAt: new Date(new Date().setHours(6, 12, 0, 0)).toISOString() }] });
     expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
-    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^as of 06:12$/);
+    expect(screen.getByTestId('issues-kept')).toHaveTextContent(/^· 06:12$/);
     expect(screen.getByTestId('issues-kept')).toHaveAttribute('title', 'as of 06:12, being checked');
   });
 
