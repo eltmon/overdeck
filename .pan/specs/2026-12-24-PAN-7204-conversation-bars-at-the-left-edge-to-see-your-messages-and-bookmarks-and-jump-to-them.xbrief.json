@@ -1,0 +1,1500 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T04:10:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7204: message bars at the left edge of a conversation",
+    "updated": "2026-12-24T04:16:55.783Z"
+  },
+  "plan": {
+    "id": "pan-7204",
+    "title": "Conversation: bars at the left edge to see your messages and bookmarks and jump to them",
+    "status": "proposed",
+    "uid": "5ead8e93-82d2-46c7-9d1a-a3a0f65173cd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T04:10:56Z",
+    "updated": "2026-12-24T04:16:55.783Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7204",
+        "label": "PAN-7204",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7161",
+        "label": "PAN-7161",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversation",
+      "dashboard",
+      "navigation"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's owner made sender recording work item 1 of this issue (comments of 2026-12-24), because the bar rule depends on it: without it a bar cannot tell the operator's message from an agent's or a timer's. The delivery part is small edits at existing call sites, new code sits in new modules, and each item is one commit that can be reviewed alone.",
+      "canonicalFilename": "2026-12-24-PAN-7204-conversation-bars-at-the-left-edge-to-see-your-messages-and-bookmarks-and-jump-to-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A long conversation has no quick way to move between messages. The operator's own messages are lost between those of agents, timers and tool calls.",
+      "Proposal": "A column of small bars at the left edge: full for typed messages, shorter and paler for messages from other agents, quietest for handoffs and compactions, and a separate colour for bookmarks. Overdeck records the sender of each message it delivers and sends the kind with the message. A small outline route lists the whole conversation, and one jump loads a distant part.",
+      "NonGoals": "- No whole outline for conversations over 16 Mi characters of harnesses other than Claude\n- No backfill of the sender of old messages\n- No sender label on message rows\n- No column in subagent transcripts, shared-session viewers or the phone app\n- No change to the bookmarks list, conversation search or message row looks\n- No setting, flag or environment variable\n- No second index and no second read of transcripts\n- No code copied from t3code"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Draw agent messages as a shorter, paler bar that names the sender",
+        "rationale": "The owner's comment of 2026-12-24 04:06 UTC replaces point 2 of the issue text."
+      },
+      {
+        "summary": "Record every delivery with its sender, typed ones included",
+        "rationale": "The owner's comment asks for it, and it lets two identical messages be told apart."
+      },
+      {
+        "summary": "Use the parse in memory for all harnesses and the PAN-7161 index for large Claude conversations",
+        "rationale": "Neither reads a transcript a second time, and only one item waits for PAN-7161."
+      },
+      {
+        "summary": "A typed message wins a shared bar; a bookmark in it stays as a tick",
+        "rationale": "The owner's rule is that a typed message can never disappear in a group."
+      },
+      {
+        "summary": "Give review verdicts the sender name Review, and an agent's first prompt the handoff mark",
+        "rationale": "A review agent wrote the findings; the first prompt hands the work over. Without this a work agent's conversation has almost no bars."
+      },
+      {
+        "summary": "Use Ctrl+Alt+K and Ctrl+Alt+J",
+        "rationale": "J and K already mean next and previous. Chrome and Linux desktops keep the arrow and N combinations."
+      },
+      {
+        "summary": "Keep the 50 ms check out of CI and record it in the PR",
+        "rationale": "The result depends on the machine; CI checks render and request counts."
+      },
+      {
+        "summary": "A message queued by an agent with --when-limit-resets counts as typed",
+        "rationale": "The queue stores no sender; the case is rare."
+      }
+    ],
+    "items": [
+      {
+        "id": "message-preview",
+        "title": "Add the shared preview text and the message kind contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7204",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/conversation-outline.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "packages/contracts/src/__tests__/conversation-outline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/conversation-outline.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-outline.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-14"
+          ],
+          "foundationFor": [
+            "origin-store",
+            "origin-recording",
+            "kind-on-wire",
+            "outline-route",
+            "outline-claude-index"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-7204.md exactly. Create userMessagePreview, the outline row types and the optional kind and senderName fields on ChatMessage in both type files."
+        },
+        "items": [
+          {
+            "id": "message-preview.ac1",
+            "title": "Given a delivered text with a paste wrapper, Pi memory prefix, Kimi envelope or attachment rewrite, userMessagePreview returns the same string for the delivered text and for its transcript text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-preview.ac2",
+            "title": "Given a text longer than 120 characters with a surrogate pair at the cut, userMessagePreview returns at most 120 characters and no half pair",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-preview.ac3",
+            "title": "The ChatMessage schema accepts a message with kind and senderName and accepts one without them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-store",
+        "title": "Store who sent each delivered message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/message-origins-schema.ts",
+            "src/lib/overdeck/message-origins.ts",
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/__tests__/message-origins.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/message-origins.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "message-origins.test.ts passes",
+            "infra.ts stays at or under 1000 lines"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-7204.md exactly. Create the message_origins table with a leaf DDL module, and the only module that reads or writes it. infra.ts gains two lines."
+        },
+        "items": [
+          {
+            "id": "origin-store.ac1",
+            "title": "Given two identical messages from two senders, read newest first in two calls or together in one, matchMessageOrigins returns each message with its own sender",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-store.ac2",
+            "title": "Given a UUID message id already matched under another session, matchMessageOrigins returns its stored origin, and for a counter id it returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-store.ac3",
+            "title": "Given an unmatched record older than 24 hours before the message, matchMessageOrigins returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-store.ac4",
+            "title": "pruneMessageOrigins deletes unmatched records older than 30 days and preserves matched ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delivery-target-split",
+        "title": "Move delivery target lookup out of delivery.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/delivery.ts",
+            "src/lib/agents/delivery-target.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/delivery-conversation-herdr.test.ts tests/unit/lib/agents/delivery-pane-bound-fallthrough.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both delivery tests pass unchanged"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 (the paragraph that makes room in delivery.ts) in .pan/drafts/PAN-7204.md exactly. Move the five named functions unchanged to delivery-target.ts and re-export resetDeliveryBackendSelection. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "delivery-target-split.ac1",
+            "title": "delivery.ts contains at least 40 fewer lines than on origin/main and still exports resetDeliveryBackendSelection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-target-split.ac2",
+            "title": "The delivery tests named in verify_commands contain no edits, and the run returns exit code 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-recording",
+        "title": "Record the sender at every delivery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/agents/message-origin.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-compact-send.ts",
+            "src/lib/overdeck/scheduled-message-delivery.ts",
+            "src/dashboard/server/sharing/submit-queue.ts",
+            "src/lib/cloister/review-verdict-feedback.ts",
+            "src/lib/cloister/specialists-feedback.ts",
+            "src/lib/agents/__tests__/message-origin.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "src/lib/agents/messaging.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/lib/agents/spawn.ts",
+            "src/dashboard/server/services/conversation-eaten-message-watcher.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/message-origin.test.ts src/lib/overdeck/__tests__/conversation-message-delivery-result.test.ts src/lib/agents/__tests__/messaging-sender.test.ts tests/unit/lib/agents/delivery-conversation-herdr.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "message-origin.test.ts passes with one case for each row of the WI-3 table",
+            "the audit test passes"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "kind-on-wire",
+            "outline-route",
+            "outline-claude-index",
+            "marks-logic"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 in .pan/drafts/PAN-7204.md exactly. Add message-origin.ts, wrap deliverAgentMessage and the Pi control-channel send, and pass the origin at each call site in the WI-3 table. conversation-forks.ts must stay under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "origin-recording.ac1",
+            "title": "Given each caller and sender in the WI-3 table, inferMessageOrigin returns the origin and sender name listed there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-recording.ac2",
+            "title": "Given a delivery without a sender and without a listed caller, the stored origin defaults to system and never to typed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-recording.ac3",
+            "title": "Given run() that throws, returns ok false or returns deduplicated, withMessageOrigin deletes the record it wrote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-recording.ac4",
+            "title": "Given a database that throws, deliverAgentMessage returns the same delivery result as before and logs the error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-recording.ac5",
+            "title": "Given an operator's message to a stopped agent, the resume path stores origin typed, and a resume that Overdeck starts itself stores origin system",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kind-on-wire",
+        "title": "Send each user message with its kind and sender name",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/message-kinds.ts",
+            "src/dashboard/server/services/conversation/message-filters.ts",
+            "src/dashboard/server/services/conversation/parser.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/lib/overdeck/__tests__/message-kinds.test.ts",
+            "src/lib/overdeck/__tests__/conversation-messages-window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/message-kinds.test.ts src/lib/overdeck/__tests__/conversation-messages-window.test.ts src/dashboard/server/services/conversation/__tests__/claude-transcript-reader.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "message-kinds.test.ts passes for all kinds",
+            "the window test shows kind on a page and a window"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-14",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 in .pan/drafts/PAN-7204.md exactly. Apply the FR-3 order in one function, on HTTP reads, agent reads and the live stream."
+        },
+        "items": [
+          {
+            "id": "kind-on-wire.ac1",
+            "title": "Given a recorded pan tell from a conversation, the window, the older page and the live event each return kind agent with that conversation's name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kind-on-wire.ac2",
+            "title": "Given an unrecorded text that starts with [Deacon], [Overdeck] or [SYSTEM NOTIFICATION, withMessageKinds returns kind system",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kind-on-wire.ac3",
+            "title": "Given an unrecorded Claude record that is one pasted block, the message is returned as kind agent without a senderName, and the same block with a typed record returns typed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kind-on-wire.ac4",
+            "title": "withMessageKinds returns new row objects and preserves the rows of the shared parse cache unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outline-route",
+        "title": "Serve the outline of a conversation and of an agent session",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-outline.ts",
+            "src/dashboard/server/routes/conversation-outline.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/overdeck/__tests__/conversation-outline.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-outline-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-outline.test.ts src/dashboard/server/routes/__tests__/conversation-outline-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "traces": [
+            "FR-13",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 in .pan/drafts/PAN-7204.md exactly. Build the rows from the shared parse in memory; never read the transcript a second time."
+        },
+        "items": [
+          {
+            "id": "outline-route.ac1",
+            "title": "Given a 20,000-message conversation held in memory, the route returns every typed, agent, handoff and compaction row with complete true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-route.ac2",
+            "title": "Given after set to the last row, the route returns only newer rows plus that row again with its turnEnd filled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-route.ac3",
+            "title": "Given a bounded conversation, the route returns the rows in memory with complete false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-route.ac4",
+            "title": "The route returns 400 for a cursor that does not decode and 404 for an unknown conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-route.ac5",
+            "title": "GET /api/agents/:id/conversation/outline returns the same body shape for an agent session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jump-paging",
+        "title": "Load a distant part of a conversation with one jump",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/conversation-window.ts",
+            "src/dashboard/server/services/conversation/window.ts",
+            "src/dashboard/server/services/conversation/codex-transcript-ranges.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/server/routes/agents/conversation.ts",
+            "src/dashboard/frontend/src/components/chat/useOlderHistory.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useOlderHistory.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/window.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/window.test.ts src/dashboard/server/services/conversation/__tests__/codex-transcript-ranges.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/useOlderHistory.test.ts"
+          ],
+          "expected_outputs": [
+            "window, ranges and useOlderHistory tests pass"
+          ],
+          "traces": [
+            "FR-8"
+          ],
+          "foundationFor": [
+            "timeline-jump",
+            "bars-column",
+            "browser-tests"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 in .pan/drafts/PAN-7204.md exactly. Add jump=1 pages on the server and one cache write for a whole walk in the browser."
+        },
+        "items": [
+          {
+            "id": "jump-paging.ac1",
+            "title": "Given a target 20,000 rows back, loadOlderUntil sends at most 12 requests and updates the cache once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jump-paging.ac2",
+            "title": "Given a scroll near the top while a walk is running, the scroll waits for the walk and the browser sends no second page request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jump-paging.ac3",
+            "title": "Given a third page that fails, the first two pages are stored in the cache and loadOlderUntil returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jump-paging.ac4",
+            "title": "Given a request without jump=1, the page returns the same rows as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-jump",
+        "title": "Use one jump path for bookmarks and bars",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/useTimelineJump.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/types.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/useTimelineJump.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/__tests__/useTimelineJump.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass, the bookmark cases without edits"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 in .pan/drafts/PAN-7204.md exactly. Move the bookmark jump effect into the hook and add compaction targets and states."
+        },
+        "items": [
+          {
+            "id": "timeline-jump.ac1",
+            "title": "Given the unchanged bookmark cases in MessagesTimeline.test.tsx, the test run returns exit code 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-jump.ac2",
+            "title": "Given a compaction target whose divider is not in the rows, the hook lands on the first row that is not older when its key is loaded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-jump.ac3",
+            "title": "Given a second jump while the first loads, only the second target receives the scroll and the highlight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-jump.ac4",
+            "title": "Given a target that does not exist, the hook emits the missing state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "marks-logic",
+        "title": "Decide which marks exist and how neighbours share a bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/marks.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/marks.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/marks.test.ts"
+          ],
+          "expected_outputs": [
+            "marks.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-9",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "bars-column",
+            "bar-preview",
+            "bar-shortcuts",
+            "outline-client"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 in .pan/drafts/PAN-7204.md exactly. Pure functions only: buildMarks, groupMarks, barsInRange, neighbourMark."
+        },
+        "items": [
+          {
+            "id": "marks-logic.ac1",
+            "title": "Given one typed mark among 100 agent marks in one group, groupMarks returns a group with the typed look and the typed target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marks-logic.ac2",
+            "title": "Given 10,000 marks and 80 places, groupMarks returns 80 groups and each mark is in exactly one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marks-logic.ac3",
+            "title": "Given a conversation with typed marks, neighbourMark returns typed marks only, and without any typed mark it returns the neighbouring mark of any kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marks-logic.ac4",
+            "title": "Given a system message, buildMarks returns no mark; given a bookmark on an assistant message, it returns a bookmark mark at that message's place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "marks-logic.ac5",
+            "title": "Given a bookmark with no time and no loaded message, buildMarks returns no mark for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "visible-range",
+        "title": "Publish the part on screen without a render",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/visibleRange.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/visibleRange.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/visibleRange.test.ts src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-9 in .pan/drafts/PAN-7204.md exactly. A small external store that the timeline writes at most once for each frame."
+        },
+        "items": [
+          {
+            "id": "visible-range.ac1",
+            "title": "Given the same range twice, the store sends one notification",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "visible-range.ac2",
+            "title": "Given several scroll events in one animation frame, the timeline updates the store once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bars-column",
+        "title": "Show the column of bars",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBars.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/messageBars.module.css",
+            "src/dashboard/frontend/src/components/chat/messageBars/useBarsFit.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/types.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/MessageBars.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/MessageBars.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MessageBars.test.tsx passes, with the render count case",
+            "MessagesTimeline.tsx stays under 1000 lines"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-12",
+            "FR-14",
+            "NFR-1",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-10 in .pan/drafts/PAN-7204.md exactly. Follow the looks in D-8 and the pan-style-guide skill. Build it from loaded rows and bookmarks; the outline is connected in outline-client."
+        },
+        "items": [
+          {
+            "id": "bars-column.ac1",
+            "title": "Given fewer than 3 marks, a timeline narrower than 848 px, one lower than 240 px or the phone app, the column renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-column.ac2",
+            "title": "Given typed, agent, handoff and compaction marks, the bars display the four line looks of D-8, and an agent bar's accessible name contains the sender",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-column.ac3",
+            "title": "Given 50 changes of the visible range, a probe timeline row renders no further time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-column.ac4",
+            "title": "Up, Down, Home and End move focus between bars, and Enter sends one jump while focus stays on the bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bars-column.ac5",
+            "title": "Given a bookmark added while the column is open, its bar shows in the bookmark colour without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outline-client",
+        "title": "Fill the column from the outline",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/useConversationOutline.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBars.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/useConversationOutline.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/useConversationOutline.test.tsx src/components/chat/messageBars/__tests__/MessageBars.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "traces": [
+            "FR-13",
+            "FR-14",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-11 in .pan/drafts/PAN-7204.md exactly. One read for each transcript, and one more only after a gap."
+        },
+        "items": [
+          {
+            "id": "outline-client.ac1",
+            "title": "Given an open conversation and 100 new messages, the browser sends one outline request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-client.ac2",
+            "title": "Given a gap after a reconnect, the browser sends one request with after set and preserves the rows it had",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-client.ac3",
+            "title": "Given a 404, the column shows marks from the loaded rows and displays no error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-client.ac4",
+            "title": "Given agentId, the request goes to the agents outline path when the panel opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bar-preview",
+        "title": "Show the message, its sender and its answer beside a bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/BarPreview.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/useTurnReply.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBars.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/BarPreview.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/BarPreview.test.tsx"
+          ],
+          "expected_outputs": [
+            "BarPreview.test.tsx passes with fake timers"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-12 in .pan/drafts/PAN-7204.md exactly. Use vi.useFakeTimers() for the 200 ms delay."
+        },
+        "items": [
+          {
+            "id": "bar-preview.ac1",
+            "title": "Given an agent message, the preview shows From and the sender's name, or From another agent when no name is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-preview.ac2",
+            "title": "Given a turn that is not loaded, the preview sends one bounded read after 200 ms and then shows the last answer of that turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-preview.ac3",
+            "title": "Given a pointer that leaves within 200 ms, no request is sent and the preview closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-preview.ac4",
+            "title": "While its jump loads, the preview shows Loading earlier messages…, and after a failed jump it shows that the message was not found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bar-shortcuts",
+        "title": "Go to the previous and next message from the message box",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messageBars/MessageBarShortcuts.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/MessageBarShortcuts.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/MessageBarShortcuts.test.tsx"
+          ],
+          "expected_outputs": [
+            "MessageBarShortcuts.test.tsx passes"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-13 in .pan/drafts/PAN-7204.md exactly. Register Ctrl+Alt+K and Ctrl+Alt+J through the shortcut registry."
+        },
+        "items": [
+          {
+            "id": "bar-shortcuts.ac1",
+            "title": "Given focus in the message box, Ctrl+Alt+K opens the jump to the previous message and focus stays in the message box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-shortcuts.ac2",
+            "title": "Given two open panels, only the active panel receives the shortcut",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-shortcuts.ac3",
+            "title": "The shortcut list contains Previous message and Next message when a conversation is open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "long-conversation-guard",
+        "title": "Guard the outline's cost on a long conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/overdeck/long-conversation-visits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/long-conversation-visits.test.ts"
+          ],
+          "expected_outputs": [
+            "the guard passes with the new outline case"
+          ],
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-14 in .pan/drafts/PAN-7204.md exactly. Use the file's counted rows; no timing."
+        },
+        "items": [
+          {
+            "id": "long-conversation-guard.ac1",
+            "title": "Given one new message, an outline read with after returns after the same number of row reads at 2,000 and at 20,000 messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "long-conversation-guard.ac2",
+            "title": "Given one new message, withMessageKinds passes with reads of that message only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outline-claude-index",
+        "title": "List the whole of a large Claude conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-outline.ts",
+            "src/lib/overdeck/__tests__/conversation-outline.test.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/useConversationOutline.ts",
+            "src/dashboard/frontend/src/components/chat/messageBars/__tests__/useConversationOutline.test.tsx",
+            "tests/unit/lib/overdeck/long-conversation-visits.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-outline.test.ts tests/unit/lib/overdeck/long-conversation-visits.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messageBars/__tests__/useConversationOutline.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "traces": [
+            "FR-13",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-17 in .pan/drafts/PAN-7204.md exactly. Run the checkpoint first: this item needs the transcript_outline store of PAN-7161 on origin/main. If it is missing after all other items are done, ask with pan ask and wait. Do not build a second index."
+        },
+        "items": [
+          {
+            "id": "outline-claude-index.ac1",
+            "title": "Given a Claude conversation over 16 Mi characters, the outline returns its first message with complete true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-claude-index.ac2",
+            "title": "Given the same conversation read from both sources, the outline returns equal rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-claude-index.ac3",
+            "title": "While the index is being built, the outline returns the rows in memory with complete false, and the browser closes its repeated asks when complete is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outline-claude-index.ac4",
+            "title": "Given one new message, the guard passes with no read of an older index row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-tests",
+        "title": "Prove the column in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7204-message-bars.spec.ts",
+            "src/dashboard/frontend/tests/pan-7204-message-bars-perf.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7204-message-bars.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "the CI spec passes",
+            "screenshots exist for both themes in light and dark"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-12",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-15 in .pan/drafts/PAN-7204.md exactly. Use the isolated-dashboard fixture and its own browser profile. Run the timing spec on main and on the branch and record both numbers in the PR."
+        },
+        "items": [
+          {
+            "id": "browser-tests.ac1",
+            "title": "The CI spec passes for a mixed conversation, an agent-only panel, a jump into an unloaded part, a bookmark added while open and a width of 800 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-tests.ac2",
+            "title": "The spec records that the text's left edge is equal before and after a new message, and that 20 new messages send no outline request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-tests.ac3",
+            "title": "The spec saves screenshots in light and dark for Broadsheet and Ledger when MESSAGE_BARS_SCREENSHOT_DIR is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-tests.ac4",
+            "title": "The timing spec fails when a task over 50 ms occurs while scrolling 20,000 messages, and its first line contains the playwright-ci exclude marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the message bars and their keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:10:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7204.md",
+            "images/dashboard/conversation-message-bars-light.png",
+            "images/dashboard/conversation-message-bars-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-9",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-16 in .pan/drafts/PAN-7204.md exactly. Take the two images from the browser spec's Broadsheet screenshots."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx contains a Message bars section that describes the three strengths, the preview, when the column is hidden and how old messages are guessed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/keyboard-shortcuts.mdx contains rows for Ctrl+Alt+K and Ctrl+Alt+J with their macOS keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md covers kind and senderName, the origin records, both outline routes and jump=1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7204.md contains one bullet under New",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "message-preview",
+        "to": "origin-store",
+        "type": "blocks"
+      },
+      {
+        "from": "message-preview",
+        "to": "marks-logic",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-store",
+        "to": "origin-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "delivery-target-split",
+        "to": "origin-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-store",
+        "to": "kind-on-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "kind-on-wire",
+        "to": "outline-route",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-route",
+        "to": "long-conversation-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "kind-on-wire",
+        "to": "jump-paging",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-route",
+        "to": "jump-paging",
+        "type": "blocks"
+      },
+      {
+        "from": "jump-paging",
+        "to": "timeline-jump",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-jump",
+        "to": "visible-range",
+        "type": "blocks"
+      },
+      {
+        "from": "marks-logic",
+        "to": "bars-column",
+        "type": "blocks"
+      },
+      {
+        "from": "visible-range",
+        "to": "bars-column",
+        "type": "blocks"
+      },
+      {
+        "from": "bars-column",
+        "to": "outline-client",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-route",
+        "to": "outline-client",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-client",
+        "to": "bar-preview",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-client",
+        "to": "bar-shortcuts",
+        "type": "blocks"
+      },
+      {
+        "from": "outline-client",
+        "to": "outline-claude-index",
+        "type": "blocks"
+      },
+      {
+        "from": "long-conversation-guard",
+        "to": "outline-claude-index",
+        "type": "blocks"
+      },
+      {
+        "from": "bar-preview",
+        "to": "browser-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "bar-shortcuts",
+        "to": "browser-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-recording",
+        "to": "browser-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-tests",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
