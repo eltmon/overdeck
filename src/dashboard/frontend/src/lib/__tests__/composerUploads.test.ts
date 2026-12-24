@@ -57,3 +57,48 @@ describe('upload state in the store', () => {
     expect(card('c.txt')).toMatchObject({ error: 'The server answered 500', retryable: true, upload: null });
   });
 });
+
+describe('removing a card', () => {
+  const remove = (name: string) => useComposerStore.getState().removeAttachment(CONV, card(name).id);
+
+  it('aborts the running request and writes no error', async () => {
+    add('a.txt', 'b.txt');
+    const updateAttachment = vi.spyOn(useComposerStore.getState(), 'updateAttachment');
+    remove('a.txt');
+    await tick();
+    expect(xhrs()[0]!.aborted).toBe(true);
+    expect(xhrs()[1]!.aborted).toBe(false);
+    expect(updateAttachment).not.toHaveBeenCalled();
+    expect(getConversationAttachments(CONV).map((attachment) => attachment.file.name)).toEqual(['b.txt']);
+  });
+
+  it('sends the queued upload when a running card is removed', async () => {
+    add('a.txt', 'b.txt', 'c.txt', 'd.txt');
+    expect(xhrs()).toHaveLength(3);
+    remove('b.txt');
+    await tick();
+    expect(xhrs()).toHaveLength(4);
+    expect(xhrs()[3]!.body?.get('filename')).toBe('d.txt');
+  });
+
+  it('never sends a request for a queued card', async () => {
+    add('a.txt', 'b.txt', 'c.txt', 'd.txt');
+    remove('d.txt');
+    for (const xhr of xhrs()) xhr.respond(200, '{"path":"/tmp/x"}');
+    await tick();
+    expect(xhrs()).toHaveLength(3);
+  });
+
+  it('deletes the stored file when the upload succeeds in the same tick', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    add('a.txt');
+    xhrs()[0]!.respond(200, '{"path":"/tmp/a.txt"}');
+    remove('a.txt');
+    await tick();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/conversations/${CONV}/delete-image`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ path: '/tmp/a.txt' }),
+    }));
+    expect(getConversationAttachments(CONV)).toEqual([]);
+  });
+});

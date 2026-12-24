@@ -1089,16 +1089,12 @@ describe('ComposerFooter attachments', () => {
 
   it('blocks send while image uploads are still in progress', async () => {
     const fetchMock = vi.mocked(fetch);
-    let resolveUpload: ((response: Response) => void) | null = null;
-    fetchMock.mockImplementation((input) => {
+    let uploadSignal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation((input, init) => {
       const url = String(input);
       if (url.includes('/upload-image')) {
-        return new Promise<Response>((resolve) => {
-          resolveUpload = resolve;
-        });
-      }
-      if (url.includes('/delete-image')) {
-        return Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        uploadSignal = init?.signal;
+        return new Promise<Response>(() => {});
       }
       if (url.includes('/message')) {
         return Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -1139,21 +1135,10 @@ describe('ComposerFooter attachments', () => {
     );
     expect(onSend).not.toHaveBeenCalled();
 
+    expect(uploadSignal?.aborted).toBe(false);
     fireEvent.click(screen.getByTitle('Remove slow.png'));
-    resolveUpload?.(new Response(JSON.stringify({ path: '/tmp/overdeck-paste-uploaded.png' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/conversations/test-conv/delete-image',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ path: '/tmp/overdeck-paste-uploaded.png' }),
-        }),
-      );
-    });
+    expect(uploadSignal?.aborted).toBe(true);
+    expect(screen.queryByText('slow.png')).not.toBeInTheDocument();
   });
 
   it('only enqueues one image when Chromium surfaces it in both .files and .items', async () => {

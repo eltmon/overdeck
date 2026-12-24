@@ -71,14 +71,13 @@ export function isUploadPending(attachment: Pick<PendingAttachment, 'serverPath'
 interface UploadJob {
   attachment: PendingAttachment;
   onChange: OnChange;
+  /** Aborted when the card is removed. */
+  controller: AbortController;
 }
 
 const MAX_CONCURRENT_UPLOADS = 3;
-let activeUploads = 0;
-const uploadQueue: UploadJob[] = [];
-/** Ids of attachments removed while their upload was still in flight — their server
- *  upload must be deleted as an orphan once it completes. */
-const removedAttachmentIds = new Set<string>();
+const queue: UploadJob[] = [];
+const running = new Set<UploadJob>();
 
 /** HTTP answers that refuse the file itself: sending it again gives the same answer. */
 const FILE_REFUSED_STATUSES: ReadonlySet<number | undefined> = new Set([400, 413, 415]);
@@ -89,7 +88,7 @@ function isRetryable(err: unknown): boolean {
 }
 
 /** One attempt; the store hears of progress only when the whole percentage changes. */
-function runAttempt({ attachment, onChange }: UploadJob, phase: UploadState['phase']): Promise<string> {
+function runAttempt({ attachment, onChange, controller }: UploadJob, phase: UploadState['phase']): Promise<string> {
   let shown: number | null = null;
   const show = (percent: number | null) => {
     shown = percent;
@@ -97,63 +96,55 @@ function runAttempt({ attachment, onChange }: UploadJob, phase: UploadState['pha
   };
   show(null);
   return uploadAttachmentOnce(attachment.conversationName, attachment.file, attachment.kind, {
-    signal: new AbortController().signal,
+    signal: controller.signal,
     onProgress: (percent) => { if (percent !== shown) show(percent); },
   });
 }
 
+async function runJob(job: UploadJob): Promise<void> {
+  const { attachment, onChange, controller: { signal } } = job;
+  try {
+    const serverPath = await runAttempt(job, 'uploading');
+    // Removed in the instant the upload finished: the stored file is an orphan.
+    if (signal.aborted) deleteUpload(attachment.conversationName, serverPath);
+    else onChange(attachment, { serverPath, error: null, upload: null });
+  } catch (err) {
+    if (signal.aborted) return;
+    const error = err instanceof Error ? err.message : 'Failed to upload attachment';
+    onChange(attachment, { error, retryable: isRetryable(err), upload: null });
+  }
+}
+
 function pumpUploads(): void {
-  while (activeUploads < MAX_CONCURRENT_UPLOADS && uploadQueue.length > 0) {
-    const job = uploadQueue.shift()!;
-    const { attachment, onChange } = job;
-    activeUploads++;
-    void runAttempt(job, 'uploading').then(
-      (serverPath) => {
-        activeUploads--;
-        try {
-          if (removedAttachmentIds.has(attachment.id)) {
-            removedAttachmentIds.delete(attachment.id);
-            deleteUpload(attachment.conversationName, serverPath);
-          } else {
-            onChange(attachment, { serverPath, error: null, upload: null });
-          }
-        } finally {
-          pumpUploads();
-        }
-      },
-      (err: unknown) => {
-        activeUploads--;
-        try {
-          if (removedAttachmentIds.has(attachment.id)) {
-            removedAttachmentIds.delete(attachment.id);
-            return;
-          }
-          const error = err instanceof Error ? err.message : 'Failed to upload attachment';
-          onChange(attachment, { error, retryable: isRetryable(err), upload: null });
-        } finally {
-          pumpUploads();
-        }
-      },
-    );
+  while (running.size < MAX_CONCURRENT_UPLOADS && queue.length > 0) {
+    const job = queue.shift()!;
+    running.add(job);
+    void runJob(job).finally(() => {
+      running.delete(job);
+      pumpUploads();
+    });
   }
 }
 
 /** Queue attachments for upload; `onChange` receives every state change. */
 export function enqueueUploads(attachments: PendingAttachment[], onChange: OnChange): void {
-  uploadQueue.push(...attachments.map((attachment) => ({ attachment, onChange })));
+  queue.push(...attachments.map((attachment) => ({ attachment, onChange, controller: new AbortController() })));
   pumpUploads();
 }
 
-/** The card was removed: drop it from the queue, or discard its result when it arrives. */
+/** The card was removed: drop it from the queue, or abort its running request. */
 export function cancelUpload(id: string): void {
-  const queueIdx = uploadQueue.findIndex((queued) => queued.attachment.id === id);
-  if (queueIdx >= 0) uploadQueue.splice(queueIdx, 1);
-  else removedAttachmentIds.add(id);
+  const index = queue.findIndex((job) => job.attachment.id === id);
+  if (index >= 0) {
+    queue.splice(index, 1);
+    return;
+  }
+  for (const job of running) if (job.attachment.id === id) job.controller.abort();
 }
 
 /** Test-only: the queue is a process singleton, so its state would bleed across tests. */
 export function resetUploads(): void {
-  uploadQueue.length = 0;
-  activeUploads = 0;
-  removedAttachmentIds.clear();
+  queue.length = 0;
+  for (const job of running) job.controller.abort();
+  running.clear();
 }
