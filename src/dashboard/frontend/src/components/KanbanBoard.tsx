@@ -12,7 +12,6 @@ import { Tag } from 'lucide-react';
 import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
-import { XBriefDialog } from './xbrief/XBriefDialog';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { getIssueWorkAgentMap } from '../lib/workAgents';
@@ -124,7 +123,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     onPlanDialogChange?.(planDialogIssue?.identifier ?? null);
   }, [planDialogIssue, onPlanDialogChange]);
   const [tasksDialogIssue, setTasksDialogIssue] = useState<Issue | null>(null); // Tasks viewer
-  const [xbriefDialogIssue, setXbriefDialogIssue] = useState<Issue | null>(null); // xBRIEF viewer
   const [cycleFilter, setCycleFilter] = useState<CycleFilter>('current'); // Default to current cycle
   const [includeCompleted, setIncludeCompleted] = useState(false);
   // PAN-2908 C-BOARD: the Done column collapses to the cycle's recent N
@@ -182,6 +180,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   } = useDragDrop(issues);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const openIssue = useDashboardStore((state) => state.openIssue);
+  const openXbriefViewer = useDashboardStore((state) => state.openXbriefViewer);
   // PAN-1048 — derive specialist-role agents (review / test / ship) from the
   // unified agent list. Replaces the retired specialistsByName projection.
   const specialists = useMemo(
@@ -779,7 +778,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                     onOpenIssue={openIssue}
                     onPlan={openPlanDialog}
                     onViewTasks={setTasksDialogIssue}
-                    onViewXBrief={setXbriefDialogIssue}
+                    onViewXBrief={(issue) => openXbriefViewer(issue.identifier)}
                     collapsedFeatures={collapsedFeatures}
                     onToggleFeature={toggleFeature}
                     bulkSelectedIds={bulkSelection.selectedIds}
@@ -857,14 +856,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         <TasksDialog
           issue={tasksDialogIssue}
           onClose={() => setTasksDialogIssue(null)}
-        />
-      )}
-
-      {/* xBRIEF Dialog - view plan for issue */}
-      {xbriefDialogIssue && (
-        <XBriefDialog
-          issueId={xbriefDialogIssue.identifier}
-          onClose={() => setXbriefDialogIssue(null)}
         />
       )}
 

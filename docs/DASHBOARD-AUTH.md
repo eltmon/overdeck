@@ -659,20 +659,23 @@ credentials, or revoke a device other than the caller's own (D-11). A device or
 token credential gets 403 on those operations, even with `admin`.
 
 A Bearer-borne access token skips the CSRF check in
-`rejectUnsafeDashboardMutationRequest`, and a non-GET request carrying
-`Authorization: Bearer odk_…` with no `Origin` and no `Referer` passes origin
-validation (FR-9). A browser cannot attach an `Authorization` header to a
-cross-site request without a CORS preflight the server does not grant. Device
+`rejectUnsafeDashboardMutationRequest`, and a non-GET request with no `Origin`
+and no `Referer` passes origin validation when it carries
+`Authorization: Bearer odk_…` (FR-9) or a valid internal token in
+`x-overdeck-internal-token` (PAN-6087). A browser cannot attach either header to
+a cross-site request without a CORS preflight the server does not grant. Device
 and root-session requests keep both checks.
 
 A route that calls `validateOrigin(request)` directly (for example the
-`/api/conversations/:name/move`, `clear-fork-state`, `pull-requests`,
-`triage` and `schedules` routes) does not exempt the internal token. A CLI
-verb that writes to such a route sends `Origin: getDashboardApiUrl()`, as
-`plan-finalize.ts` and `lane.ts` do. Without it the route answers 403
-`Missing origin` (PAN-5610). Routes behind
-`rejectUnsafeDashboardMutationRequest` or `crossSiteWriteRefusal` accept the
-internal token instead, which `callDashboard` sends.
+`/api/conversations/:name/archive`, `unarchive`, `pane-choice`, `move` and
+`schedules` routes) accepts the internal token that `callDashboard` sends, so a
+CLI verb that uses it needs no `Origin` (PAN-6087). The token never overrides a
+header that is present: a write with an untrusted `Origin`, or with no `Origin`
+and an untrusted `Referer`, is still 403. A CLI verb that uses raw `fetch`
+without a credential still needs one of the two, usually
+`Origin: getDashboardApiUrl()`; without it the route answers 403
+`Missing origin`. The origin check is not authentication: authentication and
+scope checks run separately.
 
 ## Session mint
 
@@ -1190,7 +1193,8 @@ again. `DELETE …/team/dashboard-access/:tokenId` revokes at once (actor
 
 **Audit log.** `${OVERDECK_HOME}/logs/team-audit.jsonl`, written only through
 `appendTeamAudit` (`src/lib/teams/team-audit.ts`): append-only, one line per
-event, `seq` strictly increasing, no rotation, never rewritten. A line is
+event, `seq` strictly increasing, no rotation (the hourly log rotation,
+`src/lib/cloister/log-rotation.ts`, leaves it out), never rewritten. A line is
 `{ v: 1, seq, at, requestId?, actor, action, method?, path?, projectKey,
 issueId?, agentId?, tokenId?, outcome, status?, reason? }` with `outcome`
 `pending`, `allowed`, `denied` or `failed`. It never holds a token, a pairing

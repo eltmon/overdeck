@@ -24,6 +24,7 @@
  */
 import { Component, useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../lib/needsYouPush';
 import { Bot, ChevronDown, MessageCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
@@ -633,10 +634,13 @@ function RestartRecoveryDialogHostInner() {
   const open = useRestartRecoveryDialogStore((s) => s.open);
   const openDialog = useRestartRecoveryDialogStore((s) => s.openDialog);
   const closeDialog = useRestartRecoveryDialogStore((s) => s.close);
+  const polling = useNeedsYouPolling();
   const { data: raw } = useQuery({
     queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY,
     queryFn: ({ signal }) => fetchBackendRestartRecovery(signal),
-    refetchInterval: 5000,
+    ...polling,
+    // The open dialog shows the memory that is free now, which is not pushed.
+    refetchInterval: open ? 5000 : polling.refetchInterval,
     retry: false,
   });
   const data = usableSnapshot(raw);

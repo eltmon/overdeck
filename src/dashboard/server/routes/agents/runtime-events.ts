@@ -64,6 +64,7 @@ export function emitAgentRuntimeEvent(id: string, body: Record<string, unknown>,
     if (body['kind'] === 'ask_user_question_blocked') {
       const { wakeNeedsYouPush } = yield* Effect.promise(() => import('../../services/needs-you-push-service.js'));
       wakeNeedsYouPush(`auq-hook:${id}`);
+      (yield* Effect.promise(() => import('../../services/needs-you-state.js'))).wakeNeedsYouWatch();
       return { ok: true as const, emitted: false };
     }
 

@@ -21,7 +21,7 @@
 # xhigh/max), a fixed string agy prints, not Overdeck's resolved reasoning
 # effort (PAN-6468 D2).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 # Excluded entirely: the canonical enum definition, and the per-model/
 # per-harness CAPABILITY DATA files (backend, not UI) whose 'low'..'max'

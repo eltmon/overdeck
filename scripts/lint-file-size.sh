@@ -20,7 +20,7 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 MODE=tree
 AT_REF=""
@@ -55,7 +55,8 @@ read_allowlist() {
   if [[ "$MODE" == "at" ]]; then
     git show "$AT_REF:$ALLOWLIST"
   else
-    cat "$ALLOWLIST"
+    # The shell reads the file itself; this needs no program.
+    printf '%s\n' "$(< "$ALLOWLIST")"
   fi
 }
 
@@ -167,15 +168,19 @@ else
       ! -path '*/__tests__/*' ! -path '*/node_modules/*' ! -path '*/dist/*' \
       | sort
   }
-  # Every path starts with src/, so the sed drops only the "total" rows of wc.
-  line_counts() { file_list | tr '\n' '\0' | xargs -0 -r wc -l | sed -nE 's|^ *([0-9]+) (src/.*)$|\1 \2|p'; }
+  line_counts() {
+    local files=()
+    mapfile -t files < <(file_list)
+    (( ${#files[@]} == 0 )) || wc -l -- "${files[@]}"
+  }
 fi
 
 rows=$(line_counts)
 
 fail=0
 while read -r n f; do
-  [[ -z "$f" ]] && continue
+  # Every path starts with src/; the other row is the "total" of wc.
+  [[ "$f" == src/* ]] || continue
   if (( n <= CEILING )); then
     continue
   fi

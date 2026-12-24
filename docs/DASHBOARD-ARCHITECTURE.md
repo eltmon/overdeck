@@ -1479,7 +1479,15 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
-- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only for what a desktop notification needs (`conversations/pending-input`, `mcp-oauth/approvals`, and `notifications/pause` every 60 s) and for reachability. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
+- **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. Nothing is compressed per request, and API answers never are: Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164).
+- **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
+  - **Server.** `services/needs-you-state.ts` checks the nine sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
+  - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
+  - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
+  - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
+  - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. The feeds poll their own routes every 5 s, as before, while the stream is down, after a failed read, and against an older server without the route. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
+  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NeedsYouSync`, and an entry in `ROOT_FEEDS` (`routes/needs-you.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
+- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
 - **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
@@ -2907,7 +2915,7 @@ held-only row has an **Open conversation** button that navigates to
 button, because there is no dialog to reopen.
 
 **Needs you lists MCP sign-ins (PAN-4946).** `useDecisions.ts` polls
-`GET /api/mcp-oauth/approvals` every 5 s (`fetchMcpSignInApprovals`,
+`GET /api/mcp-oauth/approvals` every 5 s while the server does not push it (`fetchMcpSignInApprovals`,
 `src/components/Settings/anywhere/anywhereApi.ts`), but only when
 `GET /api/anywhere/status` reports `viewer.kind` of `root-session` or
 `internal-token` — a paired device or another machine never requests the
@@ -4428,7 +4436,7 @@ still sees it.
 | `deckNavigation.tsx` | `DeckTarget`, `DeckNavigationProvider` and `useDeckNavigation()` (`openInDeck`, `selectProject`), the pure `deckNavigationActions` rules, and `TestDeckNavigationProvider` for tests. |
 | `useDeckProjects.ts` | The `['command-deck-projects']` query (one key for every reader, 30 s) merged with the session-tree bulk query (`sessionTreesQueryKey`). It reuses the previous merge per project, so untouched projects and features keep object identity. |
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
-| `useContainerStats.ts` | Reads the `['resources']` query (30 s, shared with the Resources page), only while some issue reports containers and the tab is visible, and returns the stats by container name. |
+| `useContainerStats.ts` | Reads `GET /api/resources?view=containers` every 30 s under its own key `['resources', 'containers']`, only while some issue reports containers and the tab is visible, and returns the stats by container name. |
 | `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?)`: the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
@@ -6686,11 +6694,27 @@ project root answers `409 EDIT_WORKSPACE_REQUIRED`.
 **Plan viewer (PAN-6949, PAN-7058).** The document viewer in
 `src/dashboard/frontend/src/components/xbrief/document/` takes a parsed xBRIEF
 document and callbacks and does no file I/O. `packages/xbrief` bundles it for
-`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root,
-so its palette stays its own in both color modes. Its layout uses container
-queries, because a pane is narrower than the window. Parsing, validation and
+`npx @overdeck/xbrief`; in the dashboard `PlanFrame.tsx` gives it a shadow root.
+Its layout uses container queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
 
+- **Theme (PAN-7198):** in the dashboard the viewer follows the theme and mode in
+  use. `style.css` names its variables `--x-*`, because the dashboard's own
+  variables inherit into the shadow root, and each color literal is the fallback
+  of such a name. `dashboard-theme.css`, which only `PlanFrame` loads, maps the
+  names to dashboard variables. The fixed palette is for the standalone viewer
+  only. A new color needs both: a fallback in `style.css` and a row in
+  `dashboard-theme.css`.
+- **Props that only the dashboard passes:** `statuses`, `criticalPath`, `rich`
+  (Markdown and links, `planRichText.tsx`), `inspection`, `follow` (show a new
+  document in place) and `keepsDraft`. Each is optional and does nothing when it
+  is absent, so the standalone viewer stays inert: no links, images or requests.
+- **An issue's plan:** `IssuePlanPanel` and `XBriefFullscreen` read
+  `GET /api/workspaces/:issueId/plan?source=file` and share `IssuePlanDocument`
+  and one draft per issue (`issueDraftKey`). See [XBRIEF.md](XBRIEF.md#dashboard-viewer).
+- **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
+  the brief or handoff document of the issue's newest conversation. A brief reads
+  like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with

@@ -4,7 +4,7 @@
 # deletion door (src/lib/agents/state-dir-removal.ts). Direct rm/rmSync/rmdir
 # calls can destroy JSONL transcripts, so new cleanup must use that door.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 collect_candidates() {
   find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' \) \

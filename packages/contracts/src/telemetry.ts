@@ -450,6 +450,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/memory/session/start",
   "/api/memory/turn",
   "/api/needs-you",
+  "/api/needs-you/feeds",
   "/api/notifications/pause",
   "/api/orders",
   "/api/orders/:id",

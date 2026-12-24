@@ -494,7 +494,7 @@ export function listConversations(options?: { limit?: number; offset?: number })
 export function listIssueConversations(issueId: string): LegacyConversation[] {
   const rows = overdeckDb()
     .prepare(`${LEGACY_CONVERSATION_SELECT}
-      WHERE UPPER(c.issue_id) = ?
+      WHERE c.issue_id IN (SELECT issue_id FROM conversations WHERE UPPER(issue_id) = ?) -- PAN-7176: both sides use the index
         AND c.archived_at IS NULL
         AND c.name NOT LIKE 'agent-%'
         AND c.name NOT LIKE 'planning-%'

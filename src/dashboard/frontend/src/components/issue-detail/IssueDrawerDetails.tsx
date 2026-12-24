@@ -15,7 +15,7 @@ import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 import type { Agent } from '../../types';
 import { cn } from '../../lib/utils';
 import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
-import { PHASES, phaseLabel, type Phase, type PhaseStepState } from '../../lib/simple/phases';
+import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
@@ -63,7 +63,7 @@ export interface IssueDrawerDetailsProps {
 const HEADING_CLASS = 'mb-[8px] text-[13px] font-semibold text-foreground';
 const OPEN_BUTTON_CLASS = 'text-[12px] text-primary-ink hover:underline';
 
-function noAgentOutcome(phase: Phase, state: PhaseStepState): string {
+function noAgentOutcome(phase: Phase, state: PhaseStepState, skippedReason: string): string {
   if (phase === 'done') {
     if (state === 'done') return 'Closed out';
     if (state === 'current') return 'Merged. Close-out pending.';
@@ -74,6 +74,7 @@ function noAgentOutcome(phase: Phase, state: PhaseStepState): string {
     case 'current': return 'Next';
     case 'attention': return 'Needs a look';
     case 'pending': return 'Not started';
+    case 'skipped': return `Skipped. ${skippedReason}`;
   }
 }
 
@@ -101,9 +102,10 @@ function pickPhasePane(panes: readonly BackendPane[], phase: Phase): BackendPane
   return candidates.find((pane) => presenceForPaneState(pane.state) === 'active') ?? candidates[0];
 }
 
-function PipelineStepRow({ phase, state, agent, pane, now, cost, onOpenAgentConversation }: {
+function PipelineStepRow({ phase, state, skippedReason, agent, pane, now, cost, onOpenAgentConversation }: {
   phase: Phase;
   state: PhaseStepState;
+  skippedReason: string;
   agent: Agent | undefined;
   pane: BackendPane | undefined;
   now: Date;
@@ -115,7 +117,7 @@ function PipelineStepRow({ phase, state, agent, pane, now, cost, onOpenAgentConv
   const paneIsLive = pane !== undefined && presenceForPaneState(pane.state) === 'active';
   let outcomeText: string;
   if (!agent && !pane) {
-    outcomeText = noAgentOutcome(phase, state);
+    outcomeText = noAgentOutcome(phase, state, skippedReason);
   } else if (agent?.paused === true) {
     outcomeText = 'Paused';
   } else if (agent && !isEndedAgent(agent)) {
@@ -244,6 +246,7 @@ export function IssueDrawerDetails({
                     key={phase}
                     phase={phase}
                     state={rail[phase]}
+                    skippedReason={planSkippedReason(derived?.plan)}
                     agent={agent}
                     pane={pickPhasePane(panes, phase)}
                     now={now}

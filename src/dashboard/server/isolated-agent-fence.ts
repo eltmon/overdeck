@@ -292,6 +292,7 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
   '/api/machines/needs-you',
   '/api/fleet/needs-you',
   '/api/needs-you',
+  '/api/needs-you/feeds',
   '/api/push/history',
   '/api/agent-requests',
   // PAN-6231: the domain-event SSE stream. It needs only read:events (every agent token has it) and

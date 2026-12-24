@@ -25,8 +25,14 @@ function distEntryComplete(entryPath: string): boolean {
 }
 
 export default function setup() {
-  const overdeckTestRoot = mkdtempSync(join(tmpdir(), 'pan-test-root-'));
+  const overdeckTestRoot = mkdtempSync(join(tmpdir(), 'pt-'));
   process.env.OVERDECK_TEST_HOME_ROOT = overdeckTestRoot;
+  // PAN-7192: `os.tmpdir()` of every test is this folder, so what a test forgets
+  // to remove goes away with the run. Not a folder inside it: the test homes
+  // must stay under tmpdir(), where telemetry knows a home as temporary. Its name
+  // is short because it is part of every path a test makes, and a unix socket path
+  // has at most 107 characters (100 for a Prime Agent).
+  process.env.TMPDIR = overdeckTestRoot;
 
   if (!existsSync(CONTRACTS_DIST)) {
     console.log('[global-setup] packages/contracts/dist/index.mjs missing — building contracts...');

@@ -16,13 +16,16 @@ GATE_FILES=(
 )
 
 failed=0
+# One grep for all files; each file is searched alone only when it finds something.
+status=0
+grep -qi 'coderabbit' -- "${GATE_FILES[@]}" 2>/dev/null || status=$?
 for file in "${GATE_FILES[@]}"; do
   if [[ ! -f "$file" ]]; then
     echo "✗ merge-gate file missing: $file" >&2
     failed=1
     continue
   fi
-  if grep -qi 'coderabbit' "$file"; then
+  if (( status != 1 )) && grep -qi 'coderabbit' "$file"; then
     echo "✗ merge-gate file must not reference CodeRabbit: $file" >&2
     failed=1
   fi
