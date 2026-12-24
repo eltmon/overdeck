@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  mockAssessReviewConvergence,
+  mockTellFlywheel,
   mockMessageAgent,
   mockResolveProjectFromIssue,
   mockGetPrFacts,
@@ -13,6 +15,8 @@ const {
   mockResolveIssueFeedbackTarget,
   mockSurfaceIssueFeedbackNeedsYou,
 } = vi.hoisted(() => ({
+  mockAssessReviewConvergence: vi.fn((): { converging: boolean; repeated: Array<{ heading: string; runId: string }> } => ({ converging: true, repeated: [] })),
+  mockTellFlywheel: vi.fn(async () => {}),
   mockMessageAgent: vi.fn(),
   mockResolveProjectFromIssue: vi.fn(),
   mockGetPrFacts: vi.fn(),
@@ -56,10 +60,13 @@ vi.mock('../../../../src/lib/cloister/pr-facts.js', () => ({
   getPrFacts: mockGetPrFacts,
 }));
 
-// PAN-3917: convergence is read from the round artifacts; no rounds on disk in
-// these fixtures means "converging", which is the pre-cut default.
+// The comparison of the rounds has its own tests (review-rounds.test.ts); here only its answer matters.
 vi.mock('../../../../src/lib/cloister/review-rounds.js', () => ({
-  assessReviewConvergence: () => ({ converging: true, counts: [], series: '' }),
+  assessReviewConvergence: mockAssessReviewConvergence,
+}));
+
+vi.mock('../../../../src/lib/cloister/review-not-converging-notice.js', () => ({
+  tellFlywheelOfRepeatedBlocker: mockTellFlywheel,
 }));
 
 vi.mock('../../../../src/lib/cloister/feedback-writer.js', () => ({
@@ -142,6 +149,27 @@ describe('deliverReviewVerdictFeedback', () => {
         dedupKey: expect.stringMatching(/^review-feedback:pan-1059:[a-f0-9]{16}$/),
       },
     );
+  });
+
+  it('delivers the verdict of a loop that does not converge, with the reason, and tells the Flywheel (PAN-7298)', async () => {
+    const workspace = join(tmpdir(), `pan-review-feedback-circle-${process.pid}-${Date.now()}`);
+    await mkdir(workspace, { recursive: true });
+    const repeated = [{ heading: '[correctness] It repeats — `src/a.ts:3`', runId: 'agent-pan-1059-review-aaaaaaaa' }];
+    mockAssessReviewConvergence.mockReturnValueOnce({ converging: false, repeated });
+
+    const { deliverReviewVerdictFeedback } = await import('../../../../src/lib/cloister/review-verdict-feedback.js');
+    const { readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+    const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId: 'agent-pan-1059-review-bbbbbbbb' });
+
+    expect(result.agentMessageSent).toBe(true);
+    expect(result.undeliveredReason).toBeUndefined();
+    const note = /The same blocker came back after you were told about it: "\[correctness\] It repeats .*If you disagree with the reviewer, say why in a comment on the pull request/;
+    expect(mockMessageAgent).toHaveBeenCalledExactlyOnceWith('agent-pan-1059', expect.stringMatching(note), 'review-verdict', expect.anything());
+    expect(mockWriteFeedbackFile).toHaveBeenCalledWith(expect.objectContaining({ markdownBody: expect.stringMatching(note) }));
+    expect(mockTellFlywheel).toHaveBeenCalledExactlyOnceWith('PAN-1059', repeated, expect.stringMatching(/^review-feedback:pan-1059:/));
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspace).map((entry) => [entry.type, entry.data?.['repeatedBlockers']])).toEqual([['feedback.delivered', repeated]]);
+    expect(mockAssessReviewConvergence).toHaveBeenCalledWith(workspace, 'PAN-1059', 'agent-pan-1059-review-bbbbbbbb');
   });
 
   it('keeps one run key stable across deliveries for the same run', async () => {

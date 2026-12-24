@@ -23,6 +23,7 @@
  * A missing or unreadable journal reads as "not delivered": delivery wins
  * over deduplication.
  */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import {
@@ -37,7 +38,7 @@ import {
  */
 export type VerdictFeedbackKind = 'review' | 'uat' | 'coderabbit' | 'ci';
 
-/** How the reason starts when a review was held back for a person because its loop goes nowhere (PAN-3151). */
+/** How the reason of a review started that PAN-3151 held back. Journals from before PAN-7298 still have it. */
 export const REVIEW_NOT_CONVERGING_PREFIX = 'Review loop not converging';
 
 function isPassingVerdict(entry: PipelineJournalEntry, kind: VerdictFeedbackKind): boolean {
@@ -58,6 +59,11 @@ export function passingVerdictCount(workspacePath: string | undefined, kind: Ver
  */
 export function verdictEpisodeIdentity(identity: string, passCount: number): string {
   return passCount > 0 ? `${identity}|after-pass:${passCount}` : identity;
+}
+
+/** The key a review verdict's feedback is delivered under; `identity` is `run:<runId>`, or the head without one. */
+export function reviewFeedbackKey(issueId: string, identity: string): string {
+  return `review-feedback:${issueId.toLowerCase()}:${createHash('sha256').update(identity).digest('hex').slice(0, 16)}`;
 }
 
 /** True when the journal already records a delivery under this key. */

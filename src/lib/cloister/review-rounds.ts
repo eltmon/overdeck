@@ -1,26 +1,27 @@
 /**
  * Review rounds read from their own artifacts (PAN-3917, FR-7).
  *
- * Convergence used to be judged from `reviewCycleHistory`, an array appended to
- * the `review_status` row by a reconciler, plus a `stuckReason` written beside
- * it. Both were copies of something already on disk: every review round leaves
- * `.pan/review/<runId>/` with the four reviewer reports and a synthesis. Count
- * the blocking findings per round, in order, and the series is the history —
- * with nothing to append, reset, or repair.
+ * Every review round leaves `.pan/review/<runId>/` with its report. A loop does
+ * not converge when a blocker comes back that the author was told about in an
+ * earlier round (PAN-7298): the same category at the same file. Different
+ * blockers are progress, whatever their number, and so is a blocker whose
+ * earlier verdict never reached the author. Whether it did is read from the
+ * pipeline journal (`feedback.delivered` under the run's delivery key).
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { Effect } from 'effect';
 
 import { saveAgentState, type AgentState } from '../agents/agent-state.js';
 import { PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/types.js';
-import { countBlockingFindingsForRun, evaluateReviewConvergence } from './review-convergence.js';
+import { isSameBlocker, type BlockingFinding } from '../review-findings.js';
+import { feedbackAlreadyDelivered, reviewFeedbackKey } from './feedback-delivery-record.js';
+import { blockingFindingsForRun } from './review-convergence.js';
 
 export interface ReviewRound {
   runId: string;
-  runDir: string;
-  blockingCount: number;
+  findings: BlockingFinding[];
 }
 
 function reviewRootFor(workspacePath: string): string | null {
@@ -49,35 +50,50 @@ function listReviewRunDirs(workspacePath: string): string[] {
 }
 
 /**
- * The blocking-finding count for each completed review round, oldest first.
- * Rounds with no readable artifacts are skipped — they carry no evidence either
- * way and must not be counted as "zero findings".
+ * The blockers of each completed review round, oldest first. Rounds with no readable report are skipped:
+ * they carry no evidence either way.
  */
 function reviewCycleSeries(workspacePath: string): ReviewRound[] {
-  const rounds: ReviewRound[] = [];
-  for (const runDir of listReviewRunDirs(workspacePath)) {
-    const blockingCount = countBlockingFindingsForRun(runDir);
-    if (blockingCount === null) continue;
-    rounds.push({ runId: runDir.split('/').pop() ?? runDir, runDir, blockingCount });
-  }
-  return rounds;
+  return listReviewRunDirs(workspacePath).flatMap((runDir) => {
+    const findings = blockingFindingsForRun(runDir);
+    return findings === null ? [] : [{ runId: basename(runDir), findings }];
+  });
+}
+
+/** A blocker of the newest round that the author was told about before. */
+export interface RepeatedBlocker {
+  heading: string;
+  /** The earlier round, newest first, whose verdict reached the author. */
+  runId: string;
 }
 
 export interface ReviewConvergence {
   converging: boolean;
-  counts: number[];
-  /** `3 → 2 → 4`, for an operator-facing message. Empty when there are no rounds. */
-  series: string;
+  /** Empty while the loop converges. */
+  repeated: RepeatedBlocker[];
 }
 
-/** Is the review loop making progress, judged from the round artifacts alone? */
-export function assessReviewConvergence(workspacePath: string | undefined): ReviewConvergence {
-  const counts = workspacePath ? reviewCycleSeries(workspacePath).map((round) => round.blockingCount) : [];
-  return {
-    converging: evaluateReviewConvergence(counts) === 'converging',
-    counts,
-    series: counts.join(' → '),
-  };
+/**
+ * Is the review loop making progress? Only the rounds after the last approval are judged (PAN-4993):
+ * blockers found after one come from new code. `runId` names the round whose verdict is judged; without
+ * it, or when it left no report, that is the newest one.
+ */
+export function assessReviewConvergence(workspacePath: string | undefined, issueId: string, runId?: string): ReviewConvergence {
+  if (!workspacePath) return { converging: true, repeated: [] };
+  const all = reviewCycleSeries(workspacePath);
+  const named = runId ? all.findIndex((round) => round.runId === runId) : -1;
+  const rounds = named === -1 ? all : all.slice(0, named + 1);
+  const episode = rounds.slice(rounds.findLastIndex((round) => round.findings.length === 0) + 1);
+  const newest = episode.at(-1);
+  if (!newest || episode.length < 2) return { converging: true, repeated: [] };
+
+  const told = episode.slice(0, -1).reverse()
+    .filter((round) => feedbackAlreadyDelivered(workspacePath, reviewFeedbackKey(issueId, `run:${round.runId}`)));
+  const repeated = newest.findings.flatMap((finding) => {
+    const before = told.find((round) => round.findings.some((earlier) => isSameBlocker(earlier, finding)));
+    return before ? [{ heading: finding.heading, runId: before.runId }] : [];
+  });
+  return { converging: repeated.length === 0, repeated };
 }
 
 /**

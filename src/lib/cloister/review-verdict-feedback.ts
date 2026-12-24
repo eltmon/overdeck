@@ -11,8 +11,11 @@
  * delivery attempts consume the work agent's context window.
  * Every verdict that does not reach the agent is journaled as
  * `feedback.undelivered` with its reason (PAN-6190).
+ * A verdict is never held back (PAN-7298). When a blocker comes back that the
+ * author was told about before, the message says so, the Flywheel gets one
+ * line, and `automatic-review-hold.ts` stops the rounds Overdeck would start
+ * by itself.
  */
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,17 +27,18 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import {
-  REVIEW_NOT_CONVERGING_PREFIX,
   feedbackAlreadyDelivered,
   passingVerdictCount,
   recordFeedbackDelivered,
   recordFeedbackSkipped,
-  recordFeedbackUndelivered,
+  type recordFeedbackUndelivered,
+  reviewFeedbackKey,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts } from './pr-facts.js';
-import { assessReviewConvergence } from './review-rounds.js';
+import { assessReviewConvergence, type RepeatedBlocker } from './review-rounds.js';
+import { tellFlywheelOfRepeatedBlocker } from './review-not-converging-notice.js';
 import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
 // PAN-1837: bounded same-key retries for ambiguous keyed deliveries. The
@@ -91,18 +95,26 @@ function parseGitHubPrUrl(prUrl: string | undefined): { owner: string; repo: str
   return { owner: match[1]!, repo: match[2]!, number: match[3]! };
 }
 
+/** What the author reads when a blocker came back that they were told about, or nothing. */
+function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker[]): string | undefined {
+  if (repeated.length === 0) return undefined;
+  const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
+  return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, say why in a comment on the pull request, which the next reviewer reads. Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
+}
+
 function buildReviewFeedbackBody(opts: {
   issueId: string;
   verdict: ReviewVerdict;
   notes?: string;
   synthesisBody?: string;
   synthesisPath?: string;
+  repeatedNote?: string;
 }): string {
   const verdictLabel = opts.verdict === 'blocked' ? 'CHANGES REQUESTED' : 'FAILED';
   const synthesis = opts.synthesisBody?.trim() || opts.notes?.trim() || 'Review did not provide a synthesis summary.';
   const sourceLine = opts.synthesisPath ? `\n\nSource: ${opts.synthesisPath}` : '';
 
-  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n\`pan review request ${opts.issueId} -m "Fixed review issues"\``;
+  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n\`pan review request ${opts.issueId} -m "Fixed review issues"\``;
 }
 
 // PAN-2518: the PR-comment POST is advisory — the review verdict is already
@@ -177,9 +189,9 @@ export async function deliverReviewVerdictFeedback(
   // round artifacts are the source for convergence. Nothing is read off a row.
   const facts = await getPrFacts(issueId);
 
-  // PAN-3151: is the review loop making progress? Judged from the rounds.
-  const convergence = assessReviewConvergence(workspacePath);
-  const isReviewNotConverging = !convergence.converging;
+  // PAN-3151, PAN-7298: did a blocker come back that the author was told about? Judged from the rounds.
+  const { repeated } = assessReviewConvergence(workspacePath, issueId, opts.runId);
+  const repeatedNote = repeatedBlockerNote(issueId, repeated);
 
   // #4035: without a run id the identity is the head plus the review pass
   // episode, so a head that fails, passes, then fails again is told twice.
@@ -188,12 +200,7 @@ export async function deliverReviewVerdictFeedback(
     : facts.headSha
       ? verdictEpisodeIdentity(`anchor:${facts.headSha}`, passingVerdictCount(workspacePath, 'review'))
       : undefined;
-  const dedupKey = deliveryIdentity
-    ? `review-feedback:${issueId.toLowerCase()}:${createHash('sha256')
-      .update(deliveryIdentity)
-      .digest('hex')
-      .slice(0, 16)}`
-    : undefined;
+  const dedupKey = deliveryIdentity ? reviewFeedbackKey(issueId, deliveryIdentity) : undefined;
   const synthesis = workspacePath && existsSync(workspacePath)
     ? await findLatestSynthesis(workspacePath)
     : null;
@@ -203,6 +210,7 @@ export async function deliverReviewVerdictFeedback(
     notes: opts.notes,
     synthesisBody: synthesis?.body,
     synthesisPath: synthesis?.path,
+    repeatedNote,
   });
 
   let prCommentPosted = false;
@@ -241,24 +249,9 @@ export async function deliverReviewVerdictFeedback(
       console.warn(`[review-verdict-feedback] Could not report the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
+  if (repeated.length > 0) await tellFlywheelOfRepeatedBlocker(issueId, repeated, dedupKey);
   if (fileResult.success && fileResult.filePath) {
-    if (isReviewNotConverging) {
-      // PAN-3151: review loop not converging — suppress agent re-drive, surface needs-you instead
-      const countSeries = convergence.series || 'unknown';
-      const needsYouMessage = `${REVIEW_NOT_CONVERGING_PREFIX} (cycle counts: ${countSeries}). ` +
-        `Consider decomposing the remaining work into sibling issues, or unstick to continue rework.`;
-      try {
-        await surfaceIssueFeedbackNeedsYou(issueId, needsYouMessage, {
-          specialist: 'review-agent',
-          feedbackPath: fileResult.filePath,
-          slotItemId: opts.slotItemId,
-        });
-      } catch (err) {
-        console.warn(`[review-verdict-feedback] Could not surface convergence gate for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      agentMessageSent = false;
-      recordFeedbackUndelivered(workspacePath, undelivered(needsYouMessage));
-    } else if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
+    if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
       // #4035: the journal records that this verdict's feedback already
       // reached the agent. Checked before a target is resolved (or revived)
       // and before any backend prompt, so it holds on Herdr, whose prompt
@@ -267,7 +260,7 @@ export async function deliverReviewVerdictFeedback(
       agentMessageSent = true;
       await noteSuppressedReviewDelivery(issueId, dedupKey, fileResult.filePath, workspacePath);
     } else {
-      const message = `SPECIALIST FEEDBACK: review-agent reported ${opts.verdict.toUpperCase()} for ${issueId}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, then fix ALL review findings. Do NOT stop at the prompt.`;
+      const message = `SPECIALIST FEEDBACK: review-agent reported ${opts.verdict.toUpperCase()} for ${issueId}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, then fix ALL review findings.${repeatedNote ? ` ${repeatedNote}` : ''} Do NOT stop at the prompt.`;
       try {
         // PAN-2209/PAN-2461: resolveIssueFeedbackTarget's built-in resurrection ladder
         // (unpause pipeline pauses, clear troubled gates, resume stopped agents) handles
@@ -337,6 +330,7 @@ export async function deliverReviewVerdictFeedback(
             if (dedupKey && !deliveryOutcome.deduplicated) {
               recordFeedbackDelivered(workspacePath, {
                 issueId, kind: 'review', dedupKey, agentId: target.agentId, source: 'review-verdict-feedback',
+                ...(repeated.length > 0 ? { details: { repeatedBlockers: repeated } } : {}),
               });
             }
             if (deliveryOutcome.deduplicated && dedupKey) {
