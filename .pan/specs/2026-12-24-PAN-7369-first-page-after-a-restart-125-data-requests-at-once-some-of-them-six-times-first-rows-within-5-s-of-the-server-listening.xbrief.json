@@ -1,0 +1,526 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:24:32.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7369: First page after a restart: 125 data requests at once, some of them six times; first rows within 5 s of the server listening",
+    "updated": "2026-12-24T17:30:43.215Z"
+  },
+  "plan": {
+    "id": "pan-7369",
+    "title": "First page after a restart: 125 data requests at once, some of them six times; first rows within 5 s of the server listening",
+    "status": "proposed",
+    "uid": "e936a1fe-7241-406f-8a13-07fecebb07cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T17:24:32.000Z",
+    "updated": "2026-12-24T17:30:43.215Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7369",
+        "label": "PAN-7369",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "startup"
+    ],
+    "metadata": {
+      "sizeJustification": "38 files, but 10 of them change by a few lines at a call site, and 10 are tests. The five items share one goal and one measurement: the first rows wait for files, for the order of the requests and for repeated requests at the same time, so one part alone does not show in the seconds. Each item reverts on its own.",
+      "canonicalFilename": "2026-12-24-PAN-7369-first-page-after-a-restart-125-data-requests-at-once-some-of-them-six-times-first-rows-within-5-s-of-the-server-listening.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "After a restart the first rows show 29 s after the server listens: 277 small files wait for a busy main thread, and the issue list waits behind 35 other requests and for a second read of the projects.",
+      "Proposal": "Send the two reads that the rows need first and once, put the page into about 20 files that are answered from memory, stop reads for rows that show nothing of them, and record the requests of every start.",
+      "NonGoals": "- Change the work before the server listens, the usage ledger or other start jobs (PAN-7176)\n- Change the 60 s spread of the project scans (PAN-4264)\n- Add a feature flag, setting or environment variable\n- Add a second listener, a worker thread, a proxy or a Traefik rule for files\n- Answer any request in a raw Node handler, or change who may read a route\n- Add a service worker cache or an import map\n- Join equal GET requests in general, or reuse an answer that has arrived\n- Merge the /api/health probes, the two reads of the activity feed, or the first polls of fleet/needs-you and agent-requests\n- Add a batch route for GET /api/workspaces/:issue\n- Make single routes faster, such as codex-auth or prerequisites\n- Load a library on every page that today loads only when it is used\n- Promise a number of seconds: they are measured at real starts after the merge"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The order is: what the rows wait for, then files, then rows",
+        "rationale": "The measurement in the PRD: holding back only the second registered-projects moved the rows by the same time."
+      },
+      {
+        "summary": "Of options A to D for the files: fewer files from memory in the existing route, and a library file of its own",
+        "rationale": "PRD D-1, D-2 and D-3."
+      },
+      {
+        "summary": "Join only reads that are under way",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Leave five repeated reads as they are",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Keep one workspace read per open row",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "The three unknowns of the issue do not block the other items",
+        "rationale": "The floor and the order of the page were measured during planning. Server time per route and the requests of other clients come from the record of WI-1, which needs a real start, so after the merge."
+      },
+      {
+        "summary": "The criteria are counts, not seconds",
+        "rationale": "Only a deploy can show the seconds of a start; PAN-7176 retired its seconds criterion for the same reason."
+      }
+    ],
+    "items": [
+      {
+        "id": "start-request-record",
+        "title": "Record the requests of a start, and measure the first page with one script",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:24:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7369",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/start-request-log.ts",
+            "src/dashboard/server/__tests__/start-request-log.test.ts",
+            "src/dashboard/server/server.ts",
+            "scripts/measure-first-page.mjs",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/start-request-log.test.ts",
+            "node scripts/measure-first-page.mjs --runs 1"
+          ],
+          "expected_outputs": [
+            "start-request-log.test.ts reports no failed test",
+            "measure-first-page.mjs prints the time of the first rows, the files of both waves and the paths asked for more than once"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7369.md: log the requests of a start per route and caller, and add the script that measures the first page."
+        },
+        "items": [
+          {
+            "id": "start-request-record.ac1",
+            "title": "Given a server that answered requests from a page (header sec-fetch-site) and from another client, when 60 s have gone by after listening, then it logs one [start-requests] line with the number of files, API requests, page requests, other requests and requests still open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-request-record.ac2",
+            "title": "The log shows for files and for each of the 15 routes with the longest wait its count, longest and summed milliseconds and first second; the route is a template such as /api/agents/:id/has-session and never contains an issue or agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-request-record.ac3",
+            "title": "Given a request that arrives before the app attached its handler, then holdRequestsUntilServed still hands it to the app exactly once, and the log covers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-request-record.ac4",
+            "title": "When the window is over, the server has no request listener of the record any more, and a later request changes no count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-request-record.ac5",
+            "title": "scripts/measure-first-page.mjs opens its own headless browser with a fresh profile, sends only the reads of the page, and prints first rows, files and end of both waves, API requests before the rows, times of the pair and repeated paths; docs/TESTING.md shows how to run it on a running server and with --after-restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rows-first",
+        "title": "The issue list and the projects are asked for first, and once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:24:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7369",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/registeredProjects.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/UnknownProjectState.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.test.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/lib/bootRequests.ts",
+            "src/dashboard/frontend/src/lib/__tests__/bootRequests.test.ts",
+            "src/dashboard/frontend/src/lib/settingsRead.ts",
+            "src/dashboard/frontend/src/lib/__tests__/settingsRead.test.ts",
+            "src/dashboard/frontend/src/lib/telemetry.ts",
+            "src/dashboard/frontend/src/hooks/useDesignLanguage.ts",
+            "src/dashboard/frontend/src/lib/experimentalFeatures.ts",
+            "src/dashboard/frontend/src/components/chat/defaultConversationModel.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumnFooter.tsx",
+            "src/dashboard/frontend/src/App/api.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/bootRequests.test.ts src/lib/__tests__/settingsRead.test.ts src/components/CommandDeck/projectsData.test.ts src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ModelPicker.test.tsx src/lib/__tests__/telemetry.test.ts"
+          ],
+          "expected_outputs": [
+            "the four files with the changed behavior report no failed test",
+            "ModelPicker.test.tsx and telemetry.test.ts report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7369.md: prefetch the project list before React renders, and join reads of the same address that are under way."
+        },
+        "items": [
+          {
+            "id": "rows-first.ac1",
+            "title": "On /, /command-deck/<project> and the other desktop pages startBootRequests sends the session mint, then the issue list and the projects, before React renders; below /m, /popout and /terminal, on /review, with ?terminal= and on a shared conversation it sends no project list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-first.ac2",
+            "title": "Given a page whose components also read registered-projects and command-deck-projects, when it loads, then it sends GET /api/registered-projects once and the issue list once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-first.ac3",
+            "title": "Given a project list that was already answered, when command-deck-projects is invalidated before registered-projects, then fetchProjects sends a new GET /api/registered-projects and the result contains a project added in between; a read without an answer still fails after the time limit of fetchWithTimeout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-first.ac4",
+            "title": "When the prefetch fails before the session mint returns, for example with 401, it is sent again after the mint, and the page shows its rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-first.ac5",
+            "title": "readSettings sends one GET /api/settings for callers that overlap and a new one after the answer, and returns null for an answer that is not OK; the page start with telemetry, theme, experimental features and model picker sends at most 3, and LeftColumnFooter sends no GET /api/version of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "files-from-memory",
+        "title": "A file of the page is answered in one turn of the main thread",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:24:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7369",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/static-file.ts",
+            "src/dashboard/server/__tests__/static-file.test.ts",
+            "src/dashboard/server/server.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/static-file.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "static-file.test.ts and route-auth-policy.test.ts report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7369.md: keep the files of the first wave in memory, and read other compressed files whole."
+        },
+        "items": [
+          {
+            "id": "files-from-memory.ac1",
+            "title": "Given files that index.html names, when they are deleted from the disk after keepFirstPageFiles ran, then a request still returns their content with the headers Cache-Control immutable, Vary, Content-Type, Content-Length and, for a gzip copy, Content-Encoding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-from-memory.ac2",
+            "title": "A client that refuses gzip receives the plain file from the disk, and a file under 1 KB without a .gz copy is kept and returned as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-from-memory.ac3",
+            "title": "Given a compressed file that index.html does not name, then the answer contains the whole .gz copy from one read; a missing asset still returns 404 and an invalid path 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-from-memory.ac4",
+            "title": "index.html is read from the disk for every request, so a rebuilt one is returned at once; without a built frontend the server starts and logs no error for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-from-memory.ac5",
+            "title": "The files are still answered inside the route GET *, so the wake host, relay and gate checks run first and RAW_NODE_HANDLERS contains no new entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fewer-files",
+        "title": "About 20 script and style files for the first page instead of 277",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:24:32.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7369",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/vite.config.ts",
+            "src/dashboard/frontend/src/vite-code-splitting.test.ts",
+            "src/dashboard/frontend/scripts/initialLoadReport.mjs",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/BUILD.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/vite-code-splitting.test.ts",
+            "node scripts/gate-admitted.mjs build:frontend -- npm run build:dashboard:frontend",
+            "node src/dashboard/frontend/scripts/initialLoadReport.mjs --max-files 12 --forbid monaco-editor,@xterm/xterm,mermaid,pdfjs-dist,shiki",
+            "node src/dashboard/frontend/scripts/initialLoadReport.mjs --page CommandDeck"
+          ],
+          "expected_outputs": [
+            "vite-code-splitting.test.ts reports no failed test",
+            "the build ends with exit code 0",
+            "initialLoadReport.mjs exits 0 and prints at most 12 eager assets and no FORBIDDEN line",
+            "the --page report prints at most 15 files for CommandDeck"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7369.md: group the modules that the entry and the Command Deck need, choose the threshold with real builds, and extend the report."
+        },
+        "items": [
+          {
+            "id": "fewer-files.ac1",
+            "title": "Given a production build, then index.html contains at most 12 files under /assets/ (197 before) and initialLoadReport.mjs --max-files 12 exits 0; with a lower limit than the count it exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fewer-files.ac2",
+            "title": "initialLoadReport.mjs --page CommandDeck prints at most 15 files that the page adds (80 before); on a build without the change it prints 80 files for CommandDeck, 29 for SettingsPage and 23 for MobileApp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fewer-files.ac3",
+            "title": "The gzip bytes that SettingsPage and MobileApp add rise by at most 10 % over 457 KB and 307 KB, and the PR text shows all counts before and after with the chosen threshold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fewer-files.ac4",
+            "title": "A library that only a dynamic import reaches (Monaco, xterm, Mermaid, pdf.js, Shiki) is in no file that index.html names: the report with --forbid prints no FORBIDDEN line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fewer-files.ac5",
+            "title": "Given the built page in an isolated browser, when Home, the Command Deck, Settings and /m are opened in the light and the dark theme, then each renders without a console error, and the PR contains the screenshots of these pages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-reads",
+        "title": "Rows and the browser card ask for less",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:24:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7369",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx",
+            "src/dashboard/server/routes/browser-dev-servers.ts",
+            "src/dashboard/server/routes/__tests__/browser-dev-servers.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx",
+            "src/dashboard/frontend/src/lib/browserDevServers.ts",
+            "src/dashboard/frontend/src/lib/browserDevServers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7369.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-dev-servers.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/Stage/HomePane/BrowserHomeCard.test.tsx src/lib/browserDevServers.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "browser-dev-servers.test.ts reports no failed test",
+            "the four frontend files report no failed test",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7369.md: mount the row menu on first use, read container names only where there are containers, and read the dev servers of the card in one request."
+        },
+        "items": [
+          {
+            "id": "row-reads.ac1",
+            "title": "Given a tree of rows with stopped agents, when it renders, then no row sends GET /api/agents/:id/has-session; when a row is right-clicked for the first time, its menu opens at once, that row sends one, and a dialog opened from the menu survives the closing of the menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-reads.ac2",
+            "title": "An open row sends GET /api/issues/:id/resource-details only when dockerContainerCount is above 0, also when the count rises later, and then shows its Containers group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-reads.ac3",
+            "title": "GET /api/browser/dev-servers?issues=A,B returns for the operator the same rows as one request per issue, stopped, configured and linked ones included, and each unreachable machine once; an agent receives 403 browser_no_scope, and an empty list, over 10 issues, a bad id or another filter beside it 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-reads.ac4",
+            "title": "The browser card with five workspaces sends one dev-servers request per 10 s and shows the same rows as before; a workspace that an open row has read within 30 s is not read again by the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-reads.ac5",
+            "title": "Given a dashboard built from the branch, when scripts/measure-first-page.mjs runs against it, then it prints one registered-projects, one version and at most 3 settings requests, at most 27 script and style files and at most 3 has-session (activity rows may still ask); the PR text contains this output beside the one from before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "start-request-record",
+        "to": "files-from-memory",
+        "type": "blocks"
+      },
+      {
+        "from": "rows-first",
+        "to": "files-from-memory",
+        "type": "blocks"
+      },
+      {
+        "from": "files-from-memory",
+        "to": "fewer-files",
+        "type": "blocks"
+      },
+      {
+        "from": "fewer-files",
+        "to": "row-reads",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
