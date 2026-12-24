@@ -1,0 +1,1674 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T04:05:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7198: Plan tab: skipped phases, a reason when there is no plan, and the new xBRIEF viewer",
+    "updated": "2026-12-24T04:10:54.628Z"
+  },
+  "plan": {
+    "id": "pan-7198",
+    "title": "Plan tab: a step that never happened shows a check mark, the tab is empty without a reason, and it still uses the old viewer",
+    "status": "proposed",
+    "uid": "e5ed4413-2ddf-468a-af74-4313169241d3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T04:05:00.000Z",
+    "updated": "2026-12-24T04:10:54.628Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7198",
+        "label": "PAN-7198",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6949",
+        "label": "PAN-6949 (the new viewer)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7134",
+        "label": "PAN-7134 (Blueprint theme)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "xbrief",
+      "theme"
+    ],
+    "metadata": {
+      "sizeJustification": "One tab and one sign on it. The skipped sign, the reason in the empty tab and the viewer that replaces the old one all read the same new fact and meet in the same panel, and the operator asked for them together. Of the 91 files, 26 are tests, 5 are docs, 11 are deletions of the old viewer, and 9 are the shared phase rule and the places that draw it, which exhaustive types force to change together. Every item is its own commit and leaves the tree working.",
+      "canonicalFilename": "2026-12-24-PAN-7198-plan-tab-a-step-that-never-happened-shows-a-check-mark-the-tab-is-empty-without-a-reason-and-it-still-uses-the-old-viewer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An issue that was built without a plan shows a check mark on Plan, because every phase before the current one counts as done. Its Plan tab then says only 'No plan available'. Issues that do have a plan still show it in the old viewer, while the new xBRIEF viewer opens only for files and for editing a copy.",
+      "Proposal": "The server says in the derived issue state when work went on without a plan, and one rule turns that into a skipped sign everywhere phases are drawn. Without a plan, the tab gives the reason and shows the handoff brief or the description. The new viewer gains what only the old one shows (live statuses, map colors, readiness, progress, formatted text, inspection policy) and the dashboard's theme, then replaces the old viewer in all five places. Full screen edits a draft that the tab also shows. The old viewer is removed last.",
+      "NonGoals": "- Writing edits into the finalized spec, or adding a route that does\n- A skipped sign for Work, Review, Test or Ship\n- Showing a draft in another browser window\n- Keeping a handoff brief after its worktree is removed\n- Changing the Tasks tab's graph or the standalone viewer's look\n- Deleting IssueHeader, IssueStatusBand, IssueCockpitBody, IssueDigTabs, OverviewTab or PlanMapCard, which nothing mounts today\n- Changing what the inspection policy does\n- The Blueprint theme itself (PAN-7134)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The server says 'missing' only when the workspace is here and has no plan, and 'unrecorded' when nothing is found",
+        "rationale": "A cleaned-up, older or remote issue may have had a plan that left no file. 'No plan is on record' is true in every such case, 'Started without a plan' is not. An absent field keeps today's look."
+      },
+      {
+        "summary": "A plan that is only on origin's default branch counts as a plan, and the tab reads it from there",
+        "rationale": "The main checkout lacks 74 of 1,011 merged specs today, PAN-6949's among them, so its tab is empty and the new rule would have called it unplanned."
+      },
+      {
+        "summary": "Only the Plan phase can be skipped",
+        "rationale": "No recorded fact says that Review or Test did not happen: a merged PR reports no review state and no test status is stored. The issue's own tests name only plan cases."
+      },
+      {
+        "summary": "A plan synthesized by 'pan start --plan skip' counts as a plan",
+        "rationale": "The spec file exists and the tab shows it, so the phase and the tab agree. The issue says done means that a plan exists."
+      },
+      {
+        "summary": "Full-screen edits are a shared draft that is exported, not saved to the spec",
+        "rationale": "The plan-integrity check fails a branch whose spec changed after planning, and today's editor is a copy as well. The shared draft satisfies 'an edit in one place shows in the other'."
+      },
+      {
+        "summary": "Plan > Map opens on the viewer's dependency map",
+        "rationale": "The map leads that view today and gives it its name. Other places open on the overview."
+      },
+      {
+        "summary": "Every dashboard host of the viewer follows the theme, file viewers included",
+        "rationale": "They share one frame, and the issue asks for the theme in use. Only the standalone package keeps the fixed palette."
+      },
+      {
+        "summary": "The Kanban dialog is replaced by the full-screen viewer, and the workspace page's strip by a summary with an Open plan button",
+        "rationale": "One plan dialog is enough, and a 256 px strip cannot hold the viewer. Everything stays one click away."
+      },
+      {
+        "summary": "The brief must name the issue, and is not kept after its worktree is removed",
+        "rationale": "Briefs are untracked files; all 60 existing issue handoffs name their issue, and the primary checkout holds an unrelated one. The description is the fallback the issue asks for."
+      },
+      {
+        "summary": "One plan instead of sibling issues",
+        "rationale": "The operator asked for one change to one tab. Each item is its own commit and leaves the tree working."
+      }
+    ],
+    "items": [
+      {
+        "id": "origin-plans",
+        "title": "Read plans from the remote default branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/origin-plans.ts",
+            "src/lib/xbrief/__tests__/origin-plans.test.ts",
+            "src/lib/xbrief/continue-state.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/origin-plans.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "origin-plans.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-0 (.pan/drafts/PAN-7198.md). Create origin-plans.ts with listOriginSpecs (one cached git ls-tree per repository and minute) and readOriginPlan (git show of the spec and its continue file). Move the item loop of readItemStatusesAsync into an exported itemStatusesOf and use it in both places. Async execFile with hostGitEnv, a timeout and a buffer limit. Never fetch, and return null instead of throwing."
+        },
+        "items": [
+          {
+            "id": "origin-plans.ac1",
+            "title": "Given a spec that exists only on origin's default branch, when listOriginSpecs runs, then it returns the issue ID with the spec's path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-plans.ac2",
+            "title": "Given that spec and a continue file on the same branch, when readOriginPlan runs, then it returns the file text, the document and the recorded statuses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-plans.ac3",
+            "title": "Given a folder without a repository or without a remote, when either function runs, then it returns null and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-plans.ac4",
+            "title": "Given two listings within 60 seconds, when both run, then git spawns once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-fact",
+        "title": "Say in the derived issue state when a plan is missing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-plan-fact.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/__tests__/derived-plan-fact.test.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/derived-plan-fact.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts tests/unit/lib/overdeck/derived-issue-state.test.ts tests/unit/lib/overdeck/derived-state-members.test.ts src/dashboard/server/services/__tests__/derived-issue-state.test.ts src/dashboard/server/services/__tests__/derived-issue-state-server-facts.test.ts src/dashboard/server/services/__tests__/derived-issue-state-batch-door.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/github-member-prs.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh-polyrepo.test.ts tests/integration/member-merge-door.test.ts tests/integration/registered-project-issue.test.ts tests/integration/external-review-worktree.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "file-size guard passes",
+            "typecheck completes without errors",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "phase-rule",
+            "tree-pips",
+            "issue-header-stage",
+            "issue-plan-host"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-7198.md). Add the optional field plan ('missing', 'unrecorded' or 'planning') to DerivedIssueState. Create the leaf module derived-plan-fact.ts with derivePlanFact and planEvidenceFor, and move specExistsFor, listPromotedSpecIssues and specExistsInWorkspace into it, so derived-issue-state.ts, which has exactly 1000 lines, shrinks. Re-export specExistsFor from derived-issue-state.ts. deriveState keeps reading specExists alone. Rebuild packages/contracts and run every loader test named here."
+        },
+        "items": [
+          {
+            "id": "plan-fact.ac1",
+            "title": "Given a spec on disk, a workspace draft, or a spec only on the remote default branch, when any state is derived, then the result contains no plan field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-fact.ac2",
+            "title": "Given a workspace on disk and no plan anywhere, when the state is working, in-review, ready, merged or closed, then the loader returns plan 'missing'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-fact.ac3",
+            "title": "Given no workspace and no plan anywhere, when the issue is merged or closed, then the loader returns plan 'unrecorded'; when the remote listing returns null, then it returns no plan field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-fact.ac4",
+            "title": "Given a live plan pane and no finalized spec, when the state is working, then the loader returns plan 'planning'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-fact.ac5",
+            "title": "src/lib/overdeck/derived-issue-state.ts contains fewer than 1000 lines, and no issue's state value differs from before when the batch tests run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phase-rule",
+        "title": "Show a Plan phase that did not happen as skipped",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/phases.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/components/issue-detail/PhaseRail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/PhaseDots.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePhaseRail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/simple-foundations.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/PhaseRail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-foundations.test.ts src/components/issue-detail/PhaseRail.test.tsx src/components/issue-view/IssuePipelineStrip.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (.pan/drafts/PAN-7198.md). Add 'skipped' to PhaseStepState, give phaseRailState the second argument plan, add planSkippedReason, and pass derived?.plan from all five callers. Draw skipped in the strip, the rail, the dots and the Overview table with a neutral sign and the reason as tooltip. One item, because the exhaustive Record types make every surface change together."
+        },
+        "items": [
+          {
+            "id": "phase-rule.ac1",
+            "title": "Given plan 'missing' and pipeline state in_progress_work_running, when phaseRailState runs, then it returns plan 'skipped' and work 'current'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phase-rule.ac2",
+            "title": "Given plan 'missing' and pipeline state merged, when phaseRailState runs, then it returns plan 'skipped' and leaves every other phase as before; 'unrecorded' returns the same rail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phase-rule.ac3",
+            "title": "Given plan 'planning' and pipeline state in_progress_work_idle, when phaseRailState runs, then it returns plan 'current' and work 'pending'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phase-rule.ac4",
+            "title": "Given no plan fact, when phaseRailState runs for each PipelineState, then it returns the same rail as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phase-rule.ac5",
+            "title": "Given a skipped Plan phase, when the pipeline strip renders, then the Plan button shows no check icon and its title contains 'Started without a plan'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-pips",
+        "title": "Use the plan rule in the issue tree's pips",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/pipelineStrip.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/pipelineStrip.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/pipelineStrip.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipelineStrip.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (.pan/drafts/PAN-7198.md). Give derivePipeline a fourth argument plan. When segment 0 is done, 'missing' and 'unrecorded' make it skipped and 'planning' makes it working, also in the early return for finished issues. FeatureItem passes storeDerived?.plan. Add the pipeSkipped class and the words 'skipped (no plan)'."
+        },
+        "items": [
+          {
+            "id": "tree-pips.ac1",
+            "title": "Given plan 'missing' and a live work session, when derivePipeline runs, then it returns 'skipped' for the first segment and 'working' for the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-pips.ac2",
+            "title": "Given plan 'missing' and a finished feature, when derivePipeline runs, then it returns 'skipped' for the first segment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-pips.ac3",
+            "title": "Given a skipped first segment, when describePipeline runs, then the label contains 'plan skipped (no plan)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-header-stage",
+        "title": "Use the plan rule in IssueHeader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/IssueHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/IssueHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssueHeader.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (.pan/drafts/PAN-7198.md). Add the stage status skipped to IssueHeader and derive the Plan stage from derived?.plan: missing and unrecorded are skipped with the reason from planSkippedReason, planning is running, absent keeps today's expression. Do not edit lines 39 and 242, which PAN-7134 changes."
+        },
+        "items": [
+          {
+            "id": "issue-header-stage.ac1",
+            "title": "Given plan 'missing' and state working, when IssueHeader renders, then the Plan pill has the title 'Plan: Started without a plan' and shows no check icon",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-header-stage.ac2",
+            "title": "Given no plan fact and state in-review, when IssueHeader renders, then the Plan pill shows the check icon and the title 'Plan: done'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-brief-route",
+        "title": "Return the brief an issue was started from",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/issue-brief.ts",
+            "src/lib/overdeck/__tests__/issue-brief.test.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/dashboard/routes/issues-no-loss.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/issue-brief.test.ts tests/unit/dashboard/routes/issues-no-loss.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (.pan/drafts/PAN-7198.md). Add GET /api/issues/:id/brief, backed by readIssueBrief in a new module. Follow the PRD's four-step order: linked conversations newest first with archived ones, then <cwd>/.pan/handoff-brief.md with the containment, regular-file and issue-ID checks, then handoff_doc_path, then null. Async file calls only, 256 KiB at most. Do not add a route-scopes.ts row, so the route stays operator-only."
+        },
+        "items": [
+          {
+            "id": "issue-brief-route.ac1",
+            "title": "Given an archived linked conversation whose folder holds .pan/handoff-brief.md naming the issue, when readIssueBrief runs, then it returns that text with source 'brief-file'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-brief-route.ac2",
+            "title": "Given a brief that names only another issue, or a symlink that points outside the conversation's folder, when readIssueBrief runs, then it rejects that file and returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-brief-route.ac3",
+            "title": "Given no brief file and a readable handoff_doc_path, when readIssueBrief runs, then it falls back to that document with source 'handoff-doc'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-brief-route.ac4",
+            "title": "Given a brief longer than 256 KiB, when readIssueBrief runs, then it returns the first 256 KiB with truncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-brief-route.ac5",
+            "title": "GET /api/issues/not-an-id/brief returns 400, and the no-loss matrix test covers the new route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-theme",
+        "title": "Let the plan viewer follow the Overdeck theme",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/dashboard-theme.css",
+            "src/dashboard/frontend/src/components/xbrief/document/PlanFrame.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun packages/xbrief/build.mjs",
+            "node packages/xbrief/test/smoke.mjs",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the package builds",
+            "the smoke test passes",
+            "DocumentViewer.test.tsx passes",
+            "a local run of tests/pan-7058-xbrief-files.spec.ts passes after a gated build",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (.pan/drafts/PAN-7198.md). Rename the viewer's variables to the --x- prefix, wrap every literal color as var(--x-name, literal) with the PRD's assignment table, give dialogs a background, and add dashboard-theme.css, which PlanFrame injects after style.css. Use the PRD's token table with its fallbacks for the tokens that PAN-7134 adds. The standalone viewer must not change: compare screenshots before and after on the overview, an item and the map."
+        },
+        "items": [
+          {
+            "id": "viewer-theme.ac1",
+            "title": "Given the standalone viewer built before and after this item, when the overview, an item and the map are captured at 1440x900, then the screenshots show no difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-theme.ac2",
+            "title": "Given a dashboard host in dark mode, when the viewer renders, then its page background resolves to the dashboard's --background",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-theme.ac3",
+            "title": "style.css contains no color literal outside a var(--x-…, …) fallback, except the six defaults in its first block, and no variable without the --x- prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-theme.ac4",
+            "title": "Given a code pane taller than 900 px, when the map renders, then the graph fills the pane; in a short pane it shows at least 370 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-theme.ac5",
+            "title": "node packages/xbrief/test/smoke.mjs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-live-status",
+        "title": "Show live statuses in the plan viewer and follow the plan in place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/Details.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/liveStatus.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "viewer-map",
+            "viewer-readiness",
+            "issue-plan-host"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (.pan/drafts/PAN-7198.md). Add the optional props statuses, initialPage, follow and keepsDraft, and liveStatus.ts with statusReader. Give every status its own sign, show the sign and the criteria count in the item list, and adopt a new document during render as the PRD's snippet shows. Scroll only the item list, never the page around the viewer. Without the props nothing changes."
+        },
+        "items": [
+          {
+            "id": "viewer-live-status.ac1",
+            "title": "Given statuses that say in_progress for an item, when the viewer renders, then the item page shows 'In progress' and the list row shows the running sign and the criteria count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-live-status.ac2",
+            "title": "Given an item whose status the draft changed, when live statuses arrive, then the viewer shows the draft's status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-live-status.ac3",
+            "title": "Given follow and a new initial document, when the viewer renders again, then it preserves the page, the selected item, the search text and the zoom",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-live-status.ac4",
+            "title": "Given an editor with unsaved edits and follow, when a new initial document arrives, then the viewer preserves the edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-live-status.ac5",
+            "title": "Given follow and readOnly, when the viewer renders, then the header contains no 'Open file' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-map",
+        "title": "Show status colors, legend and details on the viewer's map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/planMap.ts",
+            "src/dashboard/frontend/src/components/xbrief/PlanMapViewer.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx src/components/TasksDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (.pan/drafts/PAN-7198.md). Move statusOf and assigneeOf from PlanMapViewer.tsx into planMap.ts and use them in both viewers. Boxes show the ID, the model, difficulty or kind, and the number of checks. Cancelled titles say so. Color the boxes by status with CSS on data-status, and add a legend with the viewer's own CSS."
+        },
+        "items": [
+          {
+            "id": "viewer-map.ac1",
+            "title": "Given items with statuses completed, in_progress, failed and pending, when the map renders, then their boxes carry data-status done, in-progress, blocked and waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-map.ac2",
+            "title": "Given an item with difficulty medium and three acceptance criteria, when the map renders, then its box shows 'medium' and '3 checks'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-map.ac3",
+            "title": "Given a cancelled item, when the map renders, then its title contains '(cancelled)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-map.ac4",
+            "title": "When the map renders, then the legend shows done, happening now, waiting its turn and needs attention",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-readiness",
+        "title": "Add the readiness page and the progress line to the plan viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/readiness.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/readiness.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/ReadinessPage.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/PlanProgress.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/readiness.test.ts src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 (.pan/drafts/PAN-7198.md). Copy the pure readiness and summary functions from XBriefReadinessPanel.tsx and XBriefFullscreen.tsx into readiness.ts, reading statuses through the status reader. Add the Readiness page with critical path, waves, file overlaps and conflict groups, and PlanProgress on the overview and the map when statuses are given. The old copies stay until remove-old-viewer."
+        },
+        "items": [
+          {
+            "id": "viewer-readiness.ac1",
+            "title": "Given items that share a file in files_scope, when the Readiness page renders, then it shows the pair, the shared file and the conflict group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-readiness.ac2",
+            "title": "Given blocking edges, when the Readiness page renders, then it shows the dependency waves in order and no completed or in_progress item in a wave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-readiness.ac3",
+            "title": "Given the four-item plan of XBriefFullscreen.test.tsx with statuses, when the overview renders, then it shows '1 of 4 items complete', 1 happening now, 1 ready, 1 waiting on edges and 2 execution lanes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-readiness.ac4",
+            "title": "Given a plan without edges, when the Readiness page renders, then it shows every open item in wave 0 and 'No conflict groups.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-readiness.ac5",
+            "title": "Given no statuses prop, when the overview renders, then it contains no progress line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-rich-text",
+        "title": "Show formatted text and links in the dashboard's plan viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planRichText.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planRichText.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/planRichText.test.tsx src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 (.pan/drafts/PAN-7198.md). Add the optional prop rich with text and link renderers, used for narratives, summaries, rationales and references. Implement it in planRichText.tsx with ReactMarkdown and remarkGfm, outside document/, so the standalone viewer stays inert. Images render as alt text and only http and https URIs become links."
+        },
+        "items": [
+          {
+            "id": "viewer-rich-text.ac1",
+            "title": "Given rich and a narrative with a list and a table, when the overview renders, then it shows a list element and a table element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-rich-text.ac2",
+            "title": "Given a javascript: or file: URI in a reference or a narrative, when it renders with rich, then the output contains no anchor for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-rich-text.ac3",
+            "title": "Given a Markdown image, when it renders with rich, then the output contains its alt text and no img element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-rich-text.ac4",
+            "title": "Given no rich prop, when the hostile-document test runs, then the viewer still renders no img, script or anchor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-inspection-policy",
+        "title": "Show and change the inspection policy in the plan viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.d.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DocumentViewer.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (.pan/drafts/PAN-7198.md). Add the optional prop inspection with value, disabled, note and onChange. With it, the overview's Document section shows a select labelled Inspection policy, also in read-only mode. Without it nothing is added."
+        },
+        "items": [
+          {
+            "id": "viewer-inspection-policy.ac1",
+            "title": "Given inspection with value auto and readOnly, when the overview renders, then it shows an enabled select 'Inspection policy' with the value auto",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-inspection-policy.ac2",
+            "title": "When the operator chooses never, then the viewer calls onChange with 'never' and records no draft edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-inspection-policy.ac3",
+            "title": "Given disabled true and a note, when the overview renders, then the select is disabled and the note shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-file-query",
+        "title": "Return live statuses with the plan file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/server/routes/__tests__/workspace-plan-file.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-plan-file.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-plan-file.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 (.pan/drafts/PAN-7198.md). Make GET /api/workspaces/:issueId/plan?source=file return source, statuses and criticalPath, with an exported pure function planStatuses(doc). Add useWorkspacePlanFileQuery with the key ['workspace-plan', issueId, 'file'], null on 404, and a 5 s refresh while the issue's agent is live, else 30 s. When no plan is on disk, the GET route answers from readOriginPlan with originOnly true; the PATCH route does not."
+        },
+        "items": [
+          {
+            "id": "plan-file-query.ac1",
+            "title": "Given a document with a completed item and an in_progress criterion, when planStatuses runs, then it returns both IDs with their statuses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-file-query.ac2",
+            "title": "Given a plan, when the route answers source=file, then source contains the unchanged file text and statuses contains the continue file's statuses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-file-query.ac3",
+            "title": "Given a plan that is only on the remote default branch, when the GET route runs, then it returns 200 with that plan, its statuses and originOnly true, and the PATCH route returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-file-query.ac4",
+            "title": "Given an issue without a plan, when the hook runs, then it returns null and not an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-plan-host",
+        "title": "Build the one host that shows an issue's plan, or why there is none",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanDocument.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanPanel.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanDocument.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanPanel.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planDrafts.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/IssuePlanDocument.test.tsx src/components/xbrief/IssuePlanPanel.test.tsx src/components/xbrief/IssueNoPlan.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "plan-tab",
+            "other-hosts",
+            "remove-old-viewer"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 (.pan/drafts/PAN-7198.md). Create IssuePlanDocument (lazy, read and edit modes), IssuePlanPanel (query, states, full-screen button, discard line, sized viewer box) and IssueNoPlan (sentence, brief or description), exactly as the PRD's WI-13 describes. The draft lives in planDrafts under issueDraftKey. Nothing writes the spec except the existing inspection-policy PATCH."
+        },
+        "items": [
+          {
+            "id": "issue-plan-host.ac1",
+            "title": "Given a plan, when IssuePlanPanel renders, then it shows the new viewer read-only and the button 'Expand xBRIEF full screen'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-plan-host.ac2",
+            "title": "Given a draft for the issue, when IssuePlanPanel renders, then it shows the draft's text, and Discard edits deletes the draft and shows the saved plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-plan-host.ac3",
+            "title": "Given plan 'missing' and a brief, when IssueNoPlan renders, then it shows 'This issue was started without a plan.' and the brief's text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-plan-host.ac4",
+            "title": "Given plan 'unrecorded' and no brief, when IssueNoPlan renders, then it shows 'No plan is on record for this issue.' and the full description from useIssueRecord",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-plan-host.ac5",
+            "title": "Given a policy change, when the PATCH returns, then both ['workspace-plan', issueId] reads and the ['plan', issueId] read are requested again; given a draft or an originOnly plan, the select is disabled and shows the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-tab",
+        "title": "Show the new viewer in Plan > Map and the Stage plan pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/XBriefTab.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueView.test.tsx src/components/issue-detail/IssueDetailTabBodies.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 (.pan/drafts/PAN-7198.md). Render IssuePlanPanel in DrawerPlanPanel on the map and in XBriefTab on the overview. Give the Map view a full-height flex column so the viewer fills the tab. Keep both data-section names and the PRD branch. Leave line 9 of DrawerSecondaryPanels.tsx, which PAN-7134 edits."
+        },
+        "items": [
+          {
+            "id": "plan-tab.ac1",
+            "title": "Given an issue with a plan, when Plan > Map opens, then the element drawer-tab-panel-plan contains the new viewer on its dependency map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab.ac2",
+            "title": "When the full-screen button is clicked, then xbriefViewerIssueId in the store updates to the issue ID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab.ac3",
+            "title": "When Plan > Map renders, then the markers 'PlanMapCard' and 'DrawerPlanPanel / XBriefViewer' resolve to visible elements",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab.ac4",
+            "title": "When Plan > PRD opens, then it renders PrdBody as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "other-hosts",
+        "title": "Move full screen, Kanban and the workspace page to the new viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanSummary.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "scripts/manual-memo-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/XBriefFullscreen.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15 (.pan/drafts/PAN-7198.md). XBriefFullscreen renders IssuePlanDocument in edit mode, or the shared Modal while loading, on error and without a plan. KanbanBoard opens the full-screen viewer instead of its dialog. WorkspaceView shows IssuePlanSummary: title, progress line and an Open plan button, from the existing useWorkspacePlanQuery. Remove the XBriefFullscreen row from the memo baseline."
+        },
+        "items": [
+          {
+            "id": "other-hosts.ac1",
+            "title": "When the full-screen viewer opens on a plan, then it shows edit controls and the label 'Editing a copy · export to keep it'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-hosts.ac2",
+            "title": "Given an edited title, when the full-screen viewer closes, then no confirm dialog opens and the draft persists in planDrafts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-hosts.ac3",
+            "title": "When the Kanban card's plan action is clicked, then xbriefViewerIssueId updates to that issue and no XBriefDialog renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-hosts.ac4",
+            "title": "Given a workspace whose issue has a plan, when WorkspaceView renders, then it shows the items-complete line and Open plan opens the full-screen viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-old-viewer",
+        "title": "Remove the old plan viewer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/XBriefViewer.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefViewer.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefHeader.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefNarratives.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefReferences.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefItemList.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefItemCard.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefReadinessPanel.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefDialog.tsx",
+            "src/dashboard/frontend/src/components/xbrief/index.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/DashboardDocument.tsx",
+            "scripts/react-compiler-skip-baseline.txt",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts",
+            "tests/unit/dashboard/no-loss-audit.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts tests/unit/dashboard/frontend/issue-view-no-loss.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "coverage check exits 0",
+            "typecheck completes without errors",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-9",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 (.pan/drafts/PAN-7198.md). Pair each content assertion of XBriefViewer.test.tsx with its counterpart in the new tests and list the pairs in the commit message, then delete the files the PRD names. Keep PlanMapViewer.tsx, DagRenderer.tsx and types.ts. Point the inventory home and the no-loss audit at IssuePlanPanel, and keep the section name."
+        },
+        "items": [
+          {
+            "id": "remove-old-viewer.ac1",
+            "title": "The PRD's git grep for import paths of the old components over src and tests returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-old-viewer.ac2",
+            "title": "The inventory records IssuePlanPanel.tsx as the home of 'DrawerPlanPanel / XBriefViewer', and issue-view-no-loss.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-old-viewer.ac3",
+            "title": "reactCompilerCoverage.ts --check exits 0 with the XBriefViewer.tsx row removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-old-viewer.ac4",
+            "title": "The commit message records, for every content assertion in XBriefViewer.test.tsx, the new test that covers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Prove the Plan tab in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7198-plan-tab.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/project-home.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7198-plan-tab.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the build succeeds",
+            "all cases of pan-7198-plan-tab.spec.ts pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17 (.pan/drafts/PAN-7198.md). Write the Playwright spec with the PRD's six cases on an isolated dashboard and its own browser context, never port 3011. Extend HomeSeed with plan 'missing'. Build only through scripts/gate-admitted.mjs. Look at the screenshots of cases 1, 2 and 5 and attach them to the PR."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given a routed plan, when Plan > Map opens, then the new viewer shows one map box per item and is at least 480 px high",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Given an edited title in full screen, when it closes, then the tab shows the new title, and Discard edits shows the old one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given a second answer that completes an item, when the refresh lands, then the item's sign updates and the open item page stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "Given Broadsheet and Ledger in light and dark, when the viewer renders, then its background equals --background and the PRD's named texts resolve to a contrast of at least 4.5 to 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "Given plan 'missing', when the issue opens, then the strip shows Plan without a check mark and the tab shows the brief, or the description when there is no brief",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the new Plan tab and the skipped phase",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7198",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/XBRIEF.md",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/planning.mdx",
+            "changelog.d/pan-7198.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18 (.pan/drafts/PAN-7198.md). Update the five files as the PRD's WI-18 lists: the one plan host and its shared draft, the plan field and the skipped rule, the theme bridge and host-only props, how a reader edits and exports a plan, and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/XBRIEF.md covers the Plan tab, full screen, Kanban and workspace entry points and contains no mention of XBriefDialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/ISSUE-VIEW.md contains the section 'A phase that did not happen' with the plan field and the reason only Plan can be skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md shows the --x- token bridge and marks the fixed palette as standalone only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-7198.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "origin-plans",
+        "to": "plan-fact",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-plans",
+        "to": "plan-file-query",
+        "type": "blocks"
+      },
+      {
+        "from": "phase-rule",
+        "to": "issue-header-stage",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-fact",
+        "to": "phase-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-fact",
+        "to": "tree-pips",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-fact",
+        "to": "issue-header-stage",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-fact",
+        "to": "issue-plan-host",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-theme",
+        "to": "viewer-live-status",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-live-status",
+        "to": "viewer-map",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-map",
+        "to": "viewer-readiness",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-readiness",
+        "to": "viewer-rich-text",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-rich-text",
+        "to": "viewer-inspection-policy",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-inspection-policy",
+        "to": "issue-plan-host",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-brief-route",
+        "to": "issue-plan-host",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-file-query",
+        "to": "issue-plan-host",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-plan-host",
+        "to": "plan-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-plan-host",
+        "to": "other-hosts",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-tab",
+        "to": "remove-old-viewer",
+        "type": "blocks"
+      },
+      {
+        "from": "other-hosts",
+        "to": "remove-old-viewer",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-old-viewer",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "phase-rule",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-proof",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-pips",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-header-stage",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
