@@ -78,8 +78,12 @@ describe('BarPreview', () => {
     show([mark(20)], { messages: [row(90, 'user', 'recent')] });
     await act(() => vi.advanceTimersByTimeAsync(199));
     expect(fetchMock).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(50));
-    expect(text()).toContain('read from disk');
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(async () => {
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(text()).toContain('read from disk');
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const url = new URL(String(fetchMock.mock.calls[0]![0]), 'http://localhost');
     expect(decodeTimelineCursor(url.searchParams.get('before')!)).toEqual(key(25));
