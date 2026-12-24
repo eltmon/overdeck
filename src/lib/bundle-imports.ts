@@ -31,16 +31,23 @@ const PACKAGE_SPECIFIER_PATTERN = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-
  * Only a genuine module-not-found counts. A package that is present but whose
  * exports refuse the `require` condition still resolves under `import`, so it
  * must not be reported as missing.
+ *
+ * `staticOnly` reads only static imports and re-exports: what Node resolves
+ * before the bundle runs. A dynamic import of an optional package (PAN-7119:
+ * `import("playwright")` for artifact thumbnails, absent from published
+ * installs) does not stop a boot, so a boot check must not count it.
  */
-export function unresolvedBundleImports(scriptPath: string): string[] {
+export function unresolvedBundleImports(scriptPath: string, options: { staticOnly?: boolean } = {}): string[] {
   const source = readFileSync(scriptPath, 'utf8');
   const requireFrom = createRequire(scriptPath);
   const missing = new Set<string>();
 
   initSync();
   const [imports] = parse(source);
-  for (const { n: specifier } of imports) {
+  for (const { n: specifier, d } of imports) {
     if (!specifier || !PACKAGE_SPECIFIER_PATTERN.test(specifier)) continue;
+    // es-module-lexer marks a static import or re-export with d === -1.
+    if (options.staticOnly && d !== -1) continue;
     try {
       requireFrom.resolve(specifier);
     } catch (error) {

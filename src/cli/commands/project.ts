@@ -29,6 +29,8 @@ import {
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
+import { projectStatusOwnerCommand, TRACKER_LABEL as STATUS_OWNER_TRACKER_LABEL } from './project-status-owner.js';
+import { projectStatusOwner, projectStatusOwnerTracker } from '../../lib/tracker/status-owner.js';
 import type { ProjectCreateFailure } from '../../lib/projects/create-errors.js';
 
 /**
@@ -687,6 +689,11 @@ export async function projectShowCommand(keyOrName: string): Promise<void> {
     console.log(`  Rally:  ${found.rally_project}`);
   }
 
+  const statusOwnerTracker = projectStatusOwnerTracker(foundKey, found);
+  if (statusOwnerTracker) {
+    console.log(`  Ticket status: ${projectStatusOwner(foundKey, found) === 'tracker' ? `owned by ${STATUS_OWNER_TRACKER_LABEL[statusOwnerTracker]}` : 'written by Overdeck'}`);
+  }
+
   if (found.issue_routing && found.issue_routing.length > 0) {
     console.log('\n  ' + chalk.bold('Routing Rules:'));
     for (const rule of found.issue_routing) {
@@ -853,4 +860,9 @@ export function registerProjectCommands(command: Command): void {
     .option('--path <path>', 'Target path to remove (need not exist on disk)')
     .option('--primary', 'Allow removing the primary target (the project is left with no primary target)')
     .action(projectRemoveTargetCommand);
+
+  command
+    .command('status-owner <key> [value]')
+    .description('Print or change who owns a project\'s ticket status: "overdeck" (default) or "tracker" (Jira/Linear/Rally only)')
+    .action(projectStatusOwnerCommand);
 }

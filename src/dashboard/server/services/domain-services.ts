@@ -171,7 +171,7 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
     case 'workspace.aborted':
       return { source: 'workspace', level: 'warn', message: `Workspace aborted for ${issueId}`, issueId, triggeringEvent: event.type };
     case 'issue.statusChanged':
-      return { source: 'tracker', level: 'info', message: `Issue ${p['issueId']} status → ${p['canonicalStatus']}`, issueId: p['issueId'] as string, triggeringEvent: event.type };
+      return { source: 'tracker', level: 'info', message: p['ticketStatusKept'] ? `${p['issueId']}: Overdeck moved to ${p['canonicalStatus']}; ticket status left to the tracker` : `Issue ${p['issueId']} status → ${p['canonicalStatus']}`, issueId: p['issueId'] as string, triggeringEvent: event.type };
     case 'dashboard.lifecycle_started':
       return { source: 'dashboard', level: 'info', message: `Dashboard lifecycle started: ${p['reason']}`, issueId, triggeringEvent: event.type };
     case 'dashboard.lifecycle_completed':

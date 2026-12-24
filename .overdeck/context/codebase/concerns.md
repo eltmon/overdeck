@@ -1251,4 +1251,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   AUTOINCREMENT), so deleting the newest row gives its number to the next conversation. Code that waits on
   a conversation must use its `name`; foreign keys use the uuid and are not affected.
 
+- **A dashboard copy's identity must not contain its version** (PAN-7119) — the supervisor's watchdog
+  evicts a dashboard whose `repoRoot` differs from its own (`assertDashboardIdentity` in
+  `src/supervisor/watchdog.ts` throws `ForeignDashboardIdentityError`, then it SIGTERMs the port owner).
+  Every copy reports `repoRoot` = the real `OVERDECK_HOME` (`dashboardCopyWorkingDirectory`), so a
+  matching identity no longer proves the same build; compare `buildCommit` too, as `pan connect` does.
+- **The supervisor moves before the dashboard** (PAN-7119) — `pan restart` from a copy calls
+  `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
+  the dashboard first lets an old supervisor treat the new one as foreign and stop it.
+
 <!-- last-verified: 2026-11-04 -->

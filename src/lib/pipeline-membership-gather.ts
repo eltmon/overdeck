@@ -28,6 +28,8 @@ import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
 import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
+import { trackerOwnsStatus } from './tracker/status-owner.js';
+import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { getIssuePrefix, type ProjectConfig } from './projects.js';
 import { tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
@@ -891,6 +893,23 @@ async function gatherProjectLensSignalsMetered(
     hasXbriefSpec: specIssues.has(id),
     explicitlyReady: labelsByIssue.get(id)?.includes('ready') ?? false,
     ...(hasEpicLabel(labelsByIssue.get(id)) ? { isEpic: true } : {}),
+    // PAN-7108: the one status-owner policy, never this file's own trackerType (D-3).
+    // mergedPrIssues alone (no unmergedBranchIssues guard) is deliberate: the
+    // default merge method is squash, which leaves the feature branch's own
+    // commits forever unreachable from the target even though the PR that
+    // carried them landed, and close_out.delete_feature_branch defaults to
+    // false, so that ref stays listed as "unmerged" for as long as it exists.
+    // Guarding this disjunct the same way as mergedBranchWorkIssues (tried in
+    // an earlier cycle, reverted — CodeRabbit thread 5039870514 vs the review's
+    // squash-merge blocker) reads every ordinary squash-merged, kept-branch
+    // ticket as still open. Work that genuinely resumes creates a workspace,
+    // which already makes overdeckClosedOut false on its own; a push with no
+    // workspace and no new PR is the one gap this leaves, and it is narrow.
+    ...(trackerOwnsStatus(id)
+      && (mergedPrIssues.has(id) || (mergedBranchWorkIssues.has(id) && !unmergedBranchIssues.has(id)))
+      && overdeckClosedOut(project.path, id)
+      ? { ticketClosedOut: true }
+      : {}),
   }));
 }
 

@@ -113,6 +113,37 @@ describe('deriveNarrative', () => {
     const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
     expect(model.headline).toBe('Shipped — this change is on main')
   })
+
+  // PAN-7108 (WI-14, issue-page-both-facts.ac2/ac4): the merged branch names
+  // the ticket's own status instead of assuming Overdeck will close it.
+  it('ac2: names the ticket and says nothing needs you once Overdeck closed it out', () => {
+    const model = deriveNarrative({
+      hasPlan: true,
+      issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: true } },
+      ci: undefined,
+      plan: undefined,
+      workRunning: false,
+    })
+    expect(model.headline).toBe('Shipped — this change is on main')
+    expect(model.next).toBe('The ticket is QA in Jira. Nothing needs you.')
+    expect(model.needsYou).toBe(false)
+  })
+
+  it('names the ticket and points at close-out before Overdeck has closed it out', () => {
+    const model = deriveNarrative({
+      hasPlan: true,
+      issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false } },
+      ci: undefined,
+      plan: undefined,
+      workRunning: false,
+    })
+    expect(model.next).toBe('The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.')
+  })
+
+  it('ac4: renders the same next text as before when there is no ticket field', () => {
+    const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
+    expect(model.next).toBe('Wrapping up: closing the issue out. Nothing needs you yet.')
+  })
 })
 
 describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () => {

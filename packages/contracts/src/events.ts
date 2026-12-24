@@ -1179,7 +1179,7 @@ export const IssueStatusChangedEvent = Schema.Struct({
     issueId: IssueId, workspaceId: Schema.optional(Schema.String),
     status: Schema.String,
     canonicalStatus: Schema.String,
-    labels: Schema.optional(Schema.Array(Schema.String)),
+    labels: Schema.optional(Schema.Array(Schema.String)), ticketStatusKept: Schema.optional(Schema.Literal(true)),
   }),
 })
 export type IssueStatusChangedEvent = typeof IssueStatusChangedEvent.Type

@@ -9,10 +9,26 @@ import {
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runGh: vi.fn(),
+  trackerOwnsStatus: vi.fn(() => false),
+  overdeckClosedOut: vi.fn(() => false),
+}));
 
 vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({
   runGh: mocks.runGh,
+}));
+
+// PAN-7108 (WI-12): ticketClosedOut comes from the one status-owner policy, never
+// this file's own trackerType resolution (D-3).
+vi.mock('../../../src/lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: mocks.trackerOwnsStatus,
+}));
+
+vi.mock('../../../src/lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/lifecycle/ticket-close-out.js')>()),
+  overdeckClosedOut: mocks.overdeckClosedOut,
 }));
 
 import {
@@ -88,7 +104,11 @@ function deps(): PipelineMembershipGatherDeps {
   };
 }
 
-beforeEach(() => resetMergedHeadsSeenForTests());
+beforeEach(() => {
+  resetMergedHeadsSeenForTests();
+  mocks.trackerOwnsStatus.mockReturnValue(false);
+  mocks.overdeckClosedOut.mockReturnValue(false);
+});
 
 describe('pipeline membership unavailability contract', () => {
   it('exports the ordered reason set used by the typed gather error', () => {
@@ -457,6 +477,61 @@ describe('gatherProjectLensSignals', () => {
       { issueId: 'PAN-3', issueOpen: false, hasOpenPr: false, hasMergedPr: false, hasConventionBranch: true, branchUnmerged: true, hasMergedBranchWork: false, phaseLabel: null, hasXbriefSpec: false, explicitlyReady: false },
       { issueId: 'PAN-4', issueOpen: true, hasOpenPr: false, hasMergedPr: false, hasConventionBranch: false, branchUnmerged: false, hasMergedBranchWork: false, phaseLabel: null, hasXbriefSpec: true, explicitlyReady: false },
     ]);
+  });
+
+  // PAN-7108 (WI-12, membership-closed-out): ticketClosedOut is set only when all
+  // three hold — the policy says kept, work landed, and Overdeck's own cleanup ran.
+  // In the shared fixture, PAN-1 has both a merged PR on record and a currently
+  // unmerged branch ref — the ordinary squash-merge-with-kept-branch case
+  // (Overdeck's merges are squash by default, and close_out.delete_feature_branch
+  // defaults to false), proven explicitly below.
+  it('sets ticketClosedOut when the ticket is kept, its PR merged, and Overdeck closed it out', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(true);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, ticketClosedOut: true });
+    expect(mocks.overdeckClosedOut).toHaveBeenCalledWith(project.path, 'PAN-1');
+    // PAN-4 is open with no merged PR and no landed branch work — kept or not, nothing to close out.
+    expect(byId.get('PAN-4')).not.toHaveProperty('ticketClosedOut');
+  });
+
+  // Review (run 397a12da): a reverted fix had guarded mergedPrIssues with
+  // !unmergedBranchIssues too, which reads every ordinary squash-merged ticket
+  // whose feature branch is still on disk as still open — squash leaves the
+  // branch's own commits forever unreachable from the target, so the ref never
+  // leaves --no-merged's output. This is the exact default-settings scenario
+  // (squash merge, close_out.delete_feature_branch: false) the review's probe
+  // named; it must resolve ticketClosedOut: true, not stay open indefinitely.
+  it('sets ticketClosedOut for a squash-merged PR whose branch is kept on disk (default settings)', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(true);
+    const squashDeps = deps();
+    squashDeps.run = vi.fn().mockImplementation(async (command: string, args: string[], cwd?: string) => {
+      if (command === 'git' && args[0] === 'rev-parse') return cwd;
+      // Squash merge: feature/pan-1's commits are never reachable from main,
+      // so the ref stays listed by --no-merged for as long as it exists.
+      if (command === 'git' && args.includes('--no-merged=main')) return 'feature/pan-1\n';
+      if (command === 'git') return 'feature/pan-1\n';
+      throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+    });
+
+    const result = await gatherProjectLensSignals(project, squashDeps);
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).toMatchObject({ hasMergedPr: true, branchUnmerged: true, ticketClosedOut: true });
+  });
+
+  it('leaves ticketClosedOut unset when the policy says kept but Overdeck has not cleaned up yet', async () => {
+    mocks.trackerOwnsStatus.mockImplementation((id: string) => id === 'PAN-1');
+    mocks.overdeckClosedOut.mockReturnValue(false);
+
+    const result = await gatherProjectLensSignals(project, deps());
+
+    const byId = new Map(result.map((signal) => [signal.issueId, signal]));
+    expect(byId.get('PAN-1')).not.toHaveProperty('ticketClosedOut');
   });
 
   it('PAN-2887: contained branch off main first-parent line yields hasMergedBranchWork; fresh zero-ahead branch does not', async () => {

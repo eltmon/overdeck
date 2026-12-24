@@ -9,8 +9,8 @@ import type { RoleEffort } from '../config-yaml.js';
 import { createTrackerFromConfig, createTracker } from '../tracker/factory.js';
 import type { IssueState } from '../tracker/interface.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
@@ -579,9 +579,12 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
     return;
   }
 
-  // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally keeps its own workflow's status.
-  if (trackerOwnsTicketStatus(issueId)) {
-    console.log(`[agents] ${trackerOwnsStatusMessage(issueId)} (wanted ${state})`);
+  // PAN-7108/PAN-6979: one rule (trackerOwnsStatus) covers both a per-project
+  // status_owner: tracker setting and a ticket gathered from existing PRs on
+  // Jira, Linear or Rally. Checked before the project-config requirement below,
+  // because a gathered ticket's own check needs no project to be registered.
+  if (trackerOwnsStatus(issueId)) {
+    console.log(`[agents] ${ticketStatusKeptReason(issueId)} (wanted ${state})`);
     return;
   }
 

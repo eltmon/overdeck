@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import chalk from 'chalk';
 
 import { exitCli } from '../exit.js';
+import { dashboardCopyWorkingDirectory } from '../../lib/deploy/dashboard-copy.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { packageRoot } from '../../lib/paths.js';
 import { ensurePanCommandForLaunch } from '../pan-path-step.js';
@@ -26,6 +27,8 @@ export interface ServeDeps {
   readonly openBrowser?: (url: string) => Promise<void>;
   readonly openDelayMs?: number;
   readonly ensurePanCommand?: () => Promise<void>;
+  /** The working directory of a dashboard run from a copy, or null (PAN-7119 D-5). */
+  readonly copyWorkingDirectory?: () => string | null;
 }
 
 /**
@@ -45,6 +48,7 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
   const openBrowser = deps.openBrowser ?? openServeUrlInBrowser;
   const openDelayMs = deps.openDelayMs ?? 1_500;
   const ensurePanCommand = deps.ensurePanCommand ?? ensurePanCommandForLaunch;
+  const copyWorkingDirectory = deps.copyWorkingDirectory ?? dashboardCopyWorkingDirectory;
 
   // Node 22+ is guaranteed here: ensureCompatibleNode() at CLI startup
   // relaunches under a compatible Node (or exits) before any command runs.
@@ -69,6 +73,7 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
 
   const server = spawn(process.execPath, [bundledServer], {
     stdio: 'inherit',
+    cwd: copyWorkingDirectory() ?? undefined,
     env: { ...process.env, PORT: String(port) },
   });
 
