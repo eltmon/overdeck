@@ -5,10 +5,15 @@
  * Policy: keep, don't archive. A checkout that holds a known-precious ignored
  * file keeps the whole workspace:
  * - `.env` and `.env.*` (not `.env.example`);
- * - `*.sql`, `*.dump`, `*.sqlite`, `*.db` outside `node_modules/`;
+ * - databases and dumps: `*.sqlite`, `*.db`, `*.duckdb`, `*.sql`, `*.dump`, `*.rdb`, their `-wal` and
+ *   `-journal` files and packed forms, and a Postgres, MySQL or MongoDB data folder (PAN-7304);
+ * - keys, secrets and local configuration: `*.pem`, `id_ed25519`, `secrets.json`, `config.local.yaml`,
+ *   `.envrc`, `*.tfstate` (PAN-7304), but nothing under `.claude/`;
  * - anything under a `.tmp/` folder (the mockup convention).
  * Files Overdeck generated itself (a rendered `.env`) are passed in and skipped.
- * Ordinary build and cache output never blocks.
+ * Ordinary build and cache output never blocks. Any other ignored file goes with
+ * the folder: most workspaces hold some that nobody listed (`lib/`, a log, a
+ * package store), so keeping every unknown one would keep nearly every folder.
  *
  * Bounds: `--directory` collapses each wholly ignored folder into one entry,
  * so `node_modules/` is never walked. A collapsed folder that is not build,
@@ -56,7 +61,21 @@ const NOT_LISTED_FOLDERS = new Set([...BUILD_AND_CACHE_FOLDERS, '.swarm', '.over
 /** The generated git-hooks folder (`isGeneratedGitHookPath`). */
 const HOOKS_FOLDER = '.husky/_/';
 
-const PRECIOUS_EXTENSIONS = ['.sql', '.dump', '.sqlite', '.db'];
+/** File names (lower case) that a person may need and nothing rebuilds. */
+const PRECIOUS_NAMES: readonly RegExp[] = [
+  // Databases and dumps, with their side files and packed forms.
+  /.\.(sqlite3?|db3?|duckdb|sql|dump|rdb)(-wal|-shm|-journal)?(\.(gz|zst|xz|bz2|zip))?$/,
+  // A file that every Postgres, MySQL or MongoDB data folder holds.
+  /^(pg_version|ibdata1|wiredtiger)$/,
+  // Keys and secrets.
+  /.\.(pem|key|p12|pfx|jks|keystore|kdbx)$/,
+  /^id_(rsa|dsa|ecdsa|ed25519)$/,
+  /^(.*[._-])?(secrets?|credentials?|service[._-]?account)([._-].*)?\.(json|ya?ml|toml|ini|txt)$/,
+  // Local configuration and infrastructure state.
+  /^\.envrc$/,
+  /.\.local(\.[a-z0-9]+)?$/,
+  /.\.tfstate(\.backup)?$/,
+];
 
 /** The `.claude/` folders the workspace sync writes into. */
 export const SYNC_CLAUDE_FOLDERS = ['.claude/skills', '.claude/commands', '.claude/agents'] as const;
@@ -84,8 +103,8 @@ export function isPreciousIgnoredPath(path: string): boolean {
   if (isFolder) return false;
   const name = parts[parts.length - 1] ?? '';
   if (name === '.env' || (name.startsWith('.env.') && name !== '.env.example')) return true;
-  const lower = name.toLowerCase();
-  return PRECIOUS_EXTENSIONS.some((ext) => lower.endsWith(ext) && lower.length > ext.length);
+  if (parts.includes('.claude')) return false;
+  return PRECIOUS_NAMES.some((pattern) => pattern.test(name.toLowerCase()));
 }
 
 /**

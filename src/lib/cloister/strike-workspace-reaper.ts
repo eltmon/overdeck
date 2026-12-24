@@ -26,6 +26,7 @@ import { promisify } from 'util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { isStrikeBranchMerged, parseWorktreePorcelain } from './strike-completion.js';
 
 const execAsync = promisify(exec);
@@ -73,6 +74,13 @@ export async function reapMergedStrikeWorkspaces(projectRoot: string = process.c
       continue; // can't determine authorship — leave it for a future patrol
     }
     if (reflogCount <= 1) continue; // never-committed branch (fresh strike) — don't reap
+
+    // PAN-7304: a merged branch says nothing about files that were never committed.
+    const lost = await workLostByRemoval(path, issueId.toUpperCase(), 'judged');
+    if (lost) {
+      await reportKeptWorkspace(issueId, path, lost);
+      continue;
+    }
 
     try {
       await execFileAsync('git', ['worktree', 'remove', '--force', '--', path], { cwd: projectRoot });

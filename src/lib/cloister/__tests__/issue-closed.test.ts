@@ -83,6 +83,7 @@ describe('issue closed detection', () => {
     vi.clearAllMocks();
     clearIssueClosedCache();
     mocks.getShadowState.mockResolvedValue(null);
+    mocks.resolveTrackerType.mockReturnValue('github');
     mocks.resolveGitHubIssue.mockReturnValue({
       isGitHub: true,
       owner: 'eltmon',

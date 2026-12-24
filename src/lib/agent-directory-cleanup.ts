@@ -402,7 +402,17 @@ export async function findClosedIssueAgentDirs(options: {
   return candidates;
 }
 
-/** Remove the agent directories of closed issues (see {@link findClosedIssueAgentDirs}). */
+/** The live state of the one issue, never a cached answer. */
+async function isClosedInTracker(issueId: string): Promise<boolean> {
+  const { readLiveTrackerIssueState } = await import('./cloister/issue-closed.js');
+  return await readLiveTrackerIssueState(issueId) === 'closed';
+}
+
+/**
+ * Remove the agent directories of closed issues (see {@link findClosedIssueAgentDirs}).
+ * `issues` is a list and may be old, so `isClosedNow` asks the tracker for the one issue
+ * before anything is removed; not closed, or no answer, keeps the directory (PAN-7251).
+ */
 export async function cleanupClosedIssueAgentDirectories(options: {
   issues: unknown[];
   dryRun?: boolean;
@@ -410,6 +420,7 @@ export async function cleanupClosedIssueAgentDirectories(options: {
   agentsDir?: string;
   nowMs?: number;
   graceMs?: number;
+  isClosedNow?: (issueId: string) => Promise<boolean>;
 }): Promise<ClosedIssueAgentCleanupResult> {
   const agentsDir = options.agentsDir ?? AGENTS_DIR;
   const candidates = await findClosedIssueAgentDirs(options);
@@ -431,7 +442,18 @@ export async function cleanupClosedIssueAgentDirectories(options: {
     // Startup owns the non-interactive cleanup path; CLI callers should use dry-run.
   }
 
+  const closedNow = new Map<string, Promise<boolean>>();
+  const isClosedNow = (issueId: string): Promise<boolean> => {
+    const asked = closedNow.get(issueId) ?? (options.isClosedNow ?? isClosedInTracker)(issueId).catch(() => false);
+    closedNow.set(issueId, asked);
+    return asked;
+  };
+
   for (const dir of removable) {
+    if (!await isClosedNow(dir.issueId)) {
+      result.protected.push(dir.name);
+      continue;
+    }
     try {
       await pruneAgentStateDir(dir.path, agentsDir);
       result.removed.push(dir.name);
