@@ -695,7 +695,8 @@ const getProjectReleaseStatusRoute = HttpRouter.add(
     const result = yield* Effect.tryPromise({
       try: async () => {
         const { fetchProjectReleaseStatus } = await import('../../../lib/overdeck/project-pipelines.js');
-        return fetchProjectReleaseStatus(projectKey);
+        const { quietRedMain } = await import('../services/red-main.js');
+        return { ...await fetchProjectReleaseStatus(projectKey), quietRedMain: quietRedMain(projectKey) };
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });

@@ -17,8 +17,13 @@ export interface MainRun {
   conclusion: string | null;
   run_attempt?: number;
   html_url: string;
+  /** When the commit was pushed: a re-run keeps it. */
+  created_at?: string;
   updated_at: string;
 }
+
+/** Without a push or a new pull request for this long, nobody works on the branch (PAN-7331). */
+export const QUIET_AFTER_MS = 7 * 24 * 60 * 60_000;
 
 export interface RedMain {
   kind: 'red';
@@ -37,20 +42,24 @@ export interface RedMain {
   rechecking: boolean;
   /** The newest green commit before it; null when the listed runs hold none. */
   lastGreenSha: string | null;
+  /** When the first red commit after the last green one was pushed. */
+  since: string | null;
+  /** Nobody pushed and nobody opened a pull request in the last week. */
+  quiet: boolean;
 }
 
 export interface MainCiState {
   verdict: RedMain | { kind: 'green'; sha: string } | { kind: 'unknown' };
   /** Runs that failed first and are green now: something in them is flaky. */
   recovered: MainRun[];
-  /** Runs that failed before the green verdict: whatever was said about them is over. */
+  /** Runs that failed before the green verdict, or before the red run: whatever was said about them is over. */
   settled: number[];
 }
 
 const FAILED = new Set(['failure', 'timed_out']);
 
 /** The runs come newest first. */
-export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi): Promise<MainCiState> {
+export async function readMainCiState(repo: string, branch: string, ghApi: ProjectCiGhApi, now = Date.now()): Promise<MainCiState> {
   const base = `repos/${repo}/actions`;
   const { workflow_runs: runs = [] } = await ghApi(
     `${base}/workflows/${MAIN_CI_WORKFLOW_FILE}/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=30`,
@@ -66,24 +75,42 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
     return null;
   };
 
-  let red: Omit<RedMain, 'lastGreenSha'> | null = null;
+  let red: Omit<RedMain, 'lastGreenSha' | 'quiet'> | null = null;
   let verdict: MainCiState['verdict'] = { kind: 'unknown' };
   let newerRun = false;
   for (const run of runs) {
     const done = run.status === 'completed';
     if (done && run.conclusion === 'success') {
-      verdict = red ? { ...red, lastGreenSha: run.head_sha } : { kind: 'green', sha: run.head_sha };
+      verdict = red ? { ...red, lastGreenSha: run.head_sha, quiet: false } : { kind: 'green', sha: run.head_sha };
       break;
     }
-    if (red) continue;
+    if (red) {
+      if (done && FAILED.has(run.conclusion ?? '')) red.since = run.created_at ?? red.since;
+      continue;
+    }
     const attempt = done && FAILED.has(run.conclusion ?? '') ? run.run_attempt ?? 1
       : !done || run.conclusion === 'cancelled' ? await failedBefore(run) : null;
-    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun };
+    if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun, since: run.created_at ?? null };
     else if (!done) newerRun = true;
   }
-  if (red && verdict.kind === 'unknown') verdict = { ...red, lastGreenSha: null };
-  const settled = verdict.kind === 'green' ? runs.filter((run) => FAILED.has(run.conclusion ?? '') || (run.run_attempt ?? 1) > 1).map((run) => run.id) : [];
+  if (red && verdict.kind === 'unknown') verdict = { ...red, lastGreenSha: null, quiet: false };
+  if (verdict.kind === 'red') verdict.quiet = await nobodyWorks(repo, runs[0], ghApi, now);
+  const current = verdict.kind === 'red' ? verdict.runId : null;
+  const settled = verdict.kind === 'unknown' ? []
+    : runs.filter((run) => run.id !== current && (FAILED.has(run.conclusion ?? '') || (run.run_attempt ?? 1) > 1)).map((run) => run.id);
   return { verdict, settled, recovered: runs.filter((run) => run.status === 'completed' && run.conclusion === 'success' && (run.run_attempt ?? 1) > 1) };
+}
+
+/** False when it cannot be told: then the branch counts as active. */
+async function nobodyWorks(repo: string, newest: MainRun | undefined, ghApi: ProjectCiGhApi, now: number): Promise<boolean> {
+  const old = (at: string | undefined): boolean => now - Date.parse(at ?? '') > QUIET_AFTER_MS;
+  if (!old(newest?.created_at)) return false;
+  try {
+    const [pr] = await ghApi(`repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=1`) as Array<{ created_at: string }>;
+    return !pr || old(pr.created_at);
+  } catch {
+    return false;
+  }
 }
 
 export interface FailedTest {
