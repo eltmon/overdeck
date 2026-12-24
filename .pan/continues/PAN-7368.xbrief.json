@@ -1,0 +1,125 @@
+{
+  "version": "1",
+  "created": "2026-12-24T16:41:33Z",
+  "updated": "2026-12-24T17:34:07Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "issueId": "PAN-7368",
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Own issue, plan and pull request instead of part A of PAN-7336 (lead conversation, 2026-12-24).",
+      "recordedAt": "2026-12-24T16:41:33Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A refusal carries `waiting` when only the forge has not finished; single pull requests only.",
+      "recordedAt": "2026-12-24T16:41:33Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A merge stopped after 60 minutes of waiting starts over at the same head only when CI is green or for a newer approval; a row blocked for another reason is armed again as soon as the gate says waiting.",
+      "recordedAt": "2026-12-24T17:34:07Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Scheduled strikes get the countdown and Cancel on the board too; they had none.",
+      "recordedAt": "2026-12-24T17:34:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The executor blocks a due row over running checks, because the eligibility question comes before the waiting of PAN-7238.",
+      "mitigation": "window-at-approval.ac5 asks the real eligibility and the real gate, not mocks."
+    },
+    {
+      "id": "H2",
+      "summary": "The PR facts live 60 s and can hide an approval that the listing already shows.",
+      "mitigation": "A \"not approved\" answer counts only once it is 90 s old; a test covers it."
+    }
+  ],
+  "items": {
+    "window-at-approval": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-at-approval.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-restarts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-visible": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-visible.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-visible.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-visible.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    },
+    "window-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:34:07Z"
+    }
+  }
+}
