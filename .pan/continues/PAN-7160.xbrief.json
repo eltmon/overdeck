@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T01:58:41.448Z",
+  "updated": "2026-12-24T02:01:24.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,9 +134,10 @@
       "doneAt": "2026-12-24T01:57:32.555Z"
     },
     "card-states": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7160",
-      "claimedAt": "2026-12-24T01:57:33.632Z"
+      "claimedAt": "2026-12-24T01:57:33.632Z",
+      "doneAt": "2026-12-24T02:01:24.355Z"
     },
     "phone-progress": {
       "status": "completed",
@@ -177,6 +178,22 @@
     "phone-progress.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T01:58:41.448Z"
+    },
+    "card-states.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T02:01:24.355Z"
+    },
+    "card-states.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T02:01:24.355Z"
+    },
+    "card-states.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T02:01:24.355Z"
+    },
+    "card-states.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T02:01:24.355Z"
     }
   }
 }
