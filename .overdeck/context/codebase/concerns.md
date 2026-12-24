@@ -580,6 +580,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   dedup, so a hook line for a request the backfill already archived is counted
   twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive,
   through the on-disk archive key index `costs/archive-keys.db` (PAN-6437).
+- **`cost_events.ts` is not always the time of the request** (PAN-7211) — the Claude Code hook stamps
+  main-transcript rows with its own run time (measured: 16.8 % of output lands in another minute), and
+  records a turn's last message only at the next tool call. Subagent, Codex and Pi rows carry the
+  transcript time, but Codex and Pi rows arrive with the sweep, up to 5 minutes late.
   `cost_events` has a UNIQUE partial
   index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
   indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
@@ -1266,5 +1270,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The supervisor moves before the dashboard** (PAN-7119) — `pan restart` from a copy calls
   `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
   the dashboard first lets an old supervisor treat the new one as foreign and stop it.
+- **An RPC tag the server does not know ends every stream on that socket** (PAN-7208) — Effect's
+  `RpcServer` answers with a Defect and `RpcClient` clears all entries, so `WsTransport.subscribe` retries
+  forever. The phone app bundles its screens and can be newer than its server: gate a new method there on
+  a capability in `GET /api/environment`, and give it a scope no narrower than its callers hold.
 
 <!-- last-verified: 2026-11-04 -->

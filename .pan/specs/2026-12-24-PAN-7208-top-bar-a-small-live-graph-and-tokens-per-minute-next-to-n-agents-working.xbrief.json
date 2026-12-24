@@ -4,17 +4,17 @@
     "created": "2026-12-24T04:33:03.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7208: Top bar: a small live graph and tokens per minute next to \"N agents working\"",
-    "updated": "2026-12-24T04:33:05.295Z"
+    "updated": "2026-12-24T04:33:47.338Z"
   },
   "plan": {
     "id": "pan-7208",
     "title": "Top bar: a small live graph and tokens per minute next to \"N agents working\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "b3c21836-29c9-4433-b876-1466e756b892",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T04:33:03.000Z",
-    "updated": "2026-12-24T04:33:05.295Z",
+    "updated": "2026-12-24T04:33:47.338Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7208",
@@ -1070,5 +1070,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

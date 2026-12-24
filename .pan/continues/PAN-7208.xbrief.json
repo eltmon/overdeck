@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7208",
+  "created": "2026-12-24T05:46:45.624Z",
+  "updated": "2026-12-24T05:46:45.624Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-24T05:46:45.624Z"
+    }
+  ],
+  "agentModel": "claude-opus-5-6"
+}
