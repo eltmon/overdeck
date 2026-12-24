@@ -741,6 +741,14 @@ door that does not exist; a real record read door would be a separate change.
       file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
       Effort, permission mode, a plan and compaction markers from before the part read are not
       known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
+    - **Forks and compactions (PAN-7161)** read a Claude transcript from its last compaction, not
+      from byte 0. `findLastRecord` (`src/lib/transcript-last-record.ts`) reads back from the end
+      of the file to the newest record of a kind and decodes only lines that hold its marker. The
+      fork copy starts at the last `compact_boundary`, a smart summary at the last compaction
+      summary, and `estimateContextTokens` stops at the last turn with usage. They then read
+      line by line (`streamAllLines`), so a transcript longer than Node's longest string (about
+      512 MB) works. The heuristic fallback summary still reads every line, because it lists the
+      first messages and all files.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
