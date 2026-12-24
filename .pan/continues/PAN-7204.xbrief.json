@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T05:49:01.761Z",
+  "updated": "2026-12-24T05:49:06.283Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -324,9 +324,18 @@
       "doneAt": "2026-12-24T05:49:00.764Z"
     },
     "long-conversation-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T05:49:01.760Z"
+      "claimedAt": "2026-12-24T05:49:01.760Z",
+      "doneAt": "2026-12-24T05:49:06.283Z"
+    },
+    "long-conversation-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:06.283Z"
+    },
+    "long-conversation-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:06.283Z"
     }
   },
   "agentModel": "claude-opus-5-6"
