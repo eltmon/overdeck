@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-24T16:32:54.632Z",
+  "updated": "2026-12-24T16:32:55.920Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "speech-on-stream.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "conversation-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7355",
+      "claimedAt": "2026-12-24T16:32:55.920Z"
     }
   }
 }
