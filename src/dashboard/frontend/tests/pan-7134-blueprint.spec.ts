@@ -5,7 +5,7 @@
  * navy top bar, focus rings, the choice in Settings, the meaning of the colors, and the terminal.
  * Runs against its own isolated dashboard, whose config.yaml selects Blueprint; `npm run build` first.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { DESIGN_LANGUAGES } from '@overdeck/contracts';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { setLook, startLookDashboard, THEME_PAGES, withLookPage, type Mode } from './fixtures/theme-pages.js';
@@ -27,14 +27,20 @@ test.setTimeout(120_000);
 test.beforeAll(async () => { dashboard = await startLookDashboard('blueprint'); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
-/** Opens a theme page in Blueprint. The store has the theme from the server; `setLook` sets the mode. */
-async function inBlueprint(browser: Parameters<typeof withLookPage>[0], pageId: string, mode: Mode, run: (page: Page) => Promise<void>): Promise<void> {
+/**
+ * Opens a theme page once and runs the checks in each mode; `setLook` changes the mode, because a
+ * page load takes seconds and CI has a time budget. Every page starts in the first mode.
+ */
+async function inBlueprint(browser: Browser, pageId: string, run: (page: Page, mode: Mode) => Promise<void>, modes: readonly Mode[] = MODES): Promise<void> {
   const themePage = THEME_PAGES.find(({ id }) => id === pageId)!;
-  await withLookPage(browser, dashboard.baseUrl, themePage, mode, async (page) => {
+  await withLookPage(browser, dashboard.baseUrl, themePage, modes[0]!, async (page) => {
+    // The page has the theme from the server.
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'blueprint');
-    await setLook(page, 'blueprint', mode === 'dark');
     await installPainter(page);
-    await run(page);
+    for (const mode of modes) {
+      await setLook(page, 'blueprint', mode === 'dark');
+      await run(page, mode);
+    }
   });
 }
 
@@ -134,137 +140,141 @@ const token = (page: Page, name: string) => page.evaluate((prop) => window.__pai
 /** A color of an element, painted over nothing. */
 const painted = (locator: Locator, property: string) => locator.evaluate((el, name) => window.__paint.over([getComputedStyle(el).getPropertyValue(name)]), property);
 
-for (const mode of MODES) {
-  for (const { id, skip } of THEME_PAGES) {
-    test(`every text on ${id} reaches 4.5 to 1 in ${mode}`, async ({ browser }) => {
-      await inBlueprint(browser, id, mode, async (page) => {
-        const failures = await lowContrast(page, 'body', [...LITERAL_COLORS.map(({ selector }) => selector), ...(skip ? [skip] : [])]);
-        expect(failures, failures.join('\n')).toEqual([]);
-      });
-    });
-  }
-
-  test(`menus under the top bar keep the page colors in ${mode}`, async ({ browser }) => {
-    await inBlueprint(browser, 'work-board', mode, async (page) => {
-      // The bar with every exception chip is wider than 1440 px.
-      await page.setViewportSize({ width: 1920, height: 1000 });
-      const menus = {
-        'agents-menu-trigger': '[data-testid="agents-menu"]',
-        'flywheel-needs-you-indicator': '[data-testid="needs-you-menu"]',
-        'stopped-agents-pill': '[data-testid="stopped-agents-popover"]',
-        'claude-account-chip': '[data-testid="claude-account-popover"]',
-        'conversation-search-indexing-indicator': '[data-testid="conversation-search-indexing-popover"]',
-        'system-health-pill': '[role="dialog"][aria-labelledby]',
-        'topbar-tts-menu': '[data-testid="topbar-tts-popover"]',
-      };
-      for (const [trigger, menu] of Object.entries(menus)) {
-        await page.getByTestId(trigger).click();
-        await expect(page.locator(menu), `${trigger} opens its menu`).toBeVisible();
-        const leaks = await page.locator(menu).evaluate((el) => {
-          const page = getComputedStyle(document.documentElement);
-          return ['--foreground', '--muted-foreground', '--background', '--card', '--border', '--primary']
-            .flatMap((name) => [el, ...el.querySelectorAll('*')].some((node) => getComputedStyle(node).getPropertyValue(name) !== page.getPropertyValue(name)) ? [name] : []);
-        });
-        expect(leaks, `${trigger}: header tokens inside the menu`).toEqual([]);
-        const color = await painted(page.locator(menu), 'color');
-        expect([await token(page, '--foreground'), await token(page, '--muted-foreground')], `${trigger}: menu text`).toContainEqual(color);
-        const failures = await lowContrast(page, menu);
-        expect(failures, `${trigger}\n${failures.join('\n')}`).toEqual([]);
-        await page.keyboard.press('Escape');
-        if (await page.locator(menu).isVisible()) await page.getByTestId(trigger).click();
-        await expect(page.locator(menu)).toBeHidden();
-      }
+for (const { id, skip } of THEME_PAGES) {
+  test(`every text on ${id} reaches 4.5 to 1`, async ({ browser }) => {
+    await inBlueprint(browser, id, async (page, mode) => {
+      const failures = await lowContrast(page, 'body', [...LITERAL_COLORS.map(({ selector }) => selector), ...(skip ? [skip] : [])]);
+      expect(failures, `${mode}\n${failures.join('\n')}`).toEqual([]);
     });
   });
+}
 
-  test(`focus rings reach 3 to 1 in the top bar, the left column and a dialog in ${mode}`, async ({ browser }) => {
-    /** Tabs from inside `region` until the focus leaves it; returns each ring that is missing or too faint. */
-    const sweep = async (page: Page, region: string, first: Locator) => {
-      const problems: string[] = [];
-      let stops = 0;
-      await first.focus();
-      // A programmatic focus is not :focus-visible until a key is pressed.
+test('menus under the top bar keep the page colors', async ({ browser }) => {
+  await inBlueprint(browser, 'work-board', async (page, mode) => {
+    // The bar with every exception chip is wider than 1440 px.
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    const menus = {
+      'agents-menu-trigger': '[data-testid="agents-menu"]',
+      'flywheel-needs-you-indicator': '[data-testid="needs-you-menu"]',
+      'stopped-agents-pill': '[data-testid="stopped-agents-popover"]',
+      'claude-account-chip': '[data-testid="claude-account-popover"]',
+      'conversation-search-indexing-indicator': '[data-testid="conversation-search-indexing-popover"]',
+      'system-health-pill': '[role="dialog"][aria-labelledby]',
+      'topbar-tts-menu': '[data-testid="topbar-tts-popover"]',
+    };
+    for (const [trigger, menu] of Object.entries(menus)) {
+      await page.getByTestId(trigger).click();
+      await expect(page.locator(menu), `${trigger} opens its menu`).toBeVisible();
+      const leaks = await page.locator(menu).evaluate((el) => {
+        const page = getComputedStyle(document.documentElement);
+        return ['--foreground', '--muted-foreground', '--background', '--card', '--border', '--primary']
+          .flatMap((name) => [el, ...el.querySelectorAll('*')].some((node) => getComputedStyle(node).getPropertyValue(name) !== page.getPropertyValue(name)) ? [name] : []);
+      });
+      expect(leaks, `${trigger}: header tokens inside the menu`).toEqual([]);
+      const color = await painted(page.locator(menu), 'color');
+      expect([await token(page, '--foreground'), await token(page, '--muted-foreground')], `${trigger}: menu text`).toContainEqual(color);
+      const failures = await lowContrast(page, menu);
+      expect(failures, `${trigger}, ${mode}\n${failures.join('\n')}`).toEqual([]);
+      await page.keyboard.press('Escape');
+      if (await page.locator(menu).isVisible()) await page.getByTestId(trigger).click();
+      await expect(page.locator(menu)).toBeHidden();
+    }
+  });
+});
+
+test('focus rings reach 3 to 1 in the top bar, the left column and a dialog', async ({ browser }) => {
+  /** Tabs from inside `region` until the focus leaves it; returns each ring that is missing or too faint. */
+  const sweep = async (page: Page, region: string, first: Locator) => {
+    const problems: string[] = [];
+    let stops = 0;
+    await first.focus();
+    // A programmatic focus is not :focus-visible until a key is pressed.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    for (; stops < 60; stops += 1) {
+      const stop = await page.evaluate((selector) => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el?.closest(selector)) return null;
+        return { name: el.dataset.testid ?? el.getAttribute('aria-label') ?? el.textContent!.trim().slice(0, 30), best: window.__paint.ring(el) };
+      }, region);
+      if (!stop) break;
+      if (stop.best < 3) problems.push(`${stop.name}: ${stop.best.toFixed(2)}`);
+      await page.keyboard.press('Tab');
+    }
+    expect(stops, `${region} has focus stops`).toBeGreaterThan(1);
+    return problems;
+  };
+  await inBlueprint(browser, 'project-home', async (page, mode) => {
+    expect(await sweep(page, '[data-testid="topbar"]', page.getByTestId('topbar-brand')), `top bar, ${mode}`).toEqual([]);
+    expect(await sweep(page, '[data-testid="left-nav"]', page.getByTestId('left-nav-project-home')), `left column, ${mode}`).toEqual([]);
+    expect(await sweep(page, '[data-testid="left-column-footer"]', page.getByTestId('sidebar-settings-pinned')), `left column footer, ${mode}`).toEqual([]);
+  });
+  await inBlueprint(browser, 'work-board', async (page, mode) => {
+    await page.getByTestId('topbar-resume-offer').click();
+    const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Later', exact: true }) });
+    await expect(dialog).toBeVisible();
+    const problems: string[] = [];
+    for (const button of await dialog.getByRole('button').all()) {
+      await button.focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
-      for (; stops < 60; stops += 1) {
-        const stop = await page.evaluate((selector) => {
-          const el = document.activeElement as HTMLElement | null;
-          if (!el?.closest(selector)) return null;
-          return { name: el.dataset.testid ?? el.getAttribute('aria-label') ?? el.textContent!.trim().slice(0, 30), best: window.__paint.ring(el) };
-        }, region);
-        if (!stop) break;
-        if (stop.best < 3) problems.push(`${stop.name}: ${stop.best.toFixed(2)}`);
-        await page.keyboard.press('Tab');
-      }
-      expect(stops, `${region} has focus stops`).toBeGreaterThan(1);
-      return problems;
-    };
-    await inBlueprint(browser, 'project-home', mode, async (page) => {
-      expect(await sweep(page, '[data-testid="topbar"]', page.getByTestId('topbar-brand')), 'top bar').toEqual([]);
-      expect(await sweep(page, '[data-testid="left-nav"]', page.getByTestId('left-nav-project-home')), 'left column').toEqual([]);
-      expect(await sweep(page, '[data-testid="left-column-footer"]', page.getByTestId('sidebar-settings-pinned')), 'left column footer').toEqual([]);
-    });
-    await inBlueprint(browser, 'work-board', mode, async (page) => {
-      await page.getByTestId('topbar-resume-offer').click();
-      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Later', exact: true }) });
-      await expect(dialog).toBeVisible();
-      const problems: string[] = [];
-      for (const button of await dialog.getByRole('button').all()) {
-        await button.focus();
-        await page.keyboard.press('Shift+Tab');
-        await page.keyboard.press('Tab');
-        await expect(button).toBeFocused();
-        const ring = await button.evaluate((el) => window.__paint.ring(el));
-        if (ring < 3) problems.push(`${await button.textContent()}: ${ring.toFixed(2)}`);
-      }
-      expect(problems, 'dialog').toEqual([]);
-    });
+      await expect(button).toBeFocused();
+      const ring = await button.evaluate((el) => window.__paint.ring(el));
+      if (ring < 3) problems.push(`${await button.textContent()}: ${ring.toFixed(2)}`);
+    }
+    expect(problems, `dialog, ${mode}`).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
   });
+});
 
-  test(`colors keep their meaning in ${mode}`, async ({ browser }) => {
-    await inBlueprint(browser, 'work-board', mode, async (page) => {
-      const accent = page.locator('[data-testid="issue-card-PAN-201"] > div:first-child');
-      expect(await painted(accent, 'background-color'), 'a running card is blue').toEqual(await token(page, '--activity'));
-      expect(await painted(page.locator('[data-testid="kanban-column-done"] > div:first-child'), 'border-top-color'), 'Done is green').toEqual(await token(page, '--success'));
-      expect(await token(page, '--activity')).not.toEqual(await token(page, '--primary'));
-    });
-    await inBlueprint(browser, 'conversations', mode, async (page) => {
-      const row = page.locator('[data-conversation-name="exp3"]');
-      const mint = await token(page, '--selection');
-      expect(await painted(row, 'background-color'), 'the selected row is mint').toEqual(mint);
-      expect(await row.evaluate((el) => getComputedStyle(el).boxShadow), 'with a 3 px rail').toMatch(/ 3px 0px 0px 0px inset$/);
-      await row.hover();
-      expect(await painted(row, 'background-color'), 'and stays mint under the pointer').toEqual(mint);
-      const done = page.locator('[data-conversation-name="expB"] [class*="badge"]').first();
-      expect(await painted(done, 'color'), 'a done badge is green').toEqual(await token(page, '--success-foreground'));
-      expect(await painted(page.getByTestId('left-column'), 'background-color'), 'the left column').toEqual(await token(page, '--nav'));
-    });
-    await inBlueprint(browser, 'phone', mode, async (page) => {
-      expect(await painted(page.locator('[data-component="mobile-app"] header'), 'background-color'), 'the phone header is navy').toEqual(await token(page, '--chrome-phone'));
-      expect(await painted(page.locator('header [data-component="overdeck-lockup"] > span'), 'color'), 'with a white wordmark').toEqual([255, 255, 255]);
-    });
+test('colors keep their meaning', async ({ browser }) => {
+  await inBlueprint(browser, 'work-board', async (page) => {
+    const accent = page.locator('[data-testid="issue-card-PAN-201"] > div:first-child');
+    expect(await painted(accent, 'background-color'), 'a running card is blue').toEqual(await token(page, '--activity'));
+    expect(await painted(page.locator('[data-testid="kanban-column-done"] > div:first-child'), 'border-top-color'), 'Done is green').toEqual(await token(page, '--success'));
+    expect(await token(page, '--activity')).not.toEqual(await token(page, '--primary'));
   });
+  await inBlueprint(browser, 'conversations', async (page) => {
+    const row = page.locator('[data-conversation-name="exp3"]');
+    const mint = await token(page, '--selection');
+    expect(await painted(row, 'background-color'), 'the selected row is mint').toEqual(mint);
+    expect(await row.evaluate((el) => getComputedStyle(el).boxShadow), 'with a 3 px rail').toMatch(/ 3px 0px 0px 0px inset$/);
+    await row.hover();
+    expect(await painted(row, 'background-color'), 'and stays mint under the pointer').toEqual(mint);
+    const done = page.locator('[data-conversation-name="expB"] [class*="badge"]').first();
+    expect(await painted(done, 'color'), 'a done badge is green').toEqual(await token(page, '--success-foreground'));
+    expect(await painted(page.getByTestId('left-column'), 'background-color'), 'the left column').toEqual(await token(page, '--nav'));
+  });
+  await inBlueprint(browser, 'phone', async (page) => {
+    expect(await painted(page.locator('[data-component="mobile-app"] header'), 'background-color'), 'the phone header is navy').toEqual(await token(page, '--chrome-phone'));
+    expect(await painted(page.locator('header [data-component="overdeck-lockup"] > span'), 'color'), 'with a white wordmark').toEqual([255, 255, 255]);
+  });
+});
 
+for (const mode of MODES) {
+  // The terminal takes its mode from the app, so each mode has its own page.
   test(`a terminal has the Blueprint palette in ${mode}`, async ({ browser }) => {
-    await inBlueprint(browser, 'conversation', mode, async (page) => {
+    await inBlueprint(browser, 'conversation', async (page) => {
       await page.getByRole('button', { name: 'Terminal', exact: true }).or(page.getByRole('tab', { name: 'Terminal', exact: true })).first().click();
       const host = page.locator('.xterm-host').first();
       await expect(host).toBeVisible();
       const expected = DESIGN_LANGUAGES.blueprint.terminal[mode].background;
       expect(await painted(host, 'background-color')).toEqual([1, 3, 5].map((i) => Number.parseInt(expected.slice(i, i + 2), 16)));
-    });
+    }, [mode]);
   });
 }
 
-for (const { page: id, selector, reason } of LITERAL_COLORS) {
-  test(`${selector} is as faint in Broadsheet, so it is no Blueprint defect`, async ({ browser }) => {
-    test.info().annotations.push({ type: 'literal color', description: reason });
-    await inBlueprint(browser, id, 'light', async (page) => {
+test('the listed literal colors are as faint in Broadsheet, so they are no Blueprint defect', async ({ browser }) => {
+  for (const id of new Set(LITERAL_COLORS.map(({ page }) => page))) {
+    await inBlueprint(browser, id, async (page) => {
       await setLook(page, 'broadsheet', false);
-      expect(await lowContrast(page, selector, []), 'text below 4.5 to 1 in Broadsheet').not.toEqual([]);
-    });
-  });
-}
+      for (const { selector, reason } of LITERAL_COLORS.filter((entry) => entry.page === id)) {
+        expect(await lowContrast(page, selector, []), `${selector} now reaches 4.5 to 1 in Broadsheet: remove it from LITERAL_COLORS (${reason})`).not.toEqual([]);
+      }
+    }, ['light']);
+  }
+});
 
 test('choosing Blueprint in Settings applies at once and survives a reload without a flash', async ({ browser }) => {
   const settings = THEME_PAGES.find(({ id }) => id === 'settings')!;

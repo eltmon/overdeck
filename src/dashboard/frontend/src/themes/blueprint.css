@@ -7,8 +7,9 @@
  *
  * It is the one home of these values, and the xBRIEF viewer can load it too: it
  * imports nothing and needs nothing from index.css. An element that carries
- * data-theme="blueprint", with class "dark" on it or on an ancestor, gets every
- * token, also inside a shadow root that has this text as a style sheet.
+ * data-theme="blueprint" gets every token, and the dark ones with class "dark" on
+ * it or on an ancestor. A selector does not cross a shadow root: a viewer inside
+ * one adds this text as a style sheet there and sets both on its own root element.
  *
  * Each token must exist in Ledger and Broadsheet as well, and the text colors
  * must keep 4.5 to 1: src/__tests__/index-css-theme-scopes.test.ts and
