@@ -220,10 +220,19 @@ describe('what settles a case', () => {
     expect(settled).toHaveLength(1);
   });
 
-  it('asks whether a turn came after the verdict, not only after the failed delivery', async () => {
+  it('an approval does not settle red CI on the same commit', () => {
+    const lines = [
+      { at: '2026-12-24T09:00:00.000Z', type: 'verification.failed', data: { via: 'ci', head: '5ca50bd5' } },
+      { at: '2026-12-24T09:00:02.000Z', type: 'feedback.undelivered', data: { kind: 'ci', reason: 'pane gone', head: '5ca50bd5', prNumber: 7266 } },
+      { at: '2026-12-24T09:03:00.000Z', type: 'review.verdict', data: { verdict: 'APPROVED', headSha: '5ca50bd5' } },
+    ].map((line) => ({ issueId: 'PAN-7255', source: 'test', ...line })) as never;
+    expect(undeliveredCases('PAN-7255', lines, clock).open).toEqual([expect.objectContaining({ kind: 'ci', head: '5ca50bd5', prNumber: 7266 })]);
+  });
+
+  it('counts a turn from the failed delivery on: an earlier one can be that delivery itself', async () => {
     workspace('PAN-7255', PAN_7255);
     await patrol();
-    expect(deps.hadTurnSince).toHaveBeenCalledWith(AUTHOR.session, Date.parse('2026-12-24T09:04:50.317Z'));
+    expect(deps.hadTurnSince).toHaveBeenCalledWith(AUTHOR.session, Date.parse('2026-12-24T09:04:53.365Z'));
     expect(deps.hadTurnSince).toHaveBeenCalledWith('agent-pan-7255', expect.any(Number));
   });
 });

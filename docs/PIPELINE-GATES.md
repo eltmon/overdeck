@@ -4934,7 +4934,7 @@ running is skipped and logged, never stacked.
       run, a newer verdict, a delivery of the same kind, the merge); the pull
       request is a draft, merged, closed, approved, another one, or at a newer
       commit; the conversation that wrote the change or the issue's work agent
-      has had a turn since the verdict; or a conversation was started on the
+      has had a turn since then; or a conversation was started on the
       issue. The author is read from the newest `Overdeck-Conversation`
       commit trailer on the branch, then from the issue's conversations. A
       turn is a stored `agent.message_received` event, or the supervisor's

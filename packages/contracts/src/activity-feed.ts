@@ -915,7 +915,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "handoff.deferred": "The work agent could not start yet. Overdeck will try again.",
   "handoff.retried": "Overdeck tried to start the work agent again.",
   "feedback.delivered": "Review feedback reached the work agent.",
-  "feedback.undelivered": "Review feedback did not reach a work agent.",
+  "feedback.undelivered": "Feedback did not reach a work agent.",
   "feedback.held": "Review feedback is held until the current check ends.",
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",

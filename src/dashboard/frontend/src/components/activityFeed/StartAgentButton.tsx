@@ -23,8 +23,8 @@ async function workspacePathOf(issueId: string, known: string | undefined): Prom
 /**
  * PAN-7274: gets an agent for a row that waits for one. Feedback goes to a new conversation in the
  * issue's workspace, because a work agent cannot start without a plan or while changes are requested.
- * Without a known workspace nothing opens: the dialog would offer the project's own checkout, where
- * the agent would commit to the main branch.
+ * Without a known project and workspace nothing opens: the dialog would use another folder, and in the
+ * project's own checkout the agent would commit to the main branch.
  * An issue that nobody began starts its work agent, or its planning when it has no plan yet.
  */
 export function StartAgentButton({ row }: { row: FeedIssueRow }) {
@@ -32,11 +32,11 @@ export function StartAgentButton({ row }: { row: FeedIssueRow }) {
   if (rowNeedsAgentFor(row) === 'feedback') {
     const open = async () => {
       const cwd = await workspacePathOf(row.issueId, state.workspace?.path);
-      if (cwd === null) {
+      if (cwd === null || row.projectKey === null) {
         toast.error(`The workspace of ${row.issueId} was not found, so no agent can start on this feedback.`);
         return;
       }
-      openNewConversationDialog({ projectKey: row.projectKey ?? undefined, cwd, issueId: row.issueId, message: firstMessage(row.issueId) });
+      openNewConversationDialog({ projectKey: row.projectKey, cwd, issueId: row.issueId, message: firstMessage(row.issueId) });
     };
     return <FeedButton onClick={() => void open()}>Start agent</FeedButton>;
   }

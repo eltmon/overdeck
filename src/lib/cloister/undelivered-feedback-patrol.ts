@@ -10,7 +10,7 @@
  * 1. **Settled** when the journal went on (a new review request, verification run, verdict, a
  *    delivery of the same kind, or the merge), when the pull request is a draft, merged, closed,
  *    approved, replaced by another one or has a newer commit, or when the conversation that wrote
- *    the change, or the issue's work agent, has had a turn since the verdict, or a conversation was
+ *    the change, or the issue's work agent, has had a turn since then, or a conversation was
  *    started on the issue. A settled case's row is replaced by a diagnostic row with the same id.
  * 2. **Flywheel first.** An open case is told to a running Flywheel once, with what to do.
  * 3. **Then the operator.** `UNDELIVERED_RAISE_AFTER_MS` after that, a case that is still open gets
@@ -58,10 +58,8 @@ export interface UndeliveredCase {
   readonly kind: UndeliveredKind;
   /** The activity id of the case's row; it names the journal entry, so a later case is another row. */
   readonly rowId: string;
-  /** When the delivery failed. */
+  /** When the delivery failed. A turn before this can be the failed delivery's own prompt. */
   readonly at: number;
-  /** When the verdict was made: a turn after this may have seen it. */
-  readonly verdictAt: number;
   /** The commit the feedback is about, possibly abbreviated. */
   readonly head: string | null;
   readonly prNumber: number | null;
@@ -122,7 +120,8 @@ function movedOn(entry: PipelineJournalEntry, kind: UndeliveredKind): boolean {
     case 'merge.completed':
       return true;
     case 'review.verdict':
-      return kind !== 'uat';
+      // Only its own kind: a review of the same head can still end while red CI has reached nobody.
+      return kind === 'review';
     case 'uat.verdict':
       return kind === 'uat';
     case 'feedback.delivered':
@@ -153,7 +152,6 @@ export function undeliveredCases(issueId: string, entries: readonly PipelineJour
       kind,
       rowId: `${kind === 'verification' ? UNDELIVERED_VERIFICATION_ID_PREFIX : UNDELIVERED_FEEDBACK_ID_PREFIX}${issueId}:${entry.at}`,
       at,
-      verdictAt: verdict ? Date.parse(verdict.at) || at : at,
       head: headOf(entry) ?? (verdict ? headOf(verdict) : before.map(headOf).findLast((head) => head !== null) ?? null),
       prNumber: typeof prNumber === 'number' ? prNumber : null,
       reason: text(entry, 'undelivered') ?? text(entry, 'reason') ?? 'no reason recorded',
@@ -274,7 +272,7 @@ async function settle(issueId: string, found: UndeliveredCase, why: string, now:
 }
 
 async function turnSince(session: string, found: UndeliveredCase, state: Seen, deps: UndeliveredFeedbackDeps): Promise<boolean> {
-  return deps.hadTurnSince(session, Math.max(found.verdictAt, (state.turnsCheckedTo ?? 0) - TURN_EVENT_LAG_MS));
+  return deps.hadTurnSince(session, Math.max(found.at, (state.turnsCheckedTo ?? 0) - TURN_EVENT_LAG_MS));
 }
 
 /** Judge one case the journal leaves open. Returns it with its facts, or null when it is settled or not readable. */
@@ -291,7 +289,7 @@ async function judge(
     actions.push(...await settle(issueId, found, `${session} has had a turn since`, now, deps));
     return null;
   }
-  const started = await deps.conversationStartedSince(issueId, found.verdictAt);
+  const started = await deps.conversationStartedSince(issueId, found.at);
   if (started) {
     actions.push(...await settle(issueId, found, `${started} was started on it`, now, deps));
     return null;
@@ -310,12 +308,15 @@ async function judge(
   return { issueId, found, state, prNumber: found.prNumber ?? pr.number, author };
 }
 
+/** `pan start` refuses an issue without a plan, so the other way is named too. */
+const startHint = (issueId: string): string => `pan start ${issueId}, or a supervised pan handoff in its workspace when it has no plan`;
+
 function flywheelMessage(cases: readonly OpenCase[]): string {
   const lines = cases.map(({ issueId, found, prNumber, author }) => {
     const read = found.feedbackPath ? ` Feedback: ${found.feedbackPath}.` : '';
     const act = author
-      ? `Pass it on (pan tell ${author.session}), or start an agent (pan start ${issueId}).`
-      : `Start an agent (pan start ${issueId}).`;
+      ? `Pass it on (pan tell ${author.session}), or start an agent (${startHint(issueId)}).`
+      : `Start an agent (${startHint(issueId)}).`;
     return `- ${issueId}: ${subject(found, issueId, prNumber)}. ${act}${read} Reason: ${found.reason}`;
   });
   return `[Deacon] Feedback that no agent received. Settle each one this tick; the operator sees what is still open in ${UNDELIVERED_RAISE_AFTER_MS / 60_000} minutes.\n${lines.join('\n')}`;
