@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T01:55:47.753Z",
+  "updated": "2026-12-24T01:55:49.082Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "auto-retry.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T01:55:47.753Z"
+    },
+    "oversize-refusal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T01:55:49.082Z"
     }
   }
 }
