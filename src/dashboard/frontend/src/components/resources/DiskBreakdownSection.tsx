@@ -166,8 +166,8 @@ export function DiskBreakdownSection({ breakdown, stackCandidates = [], stacks =
           <p className="mb-1 text-xs text-muted-foreground">These Docker volumes may hold data somebody still needs. Overdeck removes each one on its date, unless its issue is open again.</p>
           <ul className="m-0 list-none border-t border-border p-0">
             {kept.map((entry) => (
-              <li key={entry.id} className="flex items-center gap-4 border-b border-border py-1.5 text-sm" data-row-id={`disk:${entry.id}`}>
-                <span className="min-w-0 flex-1 truncate text-foreground" title={entry.label}>{entry.issueId ? `${entry.issueId} · ` : ''}{entry.label}</span>
+              <li key={entry.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-1.5 text-sm" data-row-id={`disk:${entry.id}`}>
+                <span className="min-w-0 basis-full break-words text-foreground sm:flex-1 sm:basis-0 sm:truncate" title={entry.label}>{entry.issueId ? `${entry.issueId} · ` : ''}{entry.label}</span>
                 <span className="font-mono-ui text-xs tabular-nums text-foreground">{formatDecimalBytes(entry.bytes)}</span>
                 <span className="text-xs text-muted-foreground">until {new Date(entry.keptUntil!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
                 {entry.actionId && (
