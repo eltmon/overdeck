@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T05:48:28.547Z",
+  "updated": "2026-12-24T05:49:00.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,10 @@
       "doneAt": "2026-12-24T04:54:40.654Z"
     },
     "outline-route": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-7204",
-      "claimedAt": "2026-12-24T05:48:28.546Z"
+      "claimedAt": "2026-12-24T05:48:28.546Z",
+      "doneAt": "2026-12-24T05:49:00.764Z"
     },
     "outline-claude-index": {
       "status": "blocked"
@@ -301,6 +302,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7204",
       "claimedAt": "2026-12-24T04:58:40.775Z"
+    },
+    "outline-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:00.764Z"
+    },
+    "outline-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:00.764Z"
+    },
+    "outline-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:00.764Z"
+    },
+    "outline-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:00.764Z"
+    },
+    "outline-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:49:00.764Z"
     }
   },
   "agentModel": "claude-opus-5-6"
