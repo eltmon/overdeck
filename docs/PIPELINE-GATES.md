@@ -4878,6 +4878,25 @@ running is skipped and logged, never stacked.
       `cloister.toml` never closes issues with no wait. The patrol gets the
       raw TOML value, so `false` or `""` is rejected, not coerced to 0
       (PAN-6809).
+    - **Unfinished issues.** After the delay, just before close-out, it reads
+      what says the issue is not finished (`lifecycle/close-out-holds.ts`,
+      PAN-7259) and leaves such an issue open:
+      - No merged pull request finishes it. One does when GitHub links it by
+        a closing reference (`Closes #n`), or when it is the pull request
+        Overdeck opened for the issue's plan, whose body has the line
+        `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        "Part of #n" never does. An issue with registered member projects is
+        exempt: its member set says when it is complete.
+      - Another pull request of the issue is open: its branch or title names
+        the issue, or its body says "Part of #n".
+      - A pushed branch that names the issue has commits that neither a
+        merged pull request nor the default branch holds. A squash-merged
+        branch that was kept does not count.
+      - One of these reads failed.
+
+      The issue page gets one `timeline` entry with the reasons and what to
+      do; other reasons post again. A failed read is only logged. The routine
+      looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any

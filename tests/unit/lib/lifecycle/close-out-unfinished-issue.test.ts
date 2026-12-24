@@ -12,9 +12,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps } from '../../../../src/lib/cloister/auto-close-out-patrol.js';
+import { closeOutWarnings } from '../../../../src/lib/lifecycle/close-out-warnings.js';
 import { readCloseOutHolds, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
 import { conversationOpenWork, readTranscriptWork, type ConversationOpenWorkDeps } from '../../../../src/lib/lifecycle/conversation-open-work.js';
 import { archiveIssueHandoffSuccessors } from '../../../../src/lib/lifecycle/handoff-successors.js';
+import { isPlanPullRequestBody, issueReferenceLine, saysPartOfIssue } from '../../../../src/lib/issue-pr-reference.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
 
 const CLOSED_AT = Date.parse('2026-12-24T07:52:12.000Z');
@@ -143,7 +145,7 @@ async function closeOutConversation(file: string, deps: ConversationOpenWorkDeps
   const notifyStarter = vi.fn(async () => true);
   const result = await archiveIssueHandoffSuccessors('PAN-7176', {
     listCandidateNames: () => [conv.name],
-    getByName: () => conv,
+    getByName: (name) => (name === conv.name ? conv : flywheel),
     getById: () => null,
     getStarter: () => flywheel,
     runtimeState: async () => null,
@@ -195,5 +197,156 @@ describe('the 02:52 case', () => {
     expect(archive).not.toHaveBeenCalled();
     expect(notifyStarter).not.toHaveBeenCalled();
     expect(details).toEqual(['Kept 20261224-e393: a background command is still running: Run typecheck, lint, server and frontend tests for PAN-7255']);
+  });
+});
+
+describe('which merged pull request finishes an issue', () => {
+  const branches = { 'feature/pan-7176': '5ce196df' };
+
+  it('accepts a closing reference, also next to an earlier part', async () => {
+    expect(await holds([PR_7227], { closing: [7300], branches })).toEqual([]);
+  });
+
+  it("accepts the pull request Overdeck opened for the issue's plan", async () => {
+    const plan: Pr = { ...PR_7227, body: `${issueReferenceLine('PAN-7176')}\n\n## Acceptance Criteria\n\n- [x] One` };
+    expect(await holds([plan], { branches })).toEqual([]);
+  });
+
+  it('does not accept a link to the issue, another number, or a plan body that says it is a part', async () => {
+    for (const body of ['**Issue:** https://github.com/eltmon/overdeck/issues/7176', '**Issue:** #71760', '**Issue:** #7176\n\nPart 1 of #7176.']) {
+      expect(await holds([{ ...PR_7227, body }], { branches }), body).toEqual([expect.stringMatching(/^partial: /)]);
+    }
+  });
+
+  it('leaves an issue with registered member projects to its member set', async () => {
+    expect(await holds([PR_7227], { spanning: true, branches })).toEqual([]);
+  });
+
+  it('reads "Part of" for each issue it names', () => {
+    expect(saysPartOfIssue('Closes #7192. Part of #7191 and #7178.', 'PAN-7178')).toBe(true);
+    expect(saysPartOfIssue('Part 1 of PAN-7164: no request hangs.', 'PAN-7164')).toBe(true);
+    expect(saysPartOfIssue('Part of #7191. See #7178.', 'PAN-7178')).toBe(false);
+    expect(saysPartOfIssue('Part of #71910', 'PAN-7191')).toBe(false);
+    expect(isPlanPullRequestBody('**Issue:** #7239\r\n\r\n## Acceptance Criteria', 'PAN-7239')).toBe(true);
+  });
+});
+
+describe('other open work of an issue', () => {
+  it('waits for another open pull request, by branch, title or text, and not for a fork or another issue', async () => {
+    const open = (number: number, fields: Partial<Pr>): Pr => ({ number, title: 'x', body: '', headRefName: 'x', state: 'open', ...fields });
+    const prs = [
+      open(1, { headRefName: 'fix/pan-7176-next' }), open(2, { title: 'PAN-7176: more' }), open(3, { body: 'Part of #7176' }),
+      open(4, { headRefName: 'feature/pan-71760' }), open(5, { headRefName: 'feature/pan-7176', isCrossRepository: true }), open(6, { body: 'See #7176' }),
+    ];
+    // The open pull request names its branch already, so the branch is not a second reason.
+    expect(await holds(prs, { closing: [7300], branches: { 'fix/pan-7176-next': 'ffff' } })).toEqual([1, 2, 3].map((n) => `open-pr: pull request #${n} of the issue is still open`));
+  });
+
+  it('accepts a squash-merged branch that stays, a second branch at the same commit, and a commit on main', async () => {
+    const merged: Pr = { ...PR_7227, number: 7225, headRefName: 'feature/pan-7199', body: 'Closes #6111.', commits: ['e603aad2'] };
+    const branches = { 'feature/pan-7199': 'e603aad2', 'feature/pan-7199-part-2': 'e603aad2', 'pan-7199-old': '0a0a' };
+    expect(await holds([merged], { closing: [7225], branches, onMain: ['0a0a'] }, 'PAN-7199')).toEqual([]);
+  });
+
+  it('waits for a pushed branch with commits no merged pull request holds', async () => {
+    expect(await holds([PR_7227], { closing: [7227], branches: { 'feature/pan-7176': '5ce196df', 'pan-7176-next': 'beef', 'feature/pan-71760': 'dead' } }))
+      .toEqual(['open-branch: the pushed branch pan-7176-next has commits that are not merged']);
+  });
+
+  it('waits when a read fails', async () => {
+    const failing = { ...github([], { closing: [7300] }), listRemoteBranches: async () => { throw new Error('quota pause'); } };
+    expect(await readCloseOutHolds(CTX, failing)).toEqual([{ kind: 'unreadable', text: 'could not read the pushed branches of the issue: quota pause' }]);
+  });
+});
+
+describe('a conversation whose turn ended', () => {
+  const finished = () => [...started(), ...launchedCheck(), notification('07:49:00.000', 'bzew67bp9', LAUNCH, 'completed'), endTurn('07:49:30.000')];
+
+  it('is archived when nothing of it is open, and its starter gets one line', async () => {
+    const { project } = repository();
+    const { archive, notifyStarter, details } = await closeOutConversation(transcript(...finished()), workDeps(project));
+    expect(archive).toHaveBeenCalledExactlyOnceWith('20261224-e393');
+    expect(notifyStarter).toHaveBeenCalledExactlyOnceWith(flywheel, expect.stringMatching(/^\[Overdeck\] The close-out of PAN-7176 archived .*20261224-e393.*unarchive 20261224-e393/), 'close-out-archived:PAN-7176:20261224-e393');
+    expect(details).toEqual([`Archived 20261224-e393 "${conversation().title}"`, 'Told conv-flywheel']);
+  });
+
+  it('is kept for uncommitted work in a worktree it created itself', async () => {
+    const { project, add } = repository();
+    writeFileSync(join(add('hoff-pan-7255', 'feature/pan-7255'), 'issue-states-known.ts'), 'x\n');
+    const { archive, details } = await closeOutConversation(transcript(...createdWorktree(), ...finished()), workDeps(project));
+    expect(archive).not.toHaveBeenCalled();
+    expect(details).toEqual([`Kept 20261224-e393: unsaved work in ${root}/hoff-pan-7255: 1 uncommitted or untracked paths`]);
+  });
+
+  it('is kept for unpushed commits, unless a merged pull request holds them', async () => {
+    const { project, own } = repository();
+    writeFileSync(join(own, 'a.txt'), 'b\n');
+    git(own, 'commit', '-qam', 'b');
+    const file = transcript(...finished());
+    expect((await closeOutConversation(file, workDeps(project))).details).toEqual([`Kept 20261224-e393: unsaved work in ${own}: 1 commits on no remote branch`]);
+    expect((await closeOutConversation(file, workDeps(project, { headIsMerged: async () => true }))).archive).toHaveBeenCalledOnce();
+  });
+
+  it('is kept while it works on another open issue, and not for a closed one', async () => {
+    const { project, add } = repository();
+    add('hoff-pan-7255', 'feature/pan-7255');
+    const file = transcript(...createdWorktree(), ...finished());
+    expect((await closeOutConversation(file, workDeps(project))).details).toEqual(['Kept 20261224-e393: it works on PAN-7255, which is not closed']);
+    expect((await closeOutConversation(file, workDeps(project, { issueMayBeOpen: async () => false }))).archive).toHaveBeenCalledOnce();
+  });
+
+  it('is not kept for a worktree that is another conversation\'s working directory', async () => {
+    const { project, add } = repository();
+    const other = add('hoff-pan-7255', 'feature/pan-7255');
+    writeFileSync(join(other, 'x'), 'x\n');
+    const file = transcript(...createdWorktree(), ...finished());
+    expect((await closeOutConversation(file, workDeps(project, { otherCwds: () => [other] }))).archive).toHaveBeenCalledOnce();
+  });
+
+  it('is kept for its open pull request, and when a worktree cannot be checked', async () => {
+    const { project } = repository();
+    const file = transcript(...finished());
+    expect((await closeOutConversation(file, workDeps(project, { openPullRequests: () => ['eltmon/overdeck#7256'] }))).details)
+      .toEqual(['Kept 20261224-e393: its pull request eltmon/overdeck#7256 is still open']);
+    expect((await closeOutConversation(file, workDeps(project, { git: async () => { throw new Error('git refused'); } }))).details)
+      .toEqual([`Kept 20261224-e393: unsaved work in ${root}/hoff-pan-7176: could not be checked: git refused`]);
+  });
+
+  it('counts a quiet command and a Monitor watch until its time limit, and nothing for an ended session', async () => {
+    const watch = (persistent: boolean) => [
+      toolUse('07:40:00.000', 'toolu_w', { description: 'CI run', command: 'watch.sh' }, 'Monitor'),
+      toolResult('07:40:00.000', 'toolu_w', { taskId: 'b12facuqk', timeoutMs: 60_000, persistent }),
+      endTurn('07:41:00.000'),
+    ];
+    const { project } = repository();
+    const quiet = transcript(...launchedCheck(), endTurn('07:48:34.100'));
+    const hoursLater = workDeps(project, { now: () => CLOSED_AT + 5 * 3_600_000 });
+    expect((await closeOutConversation(quiet, hoursLater)).archive).not.toHaveBeenCalled();
+    expect((await closeOutConversation(quiet, hoursLater, { ...conversation(), status: 'ended' })).archive).toHaveBeenCalledOnce();
+    expect((await closeOutConversation(transcript(...watch(true)), workDeps(project))).details).toEqual(['Kept 20261224-e393: a background command is still running: CI run']);
+    expect((await closeOutConversation(transcript(...watch(false)), workDeps(project))).archive).toHaveBeenCalledOnce();
+  });
+
+  it('ignores the background work a fork copied from its parent', async () => {
+    const copied = launchedCheck().map((record) => ({ ...record, forkedFrom: { sessionId: 'p' } }));
+    expect((await readTranscriptWork(transcript(...copied, endTurn('07:48:34.100')))).background.size).toBe(0);
+  });
+});
+
+describe('pan close', () => {
+  it('names what is not finished and what would be lost, and never throws', async () => {
+    const { project, own } = repository();
+    writeFileSync(join(own, 'new.txt'), 'x\n');
+    const warnings = await closeOutWarnings({ ...CTX, projectPath: project }, {
+      readHolds: (ctx) => readCloseOutHolds(ctx, github([PR_7227])),
+      deletedWorkspace: async () => own,
+      git: async (args, cwd) => git(cwd, ...args),
+      unfinishedConversations: async () => { throw new Error('database is locked'); },
+    });
+    expect(warnings).toEqual([
+      'no merged pull request closes PAN-7176: #7227 delivers only a part of it',
+      `the workspace ${own}, which close-out deletes, has 1 uncommitted or untracked paths`,
+      'could not check the conversations of the issue: database is locked',
+    ]);
   });
 });

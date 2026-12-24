@@ -120,6 +120,10 @@ export function productionAutoCloseOutDeps(
       const { checkDeployRow } = await import('../lifecycle/dod-gate.js');
       return checkDeployRow(ctx, { ...merge, mergedRowStatus: 'pass' });
     },
+    async readHolds(ctx) {
+      const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
+      return withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
+    },
     async runCloseOut(ctx) {
       const { closeOut } = await import('../lifecycle/index.js');
       return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR }));

@@ -98,6 +98,7 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     })),
     workspacePath: vi.fn(() => workspace),
     checkDeploy: vi.fn(async () => row('deploy', 8, 'pass', `build contains merge ${MERGE_COMMIT.slice(0, 8)}`)),
+    readHolds: vi.fn(async () => []),
     runCloseOut: vi.fn(async (ctx: LifecycleContext) => passedCloseOut(ctx.issueId)),
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
