@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:48:46.240Z",
+  "updated": "2026-12-24T13:49:23.020Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,38 @@
       }
     },
     "file-waste-issues": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7326",
-      "claimedAt": "2026-12-24T13:48:46.239Z"
+      "claimedAt": "2026-12-24T13:48:46.239Z",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
     }
   }
 }
