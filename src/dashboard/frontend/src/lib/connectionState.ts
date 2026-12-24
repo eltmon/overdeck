@@ -9,7 +9,7 @@
  * phase is derived, never stored, so it cannot drift from its inputs.
  *
  * Degraded mode (any phase other than `live`) never hides mounted content: the
- * one `DegradedModeBanner` reports it, and a full-page screen appears only when
+ * top bar (`ConnectionStatus.tsx`) reports it, and a full-page screen appears only when
  * the tab has no snapshot at all (`showFirstLoadScreen`).
  */
 import { create } from 'zustand';

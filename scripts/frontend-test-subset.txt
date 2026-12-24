@@ -37,6 +37,8 @@ src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
+src/App/topbar/TokenRateCard.test.tsx
+src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
@@ -160,6 +162,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/__tests__/ConnectionStatus.test.tsx
 src/components/__tests__/OperatorPushCard.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
@@ -194,6 +197,7 @@ src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
 src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx
 src/components/chat/__tests__/ComposerFooter.chips.test.tsx
 src/components/chat/__tests__/ComposerFooter.uploads.test.tsx
+src/components/chat/__tests__/ComposerOutageLine.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx
 src/components/chat/__tests__/uploadsBeforeSend.test.tsx
 src/components/chat/__tests__/useStableComposerProps.test.tsx
@@ -313,6 +317,7 @@ src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
+src/components/Settings/__tests__/AppearanceSection.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx
 src/components/Settings/__tests__/ColorThemeEditorPreview.test.tsx
 src/components/Settings/__tests__/ColorThemeImportPreview.test.tsx
@@ -479,6 +484,7 @@ src/components/Stage/panes/browser/useBrowserDrop.test.ts
 src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx
 src/components/Stage/useStageShortcuts.test.tsx
 src/components/TasksDialog.test.tsx
+src/components/TasksPanel.sharedPlan.test.tsx
 src/components/XTerminal.test.tsx
 src/components/__tests__/AgentRequestCard.test.tsx
 src/components/__tests__/AgentRequestDialogHost.test.tsx
@@ -488,7 +494,6 @@ src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionCard.test.tsx
-src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
@@ -838,6 +843,7 @@ src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
 src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
 src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
+src/components/mobile/__tests__/MobileTokenRate.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
@@ -1065,6 +1071,7 @@ src/lib/__tests__/snapshotCache.test.ts
 src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
+src/lib/__tests__/tokenRate.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
 src/lib/__tests__/useChannelMediaSrc.test.tsx
 src/lib/__tests__/useDecisions-permission.test.ts
@@ -1153,6 +1160,7 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/IssueNoPlan.test.tsx
 src/components/xbrief/IssuePlanDocument.test.tsx
 src/components/xbrief/IssuePlanPanel.test.tsx
+src/components/xbrief/PlanMapViewer.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/__tests__/DagRenderer.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx

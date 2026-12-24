@@ -2390,11 +2390,11 @@ as a `task_complete` that carries `error`, with the structured code in `codex_er
 ## Degraded mode (PAN-4279)
 
 When a tab loses touch with its server, the dashboard never blocks the UI. The
-last-known pages stay mounted, visible and navigable, and one banner reports
+last-known pages stay mounted, visible and navigable, and the top bar reports
 the outage. `lib/connectionState.ts` is the single source of truth: a Zustand
 store that holds the inputs and derives one **connection phase** from them.
 
-| Phase | Meaning | Banner (`components/DegradedModeBanner.tsx`) |
+| Phase | Meaning | Sentence (`components/ConnectionStatus.tsx`) |
 | --- | --- | --- |
 | `restarting` | A planned restart is in progress (`dashboardLifecycle.active`). | "Overdeck server is restarting — showing data from HH:MM", plus the lifecycle issue and reason. |
 | `unauthorized` | The session mint returned 401. | "Dashboard session could not be established (HTTP 401) — see docs/DASHBOARD-AUTH.md", with **Retry**. |
@@ -2403,6 +2403,17 @@ store that holds the inputs and derives one **connection phase** from them.
 | `live` | HTTP answers and the stream has bootstrapped. | Nothing. After any degraded phase, "Reconnected" shows for 2.5 s. |
 
 Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`.
+
+**Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
+or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
+is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1280 px, stand one or
+two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
+room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
+the health popover, with the actions. There is no toast: it would lie over the message box for ten
+seconds. The message box itself says it where the user writes, in the empty space
+under the box (`chat/ComposerOutageLine.tsx`) or in place of Home's hint: in a conversation the message
+waits and goes out by itself, on Home a send cannot start. `tests/pan-7212-notices-in-place.spec.ts`
+stops and starts a server and compares every position.
 
 - **Reachability rule.** A response is *reachable* when its body is JSON with a
   string `status` field, at any HTTP status. `/api/health` answers 503 with
@@ -2535,7 +2546,7 @@ server is now running, and offers a one-click way to catch up.
 (`isBuildDrift`). Either side `null` — dev server, native phone bundle, or a
 server running from source — never shows the banner.
 
-On drift, `components/NewBuildBanner.tsx` renders "A newer Overdeck is
+On drift, `useNewBuild` (`components/NewBuildBanner.tsx`) gives "A newer Overdeck is
 running. Reload to update.", plus "Unsent drafts are kept." whenever any
 `conv-draft:*` localStorage key holds text (`hasSavedDraft()`). Reload calls
 `window.location.reload()`; because drafts are already flushed to localStorage
@@ -2548,10 +2559,13 @@ show the same mismatch forever. A genuinely newer server commit after that
 clears the suppression and shows the banner again. Nothing reloads
 automatically — there is no timer and no retry loop.
 
-The banner is mounted on three surfaces: the main app shell (`AppChrome.tsx`,
-directly after `DegradedModeBanner`), the web `/m` phone browser shell
+The main app shell says it in the health dot's place (`TopBarHealth` in
+`AppHealthHosts.tsx`, PAN-7212): an arrow on the dot, "New version" beside it, and
+the sentence with **Reload** first in the popover. A connection problem goes first.
+`NewBuildBanner` is mounted where there is no such bar: the web `/m` phone browser shell
 (`MobileApp.tsx`, with `safeAreaTop`, in both the list and full-screen views),
-and the standalone conversation pop-out (`StandaloneRoutes.tsx`). The native
+the standalone conversation pop-out (`StandaloneRoutes.tsx`) and the pane window
+(`StandalonePaneRoute.tsx`). It pushes those pages down once and stays until the reload. The native
 phone app (`apps/mobile`) never shows it — its bundle cannot be reloaded to
 update, so there is nothing a reload would fix.
 
@@ -3629,7 +3643,10 @@ Open beside and Reveal in files. Outside a Stage chips behave as before.
 
 The top bar is the 48 px row that `App/AppChrome.tsx` renders across the full
 window width, above the left column and the routed page (PAN-5293). The
-system-notices row and the banners above it are separate and unchanged. The bar
+system-notices row and the banners above it are for what waits for the operator
+(a sign-in, a missing key, a restart to approve): each pushes the page down once,
+when it comes, and stays until the operator has acted. What comes and goes by itself
+goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
 opens Home (`/`). After the brand, left to right, the bar holds:
@@ -3666,7 +3683,10 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    and is disabled at 0, and **Shut down Overdeck…** (sub-line "Lets each
    agent finish its current step, then stops everything. Safe to reboot
    after."), which opens `ShutdownDialog` (`triggerShutdownDialog`) and is never
-   disabled (PAN-5342).
+   disabled (PAN-5342). Unless the browser preference `tokenRate` is off, the
+   button also shows the token graph and the rate (graph hidden below 1280 px,
+   number below 1100 px), a `TokenRateCard` on hover and focus, and a rate for
+   each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
    amber only when N > 0. The menu groups items by project (items without one
@@ -3702,7 +3722,9 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
    follows `useSystemHealth()` only (success, warning, destructive with a
-   motion-safe pulse, info while measuring, muted when unavailable). It is a
+   motion-safe pulse, info while measuring, muted when unavailable). While the
+   connection is not live, its sign takes the dot's place, and a slot to its left holds
+   its words from 1280 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
    button in every state, loading and fetch errors included. Its popover holds
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
@@ -3774,8 +3796,8 @@ User docs: `features/safe-shutdown.mdx`. PRD: `.pan/drafts/pan-5342.md`.
   the supervisor before the dashboard, reuses the `pan down` body
   (`src/cli/commands/down.ts`), and reboots with `--reboot`.
 - **No close code (D-12).** The frontend keeps the last snapshot. In phase
-  `complete` the banner shows the safe-to-reboot screen and `AppChrome` hides
-  `DegradedModeBanner`, so the reconnect loop never shows.
+  `complete` the banner shows the safe-to-reboot screen and `TopBarHealth` drops
+  the connection status, so the reconnect loop never shows.
 
 ## Conversation-search indexing indicator (PAN-5609)
 
@@ -5086,8 +5108,8 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   memoized `ConversationListItem`, so expanding a 100-lane parent mounts only
   the visible lanes and a poll re-renders only the lanes that changed.
 - **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
-  REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
-  while closed. `useSharedTick` keeps one timer per interval, so a 30 s
+  REST queries. `AgentsMenu` subscribes only to `useAgentsWorking` and
+  the token rate, which changes once a minute (PAN-7208), while closed. `useSharedTick` keeps one timer per interval, so a 30 s
   subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
   own agent's status and permission flag, and its uptime uses the shared
   1 s tick. `Breadcrumb` and `AgentsMenuPopover` read `['conversations']`
@@ -6118,6 +6140,47 @@ resubscribes never receives a command published before it subscribed.
   `/command-deck/<deckKey>`. A `repo-not-found` answer shows `MissingRepoDialog`
   (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
+
+## Token rate stream (PAN-7208)
+
+The top bar's tokens per minute come from the cost ledger, `cost_events`. Other
+processes write almost all of its rows (the Claude Code hook, the Deacon's cost
+sweep), so no event of the dashboard server covers them, and the table is too
+large to aggregate for each update. The server reads the new rows by id instead.
+
+- **Reads:** `src/lib/overdeck/token-rate-rows.ts`, run in the database worker
+  (`runDashboardDbJob('readTokenRateRows', …)`). A **seed** reads the last 60
+  minutes through `cost_ts_idx`; the unary `+` on `id` keeps SQLite on that
+  index. A **tail** reads the rows with a higher `id` than the last one seen, by
+  primary key.
+- **Ring:** `services/token-rate-ring.ts` holds one bucket per minute for 60
+  minutes. A row counts in the minute of its own `ts`, so a row that arrives late
+  changes a past minute. No window includes the running minute.
+- **Timer:** `services/token-rate-service.ts` runs only while someone is
+  subscribed. The first subscriber seeds the ring and starts one timer, which
+  fires 5 s into each minute; the last one to leave stops it. Each run does one
+  tail and sends every subscriber a complete `TokenRateSnapshot`.
+- **A new seed replaces the tail** on the first run, more than 5 minutes after
+  the last good one, when the wall clock and the monotonic clock moved apart by
+  more than 30 s (a clock change or sleep), when a tail finds 5,000 rows or more
+  (a cost backfill), and when the highest id is below the last one seen (a
+  replaced database). A failed read sends nothing and logs one warning.
+- **Stream:** `pan.subscribeTokenRate` (payload `{}`), handler in
+  `ws-rpc-token-rate.ts`. Its scope is `read:events`, the same as
+  `pan.subscribeDomainEvents`, so every client that can open the event stream may
+  call it. An isolated agent may not: the snapshot names other sessions and
+  carries costs.
+- **Browser:** `lib/tokenRate.ts` shares one subscription between all surfaces and
+  closes it while the tab is hidden. A snapshot older than 150 s is stale.
+  `tokenRateView` and `rowRate` decide between a rate, `0/min` and `—`: zero
+  output while a harness with `tokenReporting` other than `per-request` works is
+  unknown, not zero.
+- **Phone gate:** the phone app bundles its screens and can be newer than its
+  server. A server answers an RPC method it does not know with a defect, and the
+  RPC client then ends every stream on that socket and retries forever. So
+  `MobileTokenRate` subscribes only after `GET /api/environment` reports
+  `capabilities.tokenRate: true`. Gate every new RPC method the phone calls in the
+  same way.
 
 ## File explorer server (PAN-5183)
 

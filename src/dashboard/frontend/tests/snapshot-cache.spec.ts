@@ -4,6 +4,7 @@
  * **isolated** dashboard; `npm run build` first.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { connectionSign } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 
@@ -20,7 +21,7 @@ async function openDuringOutage(page: Page, { seeded }: { seeded: boolean }): Pr
   await page.route('**/api/version', (route) => route.abort());
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/backlog`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('[data-component="degraded-mode-banner"][data-phase="unreachable"]')).toBeVisible({ timeout: 30_000 });
+  await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 30_000 });
 }
 
 test('a seeded snapshot keeps the route mounted while the server is unreachable', async ({ page }) => {
