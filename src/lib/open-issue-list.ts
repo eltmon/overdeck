@@ -11,8 +11,10 @@
  * there (a deleted or transferred issue) makes the count differ. The list is
  * read in full when there is none, when it is over a day old (a renamed label
  * changes no issue), when more changed than one page holds, and when the count
- * differs. A list counts as complete when no number is in it twice and it has
- * as many as GitHub counts; only such a list is kept.
+ * differs. After a read of every page the changes since its start are taken
+ * over too: when an issue closes while the pages are read, the pages shift and
+ * an open one can fall out, and without that the count could still fit. A list
+ * that fits GitHub's count then is proven complete; only such a list is kept.
  */
 export interface OpenIssue { number: number; labels: string[] }
 export interface ChangedIssue extends OpenIssue { state: 'open' | 'closed' }
@@ -45,17 +47,16 @@ const OVERLAP_MS = 5 * 60_000;
 
 let store: OpenIssueListStore | null = null;
 const lists = new Map<string, KeptOpenIssues>();
-/** GitHub's count for a list this module gave out as complete. */
-const provenCounts = new WeakMap<readonly OpenIssue[], number>();
+/** The lists this module gave out as complete. */
+const provenLists = new WeakSet<readonly OpenIssue[]>();
 
 export function setOpenIssueListStore(next: OpenIssueListStore | null): void {
   store = next;
   lists.clear();
 }
 
-/** GitHub's own count of a list that is proven complete; undefined for any other list. */
-export function provenCountOf(issues: readonly OpenIssue[]): number | undefined {
-  return provenCounts.get(issues);
+export function isProvenComplete(issues: readonly OpenIssue[]): boolean {
+  return provenLists.has(issues);
 }
 
 function isOpenIssue(value: unknown): value is OpenIssue {
@@ -90,38 +91,38 @@ export async function listOpenIssuesKept(owner: string, repo: string, deps: Open
   if (!store) return deps.listAll(owner, repo);
   const key = `${owner}/${repo}`.toLowerCase();
 
-  const proven = async (issues: OpenIssue[]): Promise<boolean> => {
-    if (new Set(issues.map((issue) => issue.number)).size !== issues.length) return false;
-    try {
-      const count = await deps.count(owner, repo);
-      if (count !== issues.length) return false;
-      provenCounts.set(issues, count);
-      return true;
-    } catch {
-      return false;
+  /** `issues` with what changed at or after `since`; null when GitHub does not say, or not on one page. */
+  const withChanges = async (issues: readonly OpenIssue[], since: number): Promise<OpenIssue[] | null> => {
+    const changed = await deps.listChanged(owner, repo, new Date(since - OVERLAP_MS).toISOString()).catch(() => null);
+    if (!changed?.complete) return null;
+    const open = new Map(issues.map((issue) => [issue.number, issue]));
+    for (const { number, state, labels } of changed.issues) {
+      if (state === 'open') open.set(number, { number, labels }); else open.delete(number);
     }
+    return [...open.values()];
+  };
+  const proven = async (issues: OpenIssue[]): Promise<boolean> => {
+    if (await deps.count(owner, repo).catch(() => null) !== issues.length) return false;
+    provenLists.add(issues);
+    return true;
   };
 
   const kept = keptFor(key);
   const startedAt = now();
   if (kept && startedAt - kept.fullAt < FULL_READ_MS && startedAt >= kept.asOf) {
-    // A question that fails here falls back to the full read, which reports the failure if it lasts.
-    const changed = await deps.listChanged(owner, repo, new Date(kept.asOf - OVERLAP_MS).toISOString()).catch(() => null);
-    if (changed?.complete) {
-      const open = new Map(kept.issues.map((issue) => [issue.number, issue]));
-      for (const { number, state, labels } of changed.issues) {
-        if (state === 'open') open.set(number, { number, labels }); else open.delete(number);
-      }
-      const issues = [...open.values()];
-      if (await proven(issues)) {
-        keep(key, { asOf: startedAt, fullAt: kept.fullAt, issues });
-        return issues;
-      }
+    const issues = await withChanges(kept.issues, kept.asOf);
+    if (issues && await proven(issues)) {
+      keep(key, { asOf: startedAt, fullAt: kept.fullAt, issues });
+      return issues;
     }
   }
 
   const fullAt = now();
-  const issues = await deps.listAll(owner, repo);
+  const pages = await deps.listAll(owner, repo);
+  // An issue that closes while the pages are read shifts them, and an open one can fall out. That one is not among the
+  // changes, so the count is one too high for the list.
+  const issues = await withChanges(pages, fullAt);
+  if (!issues) return pages;
   if (await proven(issues)) keep(key, { asOf: fullAt, fullAt, issues });
   return issues;
 }

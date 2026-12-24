@@ -1,7 +1,7 @@
 /** PAN-7251: a kept list plus the changed issues, proven by GitHub's count, instead of every page each time. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listOpenIssuesKept, provenCountOf, setOpenIssueListStore, type ChangedIssue, type OpenIssue } from '../../../src/lib/open-issue-list.js';
+import { isProvenComplete, listOpenIssuesKept, setOpenIssueListStore, type ChangedIssue, type OpenIssue } from '../../../src/lib/open-issue-list.js';
 
 const HOUR = 60 * 60_000;
 const rows = new Map<string, unknown>();
@@ -45,7 +45,7 @@ describe('listOpenIssuesKept', () => {
     ];
     const { issues, map } = await read();
     expect(map).toEqual(open);
-    expect(provenCountOf(issues)).toBe(4);
+    expect(isProvenComplete(issues)).toBe(true);
     expect(listAll).not.toHaveBeenCalled();
     // From the start of the read before, and five minutes earlier for a slow clock.
     expect(listChanged.mock.calls).toEqual([['O', 'r', '2026-12-24T05:55:00.000Z']]);
@@ -73,17 +73,40 @@ describe('listOpenIssuesKept', () => {
 
   it.each([
     ['cut off', [{ number: 1, labels: [] }]],
-    ['with a number twice', [{ number: 1, labels: [] }, { number: 1, labels: [] }, { number: 3, labels: [] }]],
+    ['short although a number is in it twice', [{ number: 1, labels: [] }, { number: 1, labels: [] }, { number: 3, labels: [] }]],
   ])('neither keeps a list that is %s nor calls it complete', async (_name, answer) => {
     rows.clear();
     restart();
     listAll.mockResolvedValueOnce(answer);
     store.set.mockClear();
-    expect(provenCountOf((await read()).issues)).toBeUndefined();
+    expect(isProvenComplete((await read()).issues)).toBe(false);
     expect(store.set).not.toHaveBeenCalled();
     // So the next read starts from every page again.
     expect((await read()).map).toEqual(open);
     expect(listAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not prove a list that an open issue fell out of while another one closed, although the count fits', async () => {
+    rows.clear();
+    restart();
+    store.set.mockClear();
+    // Three are open. #9 is on the first page and closes, the pages shift, and #2 falls out: two listed, two counted.
+    open = new Map([[2, []], [3, []]]);
+    listAll.mockResolvedValueOnce([{ number: 9, labels: [] }, { number: 3, labels: [] }]);
+    changed = [{ number: 9, state: 'closed', labels: [] }];
+    expect(isProvenComplete((await read()).issues)).toBe(false);
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
+  it('takes over an issue that was opened again while the pages were read, although the count fits without it', async () => {
+    rows.clear();
+    restart();
+    open = new Map([[2, []], [5, []]]);
+    listAll.mockResolvedValueOnce([{ number: 9, labels: [] }, { number: 2, labels: [] }]);
+    changed = [{ number: 9, state: 'closed', labels: [] }, { number: 5, state: 'open', labels: [] }];
+    const { issues, map } = await read();
+    expect(map).toEqual(open);
+    expect(isProvenComplete(issues)).toBe(true);
   });
 
   it('reads every page each time without a store, and works with a locked one', async () => {
