@@ -55,7 +55,7 @@ function renderSection({ projects = [project], registered = [{ key: 'alpha', nam
   client.setQueryData(['session-trees', 'alpha'], []);
   client.setQueryData(['registered-projects'], registered);
   client.setQueryData(['conversations'], []);
-  client.setQueryData(['costs-by-issue'], { issues: [] });
+  client.setQueryData(['costs-by-issue'], []);
   return render(
     <QueryClientProvider client={client}>
       <IssuesSection selectedProject="alpha" />

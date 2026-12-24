@@ -21,6 +21,7 @@ import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
 import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
+import { fetchCostsByIssue } from './frame/deck/useIssueCosts';
 import { useWorkspaceStackHealthQuery } from './CommandDeck/ZoneCOverviewTabs/queries';
 import {
   AgentWarningDialog,
@@ -72,12 +73,9 @@ export type { IssueCost } from './KanbanBoard/types';
 // Fetch costs for all issues
 async function fetchIssueCosts(): Promise<Record<string, IssueCost>> {
   try {
-    const res = await fetch('/api/costs/by-issue');
-    if (!res.ok) return {};
-    const data = await res.json();
     const costMap: Record<string, IssueCost> = {};
-    for (const issue of data.issues || []) {
-      costMap[issue.issueId.toLowerCase()] = issue;
+    for (const issue of await fetchCostsByIssue()) {
+      costMap[issue.issueId.toLowerCase()] = issue as unknown as IssueCost;
     }
     return costMap;
   } catch {
