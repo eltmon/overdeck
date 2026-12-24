@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T05:47:17.583Z",
+  "updated": "2026-12-24T05:51:18.350Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,9 +17,30 @@
   "agentModel": "claude-opus-5-6",
   "items": {
     "token-rate-ring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7208",
-      "claimedAt": "2026-12-24T05:47:17.583Z"
+      "claimedAt": "2026-12-24T05:47:17.583Z",
+      "doneAt": "2026-12-24T05:51:18.350Z"
+    },
+    "token-rate-ring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:18.350Z"
+    },
+    "token-rate-ring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:18.350Z"
+    },
+    "token-rate-ring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:18.350Z"
+    },
+    "token-rate-ring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:18.350Z"
+    },
+    "token-rate-ring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:18.350Z"
     }
   }
 }
