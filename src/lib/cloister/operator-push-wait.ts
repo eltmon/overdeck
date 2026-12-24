@@ -89,8 +89,9 @@ export function deriveOperatorPushWait(entries: readonly PipelineJournalEntry[])
           const key = (repo as Record<string, unknown> | null)?.repoKey;
           return isString(key) ? [key] : [];
         }));
-        const left = wait.repos.filter((repo) => !observed.has(repo.repoKey));
-        wait = left.length > 0 ? { ...wait, repos: left } : { status: 'pull-request', at: wait.at, repos: [] };
+        const current: OperatorPushWait = wait;
+        const left: OperatorPushRepo[] = current.repos.filter((repo) => !observed.has(repo.repoKey));
+        wait = left.length > 0 ? { ...current, repos: left } : { status: 'pull-request', at: current.at, repos: [] };
         break;
       }
       case 'review.requested':
