@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useConvoDock } from '../../lib/convoDock';
 import { useDashboardStore } from '../../lib/store';
-import { questionIssueIds, useAgentQuestionFeed } from '../../lib/agentQuestions';
+import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../lib/agentQuestions';
 import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { usePendingAgentRequestDecisions, usePendingInputSubjects } from '../../lib/useDecisions';
 import type { Issue } from '../../types';
@@ -97,7 +97,7 @@ export function useLiveDockItems(): { items: DockItem[]; needsYouIds: Set<string
       const issueId = decision.agentRequest?.issueId;
       if (issueId) ids.push(issueId.toLowerCase());
     }
-    for (const question of questions) ids.push(...questionIssueIds(question).map((id) => id.toLowerCase()));
+    for (const question of questions.filter(isWaiting)) ids.push(...questionIssueIds(question).map((id) => id.toLowerCase()));
     return new Set(ids.filter((id): id is string => Boolean(id)));
   }, [pendingSubjects, agentRequests, questions]);
 

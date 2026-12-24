@@ -46,7 +46,7 @@ import {
   type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
-import { type AgentQuestion, questionIssueIds, useAgentQuestionFeed } from './agentQuestions';
+import { type AgentQuestion, useAgentQuestionFeed } from './agentQuestions';
 import type { PendingPaneChoice } from './paneChoice';
 import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
 import { GITHUB_APP_QUERY_KEY, loadGitHubApp } from '../components/Settings/sections/githubAppApi';
@@ -445,7 +445,7 @@ export function agentQuestionDecisions(rows: ReadonlyArray<AgentQuestion>): Deci
     id: row.id,
     source: row.askerKind,
     label: row.title,
-    issueId: questionIssueIds(row)[0],
+    issueId: row.issueId ?? undefined,
     kinds: ['agentQuestion'],
     since: row.askedAt,
     blocking: false,

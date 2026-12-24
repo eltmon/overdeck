@@ -6,7 +6,7 @@
  * answer to an ask is the new id, at once.
  *
  * Answering: an answer is a message in the operator's name, so only a person's
- * own credential may give one (`isOperatorCredential`): the dashboard's root
+ * own credential may give one (`isPersonCredential`): the dashboard's root
  * session, or a paired device or phone. An agent token is refused even though
  * a conversation's token holds the `approve` scope, and so is the internal
  * token, which every unisolated agent on this machine can read.
@@ -48,12 +48,13 @@ import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../../../lib/transcript-landing.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { isPersonCredential } from '../person-credential.js';
 import { selfCallerFromCredential } from '../self-caller.js';
 
 export const QUESTION_LIMITS = { title: 120, context: 600, label: 80, effect: 240, link: 500, answer: 2000, openPerAsker: 20 } as const;
-/** How long an ended question's id is still reported, so an older mention of it is not shown as open. */
 /** Longer than any delivery takes. */
 const DELIVERY_OVERDUE_MS = 3 * 60 * 1000;
+/** How long an ended question's id is still reported, so an older mention of it is not shown as open. */
 const ENDED_IDS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface QuestionResult {
@@ -78,6 +79,8 @@ export type QuestionDelivery = { ok: true; receipt: AgentQuestionReceipt | null 
 export interface AgentQuestionDeps {
   now(): number;
   newId(): string;
+  /** Does an agent with this id exist? */
+  isAgent(id: string): boolean;
   /** Null when the agent or conversation does not exist. */
   asker(asker: QuestionAsker): Promise<AskerFacts | null>;
   deliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery>;
@@ -88,11 +91,6 @@ export interface AgentQuestionDeps {
 const refuse = (status: number, code: string, error: string): QuestionResult => ({ status, body: { error, code } });
 const UNKNOWN = refuse(404, 'unknown-question', 'There is no such question.');
 const NOT_OPERATOR = refuse(403, 'operator-only', 'Only the operator can answer a question. Ask it with pan ask and carry on; the answer arrives as a message.');
-
-/** A person's own credential; see the module header for the refused ones. */
-export function isOperatorCredential(credential: DashboardCredential | null): boolean {
-  return credential?.kind === 'root-session' || credential?.kind === 'device' || credential?.kind === 'phone';
-}
 
 /** The message the asker gets. It reads on its own in the transcript, and carries the id for `pan ask list`. */
 export function answerMessage(question: Pick<AgentQuestionRecord, 'id' | 'title' | 'choices'>, answer: string): string {
@@ -171,6 +169,8 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     if (credential?.kind === 'internal-token') {
       const id = text(from, 200);
       if (id === null) return refuse(400, 'asker-required', 'Run pan ask inside an agent or a conversation: the answer is sent there.');
+      // A pipeline agent also has a conversation row under its own id; its token calls it an agent.
+      if (!id.startsWith('conv-') && deps.isAgent(id)) return { kind: 'agent', id: normalizeAgentId(id) };
       const name = id.startsWith('conv-') && getConversationByName(id) === null ? id.slice('conv-'.length) : id;
       if (getConversationByName(name) !== null) return { kind: 'conversation', id: name };
       return { kind: 'agent', id: normalizeAgentId(id) };
@@ -212,15 +212,23 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     if (self !== null && isResult(self)) return self;
     const mine = (q: AgentQuestionRecord) => self === null || (q.askerKind === self.kind && q.askerId === self.id);
 
+    // One liveness check per asker, however many questions it has open.
+    const facts = new Map<string, Promise<AskerFacts | null>>();
+    const factsOf = (asker: QuestionAsker) => {
+      const key = `${asker.kind}:${asker.id}`;
+      const known = facts.get(key) ?? deps.asker(asker);
+      facts.set(key, known);
+      return known;
+    };
     const questions = await Promise.all(listLiveAgentQuestions().filter(mine).map(async (q) => {
       if (await settleSent(q)) return null;
-      const facts = await deps.asker({ kind: q.askerKind, id: q.askerId });
+      const asker = await factsOf({ kind: q.askerKind, id: q.askerId });
       return {
         id: q.id,
         askerKind: q.askerKind,
         askerId: q.askerId,
-        askerLabel: facts?.label ?? q.askerId,
-        askerEnded: facts?.ended ?? true,
+        askerLabel: asker?.label ?? q.askerId,
+        askerEnded: asker?.ended ?? true,
         issueId: q.issueId,
         title: q.title,
         context: q.context,
@@ -242,7 +250,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   }
 
   async function answer(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<QuestionResult> {
-    if (!isOperatorCredential(credential)) return NOT_OPERATOR;
+    if (!isPersonCredential(credential)) return NOT_OPERATOR;
     reopenCutOff();
     const question = getAgentQuestion(id);
     if (question === null) return UNKNOWN;
@@ -285,7 +293,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   }
 
   function dismiss(credential: DashboardCredential | null, id: string): QuestionResult {
-    if (!isOperatorCredential(credential)) return NOT_OPERATOR;
+    if (!isPersonCredential(credential)) return NOT_OPERATOR;
     reopenCutOff();
     const question = getAgentQuestion(id);
     return question === null ? UNKNOWN : end(question, 'dismissed');
@@ -370,6 +378,7 @@ export function responseError(response: { status: number; body: unknown }): stri
 export const agentQuestions: AgentQuestionService = makeAgentQuestionService({
   now: Date.now,
   newId: () => `q-${randomBytes(4).toString('hex')}`,
+  isAgent: (id) => getAgentState(normalizeAgentId(id)) !== null,
   asker: liveAsker,
   deliver: liveDeliver,
   landed: answerLanded,

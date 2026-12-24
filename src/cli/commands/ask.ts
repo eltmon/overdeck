@@ -47,6 +47,13 @@ export async function askCommand(
     if (code !== 0) await exitCli(code)
     return
   }
+  const only = ([['--recommend', options.recommend], ['--careful', options.careful], ['--link', options.link], ['--no-free-answer', options.freeAnswer === false || undefined]] as const)
+    .filter(([, value]) => value !== undefined).map(([flag]) => flag)
+  if (only.length > 0) {
+    console.error(`${only.join(', ')} needs --title: only a question that does not stop you has it.`)
+    await exitCli(1)
+    return
+  }
   if (id === undefined) {
     console.error('Use pan ask --title "<question>" … to ask and carry on, or pan ask <issue> "<question>" … to ask and wait.')
     await exitCli(1)

@@ -63,7 +63,7 @@ describe('useLiveDockItems needsYouIds (PAN-5541)', () => {
 
   it('contains the issue a question names (PAN-7201)', () => {
     reset();
-    const { result } = renderDockItems([{ id: 'q-1', issueId: null, title: 'Close PAN-9?' }]);
+    const { result } = renderDockItems([{ id: 'q-1', issueId: null, title: 'Close PAN-9?', status: 'open' }]);
     expect(result.current.needsYouIds).toEqual(new Set(['pan-9']));
   });
 });

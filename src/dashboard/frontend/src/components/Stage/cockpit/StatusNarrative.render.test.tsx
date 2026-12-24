@@ -48,7 +48,7 @@ describe('StatusNarrative parts', () => {
 
   it('does not say nothing needs you while a question names the issue (#5661)', () => {
     const client = new QueryClient();
-    client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions: [{ id: 'q-1', issueId: null, title: 'Which tier for PAN-1?' }], endedIds: [] });
+    client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions: [{ id: 'q-1', issueId: null, title: 'Which tier for PAN-1?', status: 'open' }], endedIds: [] });
     render(<QueryClientProvider client={client}><StatusNarrative issueId="PAN-1" hasPlan workRunning part="next" /></QueryClientProvider>);
     expect(screen.getByTestId('status-narrative-next')).toHaveTextContent('A question is waiting for you.');
   });

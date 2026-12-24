@@ -1,6 +1,10 @@
 /** PAN-7201: the forms of `pan ask` that do not stop the agent. */
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('../../exit.js', () => ({ exitCli: vi.fn(async () => {}) }));
+
+import { exitCli } from '../../exit.js';
+import { askCommand } from '../ask.js';
 import { isQuestionForm, questionBody, runQuestionCommand } from '../ask-question.js';
 
 const OPTIONS = { title: 'Ship tonight?', context: 'All checks are green.', option: ['Ship :: The release goes out.', 'Wait :: It goes out on Monday.'], recommend: '2' };
@@ -23,6 +27,15 @@ describe('isQuestionForm', () => {
     [['tell', 'x', '--title'], false],
   ])('%j → %s', (argv, expected) => {
     expect(isQuestionForm(argv)).toBe(expected);
+  });
+});
+
+describe('askCommand', () => {
+  it('refuses a flag of the other form instead of ignoring it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await askCommand('PAN-1', 'Which one?', { option: ['a', 'b'], careful: true, link: 'https://x.dev' });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('--careful, --link needs --title'));
+    expect(exitCli).toHaveBeenCalledWith(1);
   });
 });
 

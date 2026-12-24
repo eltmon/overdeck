@@ -38,6 +38,11 @@ describe('agent questions in Needs you', () => {
     expect(item?.issueId).toBeUndefined();
   });
 
+  it('files under the first id a project knows, not under a name that looks like one', () => {
+    const item = items(agentQuestionDecisions([{ ...QUESTION, title: 'Move to GPT-5 for PAN-12?' }])).find((i) => i.key === 'decision:q-0000000a');
+    expect(item).toMatchObject({ issueId: 'PAN-12', projectKey: 'overdeck' });
+  });
+
   it('knows which questions a Flywheel item names, open or ended, and leaves an unknown id alone', () => {
     const feed = { questions: [QUESTION], endedIds: ['q-0000000b'] };
     expect(namedQuestionIds('Close PAN-12? (q-0000000a)', feed)).toEqual(['q-0000000a']);

@@ -9,7 +9,7 @@ import {
   useIssueCheckRunsQuery,
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
-import { questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
+import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
@@ -159,7 +159,7 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const id = issueId.toUpperCase()
   const { questions } = useAgentQuestionFeed({ poll: false })
   const flywheelRows = useFlywheelNeedsYouRows({ poll: false })
-  const asked = questions.some((question) => questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
+  const asked = questions.some((question) => isWaiting(question) && questionIssueIds(question).includes(id)) || flywheelRows.some((flywheelRow) => flywheelRowIssueIds(flywheelRow).includes(id))
 
   const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed, asked })
 

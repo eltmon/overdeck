@@ -60,7 +60,7 @@ export function useAgentQuestionFeed(opts: { poll?: boolean } = {}): AgentQuesti
   return data ?? EMPTY_QUESTION_FEED;
 }
 
-/** Null when it worked, else the sentence to show. */
+/** Null when it worked, else the whole sentence to show. */
 export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss', body: { answer?: string } = {}): Promise<string | null> {
   try {
     const res = await fetchWithTimeout(`/api/questions/${encodeURIComponent(id)}/${action}`, {
@@ -70,9 +70,10 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
     });
     if (res.ok) return null;
     const payload = await res.json().catch(() => null) as { error?: unknown } | null;
-    return typeof payload?.error === 'string' ? payload.error : `Not sent (HTTP ${res.status}).`;
+    const reason = typeof payload?.error === 'string' ? payload.error : `the dashboard answered HTTP ${res.status}`;
+    return `${action === 'answer' ? 'Not sent' : 'Not dismissed'}: ${reason}`;
   } catch {
-    return 'The dashboard did not answer, so it is not known whether this was sent. Check the conversation before you answer again.';
+    return 'The dashboard did not answer, so it is not known whether this arrived. Try again: an answer is only ever sent once.'
   }
 }
 
@@ -82,6 +83,11 @@ const QUESTION_ID = /\bq-[0-9a-f]{8}\b/g;
 /** The issues a question is about: the asker's own, and any its title names. The Flywheel has none of its own. */
 export function questionIssueIds(question: Pick<AgentQuestion, 'issueId' | 'title'>): string[] {
   return [...new Set([...(question.issueId ? [question.issueId.toUpperCase()] : []), ...(question.title.match(ISSUE_ID) ?? [])])];
+}
+
+/** True while the operator still has to act; an answer on its way is no longer waiting for them. */
+export function isWaiting(question: Pick<AgentQuestion, 'status'>): boolean {
+  return question.status === 'open';
 }
 
 /** The question ids a Flywheel needs-you item names that Overdeck knows, open or ended. Its card stands for the item. */

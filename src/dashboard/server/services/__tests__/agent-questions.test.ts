@@ -9,7 +9,7 @@ import type { AskerFacts, QuestionDelivery } from '../agent-questions.js';
 
 vi.mock('../../../../lib/overdeck/conversations.js', async (original) => ({
   ...(await original<typeof import('../../../../lib/overdeck/conversations.js')>()),
-  getConversationByName: (name: string) => (['flywheel', 'other'].includes(name) ? { name, cwd: '/w', tmuxSession: `conv-${name}`, issueId: null } : null),
+  getConversationByName: (name: string) => (['flywheel', 'other', 'agent-pan-1'].includes(name) ? { name, cwd: '/w', tmuxSession: `conv-${name}`, issueId: null } : null),
 }));
 
 const T0 = Date.parse('2026-12-24T08:00:00.000Z');
@@ -35,6 +35,7 @@ let delivery: () => Promise<QuestionDelivery>;
 let sent: string[];
 let landed: boolean;
 let now: number;
+let lookups: number;
 
 beforeEach(async () => {
   oldHome = process.env.OVERDECK_HOME;
@@ -46,6 +47,7 @@ beforeEach(async () => {
   sent = [];
   landed = false;
   now = T0;
+  lookups = 0;
 });
 
 afterEach(async () => {
@@ -61,7 +63,8 @@ async function service() {
   return makeAgentQuestionService({
     now: () => now,
     newId: () => `q-0000000${++n}`,
-    asker: async () => facts,
+    isAgent: (id) => id === 'agent-pan-1',
+    asker: async () => { lookups += 1; return facts; },
     deliver: async (_asker, message) => { sent.push(message); return delivery(); },
     landed: async () => landed,
   });
@@ -92,6 +95,21 @@ describe('asking', () => {
     expect((await s.ask({ kind: 'internal-token' }, { ...QUESTION, from: 'conv-flywheel' })).status).toBe(201);
     expect((await s.ask({ kind: 'internal-token' }, QUESTION)).body.code).toBe('asker-required');
     expect((await s.ask(ROOT, QUESTION)).status).toBe(403);
+  });
+
+  it('gives a pipeline agent one identity, whether it asks with its token or through the CLI', async () => {
+    const s = await service();
+    await s.ask({ kind: 'internal-token' }, { ...QUESTION, from: 'agent-pan-1' });
+    expect(((await s.list(ROOT)).body as unknown as Listed).questions).toMatchObject([{ askerKind: 'agent', askerId: 'agent-pan-1' }]);
+  });
+
+  it('looks an asker up once per list, however many questions it has', async () => {
+    const s = await service();
+    await s.ask(FLYWHEEL, QUESTION);
+    await s.ask(FLYWHEEL, { ...QUESTION, title: 'Another one?' });
+    lookups = 0;
+    expect(((await s.list(ROOT)).body as unknown as Listed).questions).toHaveLength(2);
+    expect(lookups).toBe(1);
   });
 
   it('refuses the same open question twice', async () => {

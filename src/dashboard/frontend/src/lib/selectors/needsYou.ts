@@ -21,7 +21,7 @@ import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
-import { namedQuestionIds, useAgentQuestionFeed } from '../agentQuestions'
+import { namedQuestionIds, questionIssueIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
@@ -234,7 +234,8 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
     if (items.has(key)) continue
     const request = decision.agentRequest
     const question = decision.agentQuestion
-    const questionIssueId = question ? decision.issueId : undefined
+    // Only an id a project knows: a title may also hold names such as GPT-5 or UTF-8.
+    const questionIssueId = question ? questionIssueIds(question).find((id) => projectOf.issue(id) !== undefined) : undefined
     const projectKey = request
       ? agentRequestProjectKey(request, projectOf)
       : question

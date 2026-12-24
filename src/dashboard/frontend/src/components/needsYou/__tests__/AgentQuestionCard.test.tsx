@@ -69,6 +69,28 @@ describe('AgentQuestionCard', () => {
     expect(screen.getAllByTestId('agent-question-choice')[0]).toBeEnabled();
   });
 
+  it('says on the closed card that the last answer was not sent', () => {
+    wrap(<AgentQuestionCard question={question({ lastError: 'the terminal refused the message' })} />);
+    expect(screen.getByRole('button', { name: /Not sent: the terminal refused the message/ })).toBeInTheDocument();
+  });
+
+  it('does not claim "Not sent" when the dashboard did not answer', async () => {
+    respond = () => { throw new TypeError('network'); };
+    wrap(<AgentQuestionCard question={question()} />);
+    await openCard();
+    await userEvent.click(screen.getAllByTestId('agent-question-choice')[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The dashboard did not answer/);
+  });
+
+  it('leaves Escape and Tab in the text field to the dialog around it', async () => {
+    const keys: string[] = [];
+    wrap(<div onKeyDown={(event) => keys.push(event.key)}><AgentQuestionCard question={question()} /></div>);
+    await openCard();
+    await userEvent.type(screen.getByLabelText('Your answer'), 'j{Escape}');
+    await userEvent.tab();
+    expect(keys).toEqual(['Escape', 'Tab']);
+  });
+
   it('sends a typed answer, and offers none when the question takes only its choices', async () => {
     const { unmount } = wrap(<AgentQuestionCard question={question()} />);
     await openCard();
@@ -114,6 +136,37 @@ describe('Accept all recommendations', () => {
       { url: '/api/questions/q-00000001/answer', body: { answer: 'Merge now' } },
       { url: '/api/questions/q-00000002/answer', body: { answer: 'Wait' } },
     ]));
+  });
+
+  it('keeps the answers it could not send, with the reason, and tries only those again', async () => {
+    respond = () => (posts.at(-1)?.url.includes('q-00000002') ? Response.json({ error: 'the agent waits for a permission' }, { status: 502 }) : Response.json({}));
+    const both = [question(), second];
+    const client = new QueryClient();
+    const ui = (questions: AgentQuestion[]) => <QueryClientProvider client={client}><AcceptRecommendations questions={questions} /></QueryClientProvider>;
+    const { rerender } = render(ui(both));
+    await userEvent.click(screen.getByRole('button', { name: 'Accept 2 recommendations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send 2 answers' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 answer not sent:');
+    // The answered one has left the feed: the reason must not go with it.
+    rerender(ui([second]));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Close PAN-13?WaitNot sent: the agent waits for a permission');
+    posts = [];
+    respond = () => Response.json({});
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByTestId('accept-recommendations-list')).toBeNull());
+    expect(posts.map((post) => post.url)).toEqual(['/api/questions/q-00000002/answer']);
+  });
+
+  it('drops a failed answer that was given another way', async () => {
+    respond = () => Response.json({ error: 'no' }, { status: 502 });
+    const client = new QueryClient();
+    const ui = (questions: AgentQuestion[]) => <QueryClientProvider client={client}><AcceptRecommendations questions={questions} /></QueryClientProvider>;
+    const { rerender } = render(ui([question(), second]));
+    await userEvent.click(screen.getByRole('button', { name: 'Accept 2 recommendations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send 2 answers' }));
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2);
+    rerender(ui([question({ status: 'sent', answer: 'Wait' }), second]));
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('is offered only for more than one question that all have a recommendation', () => {

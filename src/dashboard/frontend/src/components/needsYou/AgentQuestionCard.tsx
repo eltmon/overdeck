@@ -76,7 +76,7 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   };
   const free = typed.trim();
   // A failed attempt from another tab shows here too.
-  const problem = error ?? question.lastError;
+  const problem = error ?? (question.lastError ? `Not sent: ${question.lastError}` : null);
 
   return (
     <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
@@ -127,7 +127,8 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
             disabled={busy !== null}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
-              event.stopPropagation();
+              // The page's own shortcuts must not act on typing; Escape and Tab belong to the dialog around it.
+              if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
               if (event.key === 'Enter' && free) void post('answer', free);
             }}
             placeholder="Or type your own answer"
@@ -136,7 +137,7 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
           <RowButton disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</RowButton>
         </div>
       ) : null}
-      {problem ? <p role="alert" className="break-words text-xs text-destructive">{`Not sent: ${problem}`}</p> : null}
+      {problem ? <p role="alert" className="break-words text-xs text-destructive">{problem}</p> : null}
     </div>
   );
 }
@@ -145,6 +146,8 @@ export function AgentQuestionCard({ question, className }: { question: AgentQues
   const [open, setOpen] = useState(false);
   const now = useNow(60_000);
   const state = question.askerEnded ? 'Conversation ended' : question.status === 'open' ? null : question.status === 'sent' ? 'Sent' : 'Sending…';
+  // The open card says it below; a closed one must say it as well.
+  const failure = state === null && !open ? question.lastError : null;
   return (
     <div
       data-testid="agent-question-card"
@@ -159,11 +162,12 @@ export function AgentQuestionCard({ question, className }: { question: AgentQues
         onClick={() => setOpen(!open)}
         className={cn('flex w-full items-start gap-2 rounded-sm text-left max-sm:min-h-11', FOCUS_RING)}
       >
-        <span aria-hidden="true" className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', state === null ? 'bg-state-needs-you' : 'bg-state-waiting')} />
+        <span aria-hidden="true" className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', failure ? 'bg-state-stuck' : state === null ? 'bg-state-needs-you' : 'bg-state-waiting')} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[13px] font-medium text-foreground">{question.title}</span>
           <span className="mt-0.5 block break-words text-[11.5px] text-muted-foreground">
             {[state, question.askerLabel, `asked ${formatRelativeTime(question.askedAt, now)}`].filter(Boolean).join(' · ')}
+            {failure ? <span className="block text-foreground">{`Not sent: ${failure}`}</span> : null}
             {/* Why "Accept recommendations" leaves this one out. */}
             {question.careful && state === null ? <span className="block text-foreground">Answer this one yourself: it deletes, publishes or costs money.</span> : null}
           </span>
@@ -177,49 +181,63 @@ export function AgentQuestionCard({ question, className }: { question: AgentQues
 
 /** One button for several answers; it lists them first, and sends exactly what it listed. */
 export function AcceptRecommendations(props: { questions: readonly AgentQuestion[]; className?: string }) {
-  return props.questions.length > 1 ? <AcceptButton {...props} /> : null;
+  // From one question on: the one left after a partly failed send still has its reason to show.
+  return props.questions.length > 0 ? <AcceptButton {...props} /> : null;
 }
+
+const answers = (count: number): string => `${count} ${count === 1 ? 'answer' : 'answers'}`;
 
 function AcceptButton({ questions, className }: { questions: readonly AgentQuestion[]; className?: string }) {
   const queryClient = useQueryClient();
   const [listed, setListed] = useState<AgentQuestion[] | null>(null);
+  // Question id → why its answer was not sent, after a send that failed in part or in full.
+  const [failures, setFailures] = useState<Record<string, string> | null>(null);
   const [sending, setSending] = useState(false);
   const acceptable = acceptableQuestions(questions);
+  // A failed question that was answered or closed in the meantime needs no second try.
+  const rows = failures === null || sending ? listed : (listed ?? []).filter((row) => questions.some((q) => q.id === row.id && q.status === 'open'));
 
-  if (listed === null) {
+  if (rows === null || rows.length === 0) {
     if (acceptable.length === 0) return null;
     return (
       <div className={cn(TOUCH_BUTTONS, className)}>
-        <RowButton testId="accept-recommendations" onClick={() => setListed(acceptable)}>{`Accept ${acceptable.length} recommendations`}</RowButton>
+        <RowButton testId="accept-recommendations" onClick={() => { setFailures(null); setListed(acceptable); }}>{`Accept ${acceptable.length} recommendations`}</RowButton>
       </div>
     );
   }
 
   const send = async () => {
     setSending(true);
-    // One after the other, so the agent gets them in the order shown. A failure stays on its own card.
-    for (const question of listed) {
-      await postAgentQuestion(question.id, 'answer', { answer: question.choices[question.recommended ?? 0].label });
+    const failed: Record<string, string> = {};
+    // One after the other, so the agent gets them in the order shown.
+    for (const question of rows) {
+      const problem = await postAgentQuestion(question.id, 'answer', { answer: question.choices[question.recommended ?? 0].label });
+      if (problem !== null) failed[question.id] = problem;
     }
     await queryClient.invalidateQueries({ queryKey: AGENT_QUESTIONS_QUERY_KEY });
+    const notSent = rows.filter((question) => failed[question.id]);
+    setListed(notSent.length > 0 ? notSent : null);
+    setFailures(notSent.length > 0 ? failed : null);
     setSending(false);
-    setListed(null);
   };
 
   return (
     <div data-testid="accept-recommendations-list" onClick={(event) => event.stopPropagation()} className={cn('rounded-md border border-border bg-card px-3 py-2 text-[12.5px]', TOUCH_BUTTONS, className)}>
-      <p className="font-medium text-foreground">{`These ${listed.length} answers will be sent:`}</p>
+      <p role={failures ? 'alert' : undefined} className="font-medium text-foreground">
+        {failures ? `${answers(rows.length)} not sent:` : `These ${answers(rows.length)} will be sent:`}
+      </p>
       <ul className="mt-1.5 space-y-1.5">
-        {listed.map((question) => (
+        {rows.map((question) => (
           <li key={question.id} className="break-words">
             <span className="block text-muted-foreground">{question.title}</span>
             <span className="block text-foreground">{question.choices[question.recommended ?? 0].label}</span>
+            {failures?.[question.id] ? <span className="block text-xs text-destructive">{failures[question.id]}</span> : null}
           </li>
         ))}
       </ul>
       <div className="mt-2 flex gap-2">
-        <RowButton variant="primary" disabled={sending} onClick={() => void send()}>{sending ? 'Sending…' : `Send ${listed.length} answers`}</RowButton>
-        <RowButton variant="quiet" disabled={sending} onClick={() => setListed(null)}>Cancel</RowButton>
+        <RowButton variant="primary" disabled={sending} onClick={() => void send()}>{sending ? 'Sending…' : failures ? 'Try again' : `Send ${answers(rows.length)}`}</RowButton>
+        <RowButton variant="quiet" disabled={sending} onClick={() => { setFailures(null); setListed(null); }}>{failures ? 'Close' : 'Cancel'}</RowButton>
       </div>
     </div>
   );
