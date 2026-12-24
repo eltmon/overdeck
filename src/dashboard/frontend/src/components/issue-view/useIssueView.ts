@@ -58,6 +58,7 @@ function normalizeSessionType(type: string): SessionNode['type'] {
     case 'test':
     case 'ship':
     case 'merge':
+    case 'lint':
     case 'legacy':
       return type;
     default:
@@ -470,9 +471,11 @@ function deriveOperator(
   if (
     work &&
     !isAgentRunning(work, findAgentForSession(work, agentsById)) &&
-    // A finished issue's work agent is stopped because the work is done.
-    derived?.state !== 'merged' &&
-    derived?.state !== 'closed'
+    // A finished issue's work agent is stopped because the work is done. Until the state is
+    // known, the issue may be a finished one (PAN-7324).
+    derived !== undefined &&
+    derived.state !== 'merged' &&
+    derived.state !== 'closed'
   ) {
     items.push({ kind: 'stopped', sessionId: work.sessionId });
   }
