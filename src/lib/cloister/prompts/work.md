@@ -90,10 +90,11 @@ Your job is implementation. Reviews are handled by `pan done` → review special
 Before starting any work, you MUST read these files to understand the full context:
 
 1. **Review the per-issue record** injected above under "Per-Issue Record" — decisions, hazards, resumePoint, and sessionHistory from the planning agent. (If the block is absent, the record does not exist yet for this issue.)
-2. **Read `CLAUDE.md`** (in workspace) - Contains workspace-specific instructions and warnings.
-3. **Read `{{PROJECT_ROOT}}/CLAUDE.md`** - Contains project-wide development guidelines.
-4. **Skim `.overdeck/context/codebase/` (if present)** — project-wide orientation: architecture, conventions, known traps.
-5. **Check the `SPECIALIST FEEDBACK` section below** — it lists the current review cycle's feedback files (review issues, test failures, merge blocks) requiring action. The `feedback[]` array in the per-issue record is the history across all cycles; earlier cycles' entries there are already handled.
+2. **Read the PRD** `{{WORKSPACE_PATH}}/.pan/drafts/{{ISSUE_ID_LOWER}}.md` (or `{{ISSUE_ID}}.md` in the same folder) if present. An item's Action names a work item in it (`WI-<n>`).
+3. **Read `CLAUDE.md`** (in workspace) - Contains workspace-specific instructions and warnings.
+4. **Read `{{PROJECT_ROOT}}/CLAUDE.md`** - Contains project-wide development guidelines.
+5. **Skim `.overdeck/context/codebase/` (if present)** — project-wide orientation: architecture, conventions, known traps.
+6. **Check the `SPECIALIST FEEDBACK` section below** — it lists the current review cycle's feedback files (review issues, test failures, merge blocks) requiring action. The `feedback[]` array in the per-issue record is the history across all cycles; earlier cycles' entries there are already handled.
    Also check `.pan/feedback/` for filesystem feedback entries when present.
 
 These files contain critical context that may have been updated since the last session.
