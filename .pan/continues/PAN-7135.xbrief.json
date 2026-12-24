@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7135",
   "created": "2026-12-24T03:58:11.683Z",
-  "updated": "2026-12-24T04:12:43.884Z",
+  "updated": "2026-12-24T04:12:45.105Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "read-state-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T04:12:43.884Z"
+    },
+    "list-unread": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7135",
+      "claimedAt": "2026-12-24T04:12:45.105Z"
     }
   }
 }
