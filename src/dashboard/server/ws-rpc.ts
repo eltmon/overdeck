@@ -52,6 +52,7 @@ import { runChunkedConversationScan } from './services/conversation-scan-chunks.
 import { readWorkspaceFileEffect } from './services/read-workspace-file.js';
 import { readFileAtPathEffect, writeFileAtPathEffect } from './services/file-at-path.js';
 import { explorerRpcHandlers } from './ws-rpc-explorer.js';
+import { messageRpcHandlers } from './ws-rpc-message.js';
 import { timelapseRpcHandlers } from './ws-rpc-timelapse.js';
 import { tokenRateRpcHandlers } from './ws-rpc-token-rate.js';
 import { wikiRpcHandlers } from './ws-rpc-wiki.js';
@@ -828,6 +829,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       ...explorerRpcHandlers,
       ...timelapseRpcHandlers,
       ...tokenRateRpcHandlers,
+      ...messageRpcHandlers,
       ...wikiRpcHandlers,
 
       // ── readFileAtPath / writeFileAtPath — absolute-path markdown file
