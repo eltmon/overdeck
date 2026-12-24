@@ -30,7 +30,7 @@ describe('startBootRequests', () => {
     vi.stubGlobal('fetch', fetchMock)
     const { startBootRequests } = await import('../bootRequests')
 
-    startBootRequests(new QueryClient(), { pathname: '/', search: '', hash: '' })
+    startBootRequests(new QueryClient(), { pathname: '/m', search: '', hash: '' })
     await Promise.resolve()
     await Promise.resolve()
 
@@ -46,7 +46,7 @@ describe('startBootRequests', () => {
     const { startBootRequests } = await import('../bootRequests')
     const { ensureDashboardSession } = await import('../wsTransport')
 
-    startBootRequests(new QueryClient(), { pathname: '/', search: '', hash: '' })
+    startBootRequests(new QueryClient(), { pathname: '/m', search: '', hash: '' })
     await ensureDashboardSession()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -72,7 +72,7 @@ describe('startBootRequests', () => {
     process.on('unhandledRejection', onUnhandledRejection)
     const { startBootRequests } = await import('../bootRequests')
 
-    startBootRequests(new QueryClient(), { pathname: '/', search: '', hash: '' })
+    startBootRequests(new QueryClient(), { pathname: '/m', search: '', hash: '' })
     await Promise.resolve()
     await Promise.resolve()
     await Promise.resolve()
@@ -267,7 +267,7 @@ describe('startBootRequests deep link (PAN-5178 WI-2)', () => {
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(fetchMock.mock.calls.some(([url]) => pathOf(url as string).includes('/api/issues/'))).toBe(false)
+    expect(fetchMock.mock.calls.map(([url]) => pathOf(url as string)).filter((path) => path.startsWith('/api/issues/'))).toEqual(['/api/issues/resource-allocated'])
   })
 
   it('shared route skips the prefetch', async () => {
@@ -281,5 +281,95 @@ describe('startBootRequests deep link (PAN-5178 WI-2)', () => {
     await Promise.resolve()
 
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('startBootRequests project list (PAN-7369)', () => {
+  const ISSUES = '/api/issues/resource-allocated'
+  const PROJECTS = '/api/registered-projects'
+  const MINT = '/api/dashboard/session'
+
+  beforeEach(() => {
+    vi.resetModules()
+    window.history.replaceState(null, '', 'http://localhost:3000/')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function stubServer(answer: (path: string) => Response | Promise<Response> | null = () => null) {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = pathOf(url)
+      asked.push(path)
+      const special = await answer(path)
+      if (special) return special
+      return Response.json(path === MINT ? { csrfToken: 't' } : path === PROJECTS ? [{ key: 'overdeck', name: 'Overdeck', path: '/p' }] : [])
+    }))
+    return asked
+  }
+
+  async function boot(client: QueryClient, location: { pathname: string; search?: string; hash?: string }) {
+    const { startBootRequests } = await import('../bootRequests')
+    startBootRequests(client, { search: '', hash: '', ...location })
+    // Microtasks only: React's first commit comes in a later task.
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+
+  it.each(['/', '/command-deck/overdeck', '/work/board', '/settings', '/machines'])('sends the mint, the issue list and the projects before React renders %s', async (pathname) => {
+    const asked = stubServer()
+    await boot(new QueryClient(), { pathname })
+    expect(asked).toEqual([MINT, ISSUES, PROJECTS])
+  })
+
+  it.each([
+    ['/m'], ['/m/'], ['/m/browser'], ['/popout/conversation/7'], ['/popout/pane'], ['/terminal/agent-pan-1'], ['/review'],
+    ['/', '?terminal=agent-pan-1'],
+  ])('sends no project list on %s%s', async (pathname, search = '') => {
+    const asked = stubServer()
+    await boot(new QueryClient(), { pathname, search })
+    expect(asked).toEqual([MINT])
+  })
+
+  it('is the only read of both lists when components mount during it', async () => {
+    const asked = stubServer()
+    const client = new QueryClient()
+    await boot(client, { pathname: '/command-deck/overdeck' })
+    const { useQuery } = await import('@tanstack/react-query')
+    const { fetchProjects } = await import('../../components/CommandDeck/projectsData')
+    const { fetchRegisteredProjects } = await import('../registeredProjects')
+
+    const { result } = renderHook(() => ({
+      registry: useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 }),
+      deck: useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: 30_000 }),
+    }), { wrapper: wrapper(client) })
+
+    await waitFor(() => expect(result.current.deck.data).toHaveLength(1))
+    expect(result.current.registry.data).toHaveLength(1)
+    expect(asked).toEqual([MINT, ISSUES, PROJECTS])
+  })
+
+  it('sends the lists again after the mint when they were refused before it', async () => {
+    let minted = false
+    let resolveMint!: () => void
+    const mint = new Promise<void>((resolve) => { resolveMint = resolve })
+    const asked = stubServer(async (path) => {
+      if (path === MINT) await mint
+      else if (!minted) return new Response(null, { status: 401 })
+      return null
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await boot(client, { pathname: '/command-deck/overdeck' })
+    const { useQuery } = await import('@tanstack/react-query')
+    const { fetchProjects } = await import('../../components/CommandDeck/projectsData')
+    const { result } = renderHook(() => useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, retryOnMount: false }), { wrapper: wrapper(client) })
+    await waitFor(() => expect(result.current.status).toBe('error'))
+
+    minted = true
+    resolveMint()
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    expect(asked).toEqual([MINT, ISSUES, PROJECTS, ISSUES, PROJECTS])
   })
 })

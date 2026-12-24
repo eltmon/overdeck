@@ -17,6 +17,7 @@ import { DesktopWebviewHost } from './components/Stage/panes/browser/native/Desk
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
+import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -502,13 +503,9 @@ function DesktopApp() {
   // issue's tracker repo (e.g. "eltmon/overdeck") to the dashboard deck key
   // (e.g. "od-registry") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
-  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
+  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery({
     queryKey: ['registered-projects'],
-    queryFn: async () => {
-      const r = await fetch('/api/registered-projects');
-      if (!r.ok) throw new Error('Failed to fetch registered projects');
-      return r.json();
-    },
+    queryFn: fetchRegisteredProjects,
     staleTime: 60_000,
   });
   // PAN-5335 WI-5: validate a storage-restored project selection exactly once,

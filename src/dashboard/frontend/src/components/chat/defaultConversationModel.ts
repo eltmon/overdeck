@@ -1,3 +1,4 @@
+import { readSettings } from '../../lib/settingsRead';
 import type { SettingsConfig } from '../Settings/types';
 
 const SETTINGS_STORAGE_KEY = 'pan-settings-cache';
@@ -31,8 +32,8 @@ export async function ensureDefaultConversationModel(): Promise<void> {
       applyDefaultConversationModel(cached?.models?.default_conversation_model);
 
       try {
-        const settings = await fetch('/api/settings').then((res) => res.json()) as SettingsConfig;
-        applyDefaultConversationModel(settings.models.default_conversation_model);
+        const settings = await readSettings();
+        if (settings) applyDefaultConversationModel(settings.models.default_conversation_model);
       } catch {
         // Keep cached or fallback default
       }

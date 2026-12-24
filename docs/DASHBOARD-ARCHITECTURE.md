@@ -186,9 +186,20 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   cache entry. A tab open sends about 45 REST requests in one React commit. On an
   HTTP/1.1 origin the browser sends 6 at a time, and on HTTP/2 the burst reaches the
   server together, so a request issued late in it waits 1 to 2 s. `WsTransport` sends
-  no RPC until the session mint returns, so the mint must go first. The
-  shared-conversation route (`#/shared/<code>`) sends neither request. New code that
+  no RPC until the session mint returns, so the mint must go first. Right after it, on
+  every page with the desktop shell, go the two reads that the first rows wait for: the
+  issue list and `GET /api/registered-projects`, prefetched as `['command-deck-projects']`
+  (PAN-7369). `/m`, `/popout`, `/terminal`, `/review` and `?terminal=` get no prefetch.
+  A prefetch that failed before the session was there is sent again after the mint. The
+  shared-conversation route (`#/shared/<code>`) sends none of these requests. New code that
   must beat the burst belongs in `startBootRequests`, not in a component effect.
+- One read per page start (PAN-7369): readers of the same address join a request that is
+  under way, and never reuse an answer that has arrived, because a read after a save must
+  not show the old value. `fetchProjects` gets the projects through the
+  `['registered-projects']` query with `staleTime: 0`. `readSettings()`
+  (`src/dashboard/frontend/src/lib/settingsRead.ts`) does the same for `GET /api/settings`;
+  use it for a read that can run while the page starts. The version in the left column's
+  footer comes from the `['backend-health']` poll.
 - The snapshot's agent `status` is derived when it is served, not copied from the stored
   record (#4098). A row stored as `running`/`starting` with no non-exited pane in the
   backend inventory is served `stopped`. Every agent-to-pane join in the server, including

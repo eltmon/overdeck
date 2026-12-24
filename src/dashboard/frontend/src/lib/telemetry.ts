@@ -7,6 +7,7 @@ import type {
   TelemetryInstallKind,
   TelemetryPropertiesFor,
 } from '@overdeck/contracts';
+import { readSettings } from './settingsRead';
 
 /** PAN-5100: the shape `GET /api/settings`'s telemetry block and `TelemetryClientConfig` both satisfy. */
 export interface TelemetryInitConfig {
@@ -299,10 +300,9 @@ export function disableTelemetry(): void {
 
 export async function initTelemetry(): Promise<void> {
   try {
-    const response = await fetch('/api/settings');
-    if (!response.ok) return;
+    const settings = await readSettings() as TelemetrySettingsResponse | null;
+    if (!settings) return;
 
-    const settings = await response.json() as TelemetrySettingsResponse;
     initTelemetryFromConfig(settings.telemetry ?? {}, {
       client: 'desktop',
       platform: 'web',

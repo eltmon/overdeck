@@ -376,7 +376,7 @@ describe('ProjectHome', () => {
   it('omits project settings and settings requests without a project key', async () => {
     render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/registered-projects'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/registered-projects', expect.anything()))
     expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
     expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/projects/'))).toBe(false)
   })

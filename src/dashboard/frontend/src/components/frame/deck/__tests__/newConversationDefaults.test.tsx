@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('newConversationDefaults module-load default (PAN-5370)', () => {
   it('takes the settings default model without a picker mounting (PAN-5370)', async () => {
     await waitFor(() => expect(useNewConversationDefaults.getState().model).toBe('claude-opus-5-5'))
-    expect(settings.fetchMock).toHaveBeenCalledWith('/api/settings')
+    expect(settings.fetchMock).toHaveBeenCalledWith('/api/settings', expect.anything())
 
     render(<NewConversationButton selectedProject="proj" collapsed={false} />)
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent('Opus 5.5')

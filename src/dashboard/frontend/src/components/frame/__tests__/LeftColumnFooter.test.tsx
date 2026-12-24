@@ -13,7 +13,7 @@ let props: { onTabChange: ReturnType<typeof vi.fn>; onOpenUpdater: ReturnType<ty
 
 function renderFooter(version: { version: string; isDev?: boolean }, view: { activeTab?: Tab; collapsed?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(['version'], version);
+  client.setQueryData(['backend-health'], version);
   client.setQueryData(['anywhere-machines'], { links: [] });
   return render(
     <QueryClientProvider client={client}>
@@ -54,6 +54,12 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
     renderFooter({ version: '0.90.0', isDev: false });
     expect(screen.getByTestId('left-column-version')).toHaveAttribute('title', 'Click to check for updates');
     expect(screen.queryByTestId('sidebar-rebuild')).not.toBeInTheDocument();
+  });
+
+  it('reads the version of the health poll and sends no GET /api/version of its own (PAN-7369)', () => {
+    renderFooter({ version: '0.90.0' });
+    expect(screen.getByTestId('left-column-version')).toHaveTextContent('v0.90.0');
+    expect(fetch).not.toHaveBeenCalledWith('/api/version');
   });
 
   it('the version button opens the updater; Machines and freshness render', () => {

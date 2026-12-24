@@ -1,22 +1,9 @@
 import { CircleAlert, Compass } from 'lucide-react';
+import type { RegisteredProject } from '../../lib/registeredProjects';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from './projectsData';
 import styles from './styles/command-deck.module.css';
 
-export interface RegisteredProject {
-  key: string;
-  name?: string;
-  path: string;
-  /** Every issue prefix of the project, upper-case (PAN-6887). */
-  issuePrefixes?: string[];
-}
-
-export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {
-  const res = await fetch('/api/registered-projects');
-  if (!res.ok) throw new Error('Failed to fetch registered projects');
-  const data = await res.json();
-  if (!Array.isArray(data)) throw new Error('Invalid registered projects response');
-  return data;
-}
+export { fetchRegisteredProjects, type RegisteredProject } from '../../lib/registeredProjects';
 
 export function findRegisteredProject(
   projects: readonly RegisteredProject[],

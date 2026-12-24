@@ -54,7 +54,7 @@ describe('IssueOverview', () => {
   it("opens the project's default architecture map with this issue as the input (PAN-6725 FR-9)", async () => {
     const openPane = vi.fn()
     render(<IssueOverview issueId="pan-2773" title="Explorer" agentId="agent-pan-2773" api={api({ openPane })} />)
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/registered-projects'))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/registered-projects', expect.anything()))
     await waitFor(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Architecture map' }))
       expect(openPane).toHaveBeenCalledWith(
