@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-24T00:06:28.084Z",
+  "updated": "2026-12-24T00:06:39.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -396,6 +396,11 @@
     "merge-side-push-doors.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T00:06:28.083Z"
+    },
+    "refuse-push-workflows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-24T00:06:39.410Z"
     }
   },
   "agentModel": "claude-opus-5-5"
