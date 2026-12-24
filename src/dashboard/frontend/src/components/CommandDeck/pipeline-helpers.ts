@@ -543,7 +543,8 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   }
   if (lane === 'parents') return parentProgress(feature) ?? noAgent;
   // PAN-7280: an ended session's model would read as if it still worked.
-  if (!options.agentsPending && entry.phase === 'work' && !hasLiveAgent(feature)) {
+  // The pages pass a stalled entry with phase `stalled`, not `work`.
+  if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
     if (!isAttended(entry)) return lane === 'building' ? 'no agent working' : noAgent;
     if (derived?.agentLive !== true) return 'in a conversation';
   }
