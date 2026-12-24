@@ -86,14 +86,22 @@ export interface MatchableMessage {
   createdAt: string;
 }
 
-/** Records already joined to one of these messages. A fork keeps Claude's UUIDs under a new session. */
+/**
+ * Records already joined to one of these messages. A fork keeps Claude's UUIDs
+ * under a new session. Any other id may be a counter, which starts again in the
+ * next transcript of the same session, so there the text must be the same too.
+ */
 function joinedRecords(db: SqliteDatabase, session: string, messages: readonly MatchableMessage[]): Map<string, OriginRow> {
   const rows = db
-    .prepare('SELECT o.* FROM json_each(?) m CROSS JOIN message_origins o ON o.message_id = m.value')
+    .prepare('SELECT o.* FROM json_each(?) m CROSS JOIN message_origins o ON o.message_id = m.value ORDER BY o.id')
     .all<OriginRow>(JSON.stringify(messages.map((message) => message.id)));
+  const texts = new Map(messages.map((message) => [message.id, message.text]));
   const joined = new Map<string, OriginRow>();
   for (const row of rows) {
-    if (row.message_id !== null && (row.session === session || UUID.test(row.message_id))) joined.set(row.message_id, row);
+    if (row.message_id === null) continue;
+    const sameMessage = UUID.test(row.message_id)
+      || (row.session === session && row.preview === userMessagePreview(texts.get(row.message_id) ?? ''));
+    if (sameMessage) joined.set(row.message_id, row);
   }
   return joined;
 }

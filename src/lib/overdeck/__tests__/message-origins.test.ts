@@ -89,6 +89,18 @@ describe('matchMessageOrigins', () => {
     expect([...matchMessageOrigins('conv-fork', parent).keys()]).toEqual([UUID_ID]);
   });
 
+  it('does not give a counter id the sender of an older transcript of the same session', () => {
+    send('kickoff', 'agent-pan-1', T0);
+    const old = message('kimi-user-1', 'kickoff', T0);
+    expect(matchMessageOrigins('conv-a', [old]).size).toBe(1);
+
+    const next = message('kimi-user-1', 'my own words', T0 + DAY);
+    expect(matchMessageOrigins('conv-a', [next]).size).toBe(0);
+    send('my own words', 'agent-pan-2', T0 + DAY);
+    expect(matchMessageOrigins('conv-a', [next]).get('kimi-user-1')?.senderName).toBe('agent-pan-2');
+    expect(matchMessageOrigins('conv-a', [old]).get('kimi-user-1')?.senderName).toBe('agent-pan-1');
+  });
+
   it('does not match a free record of another session', () => {
     send('hello', 'agent-pan-1', T0, 'conv-b');
     expect(matchMessageOrigins('conv-a', [message('m1', 'hello', T0)]).size).toBe(0);
