@@ -9,6 +9,7 @@ const TAG: Record<NeedsYouKind, string> = {
   issue: 'needs you',
   flywheel: 'flywheel',
   decision: 'decision',
+  system: 'system',
 }
 
 const ACTION: Record<NeedsYouKind, string> = {
@@ -16,6 +17,7 @@ const ACTION: Record<NeedsYouKind, string> = {
   issue: 'Open',
   flywheel: 'Open Flywheel',
   decision: 'Decide',
+  system: 'Open',
 }
 
 function itemId(item: NeedsYouItem): string {

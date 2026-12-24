@@ -177,6 +177,8 @@ export function createWatchedReads<Name extends string>(
     touch(name: Name): void {
       slots[name].touched = true;
     },
+    /** Something that the caller sends beside the answers changed. */
+    bump: changed,
     /** The number of the last change. */
     revision: (): number => revision,
     /** This feed may have changed: check it soon, when a page is watching. The regular check finds a change without it. */

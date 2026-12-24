@@ -132,7 +132,9 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('conversations panel entry points resolve', async () => {
     const list = await import('../../../src/dashboard/frontend/src/components/CommandDeck/ConversationList.js');
     expect(typeof list.ConversationList).toBe('function');
-    expect(typeof list.fetchConversations).toBe('function');
+    // PAN-7177: every reader of the list shares this one fetch.
+    const read = await import('../../../src/dashboard/frontend/src/lib/conversationListFetch.js');
+    expect(typeof read.fetchConversations).toBe('function');
     const panel = await import('../../../src/dashboard/frontend/src/components/chat/ConversationPanel.js');
     expect(typeof panel.ConversationPanel).toBe('function');
   });

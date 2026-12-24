@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getHarnessBehavior, normalizeHarnessName, type HarnessTokenReporting } from '@overdeck/contracts';
 
-import { fetchConversations } from '../../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { providerName } from '../../components/usage/format';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { formatIssueRef } from '../../lib/issueLabel';

@@ -36,6 +36,7 @@ import {
   issueTrainOn,
   mergeRouteFor,
 } from '../../../lib/cloister/merge-route.js';
+import { isRedMainRepair } from '../../../lib/ci/red-main-repairs.js';
 
 export interface AutoMergePolicyDeps {
   getProjectAutoMergeDefault?: (issueId: string) => ProjectAutoMergeDefault;
@@ -105,6 +106,7 @@ export function autoMergePolicyRefusal(
     heldForUat: false,
     trainOn,
     highPriority,
+    repairsRedMain: isRedMainRepair(issueId),
     // The drop lookup reads stored generations; skip it when it cannot matter.
     droppedFromBatch: trainOn && !highPriority && (deps.droppedFromBatch ?? issueDroppedFromBatch)(issueId),
   });

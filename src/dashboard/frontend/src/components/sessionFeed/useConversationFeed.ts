@@ -9,21 +9,14 @@ import {
 } from '@overdeck/contracts';
 import { groupGauntletRuns, isLaneRow } from './gauntletRunEntries';
 import type { ConversationFeedRow, ConversationSessionFeedEntry, GauntletRunSessionFeedEntry } from './types';
-import { fetchWithTimeout } from '../../lib/apiFetch';
+import { fetchConversations } from '../../lib/conversationListFetch';
 
 export type { ConversationFeedRow } from './types';
-
 
 export interface UseConversationFeedResult {
   entries: Array<ConversationSessionFeedEntry | GauntletRunSessionFeedEntry>;
   isLoading: boolean;
   error: Error | null;
-}
-
-async function fetchConversations(): Promise<ConversationFeedRow[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error('Failed to fetch conversations');
-  return res.json() as Promise<ConversationFeedRow[]>;
 }
 
 export function mapConversationToFeedEntry(conversation: ConversationFeedRow): ConversationSessionFeedEntry {

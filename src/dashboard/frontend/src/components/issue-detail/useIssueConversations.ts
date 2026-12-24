@@ -14,7 +14,8 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import type { Conversation } from '../CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useIssueMembers } from './AddMemberRepository';
 

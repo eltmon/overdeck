@@ -7,26 +7,7 @@
  */
 import { fetchWithTimeout } from './apiFetch';
 
-export interface PendingPaneChoiceOption {
-  number: number;
-  label: string;
-  recommended: boolean;
-}
-
-export interface PendingPaneChoice {
-  signature: string;
-  title: string;
-  contextLines: string[];
-  options: PendingPaneChoiceOption[];
-  selectedIndex: number;
-  footerHint: string | null;
-  confidence: 'high' | 'low';
-  /**
-   * PAN-5681 — set when the menu is Claude Code's usage-limit menu. `resetsAt`
-   * is the reset time as the pane shows it ("Dec 3, 2pm (America/New_York)").
-   */
-  usageLimit?: { headline: string; resetsAt: string | null };
-}
+export type { PendingPaneChoice, PendingPaneChoiceOption } from '@overdeck/contracts';
 
 export type PaneChoiceAnswerResult =
   | { ok: true; answeredLabel: string }

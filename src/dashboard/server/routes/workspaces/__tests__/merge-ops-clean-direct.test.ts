@@ -31,11 +31,13 @@ const mocks = vi.hoisted(() => ({
   markMergeProcessing: vi.fn(),
   clearManualQueueRun: vi.fn(),
   advanceMergeQueue: vi.fn(async () => {}),
+  queues: [] as Array<{ projectKey: string; queue: string[] }>,
   journalQueueDrop: vi.fn(),
   validateStrikeMergeRequest: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   ciGreen: true,
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
   carryApproval: vi.fn(async (..._args: unknown[]) => true),
+  redMainHold: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
     green: mocks.ciGreen,
     total: 2,
@@ -105,6 +107,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
+vi.mock('../../../services/red-main.js', () => ({ redMainHold: (...args: unknown[]) => mocks.redMainHold(...args) }));
 vi.mock('../../../../../lib/cloister/merge-approval-carry.js', () => ({
   carryApprovalAcrossCatchUp: (...args: unknown[]) => mocks.carryApproval(...args),
 }));
@@ -132,7 +135,7 @@ vi.mock('../../../../../lib/merge-set.js', () => ({
 vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   dequeueMerge: vi.fn(() => null),
   enqueueMerge: (...args: unknown[]) => mocks.enqueueMerge(...args),
-  getAllActiveQueues: vi.fn(() => []),
+  getAllActiveQueues: () => mocks.queues,
   getCurrentMerge: (...args: unknown[]) => mocks.getCurrentMerge(...args),
   markMergeProcessing: (...args: unknown[]) => mocks.markMergeProcessing(...args),
 }));
@@ -1264,6 +1267,52 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     mocks.getCurrentMerge.mockReturnValue('PAN-9');
     await triggerMerge('PAN-3110');
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', step: 'queued', notes: 'waits for the merge of PAN-9' });
+  });
+
+  it('queues a merge that an agent asks for while main is red, and says why (PAN-7272)', async () => {
+    mocks.redMainHold.mockResolvedValueOnce('waits because main is red since 9a780ad2f');
+    await expect(triggerMerge('PAN-3110', { kind: 'normal', byAgent: true })).resolves.toMatchObject({
+      success: true, outcome: 'queued', message: 'Queued for merge: waits because main is red since 9a780ad2f',
+    });
+    expect(mocks.enqueueMerge).toHaveBeenCalledWith('pan', 'PAN-3110');
+    expect(mocks.markMergeProcessing).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('never holds the operator while main is red (PAN-7272)', async () => {
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.redMainHold.mockClear();
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.redMainHold).not.toHaveBeenCalled();
+  });
+
+  it('lets the operator take over a merge that an agent queued and whose checks still run (PAN-7272)', async () => {
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.advanceMergeQueue.mockClear();
+    await triggerMerge('PAN-3110');
+    const { hold } = (mocks.advanceMergeQueue.mock.calls[0] as unknown[])[0] as { hold: (issueId: string, verdict: unknown) => Promise<string | null> };
+    mocks.redMainHold.mockResolvedValue('waits because main is red');
+    try {
+      await triggerMerge('PAN-3110', { kind: 'normal', byAgent: true });
+      expect(await hold('PAN-3110', { facts })).toBe('waits because main is red');
+
+      mocks.mergeRun = { phase: 'queued', step: 'queued', notes: 'waits for 20 checks of #3102' } as never;
+      mocks.mergeGate.mockResolvedValue({ ready: false, reason: 'CI checks still pending on PR HEAD', facts });
+      await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ message: 'Already queued for merge: waits for 20 checks of #3102' });
+      expect(await hold('PAN-3110', { facts })).toBeNull();
+
+      // The entry of the operator waits, so an agent that asks again does not take it back.
+      mocks.mergeRun = null as never;
+      mocks.mergeGate.mockResolvedValue({ ready: true, facts });
+      mocks.getCurrentMerge.mockReturnValue('PAN-9');
+      mocks.queues = [{ projectKey: 'pan', queue: ['PAN-3110'] }];
+      await triggerMerge('PAN-3110', { kind: 'normal', byAgent: true });
+      expect(await hold('PAN-3110', { facts })).toBeNull();
+    } finally {
+      mocks.queues = [];
+      mocks.redMainHold.mockReset();
+      mocks.redMainHold.mockResolvedValue(null);
+    }
   });
 
   it('merges a clean pull request at once', async () => {

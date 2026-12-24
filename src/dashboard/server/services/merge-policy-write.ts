@@ -36,6 +36,7 @@ import {
   mergeRouteFor,
   type MergeRoute,
 } from '../../../lib/cloister/merge-route.js';
+import { isRedMainRepair } from '../../../lib/ci/red-main-repairs.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -145,6 +146,7 @@ export function writeIssueMergePolicy(
       heldForUat,
       trainOn,
       highPriority,
+      repairsRedMain: isRedMainRepair(issueId),
       droppedFromBatch: !heldForUat && trainOn && !highPriority && deps.droppedFromBatch(issueId),
     });
     return {
