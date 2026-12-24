@@ -4,17 +4,17 @@
     "created": "2026-12-24T17:24:32.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7369: First page after a restart: 125 data requests at once, some of them six times; first rows within 5 s of the server listening",
-    "updated": "2026-12-24T17:30:43.215Z"
+    "updated": "2026-12-24T17:31:55.635Z"
   },
   "plan": {
     "id": "pan-7369",
     "title": "First page after a restart: 125 data requests at once, some of them six times; first rows within 5 s of the server listening",
-    "status": "proposed",
+    "status": "running",
     "uid": "e936a1fe-7241-406f-8a13-07fecebb07cf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T17:24:32.000Z",
-    "updated": "2026-12-24T17:30:43.215Z",
+    "updated": "2026-12-24T17:31:55.635Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7369",
@@ -522,5 +522,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
