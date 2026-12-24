@@ -15,8 +15,9 @@
  * only the first counts. It is then delivered as a normal message. A failed
  * delivery opens the question again with the reason. A delivered answer is
  * `sent` until the asker's transcript shows it, where the harness has such a
- * transcript; elsewhere the delivery itself is the receipt. There is no timer:
- * the receipt is checked when questions are listed.
+ * transcript; elsewhere the delivery itself is the receipt. There is no timer
+ * here: the receipt is checked when questions are listed, which the shared
+ * Needs-you check does once for all open pages (`needs-you-state.ts`).
  *
  * A listed row holds nothing that changes by itself (no ages), so a reader can
  * compare two answers to see whether anything changed.
@@ -50,6 +51,7 @@ import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../..
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { isPersonCredential } from '../person-credential.js';
 import { selfCallerFromCredential } from '../self-caller.js';
+import { wakeNeedsYouWatch } from './needs-you-state.js';
 
 export const QUESTION_LIMITS = { title: 120, context: 600, label: 80, effect: 240, link: 500, answer: 2000, openPerAsker: 20 } as const;
 /** Longer than any delivery takes. */
@@ -81,6 +83,8 @@ export interface AgentQuestionDeps {
   newId(): string;
   /** Does an agent with this id exist? */
   isAgent(id: string): boolean;
+  /** The questions changed: open pages should see it soon. */
+  changed(): void;
   /** Null when the agent or conversation does not exist. */
   asker(asker: QuestionAsker): Promise<AskerFacts | null>;
   deliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery>;
@@ -195,6 +199,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     if (own.length >= QUESTION_LIMITS.openPerAsker) return refuse(429, 'too-many-questions', `You have ${own.length} open questions. Close some with pan ask resolve <id>.`);
     const id = deps.newId();
     insertAgentQuestion({ ...parsed, id, askerKind: asker.kind, askerId: asker.id, issueId: facts.issueId, createdAtMs: deps.now() });
+    deps.changed();
     return { status: 201, body: { id } };
   }
 
@@ -275,10 +280,12 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     delivering.delete(id);
     if (!delivery.ok) {
       reopenAgentQuestion(id, `Not sent: ${delivery.error}`);
+      deps.changed();
       return refuse(502, 'delivery-failed', delivery.error);
     }
     if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
     else markAgentQuestionSent(id, delivery.receipt);
+    deps.changed();
     return { status: 200, body: { id, status: delivery.receipt === null ? 'received' : 'sent' } };
   }
 
@@ -300,7 +307,10 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   }
 
   function end(question: AgentQuestionRecord, status: 'resolved' | 'dismissed'): QuestionResult {
-    if (endAgentQuestion(question.id, status, deps.now())) return { status: 200, body: { id: question.id, status } };
+    if (endAgentQuestion(question.id, status, deps.now())) {
+      deps.changed();
+      return { status: 200, body: { id: question.id, status } };
+    }
     const now = getAgentQuestion(question.id)?.status ?? question.status;
     if (now === 'sending') return refuse(409, 'answer-on-its-way', 'An answer to this question is being sent right now.');
     return { status: 200, body: { id: question.id, status: now } };
@@ -379,6 +389,7 @@ export const agentQuestions: AgentQuestionService = makeAgentQuestionService({
   now: Date.now,
   newId: () => `q-${randomBytes(4).toString('hex')}`,
   isAgent: (id) => getAgentState(normalizeAgentId(id)) !== null,
+  changed: () => wakeNeedsYouWatch('questions'),
   asker: liveAsker,
   deliver: liveDeliver,
   landed: answerLanded,

@@ -1,13 +1,14 @@
 /**
  * PAN-7201: questions agents asked without stopping, for every Needs-you surface.
  *
- * One query serves all of them. A failed read keeps the last rows. The answer,
+ * One query serves all of them, filled by `NeedsYouSync` while the event stream is live (PAN-7177). A failed read keeps the last rows. The answer,
  * and the message it becomes, are the server's work
  * (`src/dashboard/server/services/agent-questions.ts`).
  */
 import { useQuery } from '@tanstack/react-query';
 
 import { fetchWithTimeout } from './apiFetch';
+import { useNeedsYouPolling } from './needsYouPush';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export interface AgentQuestion {
@@ -50,10 +51,11 @@ export async function fetchAgentQuestions(signal?: AbortSignal): Promise<AgentQu
 /** `poll: false` reads the cache only. */
 export function useAgentQuestionFeed(opts: { poll?: boolean } = {}): AgentQuestionFeed {
   const poll = opts.poll ?? true;
+  const polling = useNeedsYouPolling();
   const { data } = useQuery({
     queryKey: AGENT_QUESTIONS_QUERY_KEY,
     queryFn: ({ signal }) => fetchAgentQuestions(signal),
-    refetchInterval: poll ? 5000 : false,
+    ...polling,
     enabled: poll,
     retry: false,
   });

@@ -3438,7 +3438,9 @@ issue its title names (`questionIssueIds`), else the asker's project. A
 Flywheel needs-you item that names a known question id is left out, because the
 question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
 sends exactly the answers it listed and never includes a `careful` question.
-Questions of linked machines are not listed here.
+Questions of linked machines are not listed here. The shared Needs-you read
+carries them as its `questions` feed (PAN-7177), but not to a token: an agent may
+read only its own, on `GET /api/questions`.
 
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id
