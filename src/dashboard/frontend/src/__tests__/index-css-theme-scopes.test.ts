@@ -128,8 +128,8 @@ function propsIn(category: Category): Map<string, string> {
 }
 
 describe('theme scope contract (PAN-3706, PAN-7134)', () => {
-  /** The properties of `props` that `other` leaves out or sets to nothing. */
-  const missingIn = (props: Iterable<string>, other: Map<string, string>) => [...props].filter((prop) => !other.get(prop));
+  /** The properties of `props` that `other` leaves out or sets to nothing. --pan-color-scheme follows the mode, not the theme. */
+  const missingIn = (props: Iterable<string>, other: Map<string, string>) => [...props].filter((prop) => prop !== '--pan-color-scheme' && !other.get(prop));
 
   describe('completeness: every theme covers what the others cover', () => {
     it('has a light scope and both dark forms for each registered theme', () => {
@@ -147,8 +147,8 @@ describe('theme scope contract (PAN-3706, PAN-7134)', () => {
     });
 
     it('sets in Blueprint\'s dark scope every property the unscoped .dark block sets', () => {
-      // --color-* aliases and --pan-color-scheme follow the mode, not the theme.
-      const themed = [...propsIn('dark').keys()].filter((prop) => !prop.startsWith('--color-') && prop !== '--pan-color-scheme');
+      // --color-* aliases follow the mode, not the theme.
+      const themed = [...propsIn('dark').keys()].filter((prop) => !prop.startsWith('--color-'));
       expect(themed.length).toBeGreaterThan(0);
       expect(missingIn(themed, propsIn('blueprint-dark-combined'))).toEqual([]);
     });

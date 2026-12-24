@@ -116,7 +116,7 @@ function contrast(target: Locator): Promise<number> {
   });
 }
 
-for (const language of ['broadsheet', 'ledger'] as const) {
+for (const language of ['broadsheet', 'ledger', 'blueprint'] as const) {
   for (const mode of ['light', 'dark'] as const) {
     test(`the viewer follows ${language} ${mode} and its text is readable`, async ({ page }) => {
       await openPlanTab(page, () => PLAN, { theme: mode });
@@ -138,8 +138,8 @@ for (const language of ['broadsheet', 'ledger'] as const) {
       expect(page_).toBe(dashboardBackground);
 
       const read: Record<string, number> = {
-        'box title': await contrast(plan.locator('[data-node-id="read"] text')),
-        'box detail': await contrast(plan.locator('[data-node-id="read"] .fill-muted-foreground')),
+        'box title': await contrast(plan.locator('[data-node-id="read"] strong')),
+        'box detail': await contrast(plan.locator('[data-node-id="read"] span')),
         'list ID': await contrast(plan.locator('nav .item strong')),
         'list title': await contrast(plan.locator('nav .item > span > span')),
         header: await contrast(plan.locator('header .doc')),

@@ -12,9 +12,10 @@ import { openInPreferredEditor } from '../../lib/openInEditor';
 import type { XbriefFileTarget } from '../../lib/xbriefFileStore';
 import { buttonClass } from '../project/new/ProjectCreateForm';
 import { Modal } from '../shared/Modal';
-import { DocumentViewer, type PlanCopy } from './document/DocumentViewer.jsx';
+import { DocumentViewer, type PlanCopy, type PlanPlace } from './document/DocumentViewer.jsx';
 import { PlanFrame } from './document/PlanFrame';
 import { pathDraftKey, usePlanDrafts } from './planDrafts';
+import { openPlanWindow, windowPlace } from './planWindow';
 import { invalidPlanMessage, PLAN_CHANGED_MESSAGE, planText } from './planText';
 
 type LoadState =
@@ -34,7 +35,14 @@ function readError(error: unknown, path: string): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default function XBriefFile({ target, onClose }: { target: XbriefFileTarget; onClose: () => void }) {
+interface XBriefFileProps {
+  target: XbriefFileTarget;
+  onClose: () => void;
+  /** This file is all its window shows (PlanWindowPage): no overlay, no close button. */
+  inWindow?: boolean;
+}
+
+export default function XBriefFile({ target, onClose, inWindow = false }: XBriefFileProps) {
   const { path, json } = target;
   const name = path.split(/[\\/]/).pop() || path;
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
@@ -102,11 +110,16 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
     onClose();
   };
 
+  const openWindow = (place: PlanPlace, modified: boolean) => {
+    const unsaved = modified ? `Save ${name} before opening it in a new window.` : undefined;
+    if (openPlanWindow({ file: path }, place, unsaved)) onClose();
+  };
+
   // Kept edits stay reachable when the file is gone or no longer a plan. They can only be exported.
   const problem = load.status === 'error' ? load.message : load.status === 'ready' && !load.plan ? 'The file on disk is no longer a valid plan.' : null;
   if (kept && problem !== null && !json) {
     return (
-      <PlanFrame overlay label={`${name} xBRIEF viewer`}>
+      <PlanFrame overlay={!inWindow} label={`${name} xBRIEF viewer`}>
         <DocumentViewer
           initial={kept.base}
           draft={kept.doc}
@@ -115,14 +128,14 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
           modeLabel={`Unsaved edits · ${name}`}
           notice={`${problem} Your unsaved edits are here. Export a copy to keep them.`}
           onDraft={onDraft}
-          onClose={close}
+          onClose={inWindow ? undefined : close}
         />
       </PlanFrame>
     );
   }
   if (load.status === 'ready' && load.plan && !json) {
     return (
-      <PlanFrame overlay label={`${name} xBRIEF viewer`}>
+      <PlanFrame overlay={!inWindow} label={`${name} xBRIEF viewer`}>
         <DocumentViewer
           initial={kept?.base ?? load.plan}
           draft={kept?.doc}
@@ -131,8 +144,10 @@ export default function XBriefFile({ target, onClose }: { target: XbriefFileTarg
           modeLabel={(load.writable ? 'Editing · ' : 'Read only · ') + name}
           readOnly={!load.writable}
           onSave={load.writable ? save : undefined}
+          place={windowPlace()}
+          onOpenWindow={inWindow ? undefined : openWindow}
           onDraft={onDraft}
-          onClose={close}
+          onClose={inWindow ? undefined : close}
         />
       </PlanFrame>
     );

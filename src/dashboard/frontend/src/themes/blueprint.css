@@ -5,17 +5,19 @@
  * main.tsx imports this file right after index.css. The order matters:
  * [data-theme="blueprint"] and .dark have equal specificity, so the later file wins.
  *
- * It is the one home of these values, and the xBRIEF viewer can load it too: it
- * imports nothing and needs nothing from index.css. An element that carries
- * data-theme="blueprint" gets every token, and the dark ones with class "dark" on
- * it or on an ancestor. A selector does not cross a shadow root: a viewer inside
- * one adds this text as a style sheet there and sets both on its own root element.
+ * It is the one home of these values. The page of `npx @overdeck/xbrief` uses it too
+ * (PAN-7200): packages/xbrief/build.mjs puts it before the viewer's rules, app.jsx sets
+ * data-theme="blueprint" and the class "dark" on #app, and document/dashboard-theme.css
+ * maps it to the viewer's own names. So this file imports nothing and needs nothing
+ * from index.css. In the dashboard the viewer follows the dashboard's theme.
  *
  * Each token must exist in Ledger and Broadsheet as well, and the text colors
  * must keep 4.5 to 1: src/__tests__/index-css-theme-scopes.test.ts and
  * state-tokens-contrast.test.ts check both.
  */
 [data-theme="blueprint"] {
+  --pan-color-scheme: light;
+
   /* Surfaces and text */
   --background: #ffffff;
   --foreground: #162b3d;
@@ -107,6 +109,14 @@
   --state-done: #4d8b12;
   --state-done-foreground: #3a6b0a;
 
+  /* Only the xBRIEF viewer reads these. Its marks and tints are brighter than the signals. */
+  --viewer-done: #4d8b12;
+  --viewer-live: #1d5fc4;
+  --viewer-warning: #d97706;
+  --viewer-broken: #dc2626;
+  --viewer-head: var(--chrome);
+  --viewer-export: var(--chrome-mark);
+
   /* Shape and light */
   --wash: transparent;
   --radius: 0.4375rem;
@@ -174,6 +184,8 @@
 /* Dark: the same navy family. A token that is not here is the same in both modes. */
 .dark[data-theme="blueprint"],
 .dark [data-theme="blueprint"] {
+  --pan-color-scheme: dark;
+
   /* Surfaces and text */
   --background: #132330;
   --foreground: #e7eff4;
@@ -248,6 +260,13 @@
   --state-waiting-foreground: #b8b2ad;
   --state-done: #8fcf4c;
   --state-done-foreground: #a5dc68;
+
+  /* Only the xBRIEF viewer reads these. Its marks and tints are brighter than the signals. */
+  --viewer-done: #8fcf4c;
+  --viewer-live: #5b9dff;
+  --viewer-warning: #f59e0b;
+  --viewer-broken: #ef4444;
+  --viewer-head: var(--chrome);
 
   /* Shape and light */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.12);

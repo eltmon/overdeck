@@ -924,6 +924,12 @@
   --warning-ink: initial;
   --info-ink: initial;
   --step-done: initial;
+  --viewer-done: initial;
+  --viewer-live: initial;
+  --viewer-warning: initial;
+  --viewer-broken: initial;
+  --viewer-head: initial;
+  --viewer-export: initial;
 }
 
 .dark[data-theme="ledger"],
@@ -962,6 +968,12 @@
   --warning-ink: initial;
   --info-ink: initial;
   --step-done: initial;
+  --viewer-done: initial;
+  --viewer-live: initial;
+  --viewer-warning: initial;
+  --viewer-broken: initial;
+  --viewer-head: initial;
+  --viewer-export: initial;
 }
 
 /* ─── F-9: motion vocabulary — tokens only, no rewiring. Landing the

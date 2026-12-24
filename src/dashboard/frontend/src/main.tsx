@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initTelemetry } from './lib/telemetry';
+import { installPollPause } from './lib/pollPause';
 import { installRequestFailureObserver } from './lib/requestFailures';
 import { DialogProvider } from './components/DialogProvider';
 import App from './App';
@@ -41,6 +42,7 @@ import './themes/blueprint.css';
 const memberPage = isMemberPage(window.location.pathname);
 
 if (!memberPage) {
+  installPollPause(); // inside the observer, so a poll that steps aside is not a failure
   installRequestFailureObserver({ client: 'desktop' });
   void initTelemetry();
 

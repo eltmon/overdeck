@@ -72,6 +72,11 @@
   background: var(--foreground);
 }
 
+/* Without a color of its own the badge is near-white in every dark theme. */
+:global(.dark) .badge:not([style]) {
+  color: var(--background);
+}
+
 .hint {
   position: absolute;
   z-index: 31;
