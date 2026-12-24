@@ -196,6 +196,26 @@ function EditorRefPlugin({ editorRef }: EditorRefPluginProps) {
   return null;
 }
 
+/**
+ * PAN-7160: a locked editor takes no typing (`disabled` only dims it and blocks
+ * the mouse). Writes through `editor.update` still work.
+ */
+function LockPlugin({ locked }: { locked: boolean }) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    if (!locked) return;
+    const root = editor.getRootElement();
+    const hadFocus = root !== null && root.contains(document.activeElement);
+    editor.setEditable(false);
+    return () => {
+      editor.setEditable(true);
+      // Give the focus back, unless the user has moved on to another control.
+      if (hadFocus && root.isConnected && document.activeElement === document.body) editor.focus();
+    };
+  }, [editor, locked]);
+  return null;
+}
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 export interface ComposerPromptEditorProps {
@@ -209,6 +229,8 @@ export interface ComposerPromptEditorProps {
   /** Explorer root the @ menu searches (PAN-5662); null/undefined = no @ menu. */
   fileRootId?: string | null;
   disabled?: boolean;
+  /** Typing does nothing while true; the text stays (PAN-7160). */
+  locked?: boolean;
   placeholder?: string;
   onCommandKeyDown: (key: 'Enter' | 'SteerEnter') => void;
   /** Ctrl/Cmd+Shift+Enter handler (PAN-6032). Absent: the chord inserts a newline, as Shift+Enter does. */
@@ -384,6 +406,7 @@ export function ComposerPromptEditor({
   skillContext,
   fileRootId,
   disabled = false,
+  locked = false,
   placeholder,
   onCommandKeyDown,
   onShiftCommandEnter,
@@ -661,6 +684,7 @@ export function ComposerPromptEditor({
             onTextChange={handleChange}
             onSlashKey={handleSlashKey}
           />
+          <LockPlugin locked={locked} />
           <EditorRefPlugin editorRef={internalEditorRef} />
           {editorRef && <EditorRefPlugin editorRef={editorRef} />}
         </div>

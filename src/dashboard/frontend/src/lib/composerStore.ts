@@ -46,6 +46,8 @@ export type { PendingAttachment } from './composerUploads';
 interface ComposerSlice {
   /** A send (or model/harness switch) is in flight for this conversation. */
   sending: boolean;
+  /** Send was pressed and waits for this slice's uploads (PAN-7160). */
+  waitingForUploads: boolean;
   /** Pending images/files awaiting (or finished) upload. */
   attachments: PendingAttachment[];
   /** Optimistically-rendered user message(s) shown before the server echoes them. */
@@ -71,6 +73,7 @@ const EMPTY_COMMAND_RESULTS: ChatMessage[] = [];
 function emptySlice(): ComposerSlice {
   return {
     sending: false,
+    waitingForUploads: false,
     attachments: [],
     optimistic: [],
     optimisticBaseCount: 0,
@@ -83,6 +86,7 @@ function emptySlice(): ComposerSlice {
 function isEmptySlice(s: ComposerSlice): boolean {
   return (
     !s.sending &&
+    !s.waitingForUploads &&
     s.attachments.length === 0 &&
     s.optimistic.length === 0 &&
     s.failed.length === 0 &&
@@ -191,6 +195,7 @@ interface ComposerStore {
   byConversation: Record<string, ComposerSlice>;
 
   setSending(conversationName: string, value: boolean): void;
+  setWaitingForUploads(conversationName: string, value: boolean): void;
 
   /**
    * Enqueue allowed files for upload. Rejected files are returned so the UI can
@@ -369,6 +374,11 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       byConversation: mutateSlice(state.byConversation, conversationName, (s) =>
         s.sending === value ? s : { ...s, sending: value },
       ),
+    })),
+
+  setWaitingForUploads: (conversationName, value) =>
+    set((state) => ({
+      byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({ ...s, waitingForUploads: value })),
     })),
 
   enqueueAttachments: (conversationName, files) => {
@@ -833,6 +843,10 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
 
 export function useConversationSending(conversationName: string): boolean {
   return useComposerStore((s) => s.byConversation[conversationName]?.sending ?? false);
+}
+
+export function useWaitingForUploads(conversationName: string): boolean {
+  return useComposerStore((s) => s.byConversation[conversationName]?.waitingForUploads ?? false);
 }
 
 export function useConversationAttachments(conversationName: string): PendingAttachment[] {
