@@ -10,21 +10,18 @@
  */
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { openSeededHome } from './fixtures/project-home.js';
 import { fetchForRoute } from './fixtures/route-teardown.js';
+import { seedTokenRate, steadyLayout } from './fixtures/token-rate.js';
 
 test.setTimeout(120_000);
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const SCREENSHOT_DIR = path.join(REPO_ROOT, 'docs', 'screenshots', 'pan-7208');
-const MINUTE = 60_000;
 
-/** Repeats every five minutes, so the average over any five full minutes is 47,000. */
-const OUTPUT_PER_MINUTE = [30_000, 55_000, 40_000, 70_000, 40_000];
 const TITLES = ['Release notes draft', 'Calendar sync rollout', 'Theme contrast review'];
 const CONVERSATIONS = Array.from({ length: 12 }, (_, i) => ({
   id: i + 1,
@@ -47,21 +44,7 @@ let dashboard: IsolatedDashboard;
 test.beforeAll(async () => {
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   dashboard = await startIsolatedDashboard();
-  // Rows for the minutes to come count once their minute is full, so the rate holds for the whole run.
-  const now = Math.floor(Date.now() / MINUTE);
-  const db = new DatabaseSync(path.join(dashboard.home, 'overdeck.db'));
-  const insert = db.prepare(`INSERT INTO cost_events
-    (ts, agent_id, session_type, provider, model, input, output, cache_read, cache_write, cost)
-    VALUES (?, ?, 'conversation', ?, 'm', ?, ?, ?, ?, ?)`);
-  db.exec('BEGIN');
-  for (let minute = now - 30; minute <= now + 30; minute += 1) {
-    const output = OUTPUT_PER_MINUTE[minute % OUTPUT_PER_MINUTE.length]!;
-    [0.6, 0.3, 0.1].forEach((share, i) => {
-      insert.run(minute * MINUTE + 1_000, `conv-rate-${i}`, i === 2 ? 'openai' : 'anthropic', 1_000, output * share, 1_500_000, 50_000, 0.2);
-    });
-  }
-  db.exec('COMMIT');
-  db.close();
+  seedTokenRate(dashboard.home);
 });
 
 test.afterAll(async () => {
@@ -138,9 +121,11 @@ for (const leftColumn of ['open', 'collapsed'] as const) {
     for (const width of [1280, 1100]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(value(page)).toBeVisible();
-      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="topbar-crumb"] span:not([aria-hidden])')]
+      // Not a poll for the first moment at which nothing is cut: that can pass while the bar still grows.
+      await steadyLayout(page);
+      expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="topbar-crumb"] span:not([aria-hidden])')]
         .filter((span) => span.scrollWidth > span.clientWidth)
-        .map((span) => span.textContent)), { message: `cut at ${width} px` }).toEqual([]);
+        .map((span) => span.textContent)), `cut at ${width} px`).toEqual([]);
     }
   });
 }

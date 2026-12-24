@@ -365,6 +365,9 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'health trigger': '[data-testid="system-health-pill"]',
     'connection sign': '[data-testid="system-health-pill"] svg',
     'connection words': '[data-testid="topbar-signal-slot"] button',
+    // At this width the connection words cover the rate (PAN-7212), so only a probe still reads its look.
+    'token rate graph': '[data-testid="token-rate-graph"]',
+    'token rate': '[data-testid="token-rate-value"]',
     'speech menu trigger': '[data-testid="topbar-tts-menu"]',
     'theme toggle': '[data-testid="topbar-theme"]',
     'activity feed toggle, open': '[data-testid="topbar-activity-feed"][aria-pressed="true"]',

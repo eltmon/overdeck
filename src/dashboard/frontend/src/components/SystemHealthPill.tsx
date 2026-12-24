@@ -33,7 +33,7 @@ import {
 } from '../lib/system-health-attention';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { useDashboardStore } from '../lib/store';
-import { ConnectionSign, type ShownConnectionPhase } from './ConnectionStatus';
+import { CONNECTION_TEXT, ConnectionSign, type ShownConnectionPhase } from './ConnectionStatus';
 import { useConfirm } from './DialogProvider';
 import { SHUTDOWN_OPEN_EVENT } from './ShutdownDialog';
 
@@ -246,11 +246,7 @@ function AttentionTargetActions({
 }
 
 const SIGNAL_TEXT: Record<TopBarSignal['phase'], string> = {
-  unreachable: 'text-destructive',
-  unauthorized: 'text-destructive',
-  restarting: 'text-warning-foreground',
-  delayed: 'text-warning-foreground',
-  reconnected: 'text-muted-foreground',
+  ...CONNECTION_TEXT,
   'new-build': 'text-warning-foreground',
 };
 
@@ -398,7 +394,8 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
     <div ref={wrapperRef} className="relative flex items-center max-sm:static">
       {/* PAN-7212: this room is always kept, so no word moves its neighbours. The
           button beside it says the same to a screen reader. Not below 1500 px: there the
-          breadcrumb needs this room beside the token rate (pan-7208-token-rate.spec.ts). */}
+          breadcrumb needs this room, and the words stand in the token rate's place
+          (AgentsMenu.tsx). */}
       <div data-testid="topbar-signal-slot" className="flex w-24 justify-end max-[1499px]:hidden">
         {signal && (
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={toggle} title={signal.sentence}
