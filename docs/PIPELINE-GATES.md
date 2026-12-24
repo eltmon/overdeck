@@ -4394,6 +4394,49 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
+## Operator push (PAN-7128)
+
+A project with `push_policy: operator` (`src/lib/projects/push-policy.ts`) is
+pushed only by the operator. `pan done` runs its preflight and then appends
+`operator.push-requested` to the journal, naming each repository whose branch
+differs from `origin/<target>` outside `.pan` and `.overdeck`, with its head,
+remote tip and newest commits; it makes no rebase, push, pull request, tracker
+write or review request (`src/cli/commands/done-operator-push.ts`). The open
+wait is derived on read (`src/lib/cloister/operator-push-wait.ts`): `push`,
+then `pull-request` once every repository is observed, or `nothing-to-push`
+when every item is commitless. A later `review.requested` closes only a
+`pull-request` wait; `merge.completed` closes any.
+
+`settleOperatorPush` (`operator-push-observe.ts`) observes a push when origin's
+tip exists and differs from the recorded one, saves the per-item commits under
+`refs/overdeck/local/<issue>/<head>`, resets a clean workspace to the pushed
+commit and appends `operator.push-observed`. The operator-push patrol (every
+60 s, remote reads at most every 3 minutes per issue) settles push waits and,
+for a pull-request wait, links an open non-draft pull request and starts review
+with source `operator-push`. A review request before the push lands answers
+409 `awaiting-push`. Derived state carries `attention: 'awaiting-push'` and
+`operatorPush`; such an issue is never `stuck`, never nudged and is parked as
+an `operator-gate` row with gate `operator-push`.
+
+Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
+
+| Door | For an operator-push issue |
+| --- | --- |
+| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal |
+| `rebaseAndPushRepos` (`pan done`) | every repository `blocked` |
+| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one |
+| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` |
+| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction |
+| `.planning/` strip and approve-route push | strip refused; push skipped |
+| Merge train `rebaseSibling` | throws the refusal, recorded as `error` |
+| UAT batch push | throws when an operator-push branch was merged in |
+| Swarm slot merge push | skipped |
+| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction |
+| `pushLocalReviewBranches` | returns before any git |
+| Residue reap, teardown | local branch deleted; remote branch kept |
+| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
+| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
+
 ## Deacon-lite: seventeen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only

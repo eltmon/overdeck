@@ -149,7 +149,7 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | Field | Description |
 | --- | --- |
 | `difficulty` | `trivial`, `simple`, `medium`, `complex` or `expert`; used for model routing |
-| `kind` | `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design` or `spike` |
+| `kind` | `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, `spike`, `research` or `decision`. A `research` item ends in a document and a `decision` item in a recorded choice: neither makes a commit, its `files_scope` may be `[]`, and the agent closes it with `pan task done --evidence <path>` or `--result "<text>"`. |
 | `files_scope` | Concrete files or narrow globs the item may modify. An extensionless file is written by its plain path, such as `Makefile`, never a glob; a directory is refused. |
 | `files_scope_confidence` | `high`, `medium` or `low` confidence in `files_scope` |
 | `verify_commands` | Commands that verify the committed item |
@@ -390,6 +390,8 @@ Finalize dispatches one read only worker to critique the draft and waits up to 9
 | `cancel <issue> <item>` | Cancel an item |
 
 The loop is `pan task next`, `pan task claim <item>`, implement and push, then `pan task done <item>`. `pan task done` checks that a pushed commit carries the trailer `Item: <id>` for every id being completed; the pushed commit must be one of the issue branch's own commits — commits already on the target branch do not count, even when they carry the same id. If any id lacks one, nothing is written. It accepts several ids at once, for example `pan task done PAN-123 my-item my-item.ac1 my-item.ac2`.
+
+Two cases close without a pushed commit. A `research` or `decision` item takes `--evidence <path>` (an existing, non-empty file; its absolute path is stored) or `--result "<text>"` (1 to 4000 characters); the kind is read from the approved plan, never the workspace copy. In a project with `push_policy: operator` the trailer commit may stay local: the item closes as `done, not pushed`, and its status lives in `~/.overdeck/local-plans/<ISSUE>/` instead of the continue file.
 
 `pan task claim` refuses when a running agent already holds the item, or holds another item whose `files_scope` overlaps it.
 

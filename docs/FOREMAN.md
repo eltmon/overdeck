@@ -42,7 +42,9 @@ already goes through.
   branch. Use it only for strictly serial work, when no other worker is
   running in the workspace. Only the foreman or the operator may pass it:
   `pan spawn --shared` from a worker pane exits 1. It changes only where the
-  commit lands — the foreman still pushes and runs `pan task done`.
+  commit lands — the foreman still pushes and runs `pan task done`. Under
+  `push_policy: operator` the foreman does not push: `pan task done` closes the
+  item on its local commit, and the operator pushes after `pan done`.
 
 `pan spawn` is the foreman's pane-only item worker: it has no `state.json`,
 returns only a pane id, and hands back to the foreman rather than reporting

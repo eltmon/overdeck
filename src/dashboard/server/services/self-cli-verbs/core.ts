@@ -7,7 +7,8 @@ const json = { json: 'switch' } as const;
 export const VERBS: readonly SelfCliVerb[] = [
   { prefix: ['task', 'next'], roles: TASK_ROLES, positionals: 1, issuePositional: 0, flags: json },
   { prefix: ['task', 'claim'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: json },
-  { prefix: ['task', 'done'], roles: TASK_ROLES, positionals: 1, variadicRefs: true, issuePositional: 0, flags: json },
+  // PAN-7128: --evidence is stored as a path and only stat'ed, never read back, so it may name a file outside the workspace.
+  { prefix: ['task', 'done'], roles: TASK_ROLES, positionals: 1, variadicRefs: true, issuePositional: 0, flags: { ...json, evidence: 'value', result: 'value' } },
   { prefix: ['task', 'block'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: { ...json, on: 'values' } },
   { prefix: ['task', 'unblock'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: json },
   { prefix: ['task', 'cancel'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: json },

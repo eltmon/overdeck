@@ -1,4 +1,5 @@
 import {
+  COMMITLESS_ITEM_KINDS,
   subItemsOf,
   type FilesScopeConfidence,
   type ItemReadiness,
@@ -149,7 +150,10 @@ function lintRequiredDispatchMetadata(item: XBriefItem, scopeKind?: ScopeKindLoo
   const metadata = item.metadata ?? {};
   const filesScope = metadata.files_scope;
 
-  if (!Array.isArray(filesScope) || filesScope.length === 0) {
+  // PAN-7128: a commitless item (research, decision) may touch no file, so `[]` is allowed for it.
+  const emptyAllowed = Array.isArray(filesScope) && filesScope.length === 0
+    && (COMMITLESS_ITEM_KINDS as readonly string[]).includes(metadata.kind ?? '');
+  if (!emptyAllowed && (!Array.isArray(filesScope) || filesScope.length === 0)) {
     issues.push(issue(item.id, 'files-scope-missing', `Item ${item.id} metadata.files_scope is required and must name at least one concrete file or narrow glob`));
   } else {
     for (const scope of filesScope) {

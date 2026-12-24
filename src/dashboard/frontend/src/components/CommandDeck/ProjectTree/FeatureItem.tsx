@@ -638,6 +638,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     rawTrackerState: feature.rawTrackerState,
     workStart: storeDerived?.workStart,
     prOutsidePipeline: storeDerived?.prOutsidePipeline,
+    operatorPush: storeDerived?.operatorPush,
     agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
   });
 

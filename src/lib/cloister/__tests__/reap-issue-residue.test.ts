@@ -22,6 +22,13 @@ const mocks = vi.hoisted(() => ({
   isAdoptedBranch: vi.fn((_issueId: string, _branch: string) => false),
 }));
 
+// PAN-7128: ordinary issues unless a test marks one operator-push.
+const pushPolicy = vi.hoisted(() => ({ refusal: null as string | null }));
+vi.mock('../../projects/push-policy.js', () => ({
+  operatorPushRefusal: () => pushPolicy.refusal,
+  issuePushPolicy: () => (pushPolicy.refusal ? 'operator' : 'agent'),
+}));
+
 vi.mock('../../workspace-manager/issue-members.js', () => ({
   isAdoptedBranch: mocks.isAdoptedBranch,
 }));
@@ -170,6 +177,20 @@ describe('reapIssueResidue', () => {
     expect(actions).toContain('kept adopted branch feature/pan-2054');
     expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
     expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+  });
+
+  it('deletes the local branch and keeps the remote one for an operator-push issue (PAN-7128 ac4)', async () => {
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
+    pushPolicy.refusal = 'push_policy is operator for PAN-2054';
+    try {
+      const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+      expect(mocks.deleteLocalBranch).toHaveBeenCalledWith(projectPath, 'feature/pan-2054', { force: true });
+      expect(actions).toContain('kept remote branch feature/pan-2054 (push_policy is operator)');
+      expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+    } finally {
+      pushPolicy.refusal = null;
+    }
   });
 
   it('preserves agent JSONL transcripts while reaping runtime residue', async () => {
