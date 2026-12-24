@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7239",
   "created": "2026-12-24T06:44:25.258Z",
-  "updated": "2026-12-24T06:46:47.370Z",
+  "updated": "2026-12-24T06:46:51.574Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "generate-telemetry-lists.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T06:46:47.369Z"
+    },
+    "gate-hints-name-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:46:51.574Z"
     }
   }
 }
