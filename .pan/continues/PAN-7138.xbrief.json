@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:34:54.288Z",
+  "updated": "2026-12-24T12:34:55.241Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -240,6 +240,11 @@
     "epic-read-overlay.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T12:34:54.287Z"
+    },
+    "epics-list-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7138",
+      "claimedAt": "2026-12-24T12:34:55.240Z"
     }
   }
 }
