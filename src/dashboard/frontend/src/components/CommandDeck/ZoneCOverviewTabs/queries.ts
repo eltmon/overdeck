@@ -12,6 +12,7 @@ import {
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { DocumentPlace } from '../../xbrief/ReadFromLine';
 import type { SettingsConfig } from '../../Settings/types';
 import type { XBriefDocument } from '../../xbrief/types';
 
@@ -186,8 +187,8 @@ export interface WorkspacePlanFile {
   /** Live status by item and criterion ID. */
   statuses: Record<string, string>;
   criticalPath: string[];
-  /** The plan is only on the remote default branch, so it cannot be written here. */
-  originOnly?: true;
+  /** `origin`: the plan is only on the remote default branch, so it cannot be written here (PAN-7324). */
+  readFrom?: DocumentPlace;
 }
 
 /** `live` refreshes fast while an agent works. The key starts like `useWorkspacePlanQuery`'s, so one invalidation covers both. */

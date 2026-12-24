@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChatMarkdown } from './chat/ChatMarkdown';
 import { Modal } from './shared/Modal';
+import { ReadFromLine, type DocumentPlace } from './xbrief/ReadFromLine';
 import formStyles from './shared/ModalForm.module.css';
 
 interface PrdResponse {
@@ -9,6 +10,7 @@ interface PrdResponse {
   path: string;
   status: string;
   format: string;
+  readFrom?: DocumentPlace;
 }
 
 interface PrdViewerProps {
@@ -49,7 +51,12 @@ export function PrdBody({ issueId }: { issueId: string }) {
           No PRD draft for this issue.
         </div>
       )}
-      {data && <ChatMarkdown text={data.content} issueId={issueId} variant="document" />}
+      {data && (
+        <div className="space-y-[8px]">
+          <ReadFromLine readFrom={data.readFrom} />
+          <ChatMarkdown text={data.content} issueId={issueId} variant="document" />
+        </div>
+      )}
     </>
   );
 }

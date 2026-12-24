@@ -130,7 +130,7 @@ describe('IssuePlanDocument', () => {
     act(() => usePlanDrafts.getState().drop(key));
     expect(policy()).toBeEnabled();
     cleanup();
-    show({ plan: planFile({ originOnly: true, source: source('Item A', { inspectionPolicy: 'deep' }) }) });
+    show({ plan: planFile({ readFrom: 'origin', source: source('Item A', { inspectionPolicy: 'deep' }) }) });
     expect(policy()).toBeDisabled();
     expect(policy()).toHaveValue('deep');
     expect(viewer('PAN-1 plan').root).toHaveTextContent('This plan is only on the main branch.');
