@@ -24,7 +24,7 @@ import {
   emitActivityEntry,
   type EmitActivityOptions,
 } from '../../../lib/activity-logger.js';
-import { GREEN_TARGET_UNKNOWN_REASON, readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
+import { GREEN_TARGET_UNKNOWN_REASON, readRestartEvents, readRestartStatus, writeRestartStatus, type RestartStatus } from '../../../lib/restart-status.js';
 import { getSetting, setSetting } from '../../../lib/overdeck/control-settings.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { isSupervisorUnitFailed, SUPERVISOR_UNIT_NAME } from '../../../lib/systemd.js';
@@ -161,6 +161,8 @@ export function describeRestart(
 
 export interface RestartAnnouncerDeps {
   readStatus?: () => Promise<RestartStatus | null>;
+  /** The restart event log, oldest first; it keeps the entries a later status replaced (PAN-7173). */
+  readEvents?: () => Promise<RestartStatus[]>;
   writeStatus?: (status: RestartStatus) => Promise<void>;
   readSupervisorUnitFailed?: () => Promise<boolean>;
   emit?: (options: EmitActivityOptions) => void;
@@ -285,6 +287,8 @@ async function syncSupervisorUnitFailureStatus(
 export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promise<boolean> {
   const readStatus = deps.readStatus
     ?? (() => readRestartStatus().catch(() => null));
+  const readEvents = deps.readEvents
+    ?? (() => readRestartEvents().catch(() => []));
   const writeStatus = deps.writeStatus
     ?? ((status: RestartStatus) => writeRestartStatus(status));
   const readSupervisorUnitFailed = deps.readSupervisorUnitFailed
@@ -318,6 +322,13 @@ export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promi
 
   // Emit first — only mark as announced if the emit wasn't silently dropped
   // (e.g. event store not ready yet on boot). Next bootstrap poll will retry.
+  // PAN-7173: a restart that followed at once replaced the status of a --green
+  // that deployed nothing. Other replaced entries stay unannounced, as before.
+  const lastAnnounced = getLastAnnounced() ?? '';
+  for (const event of await readEvents()) {
+    if (event.reason === GREEN_TARGET_UNKNOWN_REASON && event.ts > lastAnnounced && event.ts < status.ts
+      && now() - Date.parse(event.ts) <= ANNOUNCE_MAX_AGE_MS) emit(describeRestart(event));
+  }
   emit(describeRestart(status));
   setLastAnnounced(status.ts);
   return true;

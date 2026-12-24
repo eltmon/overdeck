@@ -26,6 +26,7 @@ interface TestDeps {
   emitted: EmitActivityOptions[];
   deps: {
     readStatus: () => Promise<RestartStatus | null>;
+    readEvents: () => Promise<RestartStatus[]>;
     readSupervisorUnitFailed: () => Promise<boolean>;
     writeStatus: (status: RestartStatus) => Promise<void>;
     emit: (options: EmitActivityOptions) => void;
@@ -47,6 +48,7 @@ function makeDeps(initial: RestartStatus | null = watchdogSuccess): TestDeps {
     emitted,
     deps: {
       readStatus: async () => status,
+      readEvents: async () => [],
       readSupervisorUnitFailed: async () => false,
       writeStatus: async (next) => { status = next; },
       emit: (options) => emitted.push(options),
@@ -481,6 +483,59 @@ describe('announceNewRestart on darwin (PAN-5170)', () => {
     await pass(T + 61_000);
 
     expect(writeStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a --green failure that a later restart status replaced (PAN-7173)', () => {
+  const restarted: RestartStatus = {
+    ts: RESTART_TS,
+    trigger: 'pan restart',
+    success: true,
+    phase: 'healthy',
+    durationMs: 6_000,
+    attempts: 1,
+  };
+  const greenFailure: RestartStatus = {
+    ts: '2026-06-10T00:59:55.000Z',
+    trigger: 'pan reload',
+    success: false,
+    phase: 'failed',
+    error: 'the running dashboard did not report its build',
+    reason: 'green-target-unknown',
+    durationMs: 8_000,
+    attempts: 1,
+  };
+
+  it('announces a --green failure that a later restart status replaced', async () => {
+    const t = makeDeps(restarted);
+    const deps = { ...t.deps, readEvents: async () => [greenFailure, restarted] };
+
+    expect(await announceNewRestart(deps)).toBe(true);
+    expect(t.emitted.map((entry) => entry.message)).toEqual([
+      'No green build was deployed: pan reload --green could not tell what to build',
+      'Dashboard restarted via pan restart (6.0s)',
+    ]);
+
+    expect(await announceNewRestart(deps)).toBe(false);
+    expect(t.emitted).toHaveLength(2);
+  });
+
+  it('does not announce it again when it was already announced', async () => {
+    const t = makeDeps(restarted);
+    t.deps.setLastAnnounced(greenFailure.ts);
+
+    await announceNewRestart({ ...t.deps, readEvents: async () => [greenFailure, restarted] });
+
+    expect(t.emitted.map((entry) => entry.message)).toEqual(['Dashboard restarted via pan restart (6.0s)']);
+  });
+
+  it('leaves other replaced failures unannounced', async () => {
+    const t = makeDeps(restarted);
+    const buildFailure = { ...greenFailure, reason: undefined };
+
+    await announceNewRestart({ ...t.deps, readEvents: async () => [buildFailure, restarted] });
+
+    expect(t.emitted.map((entry) => entry.message)).toEqual(['Dashboard restarted via pan restart (6.0s)']);
   });
 });
 
