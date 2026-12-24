@@ -151,6 +151,8 @@ export interface TriggerMergeResult {
    * passes), never as a `failed` merge.
    */
   refused?: boolean;
+  /** PAN-7238: the head the server pushed for an automatic merge that waits for its checks. */
+  rebasedHead?: string;
   message?: string;
   /** The issue's derived pipeline state at the moment the merge was refused. */
   state?: DerivedIssueState['state'];
@@ -181,7 +183,7 @@ export interface MergeQueueAdvanceDeps {
   /** PAN-7238: the entry keeps its place and waits; `verdict` says for what. */
   waiting?: (issueId: string, verdict: MergeGateVerdict) => void;
   /** PAN-7238: why a ready entry must let another one's new checks finish first, or null. */
-  heldBehind?: (issueId: string) => Promise<string | null>;
+  heldBehind?: (issueId: string, verdict: MergeGateVerdict) => Promise<string | null>;
   /** The issue's derived pipeline state — approvals, checks, and mergeability. */
   getDerivedState: (issueId: string) => Promise<DerivedIssueState>;
   /**
@@ -321,7 +323,7 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${limit / 60_000} minutes, ${verdict.reason}${suffix}` };
     }
     if (!unstartable) {
-      const held = await deps.heldBehind?.(issueId);
+      const held = verdict ? await deps.heldBehind?.(issueId, verdict) : null;
       if (held) {
         waiting += 1;
         continue;

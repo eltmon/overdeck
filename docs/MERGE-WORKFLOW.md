@@ -727,20 +727,16 @@ the merge on:
   auto-merge cancel removes it, the waiting run is cleared too.
   A queue drop also journals `merge.failed` with the reason, unless the
   issue is already merged (PAN-5876). This also closes a `merge.attempted`
-  left open by a run that a dashboard restart killed. Before it drops an
-  entry whose only refusal is CI still running on the PR head (often a head
-  that a sync just pushed), the queue re-reads the merge gate, uncached,
-  every 10 seconds for up to 15 minutes. The entry holds no merge slot while
-  the queue waits, and another advance of the same project only removes its
-  completed entry. A failed forge read during the wait does not end it
-  (PAN-5915). A wait that runs out drops the entry with the 15-minute
-  bound in the reason, and names the read error if the last read failed.
+  left open by a run that a dashboard restart killed. An entry that waits
+  for CI is not dropped; see "Waiting for CI" below.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification
   `error`) and to a verification deferral. A deferred automatic merge also
   leaves the project merge queue. The queue would replay it as a plain,
   unpinned merge, and its row retries it with every check (#4066 review).
+  A merge that waits for the checks of a head the server pushed is such a
+  deferral; its row moves to that head (PAN-7238).
   The executor records each deferral as well as each retry. Its end-of-tick
   sweep (`settleEndedRuns`) ends the run once the row is no longer `pending`
   or `merging`. A blocked or failed row ends it `failed`. A cancel clears it,
@@ -767,7 +763,10 @@ prove approval at the head are read only for a green, mergeable PR.
 Merges are serialized per project. A Merge clicked while another merge holds
 the project's slot is queued, and when a merge finishes the queue advances
 (`advanceMergeQueue` in `routes/workspaces/merge-strike.ts`): it drops every
-entry that cannot start and triggers the first one that can. Only one walk
+entry that cannot start, lets every entry that waits for the forge keep its
+place, and triggers the first one that is ready. The queue is also walked at
+boot and every 30 seconds (`startMergeQueueTick`), so it goes on by itself
+after a restart. Only one walk
 runs per project: an advance that arrives during a walk only removes its
 completed entry, and the walk goes on with the queue (PAN-5916). Every entry
 passes the same gate as a direct Merge (every condition in Flow step 3) and
@@ -775,6 +774,58 @@ merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that
 gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
+
+### Waiting for CI (PAN-7238)
+
+A CI run takes longer than a merge, so a merge that waits for one never holds
+the project's slot.
+
+1. **The door starts a new CI run** when it brings a branch up to date and
+   pushes the result. It then carries the approval to the new head
+   (`cloister/merge-approval-carry.ts`: the same `git patch-id --stable` before
+   and after, the merge train's rule), gives the slot back, and ends with
+   outcome `queued`. It runs no local verification for that head, because CI
+   does. When the merge starts again it passes the whole gate at the new head.
+2. **A manual merge** keeps its place in the queue. The walk reads the gate of
+   each waiting entry again, uncached, 10 seconds after the last pass (times
+   the number of waiting entries), and starts the first ready entry, so one
+   behind it can merge first. When its CI is green it is again the first.
+3. **An automatic merge** has no queue entry. Its `pending_auto_merges` row
+   goes back to `pending`, bound to the pushed head, and the executor goes on
+   with the other due rows. It merges as soon as the gate passes, with no
+   second cooldown.
+4. **The wait ends** with a failing check (the entry is dropped, the row
+   blocked), after 60 minutes of running checks, or after 10 minutes in which
+   the checks do not start, the forge does not compute mergeability, or no read
+   succeeds. The reason names the bound. The wait of a head is counted across
+   walks. A restart starts it again.
+5. **`pan merge`, `GET /api/merge-queue` and the board** say what it waits for,
+   for example "waits for 20 checks of #7227". `pan merge cancel <id>` and the
+   car's **Cancel** button end the wait.
+
+A merge still waits in place, up to 15 minutes in the slot, when the approval
+cannot be carried (the rebase changed the patch), and for a strike, a GitLab
+project or a merge set.
+
+### Checks that ran before another merge (PAN-7238)
+
+GitHub runs the checks of a pull request on its merge with `main` at the moment
+the run is created. Two pull requests can each be green on an older `main` and
+red together. So before a feature merge lands a GitHub pull request, manual or
+automatic, `readStaleChecks` (`cloister/stale-checks.ts`) compares the files
+that `main` gained since that moment with the files of the pull request. The
+checks are stale when both change the same file, or both change something under
+`src/dashboard/frontend/src`. Markdown, `.pan/` and
+`scripts/frontend-test-subset.txt` do not count.
+
+With stale checks the door brings the branch up to date, although GitHub calls
+it clean, and waits for CI as above. This costs one CI run per stale pull
+request. A re-run would not help: it keeps the old merge commit. If another
+merge that changes the same area already waits for its new checks, this one
+pushes nothing and waits for that merge first (`recheckHold`); otherwise each
+would make the other's checks stale. Only the older wait holds others, so two
+merges never wait for each other. If the comparison cannot be read, the merge
+is refused.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

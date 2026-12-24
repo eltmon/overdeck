@@ -34,7 +34,11 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
     });
 
     if (res.ok) {
-      const payload = await res.json() as { remainingActionable?: unknown };
+      const payload = await res.json() as { remainingActionable?: unknown; queued?: unknown };
+      if (payload.queued === true) {
+        console.log(`Cancelled the waiting merge of ${normalizedIssueId}`);
+        return;
+      }
       const remainingActionable = typeof payload.remainingActionable === 'number'
         ? payload.remainingActionable
         : 0;
@@ -272,7 +276,7 @@ export function registerMergeCommands(program: Command): void {
 
   merge
     .command('cancel <id>')
-    .description('Cancel a pending Flywheel auto-merge during its cooldown window')
+    .description('Cancel a merge that has not started: a pending auto-merge, or one that waits in the merge queue')
     // Commander passes (arg, options, command) to the action handler; without
     // this wrapper the options object lands in mergeCancelCommand's fetchImpl
     // slot and every invocation dies with "fetchImpl is not a function" (PAN-3190).

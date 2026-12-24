@@ -46,6 +46,18 @@ describe('TrainCarRow', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-1')).toHaveLength(1));
   });
 
+  // PAN-7238: a merge that waits holds no slot and makes no progress, and can still be cancelled.
+  it('says what a waiting merge waits for, and cancels it', async () => {
+    const fetchImpl = mockFetch({ 'DELETE /api/merge-train/auto-merge/PAN-1': { queued: true } });
+    renderWithClient(
+      <TrainCarRow car={car({ state: 'merging', step: 'queued' })} order={1} projectKey="overdeck" projectName="overdeck"
+        run={{ step: 'queued', notes: 'waits for 20 checks of #7227', failed: false, waiting: true }} />,
+    );
+    expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Waits for 20 checks of #7227');
+    fireEvent.click(screen.getByTestId('car-cancel-PAN-1'));
+    await waitFor(() => expect(callsTo(fetchImpl, 'DELETE', '/api/merge-train/auto-merge/PAN-1')).toHaveLength(1));
+  });
+
   it('Retry after a failure posts the issue merge after a confirm', async () => {
     const fetchImpl = mockFetch({ 'POST /api/issues/PAN-1/merge': { success: true } });
     renderRow({ state: 'failed' });

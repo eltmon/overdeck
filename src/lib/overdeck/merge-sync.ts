@@ -171,6 +171,19 @@ export function requeueToPending(id: number, nextScheduledMergeAt: string): bool
 }
 
 /**
+ * PAN-7238: `requeueToPending` for a merge whose server pushed `headSha`, the
+ * approved head brought up to date with its approval carried. The row is bound
+ * to that head from now on, so the executor merges it when its checks are green.
+ */
+export function requeueAtHead(id: number, nextScheduledMergeAt: string, headSha: string): boolean {
+  const nextMs = millisFromIso(nextScheduledMergeAt);
+  if (nextMs == null) return false;
+  return getOverdeckDatabase().prepare(
+    "UPDATE pending_auto_merges SET status = 'pending', scheduled_merge_at = ?, head_sha = ? WHERE id = ? AND status = 'merging'",
+  ).run(nextMs, headSha, id).changes === 1;
+}
+
+/**
  * Startup recovery for auto-merge rows orphaned in 'merging' (PAN-3328).
  *
  * The executor holds a row in 'merging' only across an in-process `await` on

@@ -405,6 +405,12 @@ describe('DELETE /api/merge-train/auto-merge/:id', () => {
     expect(removeQueued).not.toHaveBeenCalled();
   });
 
+  // PAN-7238: a manual merge that waits in the queue has no auto-merge row.
+  it('ends a manual merge that waits in the queue', () => {
+    const result = deleteAutoMergePayload('pan-3917', { getPending: () => null, removeQueued: () => 1, announce: vi.fn() });
+    expect(result).toEqual({ status: 200, body: { issueId: 'PAN-3917', status: 'cancelled', queued: true, remainingActionable: 0 } });
+  });
+
   it('returns 404 when nothing is pending', () => {
     const result = deleteAutoMergePayload('PAN-3917', { getPending: () => null, announce: vi.fn() });
     expect(result.status).toBe(404);

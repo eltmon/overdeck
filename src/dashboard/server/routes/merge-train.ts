@@ -731,7 +731,13 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
   if (!issueId) return { status: 400, body: { error: 'issueId must be a non-empty string' } };
 
   const entry = (deps.getPending ?? getActionableAutoMerge)(issueId);
-  if (!entry) return { status: 404, body: { error: `No pending auto-merge for ${issueId}` } };
+  if (!entry) {
+    // PAN-7238: a manual merge has no auto-merge row. It waits only in the project merge queue.
+    if ((deps.removeQueued ?? removeQueuedMergeAndRun)(issueId) > 0) {
+      return { status: 200, body: { issueId, status: 'cancelled' as const, queued: true, remainingActionable: 0 } };
+    }
+    return { status: 404, body: { error: `No pending auto-merge or waiting merge for ${issueId}` } };
+  }
   if (entry.status === 'merging') {
     return { status: 409, body: { error: `Auto-merge cooldown has expired for ${issueId}; merge is in progress` } };
   }
