@@ -310,6 +310,11 @@ export async function reopenCommand(id: string, options: ReopenOptions = {}): Pr
     await resetWorkspaceState(issueId, options);
     console.log(chalk.green(`\n✓ ${issueId.toUpperCase()} reopened and ready for re-work\n`));
     await printNextSteps(issueId);
+  } else if (trackerType === 'rally' && trackerOwnsStatus(issueId)) {
+    // PAN-7293: Rally keeps the ticket's status, so only the workspace is reset.
+    await resetWorkspaceState(issueId, options);
+    console.log(chalk.green(`\n✓ ${issueId.toUpperCase()} is ready for re-work; its status was left to Rally\n`));
+    await printNextSteps(issueId);
   } else {
     // rally and gitlab are not yet supported — fail fast rather than silently
     // falling through to the Linear SDK which could misroute the issue.

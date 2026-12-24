@@ -27,6 +27,7 @@ vi.mock('../../../../src/lib/github-quota/run-gh.js', async (original) => ({
       if (fake.githubDown) throw new Error('HTTP 502');
       return { stdout: JSON.stringify(fake.issue) };
     }
+    if (args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ number: 40, mergedAt: null, isCrossRepository: false }]) };
     if (['close', 'reopen', 'edit', 'comment'].includes(args[1] ?? '')) fake.writes.push(args.slice(0, 3).join(' '));
     return { stdout: '[]' };
   },
@@ -46,6 +47,7 @@ import { applyIssueParkedLabel } from '../../../../src/lib/backlog/label-ops.js'
 import { closeIssue } from '../../../../src/lib/lifecycle/close-issue.js';
 import { cleanupMergedLabels } from '../../../../src/lib/lifecycle/label-cleanup.js';
 import { __testInternals } from '../../../../src/lib/lifecycle/workflows.js';
+import { closeIssuePullRequest, reopenIssuePullRequest } from '../../../../src/lib/overdeck/issue-transitions.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
 import { saveProjectsConfig, type ProjectConfig } from '../../../../src/lib/projects.js';
 import { _resetGitHubIssueWriteForTests, githubIssueWriteRefusal } from '../../../../src/lib/tracker/github-issue-write.js';
@@ -180,6 +182,20 @@ describe('a gathered ticket belongs to its tracker without the setting (PAN-7293
     await applyIssueParkedLabel('LIN-1');
     expect(fake.writes).toEqual([]);
     expect(fake.reads).toEqual([]);
+  });
+
+  it.each(['jira', 'linear', 'rally'] as const)('cancel and reopen still find the pull request when the tickets are in %s', async (tracker) => {
+    register({ tracker, status_owner: 'tracker' });
+    await closeIssuePullRequest('LIN-1');
+    await reopenIssuePullRequest('LIN-1');
+    expect(fake.writes).toEqual(['pr close 40', 'pr reopen 40']);
+  });
+
+  it('writes no label either when only GITHUB_REPOS names the repository', async () => {
+    register({ github_repo: undefined, status_owner: 'tracker' });
+    await applyIssueParkedLabel('LIN-1');
+    await Effect.runPromise(cleanupMergedLabels(context()));
+    expect(fake.writes).toEqual([]);
   });
 
   it('does not touch a GitHub project', () => {
