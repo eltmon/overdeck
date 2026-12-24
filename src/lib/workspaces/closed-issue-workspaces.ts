@@ -13,12 +13,13 @@ import { promisify } from 'util';
 import { initializedSubmodules, NESTED_LIST_MAX_BUFFER } from '../git/nested-repositories.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
-import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
+import { confirmClosedForRemoval, isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { readActivePause } from '../github-quota/pause-gate.js';
 import { listProjectsSync } from '../projects.js';
 import { isBranchMerged } from '../close-out.js';
 import { resolveWorkspaceRepoRoots, rootLayout } from '../project-repos.js';
 import { defaultMemberBranch, hasRegisteredMembers, memberSourceBranch, readIssueMembersSync, resolveIssueMembers } from '../workspace-manager/issue-members.js';
+import { workLostByRemoval } from './removal-guard.js';
 import { resolveIssueWorkspaceDirs } from './shapes.js';
 
 const execFileAsync = promisify(execFile);
@@ -226,11 +227,17 @@ export interface ClosedIssueWorkspaceCleanupDeps extends ClosedIssueWorkspaceDep
   /** `branch` is the source branch to check (PAN-6983); absent, `feature/<issue>`. */
   isMerged: (issueId: string, projectPath: string, branch?: string) => Promise<'merged' | 'unmerged' | 'no-branch'>;
   isDirty: (path: string) => Promise<boolean>;
+  /** PAN-7304: what `git status` does not show: commits on no kept branch, `.env` files, work in a nested checkout. */
+  lostWork: (path: string, issueId: string, projectPath: string) => Promise<string | null>;
+  /** PAN-7304: asked right before `destroy`; why the issue is not known to be closed, or null. */
+  notClosed: (issueId: string) => Promise<string | null>;
   destroy: (issueId: string, projectPath: string) => Promise<void>;
 }
 
 /** Exported for its real-git test. */
-export const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | 'isDirty' | 'destroy'> = {
+export const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | 'isDirty' | 'lostWork' | 'notClosed' | 'destroy'> = {
+  lostWork: (path, issueId, projectPath) => workLostByRemoval(path, issueId, { projectPath }),
+  notClosed: (issueId) => withGitHubCaller('close-out', () => confirmClosedForRemoval(issueId)),
   isMerged: async (issueId, projectPath, branch) => {
     const result = await withGitHubCaller('close-out', () =>
       isBranchMerged(branch ?? defaultMemberBranch(issueId), projectPath)
@@ -302,6 +309,14 @@ export async function cleanupClosedIssueWorkspaces(
         return { skipped: { issueId: row.issueId, reason: key ? `${reason} in member ${key}` : reason } };
       }
     }
+
+    for (const path of row.paths) {
+      // A member worktree is judged with its home, through its own project.
+      const lost = memberKeyOf.has(path) ? null : await resolved.lostWork(path, row.issueId, row.projectPath);
+      if (lost) return { skipped: { issueId: row.issueId, reason: lost } };
+    }
+    const notClosed = await resolved.notClosed(row.issueId);
+    if (notClosed) return { skipped: { issueId: row.issueId, reason: notClosed } };
 
     try {
       await resolved.destroy(row.issueId, row.projectPath);

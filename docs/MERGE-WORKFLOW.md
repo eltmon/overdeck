@@ -1214,7 +1214,7 @@ A merged **strike** also cleans up after itself (PAN-3981). When the
 next to the handoff: it stops the `strike-<issue>` agent through the terminal
 backend (`stopAgent`, which closes the Herdr pane or kills the tmux session and
 writes `stopped`), removes the `feature-<issue>-strike` worktree unless it holds
-uncommitted changes to tracked files, and deletes the local `strike/<issue>`
+unsaved work ([Before a workspace is deleted](#before-a-workspace-is-deleted-pan-7304)), and deletes the local `strike/<issue>`
 branch only when its content is on `origin/main`. Strikes land by squash merge,
 which `git merge-base --is-ancestor` cannot see, so the merged check
 (`isStrikeBranchMerged`) also accepts a branch whose `git merge-tree` result
@@ -1511,8 +1511,8 @@ for how the routine picks issues and what it posts.
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
 or branch kept on purpose is not a miss — but its `observed` text
 (`describeTeardownObserved` in `src/lib/lifecycle/dod.ts`) says what actually
-happened: `workspace kept (close_out.remove_workspace is off)` or `workspace
-removed`, and `feature branch kept (close_out.delete_feature_branch is off)`
+happened: `workspace kept (close_out.remove_workspace is off)`, `workspace kept
+because removing it would lose work` or `workspace removed`, and `feature branch kept (close_out.delete_feature_branch is off)`
 when that setting is off.
 
 The section also shows how many closed issues still have a workspace on disk
@@ -1533,6 +1533,34 @@ re-checks an issue it already reaped only every 6 hours (PAN-5001). The
 disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
+
+#### Before a workspace is deleted (PAN-7304)
+
+Whatever deletes a workspace by itself asks two questions right before it
+(`src/lib/workspaces/removal-guard.ts`). A check that fails is a reason to keep,
+and the activity feed names the workspace that was kept, and why.
+
+1. **Is the ticket closed?** `confirmClosedForRemoval`
+   (`src/lib/cloister/issue-closed.ts`) reads the tracker that holds exactly this
+   ticket, past the cache and past Overdeck's own notes. In a project that names
+   Linear or Rally and has a `github_repo`, the state of GitHub issue `#<n>`
+   counts only when that issue is the ticket (PAN-7293). No clear answer means
+   "not closed". Close-out ends an open ticket, so it only needs an answer.
+2. **Would work be lost?** `workLostByRemoval` runs `checkWorkspaceUncommittedWork`
+   (below): changed and new files, precious ignored files, and commits. Without a
+   merge proof a commit must be on origin, or the merge must cover it; a local
+   branch does not count. `commitsLostByBranchRemoval` asks the same before
+   close-out deletes the feature branch.
+
+| Deletes | Closed? | Work? |
+| --- | --- | --- |
+| Closed-issue reaper (`reap-issue-residue.ts`) | yes | yes |
+| "Clean up now" (`cleanupClosedIssueWorkspaces`) | yes | yes |
+| `pan hygiene --fix-safe` | yes | yes |
+| Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
+| Strike completion and its fallback patrol | no, the merged strike branch decides | yes |
+| Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes |
+| An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
 
 Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches

@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
 }));
 
+// PAN-7304: the reaper asks the tracker once more right before it deletes.
+vi.mock('../issue-closed.js', () => ({ confirmClosedForRemoval: vi.fn(async () => null) }));
+
 vi.mock('../../tmux.js', () => ({
   killSession: vi.fn(() => Effect.void),
   listSessionNames: vi.fn(() => Effect.succeed([])),

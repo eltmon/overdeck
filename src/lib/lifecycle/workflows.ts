@@ -29,7 +29,7 @@ import { loadCloisterConfig } from '../cloister/config.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { recordFeatureRegistryLifecycle } from '../registry/feature-registry-population.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
+import { isTrackerIssueClosed, readLiveTrackerIssueState } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { githubIssueWrite, githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
@@ -346,6 +346,15 @@ export function closeOut(
       }
     }
 
+    // PAN-7304: right before anything is deleted, the tracker that holds the ticket must answer for exactly this one.
+    if (!opts.tracker) {
+      const noAnswer = yield* Effect.promise(() => readLiveTrackerIssueState(ctx.issueId).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0]));
+      if (noAnswer !== null) {
+        allSteps.push(stepFailed('close-out:ticket', `Stopped before any cleanup: the tracker gave no clear answer about ${ctx.issueId}: ${noAnswer}`));
+        return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+      }
+    }
+
     // 3. Move PRD + archive workspace artifacts
     // (Note: step numbering adjusted due to upfront residue cleanup)
 
@@ -572,6 +581,7 @@ function destructiveResetWorkflow(
     const teardownSteps = yield* teardownWorkspace(ctx, {
       deleteWorkspace,
       deleteBranches,
+      discardWork: true,
       workspaceConfig: opts.workspaceConfig,
       projectName: opts.projectName,
     });
