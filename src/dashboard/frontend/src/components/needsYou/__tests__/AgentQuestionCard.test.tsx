@@ -70,7 +70,7 @@ describe('AgentQuestionCard', () => {
   });
 
   it('says on the closed card that the last answer was not sent', () => {
-    wrap(<AgentQuestionCard question={question({ lastError: 'the terminal refused the message' })} />);
+    wrap(<AgentQuestionCard question={question({ lastError: 'Not sent: the terminal refused the message' })} />);
     expect(screen.getByRole('button', { name: /Not sent: the terminal refused the message/ })).toBeInTheDocument();
   });
 

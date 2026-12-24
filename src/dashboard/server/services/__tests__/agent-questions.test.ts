@@ -174,7 +174,7 @@ describe('answering', () => {
     await s.ask(FLYWHEEL, QUESTION);
     delivery = fails;
     expect(await s.answer(ROOT, 'q-00000001', { answer: 'Wait' })).toMatchObject({ status: 502, body: { code: 'delivery-failed', error: 'the terminal refused the message' } });
-    expect(((await s.list(ROOT)).body as unknown as Listed).questions).toMatchObject([{ status: 'open', answer: null, lastError: 'the terminal refused the message' }]);
+    expect(((await s.list(ROOT)).body as unknown as Listed).questions).toMatchObject([{ status: 'open', answer: null, lastError: 'Not sent: the terminal refused the message' }]);
     delivery = async () => ({ ok: true, receipt: null });
     expect(await s.answer(ROOT, 'q-00000001', { answer: 'Wait' })).toMatchObject({ body: { status: 'received' } });
   });

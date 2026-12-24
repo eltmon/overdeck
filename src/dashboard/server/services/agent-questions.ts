@@ -161,7 +161,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
    * dashboards run, so only a delivery that is long overdue and is not ours counts as cut off.
    */
   function reopenCutOff(): void {
-    reopenInterruptedAgentQuestions(deps.now() - DELIVERY_OVERDUE_MS, delivering, 'Overdeck restarted while it sent your answer. Check the conversation, then answer again if it is not there.');
+    reopenInterruptedAgentQuestions(deps.now() - DELIVERY_OVERDUE_MS, delivering, 'Overdeck restarted while it sent your answer, so it may not have arrived. Check the conversation, then answer again if it is not there.');
   }
 
   /** Who the credential asks for: its own agent, or for the internal token the agent in `from`. */
@@ -274,7 +274,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     }
     delivering.delete(id);
     if (!delivery.ok) {
-      reopenAgentQuestion(id, delivery.error);
+      reopenAgentQuestion(id, `Not sent: ${delivery.error}`);
       return refuse(502, 'delivery-failed', delivery.error);
     }
     if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());

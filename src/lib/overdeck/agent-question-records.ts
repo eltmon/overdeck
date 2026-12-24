@@ -59,6 +59,7 @@ export interface AgentQuestionRecord extends NewAgentQuestion {
   answer: string | null;
   answeredAtMs: number | null;
   endedAtMs: number | null;
+  /** Why the last answer did not go out, as a whole sentence for the card. */
   lastError: string | null;
   receipt: AgentQuestionReceipt | null;
 }

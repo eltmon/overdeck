@@ -445,7 +445,7 @@ export function agentQuestionDecisions(rows: ReadonlyArray<AgentQuestion>): Deci
     id: row.id,
     source: row.askerKind,
     label: row.title,
-    issueId: row.issueId ?? undefined,
+    // No issueId: a decision with one stands for the issue's own row. The question carries its issue.
     kinds: ['agentQuestion'],
     since: row.askedAt,
     blocking: false,

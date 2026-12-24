@@ -76,7 +76,7 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   };
   const free = typed.trim();
   // A failed attempt from another tab shows here too.
-  const problem = error ?? (question.lastError ? `Not sent: ${question.lastError}` : null);
+  const problem = error ?? question.lastError;
 
   return (
     <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
@@ -167,7 +167,7 @@ export function AgentQuestionCard({ question, className }: { question: AgentQues
           <span className="block break-words text-[13px] font-medium text-foreground">{question.title}</span>
           <span className="mt-0.5 block break-words text-[11.5px] text-muted-foreground">
             {[state, question.askerLabel, `asked ${formatRelativeTime(question.askedAt, now)}`].filter(Boolean).join(' · ')}
-            {failure ? <span className="block text-foreground">{`Not sent: ${failure}`}</span> : null}
+            {failure ? <span className="block text-foreground">{failure}</span> : null}
             {/* Why "Accept recommendations" leaves this one out. */}
             {question.careful && state === null ? <span className="block text-foreground">Answer this one yourself: it deletes, publishes or costs money.</span> : null}
           </span>
