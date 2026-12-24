@@ -21,6 +21,7 @@ import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js'
 import { execFileRead } from '../spawn-helper/client.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
+import { seedFromOwnIndex, WHOLE_INDEX } from './own-index.js'
 import { workingTreeStamp } from './working-tree-stamp.js'
 
 const execFileAsync = promisify(execFile)
@@ -34,14 +35,18 @@ const READS = new Set(['cat-file', 'diff', 'diff-files', 'for-each-ref', 'ls-fil
 
 async function git(
   args: string[],
-  options: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number },
+  { input, ...options }: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number; input?: string },
 ): Promise<{ stdout: string }> {
   const pinned = await gitEnvForFolder(options.cwd)
-  return (READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, {
+  const execOptions = {
     ...options,
-    encoding: 'utf-8',
+    encoding: 'utf-8' as const,
     ...(pinned || options.env ? { env: { ...(pinned ?? process.env), ...options.env } } : {}),
-  })
+  }
+  if (READS.has(args[0]!)) return execFileRead('git', args, execOptions)
+  const run = execFileAsync('git', args, execOptions)
+  if (input !== undefined) run.child.stdin?.end(input)
+  return run
 }
 
 const CHECKPOINT_REF_PREFIX = 'refs/pan/turn'
@@ -178,12 +183,18 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
 
   try {
     const env: NodeJS.ProcessEnv = { GIT_INDEX_FILE: tempIndex }
+    const onTempIndex = async (args: readonly string[], input?: string): Promise<string> =>
+      (await git([...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER, input })).stdout
+    const writeTempIndex = (args: readonly string[], input?: string): Promise<string> => onTempIndex([...WHOLE_INDEX, ...args], input)
 
-    // Seed temp index from HEAD if it exists
-    try {
-      await git(['read-tree', 'HEAD'], { cwd, env })
-    } catch (error) {
-      if (await resolveHeadCommit(cwd)) throw error
+    // Seed temp index from HEAD if it exists, with the file times of the worktree's own index where that works.
+    if (!(await seedFromOwnIndex(cwd, tempIndex, onTempIndex))) {
+      await rm(tempIndex, { force: true })
+      try {
+        await writeTempIndex(['read-tree', 'HEAD'])
+      } catch (error) {
+        if (await resolveHeadCommit(cwd)) throw error
+      }
     }
 
     // Stage all working tree changes into temp index.
@@ -194,12 +205,11 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // if the -A pass fails. Better than dropping the entire checkpoint.
     // PAN-6845: both passes enter a nested repository and run its filters, so leave those out.
     // The excludes need pathspec magic, which an inherited GIT_LITERAL_PATHSPECS would turn off.
-    const excludes = await nestedRepositoryExcludes(cwd, async (args) =>
-      (await git([...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout)
+    const excludes = await nestedRepositoryExcludes(cwd, onTempIndex)
     try {
-      await git(['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { cwd, env })
+      await writeTempIndex(['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes])
     } catch {
-      await git(['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes], { cwd, env })
+      await writeTempIndex(['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes])
     }
 
     // Explicitly exclude workspace-only .pan/ artifacts from checkpoints.
@@ -212,15 +222,17 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // into checkpoint commits. When the workspace is later rebased, these files
     // can be dropped as "already upstream", causing the verification gate to
     // lose AC progress (PAN-1215).
+    // PAN-7276: `git rm` takes them out one at a time, 1.5 s for this repository's 3,700; this takes them out at once.
     try {
-      await git(['rm', '-r', '--cached', '--ignore-unmatch', ...checkpointStateExclusions()], { cwd, env })
+      const listed = await onTempIndex(['ls-files', '-z', '--', ...checkpointStateExclusions()])
+      if (listed.includes('\uFFFD')) throw new Error('a name that is not UTF-8 cannot be passed on')
+      if (listed) await writeTempIndex(['update-index', '-z', '--force-remove', '--stdin'], listed)
     } catch {
-      // Non-fatal — files may not exist in the temp index
+      await writeTempIndex(['rm', '-r', '--cached', '--ignore-unmatch', ...checkpointStateExclusions()]).catch(() => {})
     }
 
     // Write tree from temp index
-    const { stdout: treeOid } = await git(['write-tree'], { cwd, env })
-    const tree = treeOid.trim()
+    const tree = (await writeTempIndex(['write-tree'])).trim()
     if (!tree) {
       throw new Error('git write-tree returned empty tree oid')
     }
