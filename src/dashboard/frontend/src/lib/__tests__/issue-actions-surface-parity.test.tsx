@@ -49,6 +49,13 @@ vi.mock('../../components/IssueActionMenu/useIssueActions', async (importOrigina
   };
 });
 
+// The real hook reads the models once per page, in the background. These tests are
+// synchronous, so its last request would leave after a test has removed its fetch stub.
+vi.mock('../../components/shared/ModelPicker/ModelPicker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/shared/ModelPicker/ModelPicker')>()),
+  useAvailableModels: () => ({ groups: [], compactionModel: '', authModes: {}, harnessPolicy: {}, defaultModel: '' }),
+}));
+
 vi.mock('../../components/drawer/useDrawerData', () => ({
   useDrawerData: () => drawerDataState.current,
   useIssueData: () => drawerDataState.current,
