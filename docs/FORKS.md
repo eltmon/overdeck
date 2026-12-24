@@ -93,6 +93,12 @@ A **handoff fork** asks the live source agent to write the seed text itself, the
 - The reason is kept in memory by `src/lib/overdeck/removed-handoffs.ts` (last 100). `GET /api/conversations/:key` then answers 410 with `{ error, code: 'handoff-failed' }`; after a dashboard restart it answers 404.
 - Poll by name. A conversation's numeric id is its SQLite `rowid`, and the table has no AUTOINCREMENT, so the next conversation can reuse a removed id. `pan handoff` and the dashboard watcher (`src/dashboard/frontend/src/lib/handoffOutcome.ts`) both read the new conversation by name.
 
+**Repeated handoffs (PAN-6087):** a handoff request that matches one still in progress answers 409 with code `handoff-in-progress`, names the running conversation and creates no row, so a retried `pan handoff` does not start a second session in one worktree. `src/lib/overdeck/handoff-in-progress.ts` holds the rule.
+- The key is the source conversation, the working directory (compared as a real path, so a symlink or a trailing slash is the same directory) and the focus. Model, title, `--hold` and `--fresh` are not part of it, because a retry often changes them. It applies only to `forkMode: 'handoff'`, `--fresh` included.
+- Focus is in the key because one source may fan out several different handoffs into one directory on purpose.
+- "In progress" means `fork_status` is set and not `failed`. A stopped or archived row still counts: stopping or archiving a conversation does not cancel its fork pipeline, which still starts the session.
+- No `await` may come between the deciding check and `setForkRequest`, or two requests sent at once both pass. The pane role is therefore written before the row is created, which also means restart recovery always finds it.
+
 **Caveats:**
 - Workspace devcontainer sources cannot write to the host `${OVERDECK_HOME}/handoffs/` in v1, so Overdeck falls back to summary fork when the source cwd is a workspace path and that workspace stack is up.
 - Handoff seed text is portable Markdown, so Pi targets consume it the same way they consume summary forks. Plain forks remain Claude-Code-only because Pi cannot resume Claude JSONL history.

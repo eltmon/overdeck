@@ -53,6 +53,8 @@ export interface ForkViaServerOptions {
   fresh?: boolean;
   /** Who is asking; defaults to the caller's own environment. */
   callerKind?: 'operator' | 'agent';
+  /** PAN-6087: called once when the server has created the conversation, before polling. Never sent. */
+  onCreated?: (conv: ForkResultConv) => void;
 }
 
 /** Which model writes the handoff document, and why (PAN-7121). */
@@ -203,6 +205,7 @@ export async function forkConversationViaServer(
   const created = (await res.json()) as { conversation?: ForkResultConv; handoffAuthorModel?: HandoffAuthorAnswer };
   const conv = created.conversation;
   if (!conv?.id) throw new ForkServerError('Dashboard did not return a conversation');
+  opts.onCreated?.(conv);
 
   // The server runs the fork pipeline (author + spawn) asynchronously.
   return {

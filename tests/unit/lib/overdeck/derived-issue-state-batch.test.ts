@@ -83,6 +83,10 @@ vi.mock('../../../../src/lib/lifecycle/ticket-close-out.js', async (importOrigin
   mergedTicketFacts: mockMergedTicketFacts,
 }));
 
+// PAN-7198: the listing of plans on the remote default branch is covered in
+// origin-plans.test.ts; unstubbed, it adds an uncounted `git ls-tree` here.
+vi.mock('../../../../src/lib/xbrief/origin-plans.js', () => ({ listOriginSpecs: async () => null }));
+
 import {
   _resetFeatureBranchCacheForTests,
   FEATURE_BRANCH_CACHE_TTL_MS,

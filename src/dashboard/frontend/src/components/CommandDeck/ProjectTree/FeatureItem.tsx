@@ -653,8 +653,8 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const edgeClass = hasErrorSession ? styles.featureItemWrapperError : '';
 
   const pipeline = useMemo(
-    () => derivePipeline(feature, feature.sessions ?? [], isReady),
-    [feature, isReady],
+    () => derivePipeline(feature, feature.sessions ?? [], isReady, storeDerived?.plan),
+    [feature, isReady, storeDerived?.plan],
   );
   const pipelineLabel = useMemo(() => describePipeline(pipeline), [pipeline]);
   const trainInfo = useUatTrainMembership().get(feature.issueId.toUpperCase());

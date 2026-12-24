@@ -99,7 +99,8 @@ describe('GET /api/fs/list-dirs logic', () => {
   });
 
   it('rejects a path that resolves outside home (escape via ..)', async () => {
-    const escaped = join(tmpHome, '..', '..', 'etc');
+    // The parent exists wherever the temp folder is; a path that does not exist gets another error.
+    const escaped = `${tmpHome}${sep}aaa${sep}..${sep}..`;
     const result = await listDirsLogic(escaped, tmpHome);
     expect(result.ok).toBe(false);
     if (result.ok) return;

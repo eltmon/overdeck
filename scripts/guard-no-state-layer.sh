@@ -122,6 +122,15 @@ md_combined=$(join_alternation "${md_patterns[@]}")
 
 hit_count=0
 
+# Prints, NUL-separated, the files that `find <args...>` selects and that match a
+# pattern: one find and one grep, however many files there are.
+matching_files() {
+  local pattern="$1" files=()
+  shift
+  mapfile -d '' -t files < <(find "$@" -type f -print0)
+  (( ${#files[@]} == 0 )) || grep -l --null -P -e "$pattern" -- "${files[@]}" 2>/dev/null || true
+}
+
 report_md_hits() {
   local file="$1" rel_file i lineno _rest
   rel_file=$(realpath --relative-to="$PWD" -- "$file")
@@ -146,25 +155,26 @@ while IFS= read -r -d '' file; do
       hit_count=$((hit_count + 1))
     done < <(grep -nP -- "${patterns[$i]}" "$file" 2>/dev/null || true)
   done
-done < <(find "$scan_root" -type f \
+done < <(matching_files "$combined" "$scan_root" \
   \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs' \) \
   -not -path '*/__fixtures__/*' \
-  -not -name 'migrate-plan-home.ts' \
-  -print0 | xargs -0 -r grep -l --null -P -- "$combined" 2>/dev/null || true)
+  -not -name 'migrate-plan-home.ts')
 
 # Markdown that ships to agents. Only scanned when the caller did not narrow the
 # code scan root, so `guard-no-state-layer.sh <some-dir>` stays a code-only scan.
 if [[ $# -eq 0 ]]; then
+  md_roots=()
   for md_root in src/lib/cloister/prompts sync-sources roles; do
-    [[ -d "$md_root" ]] || continue
+    [[ ! -d "$md_root" ]] || md_roots+=("$md_root")
+  done
+  if (( ${#md_roots[@]} > 0 )); then
     while IFS= read -r -d '' file; do
       report_md_hits "$file"
-    done < <(find "$md_root" -type f -name '*.md' \
+    done < <(matching_files "$md_combined" "${md_roots[@]}" -name '*.md' \
       -not -path '*/__fixtures__/*' \
       -not -path '*/protect-overdeck-state-branch.md' \
-      -not -path '*/pan-admin-migrate-plan-home/*' \
-      -print0 | xargs -0 -r grep -l --null -P -- "$md_combined" 2>/dev/null || true)
-  done
+      -not -path '*/pan-admin-migrate-plan-home/*')
+  fi
 fi
 
 if [[ "$hit_count" -gt 0 ]]; then

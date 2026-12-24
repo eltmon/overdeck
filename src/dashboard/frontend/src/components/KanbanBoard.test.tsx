@@ -617,6 +617,24 @@ describe('KanbanBoard drawer wiring', () => {
     expect(onSelectIssue).not.toHaveBeenCalled();
   });
 
+  // PAN-7198: one plan viewer in the product, so the board opens the full-screen one.
+  it('opens the full-screen plan viewer from the plan action of a feature card', async () => {
+    useDashboardStore.setState({
+      xbriefViewerIssueId: null,
+      issuesRaw: [
+        createBoardIssue({ identifier: 'F123', source: 'rally', artifactType: 'PortfolioItem/Feature', hasPlan: true }),
+        createBoardIssue({ identifier: 'US1', source: 'rally', artifactType: 'HierarchicalRequirement', parentRef: 'F123' }),
+      ],
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderBoard();
+
+    fireEvent.click(await screen.findByTestId('action-xbrief-F123'));
+
+    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('F123');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    useDashboardStore.getState().closeXbriefViewer();
+  });
+
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {
     renderBoard();
 
