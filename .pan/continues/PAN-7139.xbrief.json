@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7139",
   "created": "2026-12-24T15:57:08.607Z",
-  "updated": "2026-12-24T16:20:54.319Z",
+  "updated": "2026-12-24T16:23:09.936Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,9 +166,26 @@
       "doneAt": "2026-12-24T16:20:53.634Z"
     },
     "epic-ways-in": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7139",
-      "claimedAt": "2026-12-24T16:20:54.319Z"
+      "claimedAt": "2026-12-24T16:20:54.319Z",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-ways-in.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:23:09.935Z"
     }
   }
 }
