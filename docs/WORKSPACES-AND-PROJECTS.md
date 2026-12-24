@@ -1233,7 +1233,9 @@ releases and deletes. The rules live in
 `src/lib/launcher-git-guard-destructive.ts`; `buildGitGuardLines` in
 `src/lib/launcher-git-guard.ts` splices them into the shims at launch.
 
-`git push` from an agent pane is refused when it:
+`git push` from an agent pane is refused when it (PAN-7128: in a repository whose project sets
+`push_policy: operator`, every `git push` and `gh pr create` is refused, since only the operator
+pushes there and items close on their local commit):
 
 - forces: `--force`, `-f` (also in a cluster such as `-fu`) or a `+` refspec;
 - uses `--force-with-lease` with any destination other than the worktree's

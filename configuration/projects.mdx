@@ -326,6 +326,7 @@ projects:
 | `mcp_strict` | No | `true` adds `--strict-mcp-config` to the project's Claude Code launches, so only Overdeck's, the project's and the role's MCP servers load. Default: `false`. |
 | `commit_trailers` | No | `false` stops Overdeck adding its `Overdeck-Conversation` and `Overdeck-Agent` commit trailers in this project's repositories: the primary checkout, every worktree and every polyrepo repo. Must be the unquoted YAML boolean. Applies to sessions started or resumed after the change. Default: `true`. |
 | `commit_project_artifacts` | No | `true` makes `pan` commit project-level planning files (order books, the backlog sequence, issue skill overrides, and a `pan scope` change made on the primary checkout) on the plan home's current branch, and push them when that branch has an upstream; without one the commit stays local. `false` writes them and leaves them uncommitted. Unset: Overdeck commits only when the branch's upstream already holds one of `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`, `.pan/skill-overrides/` or `.pan/parked.md`; any other repo keeps them uncommitted. An upstream that received these files by mistake counts too, so set `false` for such a repo. A repo with no upstream yet (for example one `pan project new` just created) keeps them uncommitted until you set `true`, and pushes them only once the branch also has an upstream (`git push -u origin <branch>`). When the plan home is a sub-repo that is also registered as its own project, the setting of the project the command runs for applies. The Flywheel's own commits of `.pan/flywheel/` do not read this key. Must be the unquoted YAML boolean. Per-issue files on feature branches are not affected. Default: unset. |
+| `push_policy` | No | Who pushes an issue's branch and opens its pull request. `agent` (the default) is the normal pipeline: the work agent pushes each item and `pan done` opens the pull request. `operator` means only you do: nothing Overdeck or its agents run pushes the branch, opens its pull request, rebases it or deletes it on origin. Work agents commit locally, `pan task done` closes items on the local commit, and `pan done` stops at "ready, waiting for your push". Any value other than `agent` or `operator`, and a `projects.yaml` that cannot be read, counts as `operator`. One member project with `operator` makes a spanning issue operator-push. Agents pick it up at their next start or resume; the server reads it on every action. See [When you do the pushing](#when-you-do-the-pushing). Default: `agent`. |
 | `workspace.env.secrets_file` | No | Absolute or `~/` path to a dotenv file whose values reach this project's agents and host-run gates; see [Project credentials](#project-credentials). |
 
 *Not required if `issue_prefixes` is specified.
@@ -586,6 +587,35 @@ These repositories count as configured:
 `#42` refers to PR 42 in the first of these: `github_repo`, then `gitlab_repo`,
 then the `origin` remotes. A link to any other repository is refused, and
 nothing is stored.
+
+## When you do the pushing
+
+Set `push_policy: operator` on a project when you push its branches yourself, for example as one squashed commit after review:
+
+```yaml
+projects:
+  myapp:
+    path: ~/Projects/myapp
+    push_policy: operator
+```
+
+The work agent commits each item locally with its `Item: <id>` trailer and closes it with `pan task done`, which prints `done, not pushed`. Item status and the approved plan live in `~/.overdeck/local-plans/<ISSUE>/`, outside the repository, and `.pan/` and `.overdeck/` are hidden from git in the issue's worktrees, so your squash never carries Overdeck's files and cannot reopen an item. `pan done` runs its usual checks and then shows the issue in Needs you as **Waiting for your push**, with each repository's branch and commits.
+
+Squash and push from the workspace, or from any clone, to the issue's own branch:
+
+```bash
+git -C <workspace> reset --soft origin/main
+git -C <workspace> commit -m "feat: <the change>"
+git -C <workspace> push --force origin HEAD:feature/<issue>
+# or, from another checkout:
+git push --force origin HEAD:feature/<issue>
+```
+
+Then open the pull request. Overdeck notices the push within a few minutes, keeps the per-item commits under `refs/overdeck/local/<issue>/`, resets the workspace to your commit, links the pull request and starts verification and review. After review feedback the agent commits locally and runs `pan done` again, and you push again.
+
+While the setting is on, Overdeck refuses `pan task push`, the agent's `git push` and `gh pr create`, `pan start --remote`, `pan swarm` and `pan strike` for the project. A merge you press still works, but Overdeck never rebases or force-pushes the branch: a branch behind its target is refused with the rebase-and-push instruction.
+
+**An issue that is already planned.** Turn the setting on at any time. At the issue's next `pan task` or `pan done`, Overdeck copies its approved plan and item status into the local plan store. Its `.pan/` commits stay on the branch until your squash; `pan done` lists those files so you can leave them out.
 
 ## Customer feedback
 
