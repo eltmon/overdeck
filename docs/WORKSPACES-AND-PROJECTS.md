@@ -1014,16 +1014,22 @@ pull requests, so an older merged one would otherwise look like a stranger.
 **The state.** `epicTicketState` (`src/lib/epics/epic-state.ts`) decides; the
 first row that matches wins. "Open" and "merged" mean counting pull requests.
 
-| State | When |
-| --- | --- |
-| `unknown` | The tracker did not give the ticket's status. |
-| `finished` | The tracker says it is done or cancelled, and no pull request is open. |
-| `needs-you` | An agent asks something; an open pull request has failing checks, has changes requested or is ready to merge; or Overdeck waits for your push or could not start the work. |
-| `in-progress` | A live agent works on it, or a pull request is open. |
-| `merged-not-finished` | A pull request merged, and the tracker does not say done. |
-| `in-progress` | The tracker says the work started. |
-| `not-started` | None of these. |
+| # | State | When | Text |
+| --- | --- | --- | --- |
+| 1 | `unknown` | The tracker did not give the ticket's status. | `Status unknown: <tracker> did not answer` |
+| 2 | `finished` | The tracker says it is done, and no pull request is open. | `Finished`, or `Closed` when cancelled |
+| 3 | `needs-you` | An agent asks something. | `Needs you` |
+| 4 | `needs-you` | An open pull request's checks fail. | `Checks failing` |
+| 5 | `needs-you` | An open pull request has changes requested. | `Changes requested` |
+| 6 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Ready to merge` |
+| 7 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Waiting for your push`, `Work not started` |
+| 8 | `in-progress` | A live agent works on the ticket. | `Agent working` |
+| 9 | `in-progress` | A pull request is open. | `Checks running`, else `Pull request open` |
+| 10 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
+| 11 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
+| 12 | `not-started` | None of these. | `Not started` |
 
+A closed pull request, and one that could not be read, match no row.
 What could not be read is `unknown`, never passing. The epic's own `finished`
 comes only from the tracker.
 
