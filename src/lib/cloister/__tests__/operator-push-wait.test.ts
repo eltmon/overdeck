@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { appendPipelineEntry, type PipelineJournalEntry, type PipelineJournalEntryType } from '../pipeline-journal.js';
-import { deriveOperatorPushWait, operatorPushFix, readOperatorPushWait, type OperatorPushRepo } from '../operator-push-wait.js';
+import { deriveOperatorPushWait, operatorPushCommand, operatorPushFix, readOperatorPushWait, type OperatorPushRepo } from '../operator-push-wait.js';
 
 const ISSUE = 'PAN-7';
 
@@ -99,10 +99,16 @@ describe('readOperatorPushWait (PAN-7128)', () => {
 });
 
 describe('operatorPushFix (PAN-7128)', () => {
+  it('leases the push on the remote tip pan done saw, so a later push to the branch is never overwritten', () => {
+    expect(operatorPushCommand(repo('fe', { remoteTip: 'tip123' })))
+      .toBe('git -C /ws/fe push --force-with-lease=feature/pan-7:tip123 origin HEAD:feature/pan-7');
+  });
+
   it('tells the operator what to push and which plan files to leave out', () => {
     const text = operatorPushFix(ISSUE, { status: 'push', at: 'x', repos: [repo('fe', { planFiles: ['.pan/specs/a.json', '.pan/continues/PAN-7.xbrief.json'] })] });
+    // No branch on origin yet: the lease expects none, so a branch someone created since is not overwritten.
     expect(text).toBe(
-      'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws/fe. Squash them if you want, then run git -C /ws/fe push --force origin HEAD:feature/pan-7 '
+      'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws/fe. Squash them if you want, then run git -C /ws/fe push --force-with-lease=feature/pan-7: origin HEAD:feature/pan-7 '
         + 'and open the pull request. Overdeck links it and starts the review.\n'
         + 'Leave these Overdeck files out of your commit: .pan/specs/a.json, .pan/continues/PAN-7.xbrief.json.',
     );

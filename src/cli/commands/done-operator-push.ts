@@ -24,10 +24,11 @@ import { promisify } from 'node:util';
 import chalk from 'chalk';
 
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
-import { operatorPushFix, type OperatorPushRepo, type OperatorPushWait } from '../../lib/cloister/operator-push-wait.js';
+import { operatorPushFix, WORK_PATHSPECS, type OperatorPushRepo, type OperatorPushWait } from '../../lib/cloister/operator-push-wait.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
 import type { TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
+import { isProjectMemoryPath } from '../../lib/state-plane.js';
 import { readApprovedPlan } from '../../lib/xbrief/approved-plan.js';
 import { isCommitlessTask } from '../../lib/xbrief/types.js';
 
@@ -83,13 +84,29 @@ async function inspectRoot(issueId: string, root: TrustedWorkspaceRepoRoot): Pro
     console.warn(chalk.yellow(`  ⚠ Could not fetch origin/${root.targetBranch} in ${root.dir}; using the local ref: ${(error as Error).message.split('\n')[0]}`));
   }
   const base = `origin/${root.targetBranch}`;
-  const exclude = PLAN_PATHS.map((path) => `:(exclude)${path}`);
-  const changed = await differs(root, ['diff', '--quiet', `${base}...HEAD`, '--', '.', ...exclude]);
+  let changed = false;
+  for (const pathspec of WORK_PATHSPECS) {
+    if (!changed) changed = await differs(root, ['diff', '--quiet', `${base}...HEAD`, '--', ...pathspec]);
+  }
   const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
   const remoteTip = await remoteTipOf(root, root.sourceBranch);
-  // Bring the tracking ref in line with origin, so a stale one is never read later as the operator's push.
+  const lacking = `origin/${root.sourceBranch}`;
   if (remoteTip) {
-    await git(root, ['fetch', '--quiet', 'origin', `+refs/heads/${root.sourceBranch}:refs/remotes/origin/${root.sourceBranch}`]).catch(() => undefined);
+    // Bring the tracking ref in line with origin, so a stale one is never read later as the operator's push.
+    try {
+      await git(root, ['fetch', '--quiet', 'origin', `+refs/heads/${root.sourceBranch}:refs/remotes/origin/${root.sourceBranch}`]);
+    } catch (error) {
+      throw new Error(`Could not fetch ${lacking} in ${root.dir} (${(error as Error).message.split('\n')[0]}). Check the remote, then run pan done ${issueId} again.`);
+    }
+    // Origin has commits this workspace lacks (someone pushed from another checkout): the push command
+    // would overwrite them, so they are merged first.
+    // `differs` is true on exit 1, which --is-ancestor gives for "not an ancestor".
+    if (changed && await differs(root, ['merge-base', '--is-ancestor', remoteTip, 'HEAD'])) {
+      const missing = (await git(root, ['log', '-n5', '--format=%h %s', `HEAD..${remoteTip}`])).trim().split('\n').filter(Boolean);
+      const count = Number.parseInt((await git(root, ['rev-list', '--count', `HEAD..${remoteTip}`])).trim(), 10) || missing.length;
+      throw new Error(`${lacking} has ${count} commit(s) this workspace lacks: ${missing.join('; ')}. `
+        + `Merge ${lacking} into the workspace (git -C ${root.dir} merge ${lacking}), then run pan done ${issueId} again.`);
+    }
   } else {
     await git(root, ['update-ref', '-d', `refs/remotes/origin/${root.sourceBranch}`]).catch(() => undefined);
   }
@@ -99,7 +116,9 @@ async function inspectRoot(issueId: string, root: TrustedWorkspaceRepoRoot): Pro
     return { sha, subject };
   });
   const commitCount = Number.parseInt((await git(root, ['rev-list', '--count', `${base}..HEAD`])).trim(), 10) || 0;
-  const planFiles = (await git(root, ['diff', '--name-only', `${base}...HEAD`, '--', ...PLAN_PATHS])).split('\n').filter(Boolean);
+  // Curated memory is the issue's work, never a file to leave out.
+  const planFiles = (await git(root, ['diff', '--name-only', `${base}...HEAD`, '--', ...PLAN_PATHS])).split('\n')
+    .filter((path) => path && !isProjectMemoryPath(path));
   return {
     repo: { repoKey: root.repoKey, dir: root.dir, branch: root.sourceBranch, targetBranch: root.targetBranch, head, remoteTip, commitCount, commits, planFiles },
     changed,

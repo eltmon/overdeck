@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishForOperatorPush } from '../../src/cli/commands/done-operator-push.js';
 import { settleOperatorPush } from '../../src/lib/cloister/operator-push-observe.js';
+import { operatorPushCommand, readOperatorPushWait } from '../../src/lib/cloister/operator-push-wait.js';
 import { syncWorkspaceToPrHead } from '../../src/lib/cloister/workspace-pr-head-sync.js';
 import type { TrustedWorkspaceRepoRoot } from '../../src/lib/git/trusted-git-env.js';
 import { prepareLocalPlan } from '../../src/lib/overdeck/local-plan-prepare.js';
@@ -153,8 +154,11 @@ describe('operator-push squash end to end (PAN-7128)', () => {
     git(workspace, 'reset', '-q', '--soft', git(workspace, 'merge-base', 'HEAD', 'origin/main'));
     git(workspace, 'add', '-A');
     git(workspace, 'commit', '-q', '-m', 'feat: the whole change');
-    git(workspace, 'push', '-q', 'origin', `HEAD:${BRANCH}`);
+    // The exact command pan done printed: leased on "no branch yet", which still lets the squash through.
+    const [waiting] = readOperatorPushWait(workspace)?.repos ?? [];
+    execFileSync('sh', ['-c', operatorPushCommand(waiting!)], { cwd: workspace, stdio: 'pipe' });
     const pushed = git(workspace, 'rev-parse', 'HEAD');
+    expect(git(origin, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(pushed);
 
     const paths = git(workspace, 'show', '--name-only', '--format=', pushed).split('\n');
     expect(paths.filter((path) => path.startsWith('.pan/') || path.startsWith('.overdeck/'))).toEqual([]);

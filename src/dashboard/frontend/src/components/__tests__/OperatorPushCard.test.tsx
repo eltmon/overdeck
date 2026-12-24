@@ -15,7 +15,7 @@ const pushWait: DerivedOperatorPush = {
   at: '2026-12-23T10:00:00Z',
   fix: 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws.',
   repos: [{
-    repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2,
+    repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, pushCommand: 'git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7',
     commits: [{ sha: 'abc12345ff', subject: 'feat: first item' }, { sha: 'def67890aa', subject: 'feat: second item' }],
   }],
 };
@@ -45,7 +45,7 @@ describe('OperatorPushCard (PAN-7128)', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     render(<OperatorPushCard decision={decision(pushWait)} />);
     await userEvent.click(screen.getByRole('button', { name: 'Copy push command' }));
-    expect(writeText).toHaveBeenCalledWith('git -C /ws push --force origin HEAD:feature/pan-7');
+    expect(writeText).toHaveBeenCalledWith('git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy());
   });
 

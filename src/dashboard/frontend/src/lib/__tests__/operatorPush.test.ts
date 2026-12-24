@@ -13,7 +13,7 @@ const wait: DerivedOperatorPush = {
   status: 'push',
   at: '2026-12-23T10:00:00Z',
   fix: 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws.',
-  repos: [{ repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, commits: [{ sha: 'abc12345ff', subject: 'feat: one' }] }],
+  repos: [{ repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, commits: [{ sha: 'abc12345ff', subject: 'feat: one' }], pushCommand: 'git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7' }],
 };
 
 const state = (overrides: Partial<DerivedIssueState> = {}): DerivedIssueState => ({ issueId: 'PAN-7', state: 'working', ...overrides });
@@ -35,6 +35,6 @@ describe('operatorPushDecisions (PAN-7128)', () => {
   });
 
   it('builds the push command pan done printed', () => {
-    expect(operatorPushCommand(wait.repos[0]!)).toBe('git -C /ws push --force origin HEAD:feature/pan-7');
+    expect(operatorPushCommand(wait.repos[0]!)).toBe('git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7');
   });
 });

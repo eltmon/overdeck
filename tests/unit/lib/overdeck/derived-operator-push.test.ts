@@ -33,7 +33,7 @@ const ISSUE = 'PAN-7';
 
 const wait: DerivedOperatorPush = {
   status: 'push', at: '2026-12-23T00:00:00Z', fix: 'Ready, waiting for your push',
-  repos: [{ repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, commits: [{ sha: 'abc', subject: 'feat: x' }] }],
+  repos: [{ repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, commits: [{ sha: 'abc', subject: 'feat: x' }], pushCommand: 'git -C /ws push --force-with-lease=feature/pan-7: origin HEAD:feature/pan-7' }],
 };
 
 function facts(overrides: Partial<IssueStateFacts> = {}): IssueStateFacts {
@@ -99,7 +99,10 @@ describe('both loaders read the push wait (PAN-7128 ac1)', () => {
     expect(derived.attention).toBe('awaiting-push');
     expect(derived.operatorPush).toMatchObject({
       status: 'push',
-      repos: [{ repoKey: 'app', branch: 'feature/pan-7', commitCount: 1, commits: [{ sha: 'abc', subject: 'feat: x' }] }],
+      repos: [{
+        repoKey: 'app', branch: 'feature/pan-7', commitCount: 1, commits: [{ sha: 'abc', subject: 'feat: x' }],
+        pushCommand: expect.stringContaining('push --force-with-lease=feature/pan-7: origin HEAD:feature/pan-7'),
+      }],
     });
     expect(derived.operatorPush?.fix).toContain('Ready, waiting for your push: 1 commit(s) on feature/pan-7');
   };

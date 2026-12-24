@@ -129,6 +129,8 @@ export const DerivedOperatorPush = Schema.Struct({
     branch: Schema.String,
     commitCount: Schema.Number,
     commits: Schema.Array(Schema.Struct({ sha: Schema.String, subject: Schema.String })),
+    /** The command that pushes this repository, leased on the tip `pan done` saw. */
+    pushCommand: Schema.String,
   })),
 })
 export type DerivedOperatorPush = typeof DerivedOperatorPush.Type

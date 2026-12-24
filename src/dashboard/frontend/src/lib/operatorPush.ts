@@ -52,7 +52,7 @@ export function operatorPushDecisions(
   return out;
 }
 
-/** The command that pushes one repository's issue branch, as `pan done` printed it; `--force` because a squash rewrites it. */
+/** The command that pushes one repository's issue branch, as `pan done` printed it (the server builds it). */
 export function operatorPushCommand(repo: DerivedOperatorPush['repos'][number]): string {
-  return `git -C ${repo.path} push --force origin HEAD:${repo.branch}`;
+  return repo.pushCommand;
 }

@@ -12,9 +12,9 @@ const state: DerivedIssueState = {
   operatorPush: {
     status: 'push',
     at: '2026-12-23T10:00:00Z',
-    fix: 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws. Squash them if you want, then run git -C /ws push origin HEAD:feature/pan-7 and open the pull request. Overdeck links it and starts the review.',
+    fix: 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws. Squash them if you want, then run git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7 and open the pull request. Overdeck links it and starts the review.',
     repos: [{
-      repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2,
+      repoKey: 'app', path: '/ws', branch: 'feature/pan-7', commitCount: 2, pushCommand: 'git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7',
       commits: [{ sha: 'abc12345ff', subject: 'feat: first item' }, { sha: 'def67890aa', subject: 'feat: second item' }],
     }],
   },
@@ -57,7 +57,7 @@ describe('pan show for an operator-push wait (PAN-7128 ac3)', () => {
     await showCommand('PAN-7');
     const text = lines.join('\n');
     expect(text).toContain('push');
-    expect(text).toContain('git -C /ws push origin HEAD:feature/pan-7');
+    expect(text).toContain('git -C /ws push --force-with-lease=feature/pan-7:abc0 origin HEAD:feature/pan-7');
     expect(text).toContain('feature/pan-7  abc12345 feat: first item');
     expect(text).toContain('feature/pan-7  def67890 feat: second item');
   });

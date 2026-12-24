@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 
 import type { DerivedOperatorPush } from '@overdeck/contracts';
 
-import { operatorPushFix, readOperatorPushWait, type OperatorPushWait } from '../cloister/operator-push-wait.js';
+import { operatorPushCommand, operatorPushFix, readOperatorPushWait, type OperatorPushWait } from '../cloister/operator-push-wait.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
 import { hasLocalPlan, localPlanSpecPath } from '../xbrief/local-plan-store.js';
 
@@ -34,6 +34,7 @@ function toDerived(issueId: string, wait: OperatorPushWait): DerivedOperatorPush
       branch: repo.branch,
       commitCount: repo.commitCount,
       commits: repo.commits,
+      pushCommand: operatorPushCommand(repo),
     })),
   };
 }

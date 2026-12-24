@@ -186,26 +186,60 @@ describe('finishForOperatorPush (PAN-7128)', () => {
     expect(logs.join('\n')).toContain("No repo under PAN-1's workspace has commits the target branch does not.");
   });
 
-  it('records a fresh remote tip, so a stale tracking ref is never read as the push (review finding 4)', async () => {
+  function operatorPushesFromClone(subject: string): string {
+    const clone = join(root, `operator-clone-${subject.replace(/\W+/g, '-')}`);
+    git(root, 'clone', '-q', '-b', BRANCH, join(root, 'origin.git'), clone);
+    write(clone, `${subject.replace(/\W+/g, '-')}.txt`, 'operator\n');
+    git(clone, 'add', '-A');
+    git(clone, '-c', 'user.email=o@o', '-c', 'user.name=o', 'commit', '-q', '-m', subject);
+    git(clone, 'push', '-q', 'origin', BRANCH);
+    return git(clone, 'rev-parse', 'HEAD');
+  }
+
+  it('refuses when origin has commits the workspace lacks, then records the fresh tip once merged (review findings 4 and 5)', async () => {
     commitWork('a');
     git(env.workspace, 'push', '-q', 'origin', BRANCH);
     const stale = git(env.workspace, 'rev-parse', `refs/remotes/origin/${BRANCH}`);
-    // The operator pushes from another clone; nothing fetches in the workspace.
-    const clone = join(root, 'operator-clone');
-    git(root, 'clone', '-q', '-b', BRANCH, join(root, 'origin.git'), clone);
-    write(clone, 'op.txt', 'operator\n');
-    git(clone, 'add', '-A');
-    git(clone, '-c', 'user.email=o@o', '-c', 'user.name=o', 'commit', '-q', '-m', 'operator work');
-    git(clone, 'push', '-q', 'origin', BRANCH);
-    const fresh = git(clone, 'rev-parse', 'HEAD');
+    // Someone pushes from another checkout; nothing fetches in the workspace, and the agent commits on.
+    const fresh = operatorPushesFromClone('operator fix from another checkout');
     commitWork('b');
 
-    await expect(finish()).resolves.toBe(0);
-    expect(journal().at(-1)?.data?.repos).toEqual([expect.objectContaining({ remoteTip: fresh })]);
+    await expect(finish()).resolves.toBe(1);
+    expect(logs.join('\n')).toContain(`origin/${BRANCH} has 1 commit(s) this workspace lacks: ${fresh.slice(0, 7)} operator fix from another checkout.`);
+    expect(logs.join('\n')).toContain(`Merge origin/${BRANCH} into the workspace`);
+    expect(journal()).toEqual([]);
+    // The fetch made the tracking ref current, so a later settle can never read the stale one as a push.
     expect(git(env.workspace, 'rev-parse', `refs/remotes/origin/${BRANCH}`)).toBe(fresh);
     expect(fresh).not.toBe(stale);
-    const settled = await settleOperatorPush(ISSUE, env.workspace, { roots: async () => roots() });
-    expect(settled.kind).toBe('waiting');
+
+    git(env.workspace, '-c', 'user.email=a@a', '-c', 'user.name=a', 'merge', '-q', '--no-edit', `origin/${BRANCH}`);
+    await expect(finish()).resolves.toBe(0);
+    expect(journal().at(-1)?.data?.repos).toEqual([expect.objectContaining({ remoteTip: fresh })]);
+    expect((await settleOperatorPush(ISSUE, env.workspace, { roots: async () => roots() })).kind).toBe('waiting');
+  });
+
+  it('prints a push command that refuses to overwrite a commit pushed after pan done (review finding 5)', async () => {
+    commitWork('a');
+    git(env.workspace, 'push', '-q', 'origin', BRANCH);
+    commitWork('b');
+    await expect(finish()).resolves.toBe(0);
+    const command = logs.join('\n').match(/run (git -C \S+ push --force-with-lease=\S+ origin HEAD:\S+)/)?.[1];
+    expect(command).toBe(`git -C ${env.workspace} push --force-with-lease=${BRANCH}:${git(env.workspace, 'rev-parse', 'HEAD~1')} origin HEAD:${BRANCH}`);
+
+    const theirs = operatorPushesFromClone('pushed after pan done');
+    expect(() => execFileSync('sh', ['-c', command!], { cwd: env.workspace, stdio: 'pipe' })).toThrow(/stale info|rejected/);
+    expect(git(join(root, 'origin.git'), 'rev-parse', `refs/heads/${BRANCH}`)).toBe(theirs);
+  });
+
+  it('counts a curated project-memory change as work and never lists it as a file to leave out', async () => {
+    write(env.workspace, '.overdeck/memory/fact.md', 'v1\n');
+    write(env.workspace, '.pan/continues/PAN-1.xbrief.json', '{}\n');
+    git(env.workspace, 'add', '-f', '.overdeck/memory/fact.md', '.pan/continues/PAN-1.xbrief.json');
+    git(env.workspace, 'commit', '-q', '-m', 'chore: memory and plan');
+
+    await expect(finish()).resolves.toBe(0);
+    const [repo] = (journal().at(-1)?.data?.repos ?? []) as Array<{ planFiles: string[] }>;
+    expect(repo?.planFiles).toEqual(['.pan/continues/PAN-1.xbrief.json']);
   });
 
   it('refuses a HEAD that is not on the issue branch', async () => {

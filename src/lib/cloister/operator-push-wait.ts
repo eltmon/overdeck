@@ -17,6 +17,7 @@
  *
  * Like `operator-decision.ts`, a failed read returns null and never throws.
  */
+import { PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 
 export interface OperatorPushRepo {
@@ -33,6 +34,22 @@ export interface OperatorPushRepo {
   commits: { sha: string; subject: string }[];
   /** Tracked `.pan/` or `.overdeck/` files the operator's commit must leave out. */
   planFiles: string[];
+}
+
+/**
+ * The pathspecs that hold the issue's work: everything outside `.pan/` and `.overdeck/`, and the
+ * curated project memory under `.overdeck/memory/`, which is committed work product (PAN-3957 D17).
+ * Git cannot re-include a path under an excluded one, so the memory is a second pathspec list.
+ */
+export const WORK_PATHSPECS: readonly (readonly string[])[] = [['.', ':(exclude).pan', ':(exclude).overdeck'], [PROJECT_MEMORY_PATH]];
+
+/**
+ * The command that pushes one repository's issue branch. `--force-with-lease` on the tip `pan done`
+ * saw (empty when origin had no branch) lets a squash replace the item commits, but refuses when
+ * someone pushed to the branch since, so their commits are never overwritten.
+ */
+export function operatorPushCommand(repo: Pick<OperatorPushRepo, 'dir' | 'branch' | 'remoteTip'>): string {
+  return `git -C ${repo.dir} push --force-with-lease=${repo.branch}:${repo.remoteTip ?? ''} origin HEAD:${repo.branch}`;
 }
 
 export interface OperatorPushWait {
@@ -127,7 +144,7 @@ export function operatorPushFix(issueId: string, wait: OperatorPushWait): string
     return 'Every item is closed with evidence and there is nothing to push. Read the results in pan task show, then close the issue.';
   }
   const lines = wait.repos.map((repo) => `Ready, waiting for your push: ${repo.commitCount} commit(s) on ${repo.branch} in ${repo.dir}. `
-    + `Squash them if you want, then run git -C ${repo.dir} push --force origin HEAD:${repo.branch} and open the pull request. Overdeck links it and starts the review.`);
+    + `Squash them if you want, then run ${operatorPushCommand(repo)} and open the pull request. Overdeck links it and starts the review.`);
   const planFiles = [...new Set(wait.repos.flatMap((repo) => repo.planFiles))];
   if (planFiles.length > 0) lines.push(`Leave these Overdeck files out of your commit: ${planFiles.join(', ')}.`);
   return lines.join('\n');
