@@ -182,7 +182,7 @@ export function PipelineSection({
               {group.rows.map(({ entry, needsYou, status, rank, size, last }) => {
                 const { feature } = entry;
                 const cost = issueCosts[feature.issueId];
-                const tooltip = cost === undefined ? sublineFor(entry) : `${sublineFor(entry)} · spent ${formatCost(cost)}`;
+                const tooltip = cost === undefined ? sublineFor(entry, options) : `${sublineFor(entry, options)} · spent ${formatCost(cost)}`;
                 return (
                   <IssueRow
                     key={feature.issueId}

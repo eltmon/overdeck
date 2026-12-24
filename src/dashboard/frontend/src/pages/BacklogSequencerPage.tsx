@@ -126,7 +126,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const runningUnknown = entries.length === 0 && (!statesLoaded || scan === 'waiting');
   const laneOptions = { agentsPending };
   const lanes = groupPipelineEntries(entries, laneOptions);
-  const laneOf = laneByIssue(lanes);
+  const laneOf = laneByIssue(lanes, laneOptions);
   const backlog = useBacklogRows(sequence, {
     projectKey: projectParam, prefixes, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
   });

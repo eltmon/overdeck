@@ -57,6 +57,7 @@ describe('whyNotRunning', () => {
   });
 
   it('speaks of the lane for an issue in flight', () => {
+    expect(why([node('A-1')], [], { group: null, lane: 'unattended' })).toEqual(['It was started, but no agent is working on it. It still holds its code area.']);
     expect(why([node('A-1')], [], { group: null, lane: 'stalled' })).toEqual(['It was started, but no agent is working on it. It still holds its code area.']);
   });
 });
