@@ -118,6 +118,7 @@ export function installReadGate(
   locks: LockManagerLike | undefined = typeof navigator === 'undefined' ? undefined : navigator.locks,
 ): (() => void) | null {
   if (target.location.protocol !== 'http:') return null;
+  if (window.localStorage.getItem('measure:gate') === 'off') return null; // measurement branch only
   const innerFetch = target.fetch;
   const send: typeof fetch = (...args) => innerFetch.apply(target, args);
   const waiting: Read[] = [];

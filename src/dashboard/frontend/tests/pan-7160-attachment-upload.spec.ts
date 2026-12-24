@@ -46,7 +46,24 @@ test.afterAll(async () => {
 });
 
 test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // Measurement branch only: say what the page does when the cleanup hangs.
+  const late = <T,>(work: Promise<T>, ms: number) => Promise.race([work.then((value) => ({ value }), (error) => ({ error: String(error) })), new Promise<'HUNG'>((done) => setTimeout(() => done('HUNG'), ms))]);
+  const url = page.url();
+  const cdp = await page.context().newCDPSession(page);
+  const cleanup = page.unrouteAll({ behavior: 'ignoreErrors' });
+  if (await late(cleanup, 10_000) !== 'HUNG') return;
+  const facts: Record<string, unknown> = { urlBefore: url, urlNow: page.url() };
+  facts.evaluate = await late(page.evaluate(() => document.readyState), 3_000);
+  facts.rawEvaluate = await late(cdp.send('Runtime.evaluate', { expression: 'location.href + " " + document.readyState' }), 3_000);
+  facts.fetchDisable = await late(cdp.send('Fetch.disable'), 3_000);
+  facts.cache = await late(cdp.send('Network.setCacheDisabled', { cacheDisabled: false }), 3_000);
+  const paused = new Promise<unknown>((done) => cdp.once('Debugger.paused', (event) => done(event.callFrames.slice(0, 12).map((frame) => `${frame.functionName}@${frame.url.split('/').pop()}:${frame.location.lineNumber}:${frame.location.columnNumber}`))));
+  facts.debugger = await late(cdp.send('Debugger.enable'), 3_000);
+  void cdp.send('Debugger.pause').catch(() => {});
+  facts.stack = await late(paused, 3_000);
+  facts.cleanupAfterAll = await late(cleanup, 5_000);
+  console.log(`MEASURE-HUNG ${JSON.stringify(facts)}`);
+  throw new Error(`cleanup hung ${JSON.stringify(facts)}`);
 });
 
 interface Harness {
@@ -70,6 +87,7 @@ async function setUp(page: Page, theme: Theme = 'light'): Promise<Harness> {
     release: async () => { for (const route of held.splice(0)) await store(route); },
   };
 
+  if (process.env.MEASURE_GATE === 'off') await page.addInitScript(() => localStorage.setItem('measure:gate', 'off'));
   await page.addInitScript((value) => {
     localStorage.setItem('overdeck.ui.theme', value);
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
@@ -230,6 +248,7 @@ test('Home: a failed upload can be left out of the first message', async ({ page
   await expect.poll(() => harness.creates.length).toBe(1);
   expect(harness.creates[0]).toMatchObject({ message: 'start without it' });
   expect(harness.creates[0]).not.toHaveProperty('attachments');
+  if (process.env.MEASURE_SETTLE === 'yes') await page.waitForURL(`**/conv/${CONVERSATION.name}`, { waitUntil: 'domcontentloaded' });
 });
 
 /** Sends a 4 MB file through a slow network to the real server, so the browser reports real progress. */
