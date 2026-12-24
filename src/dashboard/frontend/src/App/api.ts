@@ -28,7 +28,7 @@ export interface TrackerStatus {
 
 interface ConversationMessageLocator {
   messageId: string;
-  messageIndex: number;
+  messageIndex?: number;
   sequence: number;
   byteOffset: number;
 }

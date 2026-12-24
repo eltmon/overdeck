@@ -46,6 +46,7 @@ import { parseCodexConversationMessages } from './codex-conversation-parser.js';
 import { parseKimiConversationMessages } from './kimi-conversation-parser.js';
 import { parseOhmypiConversationMessages } from './ohmypi-conversation-parser.js';
 import { parsePiConversationMessages } from './pi-conversation-parser.js';
+import { readCachedClaudeTranscript } from './conversation/claude-transcript-reader.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
 
@@ -85,7 +86,7 @@ type DashboardDbOperation =
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows';
 
-type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
+type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
 
 const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
@@ -96,7 +97,9 @@ const transcriptParsers: Record<TranscriptParserName, TranscriptParser> = {
   kimi: parseKimiConversationMessages,
   muse: parseMuseConversationMessages,
   'prime-agent': parsePrimeAgentConversationMessages,
+  // The whole transcript, for a shared session's history; every other view reads 'claude-window'.
   'claude-initial': sessionFile => parseEntireConversation(sessionFile, { flushPendingToolUse: false }),
+  'claude-window': readCachedClaudeTranscript,
 };
 
 interface DashboardDbRequest {

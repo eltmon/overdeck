@@ -615,8 +615,9 @@ door that does not exist; a real record read door would be a separate change.
 - `subscribeConversationMessages` resolves the conversation row with a `read`-lane point
   lookup (`getConversationByName`), then resolves transcript paths on the main thread and
   shares worker parse results across subscribers. The Claude initial transcript snapshot
-  goes through `sharedTranscriptParser('claude-initial')`: reused while the file's stat
-  signature is unchanged, with each subscriber getting its own copy of the mutable
+  goes through `sharedTranscriptParser('claude-window')`: reused while the file's stat
+  signature is unchanged (`'claude-initial'` parses the whole file and serves only a shared
+  session's full history), with each subscriber getting its own copy of the mutable
   parse-state containers (`parseStateFromSnapshot`), since the incremental parser mutates
   those containers in place and a shared copy would corrupt other subscribers. A missing
   session file (a freshly spawned conversation subscribing before its transcript exists)
@@ -696,8 +697,7 @@ door that does not exist; a real record read door would be a separate change.
       64 Mi characters (`OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS`, PAN-7155), so a viewer who
       reconnects while the file's device, inode, size and mtime are unchanged causes no read,
       and a very large conversation never evicts the ordinary snapshots. A result larger than
-      that budget is not kept. After an append, the next open still reads a Claude transcript
-      whole, in the parse lane. The reader cache
+      that budget is not kept. The reader cache
       keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
       `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
       `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
@@ -722,6 +722,25 @@ door that does not exist; a real record read door would be a separate change.
       retained characters it drops the oldest rows down to 12 Mi.
       `ParseResult.historyStartOffset` is the byte offset of the oldest record held; above
       0 the conversation is bounded and older history exists only on disk.
+    - **Claude transcripts (PAN-7155)** follow the same limits through
+      `services/conversation/claude-transcript-reader.ts`. A first read of a file over 64 MiB
+      parses only its last 64 MiB. A later read of the same file (same device and inode, and
+      the first and last 4 KiB of the parsed part unchanged) parses only the appended bytes;
+      anything else starts over. The parse lane, the HTTP message reads and the agent
+      conversation route all use it, each with its own cache. A Claude row's `sequence` is the
+      byte offset of its record, so a row has the same number in every read, and a search hit
+      (`conversation-message-resolver.ts`) parses only the line it points at. Older pages and
+      tool bodies come from disk, as for Codex; `ParseResult.historyFormat` selects the Claude
+      parser. Results are not cut to 65,536 characters. A tool call from before the window that
+      never finished, or finished late, stays in memory but takes no part in paging
+      (`rowsInWindow` in `window.ts`): the first window shows it only while it is open, and the
+      disk page that covers its record returns it.
+    - A Claude read that starts inside the file has partial totals (`parsedFromOffset` > 0). They
+      never replace the stored conversation totals, and `GET .../messages` returns the stored
+      ones. The cost shown in the dashboard comes from the cost ledger, which grows with the
+      file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
+      Effort, permission mode, a plan and compaction markers from before the part read are not
+      known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -741,11 +760,11 @@ door that does not exist; a real record read door would be a separate change.
       kind), applies all renames in one transaction, and records success for the life of
       the process; a pass that could not read the transcript runs again on the next list.
       Ids it cannot map are left alone.
-    - Every other consumer of a bounded Codex conversation sees only its in-memory rows:
+    - Every other consumer of a bounded conversation sees only its in-memory rows:
       title generation, retitle, title refinement and the admin title backfill read the
       newest rows; conversation diffs cover the in-memory rows only;
       `readFlywheelTranscript` reads the newest rows; the unwindowed agent body and
-      `?window=all` exports hold only the in-memory rows, with bounded results; and
+      Codex `?window=all` exports hold only the in-memory rows, with bounded results; and
       `listCodexSubagents` loses the `spawn_agent` match for calls outside the window and
       falls back to the thread's own metadata.
   - Wire projection (`services/conversation/wire-projection.ts`): on every windowed or
@@ -5112,8 +5131,11 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   `docs/CONVERSATION-BACKGROUND-TASKS.md`). The subagent poller's
   task-notification scan runs on the main thread, so it reads only the end of
   the transcript and keeps its position between viewers (PAN-7155). A main
-  thread busy past the RPC client's 5 s ping interval makes every client
-  reconnect, and each reconnect used to scan the whole transcript again.
+  thread busy past the RPC client's 5 s ping interval used to make every client
+  reconnect, and each reconnect scanned the whole transcript again. The browser
+  now keeps its socket for 20 s after it last heard from the server
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
