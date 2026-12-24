@@ -601,6 +601,8 @@ export interface RestartResult {
 export interface DashboardSpawnHandle {
   stop: () => Promise<void> | void;
   pid?: () => Promise<number | null>;
+  /** The transient systemd unit the server runs in, when it runs in one. */
+  unit?: string;
 }
 
 export interface DashboardRestartResult {

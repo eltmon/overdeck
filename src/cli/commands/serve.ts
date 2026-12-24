@@ -7,6 +7,7 @@ import { exitCli } from '../exit.js';
 import { dashboardCopyWorkingDirectory } from '../../lib/deploy/dashboard-copy.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { packageRoot } from '../../lib/paths.js';
+import { SERVER_MALLOC_ENV } from '../../lib/server-malloc-env.js';
 import { ensurePanCommandForLaunch } from '../pan-path-step.js';
 
 // Resolved by lib/paths, not from import.meta.url: the CLI loads this module
@@ -74,7 +75,7 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
   const server = spawn(process.execPath, [bundledServer], {
     stdio: 'inherit',
     cwd: copyWorkingDirectory() ?? undefined,
-    env: { ...process.env, PORT: String(port) },
+    env: { ...SERVER_MALLOC_ENV, ...process.env, PORT: String(port) },
   });
 
   server.on('error', async (err) => {

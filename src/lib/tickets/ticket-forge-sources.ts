@@ -73,7 +73,10 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
         if (dedupeKey) seen.add(dedupeKey);
         sources.push(
           slug
-            ? createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug })
+            ? {
+              ...createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug }),
+              ...(repo.ciNone ? { ciNone: true } : {}),
+            }
             : failedGitHubSource(projectKey, repo, slugError),
         );
       } else if (repo.forge === 'gitlab') {

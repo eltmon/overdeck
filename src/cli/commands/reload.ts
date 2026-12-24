@@ -48,6 +48,7 @@ import {
   resolveBundledServerPath,
   spawnDashboardDetached,
 } from './restart.js';
+import { findBuildLauncher, startWithBuildLauncher } from './build-launcher.js';
 
 /**
  * Repoint the global `pan` link and the cli-bin shim at the just-activated
@@ -426,6 +427,8 @@ async function runReload(
     }
     let deployment: DashboardDeployment | null = null;
     let activation: DashboardDeploymentActivation | null = null;
+    // PAN-7253: this process is the old version; the new one knows how its server starts.
+    let buildLauncher: string | null = null;
     const previousBundle = readActiveDashboardBundle();
     if (!options.skipBuild) {
       try {
@@ -469,6 +472,10 @@ async function runReload(
         // deployment that dies on ERR_MODULE_NOT_FOUND at boot (PAN-3264).
         const serverBootFailure = dashboardServerBootFailure(deployment.serverPath);
         if (serverBootFailure) throw new Error(serverBootFailure);
+        buildLauncher = await findBuildLauncher(deployment.serverPath);
+        console.log(chalk.dim(buildLauncher
+          ? '  The new build starts its server itself.'
+          : '  The new build has no launcher that runs; this version of pan starts its server.'));
         await writeActiveDashboardBundle({
           repoRoot,
           deployRoot: deployment.deployRoot,
@@ -596,11 +603,9 @@ async function runReload(
       // This durable entry must land before restartDashboard sends SIGTERM. If
       // persistence fails, abort while the old dashboard is still running.
       await recordReloadStatus(startedAt, false, undefined, 'stopping');
-      restartResult = await restartDashboard(config, () => spawnDashboardDetached(config, {
-        bootGates,
-        serverPath: deployment?.serverPath,
-        repoRoot,
-      }), {
+      restartResult = await restartDashboard(config, () => buildLauncher && deployment
+        ? startWithBuildLauncher(buildLauncher, { serverPath: deployment.serverPath, repoRoot, bootGates })
+        : spawnDashboardDetached(config, { bootGates, serverPath: deployment?.serverPath, repoRoot }), {
         healthTimeoutMs,
         expectedIdentity: { repoRoot, mode: 'primary' },
       });

@@ -10,6 +10,7 @@ import { devUiProbeHost, resolveDevUiHost } from '../../lib/dev-ui-host.js';
 import { writeDevSupervisorMarker, clearDevSupervisorMarker } from '../../lib/dev-supervisor.js';
 import { getInternalToken } from '../../lib/internal-token.js';
 import { packageRoot } from '../../lib/paths.js';
+import { SERVER_MALLOC_ENV } from '../../lib/server-malloc-env.js';
 
 // Resolved by lib/paths, not from import.meta.url: the CLI loads this module
 // lazily as a dist/ chunk (PAN-4195), so a relative walk is location-dependent.
@@ -383,6 +384,7 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
       detached: false,
       stdio: 'pipe',
       env: {
+        ...SERVER_MALLOC_ENV,
         ...process.env,
         API_PORT: String(config.dashboardApiPort),
         // PAN-6231: a development API trusts the dev UI origin on this port.
