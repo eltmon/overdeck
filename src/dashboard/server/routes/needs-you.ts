@@ -73,6 +73,12 @@ export function listEntry({ key, kind, title, ask, issueId, projectKey, since, t
   return { key, kind, title, ask, issueId, projectKey, since, target, ...(subjects ? { waiting: subjects.map((subject) => subject.agentId) } : {}) };
 }
 
+/** A list that cannot be built must not hide who waits: the answer then has none. */
+function noList(error: unknown): undefined {
+  console.error('[needs-you] the list could not be built:', error instanceof Error ? error.message : String(error));
+  return undefined;
+}
+
 export interface LocalNeedsYouPermissionRequest {
   requestId: string;
   toolName: string;
@@ -91,7 +97,7 @@ export async function localNeedsYou(
 ): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[]; issuesPending?: string[]; issuesFailed?: string[]; items?: NeedsYouEntry[]; itemsMissing?: string[] }> {
   // Read before the snapshot: a project that is known here has its states in the snapshot.
   const gaps = deps.issueStateGaps?.() ?? NO_ISSUE_STATE_GAPS;
-  const [feed, snapshot, list] = await Promise.all([deps.build(), deps.snapshot(), deps.list?.()]);
+  const [feed, snapshot, list] = await Promise.all([deps.build(), deps.snapshot(), deps.list?.().catch(noList)]);
 
   const requestsByAgent = new Map<string, LocalNeedsYouPermissionRequest[]>();
   const issueIdByAgent = new Map<string, string>();
@@ -238,8 +244,9 @@ const needsYouFeedsRoute = HttpRouter.add(
     const caller = needsYouCaller(request);
     const body = yield* Effect.promise(async () => {
       if (params.get('list') !== '1') return needsYouFeedsFor(await readNeedsYouFeeds(wanted), caller);
-      const { feeds, items, missing } = await readNeedsYouList(needsYouReader(caller), wanted);
-      return { ...needsYouFeedsFor(feeds, caller), ...(missing.length === 0 ? { list: items } : {}) };
+      const answer = await readNeedsYouList(needsYouReader(caller), wanted).catch(noList);
+      if (!answer) return needsYouFeedsFor(await readNeedsYouFeeds(wanted), caller);
+      return { ...needsYouFeedsFor(answer.feeds, caller), ...(answer.missing.length === 0 ? { list: answer.items } : {}) };
     });
     return HttpServerResponse.setHeader(jsonResponse(body), 'Cache-Control', 'no-store');
   }),

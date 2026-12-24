@@ -195,6 +195,13 @@ describe('simpleNeedsYouCards', () => {
     expect(sections.readyToStart).toEqual([startWork]);
   });
 
+  it('keeps the text of a budget hold on an issue whose plan is ready (PAN-7283)', () => {
+    const planned = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const hold = item({ key: 'decision:budget-hold:1', kind: 'decision', issueId: 'PAN-1', title: 'PAN-1 paused by its run budget', decision: { id: 'budget-hold:1' } as never });
+    expect(simpleNeedsYouCards([hold], new Map([['pan-1', planned]]))[0]).toMatchObject({ card: 'item', title: 'PAN-1 paused by its run budget' });
+    expect(coveredIssueIds([hold])).toEqual(new Set(['PAN-1']));
+  });
+
   it("does not cover an agent question's issue, whoever asked and also once it is answered (PAN-7201)", () => {
     const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
     const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];

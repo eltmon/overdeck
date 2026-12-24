@@ -6,6 +6,7 @@
  */
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
+import type { ConnectorAccessRequestRow, ConnectorNoticeRow } from '@overdeck/contracts';
 import type { ConnectPlatformId } from './connectMessage';
 
 export const BOTS_CONNECTORS_QUERY_KEY = ['anywhere-connectors'] as const;
@@ -54,7 +55,7 @@ export interface ConnectorRequestRow {
 }
 
 /** PAN-5686: one row of `GET /api/connectors/access-requests`; `code` is the SAS the bot shows. */
-export type { ConnectorAccessRequestRow, ConnectorNoticeRow } from '@overdeck/contracts';
+export type { ConnectorAccessRequestRow, ConnectorNoticeRow };
 
 /** Decision 11: "Read" + optional "Tell" / "Operate" / "Approve", joined by " + ". */
 export function connectorAccessLabel(scopes: readonly string[]): string {

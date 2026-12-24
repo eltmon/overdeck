@@ -11,6 +11,7 @@ import type {
   AgentSnapshot,
   BackendPane,
   DerivedIssueState,
+  ChannelPermissionRequestSnapshot,
   DashboardSnapshot,
   DomainEvent,
   FeedRow,

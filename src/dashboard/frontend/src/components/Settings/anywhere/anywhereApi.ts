@@ -7,6 +7,7 @@
  * Every fetcher returns `{ status, body }` so a caller can branch on 403 (a
  * paired device's session cannot create pairing links or add addresses).
  */
+import type { McpSignInApproval } from '@overdeck/contracts';
 import type { EnvironmentDescriptor } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
@@ -106,7 +107,7 @@ export function isMcpOAuthLevel(value: unknown): value is McpOAuthLevel {
 }
 
 /** Mirrors `PendingApprovalView` in src/lib/mcp/oauth-service.ts. */
-export type { McpSignInApproval } from '@overdeck/contracts';
+export type { McpSignInApproval };
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
 export interface McpSignIn {

@@ -286,7 +286,8 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
     });
   }
 
-  const rowTaken = new Set<string>();
+  // One item offers what the row offers: who waits, else the first decision.
+  const rowTaken = new Set(sources.subjects.flatMap((subject) => subject.issueId?.toUpperCase() ?? []));
   for (const decision of decisions) {
     const key = `decision:${decision.id}`;
     if (items.has(key)) continue;

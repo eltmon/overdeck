@@ -35,6 +35,7 @@ import {
   type GitHubAppGap,
   type HarnessAutoUpdateSnapshot,
   namedQuestionIds,
+  nearLimitWindows,
   type NeedsYouDecisionFeeds,
   type NeedsYouListItem,
   type NeedsYouProjects,
@@ -52,7 +53,7 @@ import { getEventStore } from '../event-store.js';
 import { readAgentWaitFacts } from './agent-snapshots-access.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { bumpNeedsYouRevision, type NeedsYouFeedName, type NeedsYouFeeds, readNeedsYouFeeds } from './needs-you-state.js';
-import { pageStatusSources } from './page-status.js';
+import { diskAlertChangeKey } from './page-status.js';
 import { createWatchedReads, type WatchedSource } from './watched-reads.js';
 
 export interface NeedsYouInputs {
@@ -117,11 +118,21 @@ const inputSources: Record<NeedsYouInputName, WatchedSource> = {
       return tick ? flywheelNeedsYouRows(tick) : [];
     },
   },
-  diskAlert: pageStatusSources.diskAlert,
-  harnessAutoUpdate: pageStatusSources.harnessAutoUpdate,
+  diskAlert: {
+    everyMs: 10_000,
+    changeKey: (data: DiskAlertSnapshot) => diskAlertChangeKey(data),
+    read: async (): Promise<DiskAlertSnapshot> => (await import('./disk-alert-service.js')).getDiskAlertSnapshot(),
+  },
+  harnessAutoUpdate: {
+    everyMs: 60_000,
+    read: async (): Promise<HarnessAutoUpdateSnapshot> => (await import('./harness-auto-update-service.js')).getHarnessAutoUpdateSnapshot(),
+  },
   githubApp: { everyMs: 60_000, read: async (): Promise<GitHubAppGap> => (await import('./github-app-check-service.js')).gitHubAppCheckSnapshot() },
   planUsage: {
     everyMs: 60_000,
+    // The percentages move on every refresh; the list shows only windows near their limit.
+    changeKey: ({ snapshot, warnPercent }: NeedsYouInputs['planUsage']) =>
+      nearLimitWindows(snapshot, warnPercent).map(({ id, window }) => [id, Math.round(window.usedPercent)]),
     read: async (): Promise<NeedsYouInputs['planUsage']> => {
       const [{ getPlanUsageSnapshot }, { readPlanUsageConfig }] = await Promise.all([
         import('./plan-usage-service.js'),
@@ -256,9 +267,9 @@ function registeredProjects(): NeedsYouProjects {
 
 const list = createNeedsYouList({
   sources: inputSources,
-  readFeeds: readNeedsYouFeeds,
-  changed: bumpNeedsYouRevision,
-  titleOf: cachedIssueTitle,
+  readFeeds: (wanted) => readNeedsYouFeeds(wanted),
+  changed: () => bumpNeedsYouRevision(),
+  titleOf: (issueId) => cachedIssueTitle(issueId),
   projects: registeredProjects,
 });
 

@@ -58,6 +58,11 @@ describe('buildNeedsYouList: the Activity rows that need a person', () => {
     expect(items[0]!.row?.retry).toBe('agent-start');
   });
 
+  it('offers what the row offers on one item only', () => {
+    const items = list({ subjects: [asks('a', 'PAN-1')], decisions: [decision('budget-hold:1', { issueId: 'PAN-1' })], feedRows: [issueRow('PAN-1')] });
+    expect(items.map((item) => [item.key, item.row !== undefined])).toEqual([['issue:PAN-1', true], ['decision:budget-hold:1', false]]);
+  });
+
   it.each([
     ["a linked machine's decision", decision('@env/a', { issueId: 'PAN-1', remote: true })],
     ['a question asked in passing', decision('q-1', { agentQuestion: { id: 'q-1', askerKind: 'agent', issueId: 'PAN-1', title: 'Restart?', context: 'c' } as AgentQuestion })],
