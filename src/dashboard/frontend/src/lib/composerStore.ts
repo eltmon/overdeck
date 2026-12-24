@@ -31,35 +31,15 @@ import {
   sendFailureDetails,
   type SendFailureDetails,
 } from './composerSend';
-import { attachmentEndpoint } from './attachmentEndpoint';
 import { reconcileComposerEchoes, type SendIdentity } from './composerEchoes';
 import { enqueueConversationSend, resetConversationSendQueues } from './composerSendQueue';
 import { create } from 'zustand';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
-import {
-  ATTACHMENT_ACCEPT,
-  classifyAttachmentKind,
-  inferAttachmentMime,
-  type AttachmentKind,
-} from './attachmentTypes';
+import { ATTACHMENT_ACCEPT, classifyAttachmentKind } from './attachmentTypes';
+import { cancelUpload, deleteUpload, enqueueUploads, resetUploads, type PendingAttachment } from './composerUploads';
 
 export type { FailedMessage } from '../components/chat/chat-types';
-
-export interface PendingAttachment {
-  id: string;
-  /**
-   * The conversation this attachment was pasted/dropped/selected into. Stamped at
-   * enqueue time so async upload callbacks attribute the result to the right
-   * conversation even if the user has since switched away.
-   */
-  conversationName: string;
-  kind: AttachmentKind;
-  file: File;
-  /** Object URL for image previews; `null` for non-image file attachments. */
-  previewUrl: string | null;
-  serverPath: string | null;
-  error: string | null;
-}
+export type { PendingAttachment } from './composerUploads';
 
 // ─── Per-conversation slice ────────────────────────────────────────────────────
 
@@ -199,108 +179,9 @@ export async function runCancellableSend<T>(
   }
 }
 
-// ─── Attachment API + upload pump (module-level, survives component unmount) ────
-
-async function uploadConversationAttachment(conversationName: string, file: File, kind: AttachmentKind): Promise<string> {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('filename', file.name);
-  formData.append('mimeType', kind === 'image' && file.type ? file.type : inferAttachmentMime(file));
-
-  const res = await fetch(
-    `${attachmentEndpoint(conversationName)}/upload-image`,
-    { method: 'POST', body: formData },
-  );
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Failed to upload attachment (${res.status})${body ? `: ${body}` : ''}`);
-  }
-  let payload: unknown;
-  try {
-    payload = await res.json();
-  } catch {
-    throw new Error('Attachment upload response was not valid JSON');
-  }
-  if (
-    !payload ||
-    typeof payload !== 'object' ||
-    !('path' in payload) ||
-    typeof payload.path !== 'string' ||
-    payload.path.length === 0
-  ) {
-    throw new Error('Attachment upload response did not include a path');
-  }
-  return payload.path;
-}
-
-async function deleteConversationAttachment(conversationName: string, path: string): Promise<void> {
-  const res = await fetch(
-    `${attachmentEndpoint(conversationName)}/delete-image`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
-    },
-  );
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Failed to delete attachment (${res.status})${body ? `: ${body}` : ''}`);
-  }
-}
-
 export function revokePreviewUrl(previewUrl: string | null): void {
   if (previewUrl && typeof URL.revokeObjectURL === 'function') {
     URL.revokeObjectURL(previewUrl);
-  }
-}
-
-function deleteOrphanUpload(conversationName: string, path: string): void {
-  void deleteConversationAttachment(conversationName, path).catch((err: unknown) => {
-    console.error('[composerStore] Failed to delete attachment:', err);
-  });
-}
-
-const MAX_CONCURRENT_UPLOADS = 3;
-let activeUploads = 0;
-const uploadQueue: PendingAttachment[] = [];
-/** Ids of attachments removed while their upload was still in flight — their server
- *  upload must be deleted as an orphan once it completes. */
-const removedAttachmentIds = new Set<string>();
-
-function pumpUploads(): void {
-  while (activeUploads < MAX_CONCURRENT_UPLOADS && uploadQueue.length > 0) {
-    const attachment = uploadQueue.shift()!;
-    activeUploads++;
-    void uploadConversationAttachment(attachment.conversationName, attachment.file, attachment.kind).then(
-      (serverPath) => {
-        activeUploads--;
-        try {
-          if (removedAttachmentIds.has(attachment.id)) {
-            removedAttachmentIds.delete(attachment.id);
-            deleteOrphanUpload(attachment.conversationName, serverPath);
-          } else {
-            useComposerStore
-              .getState()
-              .updateAttachment(attachment.conversationName, attachment.id, { serverPath, error: null });
-          }
-        } finally {
-          pumpUploads();
-        }
-      },
-      (err: unknown) => {
-        activeUploads--;
-        try {
-          if (removedAttachmentIds.has(attachment.id)) {
-            removedAttachmentIds.delete(attachment.id);
-            return;
-          }
-          const message = err instanceof Error ? err.message : 'Failed to upload attachment';
-          useComposerStore.getState().updateAttachment(attachment.conversationName, attachment.id, { error: message });
-        } finally {
-          pumpUploads();
-        }
-      },
-    );
   }
 }
 
@@ -509,8 +390,8 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
         attachments: [...s.attachments, ...accepted],
       })),
     }));
-    uploadQueue.push(...accepted);
-    pumpUploads();
+    enqueueUploads(accepted, (attachment, patch) =>
+      get().updateAttachment(attachment.conversationName, attachment.id, patch));
     return { rejected };
   },
 
@@ -529,14 +410,10 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       revokePreviewUrl(attachment.previewUrl);
       if (attachment.serverPath) {
         // Upload finished — delete the server copy directly.
-        deleteOrphanUpload(conversationName, attachment.serverPath);
+        deleteUpload(conversationName, attachment.serverPath);
       } else {
-        // Still uploading or queued. If it's still in the queue we can drop it
-        // outright; if it's already in flight, mark it so the pump deletes the
-        // orphan when the upload completes.
-        const queueIdx = uploadQueue.findIndex((queued) => queued.id === id);
-        if (queueIdx >= 0) uploadQueue.splice(queueIdx, 1);
-        else removedAttachmentIds.add(id);
+        // Still uploading or queued.
+        cancelUpload(id);
       }
     }
     set((state) => ({
@@ -982,9 +859,7 @@ export function getAttachmentAccept(): string {
  * store is a process singleton, so without this state bleeds across tests.
  */
 export function resetComposerStore(): void {
-  uploadQueue.length = 0;
-  activeUploads = 0;
-  removedAttachmentIds.clear();
+  resetUploads();
   releasingConversations.clear();
   cancelledSendIds.clear();
   restoreTargets.clear();
