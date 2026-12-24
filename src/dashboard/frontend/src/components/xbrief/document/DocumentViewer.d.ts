@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 /** Another file, opened in the viewer with Open file: its name and the document it held. */
 export interface PlanCopy {
@@ -26,6 +26,8 @@ export function DocumentViewer(props: {
   statuses?: Record<string, string>;
   /** The longest chain of open items, by ID. Shown on the Readiness page. */
   criticalPath?: string[];
+  /** Formats narratives, summaries, rationales and references. Without it, a document stays inert text. */
+  rich?: { text(value: string): ReactNode; link(uri: string, label: string): ReactNode };
   /** The page the viewer opens on. Default: the first work item. */
   initialPage?: 'item' | 'plan' | 'map' | 'readiness';
   /**

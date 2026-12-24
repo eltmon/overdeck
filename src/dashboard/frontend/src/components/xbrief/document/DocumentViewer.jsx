@@ -60,6 +60,7 @@ export function DocumentViewer({
   modeLabel,
   statuses,
   criticalPath,
+  rich,
   initialPage = 'item',
   follow = false,
   keepsDraft = false,
@@ -97,6 +98,8 @@ export function DocumentViewer({
     const children = kids(t).map((c) => ({ status: stateOf(c) === 'in_progress' ? 'running' : stateOf(c) }));
     return rollup({ items: children }) || 'auto';
   };
+  // The host formats text. Without it, a document stays plain text.
+  const prose = (v) => (rich ? <div className="rich">{rich.text(txt(v) ?? '')}</div> : <p>{txt(v)}</p>);
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
@@ -409,7 +412,7 @@ export function DocumentViewer({
               {human(k)}
               {pen(k, [[['plan', 'narratives'], [k]]])}
             </h2>
-            <p>{txt(v)}</p>
+            {prose(v)}
           </section>
         ))}
         {pen('plan narratives', [[['plan', 'narratives']]], 'Manage narratives')}
@@ -423,7 +426,12 @@ export function DocumentViewer({
           >
             {[...list(p.references), ...list(p.uris)].map((r, i) => (
               <div key={i}>
-                <strong>{txt(r.label || r.title || r.type)}</strong> {txt(r.uri || r)}
+                <strong>
+                  {rich && r.uri
+                    ? rich.link(txt(r.uri), txt(r.label || r.title || r.uri))
+                    : txt(r.label || r.title || r.type)}
+                </strong>{' '}
+                {txt(r.uri || r)}
                 {typeof r === 'object' && (
                   <details>
                     <summary>Reference details</summary>
@@ -544,7 +552,7 @@ export function DocumentViewer({
           <GitBranch />
           Work details & dependencies ({prev.length + next.length})<ArrowDown />
         </button>
-        {t.summary && <p>{txt(t.summary)}</p>}
+        {t.summary && prose(t.summary)}
         {Object.entries(act).map(([k, v]) => (
           <section className="action" key={k}>
             <h2>
@@ -561,7 +569,7 @@ export function DocumentViewer({
                 </button>
               )}
             </h2>
-            <p>{txt(v)}</p>
+            {prose(v)}
           </section>
         ))}
         {!Object.keys(act).length &&
@@ -996,7 +1004,7 @@ export function DocumentViewer({
                               {txt(v?.summary ?? v)}
                               {pen('decision ' + (i + 1), [[['plan', 'autoDecisions', String(i)]]])}
                             </h2>
-                            <p>{txt(v?.rationale)}</p>
+                            {prose(v?.rationale)}
                             {v &&
                               typeof v === 'object' &&
                               Object.keys(v).some((k) => !['summary', 'rationale'].includes(k)) && (

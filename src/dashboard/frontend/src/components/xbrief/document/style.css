@@ -503,6 +503,57 @@ p {
   font-size: 15px;
   margin: 9px 0 14px;
 }
+a {
+  color: var(--x-accent);
+  text-underline-offset: 3px;
+}
+.rich {
+  margin: 9px 0 14px;
+  color: var(--x-body, #334c5e);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.rich p {
+  margin: 0 0 10px;
+  white-space: normal;
+}
+.rich ul,
+.rich ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.rich blockquote {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--x-line);
+}
+.rich :is(h1, h2, h3, h4) {
+  display: block;
+  margin: 16px 0 6px;
+  color: var(--x-ink);
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.rich code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--x-chip, #edf1f4);
+  color: inherit;
+  font-weight: 450;
+}
+.rich pre {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  background: var(--x-pale);
+}
+.rich pre code {
+  padding: 0;
+  background: none;
+}
+.rich table {
+  margin: 0 0 10px;
+}
 .action {
   margin-top: 28px;
 }
