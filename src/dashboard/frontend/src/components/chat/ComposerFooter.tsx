@@ -45,6 +45,8 @@ import { useComposerRestoreTarget } from './useComposerRestoreTarget';
 import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
 import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
+import { ComposerUploadNotice } from './ComposerUploadNotice';
+import { cancelUploadWait, keepUnsentText, uploadsBeforeSend } from './uploadsBeforeSend';
 import { useComposerAttachments } from './useComposerAttachments';
 import { usePendingComposerCommand } from './usePendingComposerCommand';
 import { isPortableComposerCommand } from '../../lib/composerCommandText';
@@ -67,6 +69,8 @@ import type { SubagentRoutingNotice } from '../../lib/subagentRouting';
 import {
   useComposerStore,
   useConversationSending,
+  useWaitingForUploads,
+  getComposerRestoreTarget,
   getConversationAttachments,
   sendConversationMessage,
   sendFailureDetails,
@@ -196,7 +200,9 @@ function ComposerFooterInput({
   // carries; Claude Code steers with send-now keys on both routes.
   const steerKind = getHarnessBehavior(harness).steerKind;
   const showDeliverySelector = steerKind === 'send-now-keys' || (steerKind === 'control-channel' && !agentId);
-  const isDisabled = !conversation.sessionAlive || sending;
+  // PAN-7160: Send was pressed and waits for uploads; the text stays here, locked.
+  const waitingForUploads = useWaitingForUploads(conversation.name);
+  const isDisabled = !conversation.sessionAlive || sending || waitingForUploads;
   // PAN-5852: a rewind of this conversation is in flight.
   const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
   // The phone app (PAN-4837): no model picker (admin reads) and no voice input (its own session mint).
@@ -220,10 +226,13 @@ function ComposerFooterInput({
   } = useComposerAttachments({
     storeKey: conversation.name,
     model,
-    pasteBlocked: sending,
-    dropBlocked: sending || !conversation.sessionAlive,
+    pasteBlocked: sending || waitingForUploads,
+    dropBlocked: isDisabled,
     editorRef,
   });
+
+  // A failed attachment is not something to send; one that still uploads is.
+  const nothingToSend = isEmpty && !pendingAttachments.some((attachment) => !attachment.error) && citationCount === 0 && chipCount === 0;
 
   // Existing sessions are model-locked. This handler is only reachable while
   // composing before a session exists, so it updates local draft defaults only.
@@ -311,7 +320,7 @@ function ComposerFooterInput({
       return;
     }
     // PAN-6057 D-16: Compact chosen on an idle large conversation — /compact first, then this message.
-    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0 && getContextChips(conversation.name).length === 0) {
+    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && getConversationAttachments(conversation.name).length === 0 && getContextChips(conversation.name).length === 0) {
       const failure = await compactAndSend(messageText);
       if (failure) { toast.error(`Compact and send failed: ${failure}`); return; }
       editor.update(() => { $getRoot().clear(); });
@@ -359,23 +368,30 @@ function ComposerFooterInput({
 
     const submitConversationName = conversation.name;
 
-    // Re-read pending attachments before any async work — if uploads are still in
-    // progress we must return early without switching model or sending. Read
-    // this conversation's slice from the store (synchronous, unmount-proof).
-    const currentPendingAttachments = getConversationAttachments(submitConversationName);
-    const uploadingAttachments = currentPendingAttachments.filter((attachment) => !attachment.serverPath && !attachment.error);
-    if (uploadingAttachments.length > 0) {
-      toast.error('Please wait for uploads to finish');
-      return;
+    const isPortableCommand = isPortableComposerCommand(messageText);
+    // PAN-7160: a prompt waits for its uploads; a /pan command never carries attachments.
+    // With every upload finished there is no await: a plain send stays synchronous (PAN-5184).
+    if (!isPortableCommand && getConversationAttachments(submitConversationName).some((attachment) => !attachment.serverPath)) {
+      if (directMessageText !== undefined) keepUnsentText(submitConversationName, messageText);
+      if ((await uploadsBeforeSend(submitConversationName)) === 'blocked') return;
+      if (useConversationRewindStore.getState().rewinding[submitConversationName]) return;
+      // Typing was locked, but voice text can still have joined the message.
+      if (directMessageText === undefined && submitConversationName === currentConversationNameRef.current) {
+        editorRef.current?.read(() => { messageText = $getRoot().getTextContent().trim(); });
+      }
     }
-
-    const failedAttachments = currentPendingAttachments.filter((attachment) => attachment.error);
-    if (failedAttachments.length > 0) {
-      toast.error('Remove failed uploads before sending');
-      return;
-    }
-
-    const uploadedAttachments = currentPendingAttachments.filter((attachment) => attachment.serverPath);
+    const uploadedAttachments = getConversationAttachments(submitConversationName).filter((attachment) => attachment.serverPath);
+    // After a wait this pane may show another conversation, or be gone.
+    const clearSentText = () => {
+      const mounted = submitConversationName === currentConversationNameRef.current ? editorRef.current : null;
+      if (mounted) {
+        mounted.update(() => { $getRoot().clear(); });
+        setText('');
+        return;
+      }
+      clearDraft(submitConversationName);
+      getComposerRestoreTarget(submitConversationName)?.setText('');
+    };
     // PAN-4642 D5: slash text (commands) never carries citations; they stay pending.
     const citations = messageText.startsWith('/') ? [] : getConversationCitations(submitConversationName);
     // PAN-6041: context chips follow the citation rule: slash text never carries them.
@@ -391,7 +407,6 @@ function ComposerFooterInput({
       toast.error(chipMessageTooLongText(composedMessage.length));
       return;
     }
-    const isPortableCommand = isPortableComposerCommand(messageText);
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
@@ -402,10 +417,7 @@ function ComposerFooterInput({
         await scheduleMessage(submissionMessage);
         if (!isPortableCommand) consumeAttachmentsForConversation(submitConversationName);
         if (!isPortableCommand && chips.length > 0) void deliverContextChips(submitConversationName);
-        if (submitConversationName === currentConversationNameRef.current) {
-          editor.update(() => { $getRoot().clear(); });
-          setText('');
-        }
+        clearSentText();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to queue the message');
       } finally {
@@ -426,13 +438,6 @@ function ComposerFooterInput({
     // an EXPLICIT picker action only. Do NOT re-enable a submit-time switch without
     // (a) the picker reflecting the agent's true model and (b) an explicit confirm.
 
-    // Abort if conversation switched during the async model switch. Leave the
-    // pending attachments in their owning conversation (they persist now) so they
-    // survive for a retry when the user returns — do not revoke or delete.
-    if (submitConversationName !== currentConversationNameRef.current) {
-      return;
-    }
-
     // PAN-4642 D6: the composed text now carries the citations into whichever
     // store takes it (bubble, hold, offline hold, or outbox), so the chips go.
     if (citations.length > 0) consumeCitations(submitConversationName);
@@ -452,10 +457,7 @@ function ComposerFooterInput({
         deliverAs: sendDeliverAs,
       });
       consumeAttachmentsForConversation(submitConversationName);
-      editor.update(() => {
-        $getRoot().clear();
-      });
-      setText('');
+      clearSentText();
       return;
     }
 
@@ -469,9 +471,8 @@ function ComposerFooterInput({
       onSend?.(composedMessage, clientMessageId);
       consumeAttachmentsForConversation(submitConversationName);
       clearDraft(submitConversationName);
-      editor.update(() => { $getRoot().clear(); });
-      setText('');
-      editor.focus();
+      clearSentText();
+      if (submitConversationName === currentConversationNameRef.current) editorRef.current?.focus();
       void enqueueConversationSend(submitConversationName, () => deliverQueuedPrompt({
         conversationName: submitConversationName,
         message: composedMessage,
@@ -534,7 +535,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel, pendingAttachments.length]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
   // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
   usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 
@@ -664,6 +665,16 @@ function ComposerFooterInput({
           onRemove={removePendingAttachment}
           onRetry={retryPendingAttachment}
         />
+        <ComposerUploadNotice
+          attachments={pendingAttachments}
+          waiting={waitingForUploads}
+          canSendWithout={!nothingToSend}
+          onCancelWait={() => cancelUploadWait(conversation.name)}
+          onSendWithout={() => {
+            for (const attachment of pendingAttachments) if (attachment.error) removePendingAttachment(attachment.id);
+            void handleSubmit();
+          }}
+        />
 
         {subagentNotice && (
           <div
@@ -685,7 +696,7 @@ function ComposerFooterInput({
                 <button
                   type="button"
                   onClick={() => void handleSubmit()}
-                  disabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0 && chipCount === 0) || isDisabled}
+                  disabled={nothingToSend || isDisabled}
                   title="Switches Claude Code back to the main agent, then sends your draft"
                 >
                   Send to main
@@ -702,6 +713,7 @@ function ComposerFooterInput({
           skillContext={skillContextForConversation(conversation)}
           fileRootId={fileRootId}
           disabled={isDisabled}
+          locked={waitingForUploads}
           onCommandKeyDown={handleCommandKey}
           editorRef={editorRef}
           onChange={setText}
@@ -734,8 +746,8 @@ function ComposerFooterInput({
           isVoiceWidgetOpen={isVoiceWidgetOpen}
           setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
           voiceState={voiceState}
-          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0 && chipCount === 0) || isDisabled || rewinding}
-          sendTitle={rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
+          sendDisabled={nothingToSend || isDisabled || rewinding}
+          sendTitle={waitingForUploads ? 'Waiting for the upload to finish' : rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
           onSend={() => void handleSubmit()}
         />
         <input
@@ -753,7 +765,8 @@ function ComposerFooterInput({
           <VoiceWidget
             conversation={conversation}
             onInsert={insertVoiceText}
-            onSendDirect={(voiceText) => void handleSubmit(voiceText)}
+            // During a wait the spoken text joins the message that waits.
+            onSendDirect={(voiceText) => waitingForUploads ? insertVoiceText(voiceText) : void handleSubmit(voiceText)}
             onStateChange={setVoiceState}
             autoStartToken={voiceAutoStartToken}
           />

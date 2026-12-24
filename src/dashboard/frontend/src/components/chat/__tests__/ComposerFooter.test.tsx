@@ -1087,7 +1087,7 @@ describe('ComposerFooter attachments', () => {
     });
   });
 
-  it('blocks send while image uploads are still in progress', async () => {
+  it('waits with the send while image uploads are still in progress', async () => {
     const fetchMock = vi.mocked(fetch);
     let uploadSignal: AbortSignal | null | undefined;
     fetchMock.mockImplementation((input, init) => {
@@ -1128,13 +1128,15 @@ describe('ComposerFooter attachments', () => {
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));
 
-    expect(mockToastError).toHaveBeenCalledWith('Please wait for uploads to finish');
+    expect(screen.getByText('Waiting for 1 upload, then sending')).toBeInTheDocument();
+    expect(mockToastError).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/conversations/test-conv/message',
       expect.anything(),
     );
     expect(onSend).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel sending' }));
     expect(uploadSignal?.aborted).toBe(false);
     fireEvent.click(screen.getByTitle('Remove slow.png'));
     expect(uploadSignal?.aborted).toBe(true);
@@ -1259,7 +1261,8 @@ describe('ComposerFooter attachments', () => {
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));
 
-    expect(mockToastError).toHaveBeenCalledWith('Remove failed uploads before sending');
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Not sent: an attachment didn't upload. Retry it, or choose Send without it."));
+    expect(screen.getByRole('button', { name: 'Send without it' })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/conversations/test-conv/message',
       expect.anything(),
