@@ -20,6 +20,23 @@ interface AdmissionBreaker {
   pidNs?: string
 }
 
+const DEFAULT_QUALITY_GATE_SLOTS = 2
+
+/**
+ * Slot count from the global config only, so every workspace sharing the
+ * machine-wide admission root sees the same limit (D5). Never throws: the
+ * Vitest globalSetup runs without admission when acquire rejects.
+ */
+export async function resolveQualityGateSlots(): Promise<number> {
+  try {
+    const { loadGlobalConfigNoMigration } = await import('../config-yaml/load.js')
+    const slots = (await loadGlobalConfigNoMigration()).config.resources.qualityGateSlots
+    return Number.isInteger(slots) && slots >= 1 ? slots : DEFAULT_QUALITY_GATE_SLOTS
+  } catch {
+    return DEFAULT_QUALITY_GATE_SLOTS
+  }
+}
+
 export function slotOwnerPath(root: string, slot: number): string {
   return join(root, slot === 0 ? 'owner.json' : `slot-${slot}.json`)
 }
