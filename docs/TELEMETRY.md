@@ -496,6 +496,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/switch-model`
 - `/api/conversations/:name/thinking-level`
 - `/api/conversations/:name/tool-body/:toolUseId`
+- `/api/conversations/:name/tool-body/:toolUseId/pictures/:index`
 - `/api/conversations/:name/unarchive`
 - `/api/conversations/:name/upload-image`
 - `/api/conversations/archived`

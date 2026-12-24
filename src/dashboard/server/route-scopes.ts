@@ -349,6 +349,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // compact, effort, resume; image upload). Agent actors stay fenced off writes.
   { method: 'GET', path: '/api/conversations/:name/attachments/:file', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/tool-body/:toolUseId', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/tool-body/:toolUseId/pictures/:index', scope: 'read:conversations' }, // PAN-7375
   { method: 'GET', path: '/api/conversations/:name/message-locator', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs/:turnId', scope: 'read:conversations' },

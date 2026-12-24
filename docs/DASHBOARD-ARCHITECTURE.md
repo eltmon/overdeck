@@ -861,7 +861,11 @@ door that does not exist; a real record read door would be a separate change.
     paged body and every WS event, a tool `result` over 4 KiB is replaced by
     `resultBytes` and a `detail`/`toolInput` string over 4 KiB is cut to a 512-character
     preview; either change sets `bodyOmitted: true`. Expanding such a row fetches the
-    full entry from a tool-body route (below).
+    full entry from a tool-body route (below). Picture data never goes on the wire: a tool
+    row has `pictures` (PAN-7375), one `{ mediaType, bytes?, width?, height? }` for each
+    PNG, JPEG, GIF or WebP in its result, in order. `bytes` is missing for Kimi, and
+    `width` and `height` are there only when Claude Code named the original size. The
+    picture route (below) serves the data.
   - Resume on resubscribe (PAN-4558, #3778): the subscribe payload may carry
     `resume: { afterSequence, openIds, transcript }`, read from the client's cache at
     every (re)subscribe. When the transcript id matches, every row has a numeric
@@ -1182,6 +1186,15 @@ door that does not exist; a real record read door would be a separate change.
     export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
+  - Pictures of a tool result (PAN-7375):
+    `GET /api/conversations/:name/tool-body/:toolUseId/pictures/:index` (`?agentId=` for a
+    subagent) and `GET /api/agents/:id/conversation/tool-body/:toolUseId/pictures/:index`
+    (`?subagentId=`) serve one picture from the transcript record, so it also shows when
+    the file the agent read is gone (`routes/conversation-tool-pictures.ts`,
+    `readToolPicture` in `services/conversation/tool-pictures.ts`). `index` is the place in
+    the row's `pictures`. `?seq=<sequence of the row>` saves reading the whole file. The
+    type comes from the first bytes, with `nosniff`. Anything else, also a record over
+    32 MiB, is 404 `{ "error": "Picture not found" }`.
   - One jump (PAN-7204): `?before=<cursor>&jump=1` answers a page of up to 2000 rows and
     4 MiB instead. `loadOlderUntil` (`useOlderHistory.ts`) reads such pages until the
     target's place and writes the cache once; a scroll near the top waits for it.
