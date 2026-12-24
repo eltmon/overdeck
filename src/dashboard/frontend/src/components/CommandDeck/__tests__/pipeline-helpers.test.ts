@@ -448,9 +448,13 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     it('never calls a row from before the start stalled, unattended or waiting for a decision (PAN-7251)', () => {
       const old = started(400, { kept: true, hasPrd: true, pipelineBucket: 'planned_backlog' });
       expect(laneOf(old)).toBe('building');
-      expect(pipelineRowStatus(old, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': being checked' });
+      expect(pipelineRowStatus(old, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': not checked yet' });
       expect(isNeedsYouFeature(old.feature, old.derived)).toBe(false);
       expect(laneByIssue(groupPipelineEntries([old])).get('PAN-1')).toBe('unchecked');
+      const epic = { ...started(400, { kept: true, sessions: [], epic: { childTotal: 3, childDone: 3 } }), phase: 'work' as const };
+      const [row] = groupPipelineEntries([epic]).find(g => g.key === 'parents')!.entries;
+      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Parent ticket', rest: ': not checked yet' });
+      expect(sublineFor(row)).toBe('parent ticket before the server started; not checked yet');
       // A live agent confirms it at once.
       expect(pipelineRowStatus({ ...old, derived: derivedState('working', { agentLive: true }) }, false)).toMatchObject({ tone: 'live', rest: ': sonnet-5' });
     });

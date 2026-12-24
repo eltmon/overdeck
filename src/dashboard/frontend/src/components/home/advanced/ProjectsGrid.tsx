@@ -5,6 +5,7 @@
  */
 import type { ProjectData } from '../../CommandDeck/projectsData';
 import { filterSpecOnlyPlanned } from '../../CommandDeck/projectsData';
+import { keptWords, scanTime } from '../../CommandDeck/projectScan';
 import { useAddProjectDialog } from '../../project/new/addProjectDialogStore';
 import { HomeSection } from '../sheet/HomeSection';
 import { RowDot } from '../sheet/HomeRow';
@@ -37,12 +38,16 @@ export function ProjectsGrid({
       type="button"
       data-testid={`home-project-${project.name}`}
       onClick={() => onSelectProject?.(project.name)}
-      title={project.path}
+      title={project.scan && project.keptAt ? `${project.path} · ${keptWords(project.scan, project.keptAt)}` : project.path}
       className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-[13px] font-medium text-foreground shadow-card transition-colors hover:bg-accent"
     >
       <RowDot tone={active > 0 && !project.keptAt ? 'live' : 'waiting'} />
       <span className="min-w-0 flex-1 truncate">{project.name}</span>
-      {active > 0 && <span data-testid="home-project-active-count" className="text-xs tabular-nums text-muted-foreground">{active}</span>}
+      {active > 0 && (
+        <span data-testid="home-project-active-count" className="text-xs tabular-nums text-muted-foreground">
+          {active}{project.scan && project.keptAt ? ` at ${scanTime(project.keptAt)}` : ''}
+        </span>
+      )}
     </button>
   ));
 

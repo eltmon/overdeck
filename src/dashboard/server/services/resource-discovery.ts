@@ -830,8 +830,10 @@ export async function getCachedResourceAllocatedIssues(withKept = false): Promis
   const listed = new Set(scanned.map((issue) => issue.issueId));
   const early = [...firstList].flatMap(([path, rows]) => projectResourceSnapshots.has(path) ? [] : rows.filter((row) => !listed.has(row.issueId)));
   for (const row of early) listed.add(row.issueId);
-  const old = !withKept ? [] : listProjectsSync().flatMap(({ config }) =>
-    isScanned(config.path) ? [] : (keptProjectList(config.path)?.rows ?? []).filter((row) => !listed.has(row.issueId)));
+  // The project's name of today: pages group the rows by it, and it may have changed since.
+  const old = !withKept ? [] : listProjectsSync().flatMap(({ key, config }) =>
+    isScanned(config.path) ? [] : (keptProjectList(config.path)?.rows ?? [])
+      .filter((row) => !listed.has(row.issueId)).map((row) => ({ ...row, projectName: config.name ?? key })));
   return early.length + old.length === 0 ? scanned : [...scanned, ...early, ...old].sort((a, b) => compareIssueIds(a.issueId, b.issueId));
 }
 

@@ -249,6 +249,7 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
     const pendingStart = pendingWorkStartText(derived);
     if (pendingStart) return pendingStart;
     if (isParentReadyToClose(feature)) return 'all child tickets are closed — ready to close';
+    if (feature.kept) return 'parent ticket before the server started; not checked yet';
     const parent = parentProgress(feature);
     return parent ? `parent ticket · ${parent}` : 'parent ticket — its child tickets carry the work';
   }
@@ -282,7 +283,7 @@ export function sublineFor(entry: BucketedFeature, options: LaneOptions = {}): s
   if (derived?.state === 'merged') return 'merged';
   const pendingStart = pendingWorkStartText(derived);
   if (pendingStart) return pendingStart;
-  if (isUnchecked(entry)) return 'in progress before the server started; being checked';
+  if (isUnchecked(entry)) return 'in progress before the server started; not checked yet';
   if (phase === 'work' && !options.agentsPending && isUnattendedWork(entry)) return 'started, but no agent is working on it';
   if (phase === 'work') return progress ?? 'writing code';
   if (phase === 'plan') return 'planning what to build';
@@ -495,6 +496,7 @@ function parentProgress(feature: ProjectFeature): string | null {
 }
 
 function isParentReadyToClose(feature: ProjectFeature): boolean {
+  if (feature.kept) return false; // PAN-7251: a child may have been opened again since.
   const epic = feature.epic;
   return epic !== undefined && epic.childTotal > 0 && epic.childDone >= epic.childTotal;
 }
@@ -549,18 +551,18 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
     return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
   }
-  if (lane === 'parents') return parentProgress(feature) ?? noAgent;
+  if (lane === 'parents') return feature.kept ? 'not checked yet' : parentProgress(feature) ?? noAgent;
   // PAN-7280: an ended session's model would read as if it still worked.
   // The pages pass a stalled entry with phase `stalled`, not `work`.
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
-    if (isUnchecked(entry)) return 'being checked';
+    if (isUnchecked(entry)) return 'not checked yet';
     if (!isAttended(entry)) return lane === 'building' ? 'no agent working' : noAgent;
     if (derived?.agentLive !== true) return 'in a conversation';
   }
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];
-  if (isUnchecked(entry)) return 'being checked';
+  if (isUnchecked(entry)) return 'not checked yet';
   if (!session) return noAgent;
   const model = PLACEHOLDER_MODELS.has(session.model) ? sessionRoleLabel(session.type) : compactModelName(session.model);
   const totals = feature.taskTotals;
