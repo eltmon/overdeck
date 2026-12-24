@@ -422,19 +422,19 @@ describe('an infrastructure error (PAN-5766)', () => {
 });
 
 describe('re-attaching on dashboard boot (PAN-4532)', () => {
-  it('lists running and unconsumed request-review workers only', () => {
+  it('lists running and unconsumed request-review workers only', async () => {
     const head = commit('a');
     registerLiveWorker(head, { logPrefix: 'merge-verify', options: { syncTargetBranch: false } });
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
 
     registerLiveWorker(head, { logPrefix: 'request-review', options: {} });
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
 
     registerFinishedWorker(head);
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
 
     registerFinishedWorker(head, { outcome: 'error', message: 'boom' });
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
   });
 
   it('a worker alive at boot dispatches review when it later writes passed, with no re-request and no new worker', async () => {
@@ -547,7 +547,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     registerFinishedWorker(commit('a'));
     // The previous dashboard took the pass, then died before dispatching.
     expect(await review()).toEqual({ outcome: 'passed' });
-    expect(listAdoptableVerificationWorkers('request-review').map((w) => w.pid)).toEqual([LIVE_PID]);
+    expect((await listAdoptableVerificationWorkers('request-review')).map((w) => w.pid)).toEqual([LIVE_PID]);
     const { pipeline, pushBranch, dispatchReview, starter } = resumingStarter();
 
     expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
@@ -559,7 +559,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(mocks.launches).toHaveLength(0);
     // Dispatched: nothing is owed, and the next request on this head re-runs.
     expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeUndefined();
-    expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
+    expect(await listAdoptableVerificationWorkers('request-review')).toEqual([]);
     await review();
     expect(mocks.launches).toHaveLength(1);
   });
