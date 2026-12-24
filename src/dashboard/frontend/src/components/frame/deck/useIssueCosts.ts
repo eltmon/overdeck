@@ -30,7 +30,7 @@ export function useIssueCosts(): IssueCosts {
   const { data: costData } = useQuery({
     queryKey: ['costs-by-issue'],
     queryFn: fetchCostsByIssue,
-    refetchInterval: 15000,
+    refetchInterval: 60_000, // PAN-7177: the answer lists every issue (1.7 MB with 1,450 issues)
   });
 
   // Map aggregated costs per issue for the project tree sidebar and project overview.

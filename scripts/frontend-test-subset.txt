@@ -7,6 +7,7 @@
 src/App.test.tsx
 src/App/AppChrome.test.tsx
 src/App/AppHealthHosts.render-count.test.tsx
+src/App/AppHealthHosts.requests.test.tsx
 src/App/AppLiveStoreHost.render-count.test.tsx
 src/App/BackendConnectionBoundary.test.tsx
 src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
@@ -1060,6 +1061,7 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/visiblePoll.test.ts
 src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-flapping-link.test.ts

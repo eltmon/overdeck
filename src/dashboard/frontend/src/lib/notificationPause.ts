@@ -22,6 +22,8 @@ import { fetchWithTimeout } from './apiFetch';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export const NOTIFICATION_PAUSE_POLL_MS = 15_000;
+/** PAN-7177: a hidden tab still shows desktop notifications, so it still learns of a pause, but less often. */
+export const NOTIFICATION_PAUSE_HIDDEN_POLL_MS = 60_000;
 
 const CACHE_KEY = 'overdeck.notificationPause.v1';
 
@@ -164,11 +166,16 @@ export function formatPausedUntil(until: string, now: Date = new Date()): string
     : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
-/** Mount once per app shell (D-11): reads now, every 15 s, on window focus and on visibilitychange to visible. Never subscribes to the store. */
+/** Mount once per app shell (D-11): reads now, every 15 s (every 60 s while hidden), on window focus and on visibilitychange to visible. Never subscribes to the store. */
 export function useNotificationPauseSync(): void {
   useEffect(() => {
     void refreshNotificationPause();
+    // The clock, not a count of ticks: Chrome runs the timers of a hidden tab only once a minute.
+    let lastReadAt = Date.now();
     const interval = setInterval(() => {
+      const elapsed = Date.now() - lastReadAt;
+      if (document.visibilityState === 'hidden' && elapsed < NOTIFICATION_PAUSE_HIDDEN_POLL_MS - NOTIFICATION_PAUSE_POLL_MS / 2) return;
+      lastReadAt = Date.now();
       void refreshNotificationPause();
     }, NOTIFICATION_PAUSE_POLL_MS);
     const onFocus = () => void refreshNotificationPause();
