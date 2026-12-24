@@ -107,13 +107,13 @@ describe('DiskBreakdownSection (PAN-5846)', () => {
 
   it('lists the volumes kept after a clean-up on their own, the next date first, and offers to remove one now (PAN-7308)', () => {
     const onAction = vi.fn();
-    const kept = (name: string, keptUntil: string) => entry({
+    const kept = (name: string, keptUntil: string | null) => entry({
       id: `docker:volume-kept:${name}`, kind: 'docker', label: `Postgres data · ${name}`, bytes: 90e6, issueId: 'ABC-1', actionId: 'remove-kept-volume', reclaimBytes: 90e6, keptUntil,
     });
-    render(<DiskBreakdownSection breakdown={breakdown([claude, kept('late', '2026-12-31T12:00:00Z'), kept('soon', '2026-12-28T12:00:00Z')])} onAction={onAction} now={NOW} />);
+    render(<DiskBreakdownSection breakdown={breakdown([claude, kept('never', null), kept('late', '2026-12-31T12:00:00Z'), kept('soon', '2026-12-28T12:00:00Z')])} onAction={onAction} now={NOW} />);
     const list = screen.getByRole('heading', { name: 'Kept after a clean-up' }).parentElement!;
     expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^ABC-1 · Postgres data · soon90 MB.*until .*28/), expect.stringMatching(/^ABC-1 · Postgres data · late/),
+      expect.stringMatching(/^ABC-1 · Postgres data · soon90 MB.*until .*28/), expect.stringMatching(/^ABC-1 · Postgres data · late/), expect.stringMatching(/never.*until you remove it/),
     ]);
     expect(document.querySelectorAll('[data-row-id="disk:docker:volume-kept:soon"]')).toHaveLength(1);
     fireEvent.click(within(list).getAllByRole('button', { name: 'Remove now' })[0]!);

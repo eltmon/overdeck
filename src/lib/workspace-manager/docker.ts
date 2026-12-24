@@ -292,7 +292,7 @@ export async function stopWorkspaceDocker(
 }
 
 async function settleVolumes(
-  result: { steps: string[]; keptVolumes?: KeptVolume[] },
+  result: { steps: string[]; keptVolumes?: KeptVolume[]; volumesUnread?: string },
   project: string,
   wipe: WipeVolumes,
   before: DockerVolumeUse | null,
@@ -301,9 +301,14 @@ async function settleVolumes(
   if (wipe === 'caches') {
     const settled = await settleStackVolumes(project, before, { closeOut });
     result.steps.push(...settled.steps);
+    if (settled.unread) result.volumesUnread = settled.unread;
     if (settled.kept.length > 0) result.keptVolumes = [...(result.keptVolumes ?? []), ...settled.kept];
   } else if (wipe === 'all') {
-    for (const kept of await listKeptVolumes()) if (kept.project === project) await keptVolumeRemoved(kept.volume, 'its workspace was deleted with all data');
+    const dated = (await listKeptVolumes()).filter((kept) => kept.project === project);
+    if (dated.length === 0) return;
+    // `down -v` can fail, or find nothing to take down: only a volume that is gone was deleted.
+    const now = await readVolumeUse().catch(() => null);
+    for (const kept of dated) if (now && !now.volumes.some((volume) => volume.name === kept.volume)) await keptVolumeRemoved(kept.volume, 'its workspace was deleted with all data');
   }
 }
 

@@ -25,7 +25,7 @@ export interface DiskBreakdownEntry {
   protectedReason: string | null
   actionId: ResourceActionId | null
   issueId: string | null
-  /** PAN-7308: ISO time at which Overdeck removes a Docker volume that outlived its workspace. */
+  /** PAN-7308: set for a Docker volume that outlived its workspace: the ISO time at which Overdeck removes it, or null when only a person does. */
   keptUntil?: string | null
   closedIssue: boolean
   /** Bytes the entry's action frees: `bytes` for Docker, link-count-1 bytes for .venv and npm/bun/uv caches; null without an action. */

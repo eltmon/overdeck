@@ -29,8 +29,9 @@ const VOLUME_LABEL = 'com.docker.compose.volume';
 const ANONYMOUS = /^[0-9a-f]{64}$/;
 
 export type DockerRun = (args: string[]) => Promise<string>;
-const defaultRun: DockerRun = async (args) =>
-  String((await execFileAsync('docker', args, { encoding: 'utf-8', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })).stdout ?? '');
+const dockerRun = (timeout: number): DockerRun => async (args) =>
+  String((await execFileAsync('docker', args, { encoding: 'utf-8', timeout, maxBuffer: 32 * 1024 * 1024 })).stdout ?? '');
+const defaultRun = dockerRun(30_000);
 
 export interface StackContainer { project: string; image: string; mounts: Array<{ volume: string; path: string }> }
 export interface StackVolume { name: string; project: string; label: string }
@@ -49,7 +50,20 @@ const DATABASES: ReadonlyArray<[what: string, image: RegExp, path: RegExp]> = [
 ];
 const word = (words: string): RegExp => new RegExp(`(^|[-_./])(${words})([-_./]|$)`, 'i');
 const CACHE = word('node[-_]?modules|cache|caches|pnpm[-_]?store|npm|yarn|gradle|m2|maven|cargo|target|build|dist|venv|next|nuxt|turbo|vite');
+/** Caches whose last folder has a name of its own. */
+const CACHE_PATH = /\/(\.m2\/repository|\.cargo\/(registry|git)|\.npm\/_cacache|pnpm\/store(\/v\d+)?|go\/pkg\/mod|\.cache\/[^/]+)\/*$/i;
 const DATA = word('data|db|database|pgdata|postgres|mysql|mariadb|mongo|mongodb|redis|redisdata|sqlite|uploads|storage');
+
+const lastFolder = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? '';
+
+/**
+ * Only the volume's own name or the folder it is mounted on can say "cache": `/app/dist/media` lies in build
+ * output and is none. A word for data in either keeps it.
+ */
+function isCache(label: string, paths: readonly string[]): boolean {
+  if (DATA.test(label) || paths.some((path) => DATA.test(lastFolder(path)))) return false;
+  return CACHE.test(label) || (paths.length > 0 && paths.every((path) => CACHE.test(lastFolder(path)) || CACHE_PATH.test(path)));
+}
 
 /** Pure: what to do with each volume of `project`, from what Docker listed before the stack went down. */
 export function planStackVolumes(project: string, containers: readonly StackContainer[], volumes: readonly StackVolume[]): VolumePlan[] {
@@ -64,8 +78,8 @@ export function planStackVolumes(project: string, containers: readonly StackCont
     }
     const database = DATABASES.find(([, image, path]) => users.some((user) => image.test(imageName(user.image)) || path.test(user.path)));
     if (database) return { name: volume.name, action: 'keep', what: `${database[0]} data` };
-    const isCache = !DATA.test(volume.label) && (CACHE.test(volume.label) || (users.length > 0 && users.every((user) => CACHE.test(user.path))));
-    return { name: volume.name, action: isCache ? 'remove' : 'keep', what: isCache ? 'cache' : 'data' };
+    const cache = isCache(volume.label, users.map((user) => user.path));
+    return { name: volume.name, action: cache ? 'remove' : 'keep', what: cache ? 'cache' : 'data' };
   });
 
   // `down` without `-v` leaves the anonymous volumes of its containers behind.
@@ -83,7 +97,12 @@ const imageName = (image: string): string => image.replace(/@.*$/, '').replace(/
 export interface DockerVolumeUse { containers: StackContainer[]; volumes: StackVolume[] }
 
 /** Every container with its mounts, and every volume that Compose made. Throws when Docker cannot be read. */
-export async function readVolumeUse(run: DockerRun = defaultRun): Promise<DockerVolumeUse> {
+export function readVolumeUse(run: DockerRun = defaultRun): Promise<DockerVolumeUse> {
+  // One container that ends between `ps` and `inspect` fails the whole read, so it is read once more.
+  return readVolumeUseOnce(run).catch(() => readVolumeUseOnce(run));
+}
+
+async function readVolumeUseOnce(run: DockerRun): Promise<DockerVolumeUse> {
   const lines = (stdout: string): string[] => stdout.split('\n').map((line) => line.trim()).filter(Boolean);
   const ids = lines(await run(['ps', '-a', '-q', '--no-trunc']));
   const inspected = ids.length === 0 ? [] : JSON.parse(await run(['inspect', '--type', 'container', ...ids])) as Array<{
@@ -106,7 +125,15 @@ export async function readVolumeUse(run: DockerRun = defaultRun): Promise<Docker
 
 // ─── The date ────────────────────────────────────────────────────────────────
 
-export const keptUntil = (kept: Pick<KeptVolume, 'keptAt'>): string => new Date(Date.parse(kept.keptAt) + KEEP_MS).toISOString();
+/** Null when only a person removes it: nobody can ask whether it is still needed. */
+export const keptUntil = (kept: Pick<KeptVolume, 'keptAt' | 'issueId' | 'noProject'>): string | null =>
+  (kept.issueId && !kept.noProject ? new Date(Date.parse(kept.keptAt) + KEEP_MS).toISOString() : null);
+
+/** `until 2026-12-31`, or what stands there without a date. */
+const untilText = (kept: KeptVolume): string => {
+  const until = keptUntil(kept);
+  return until ? `until ${until.slice(0, 10)}` : 'until somebody removes it';
+};
 
 const recordsDir = (): string => join(getOverdeckHome(), 'kept-volumes');
 const recordPath = (volume: string): string => {
@@ -144,18 +171,22 @@ export async function keptVolumeRemoved(volume: string, how: string, announce: A
   const kept = (await listKeptVolumes()).find((one) => one.volume === volume);
   if (!kept) return;
   await forgetKeptVolume(volume);
-  const early = Date.now() < Date.parse(keptUntil(kept)) ? `, before its date (${keptUntil(kept).slice(0, 10)})` : '';
+  const until = keptUntil(kept);
+  const early = until && Date.now() < Date.parse(until) ? `, before its date (${until.slice(0, 10)})` : '';
   await announce(`kept-volume-removed:${volume}`, `Deleted the ${kept.what}${kept.issueId ? ` of ${kept.issueId}` : ''} in Docker volume ${volume}${early}: ${how}`, kept.issueId).catch(() => undefined);
 }
 
 /** Notes the date once. Only a close-out starts the time again. */
 async function noteKeptVolume(kept: KeptVolume, startAgain: boolean): Promise<KeptVolume> {
+  const earlier = (await listKeptVolumes()).find((one) => one.volume === kept.volume);
+  if (earlier && !startAgain) return earlier;
+  // The clean-up before this one may have seen the containers, and knows better what is in the volume.
+  return writeRecord(earlier && kept.what === 'data' ? { ...kept, what: earlier.what } : kept);
+}
+
+async function writeRecord(kept: KeptVolume): Promise<KeptVolume> {
   const path = recordPath(kept.volume);
   await mkdir(recordsDir(), { recursive: true });
-  if (!startAgain) {
-    const earlier = (await listKeptVolumes()).find((one) => one.volume === kept.volume);
-    if (earlier) return earlier;
-  }
   const draft = `${path}.${process.pid}.tmp`;
   await writeFile(draft, `${JSON.stringify(kept, null, 2)}\n`);
   await rename(draft, path);
@@ -176,12 +207,15 @@ export interface SettleOptions {
  * what Docker listed before `down`; null when that could not be read, and then
  * nothing is removed.
  */
-export async function settleStackVolumes(project: string, before: DockerVolumeUse | null, options: SettleOptions = {}): Promise<{ steps: string[]; kept: KeptVolume[]; removed: string[] }> {
+export async function settleStackVolumes(project: string, before: DockerVolumeUse | null, options: SettleOptions = {}): Promise<{ steps: string[]; kept: KeptVolume[]; removed: string[]; unread?: string }> {
   const run = options.run ?? defaultRun;
   const steps: string[] = [];
   const kept: KeptVolume[] = [];
   const removed: string[] = [];
-  if (!before) return { steps: [`Kept the volumes of ${project}: Docker could not say what is in them`], kept, removed };
+  if (!before) {
+    const unread = `Kept the volumes of ${project}: Docker could not say what is in them`;
+    return { steps: [unread], kept, removed, unread };
+  }
 
   for (const plan of planStackVolumes(project, before.containers, before.volumes)) {
     if (plan.action === 'leave') {
@@ -202,7 +236,7 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
       try {
         const noted = await noteKeptVolume(record, options.closeOut === true);
         kept.push(noted);
-        steps.push(`Kept ${noted.what} in volume ${noted.volume} until ${keptUntil(noted).slice(0, 10)}`);
+        steps.push(`Kept ${noted.what} in volume ${noted.volume} ${untilText(noted)}`);
       } catch (error) {
         steps.push(`Kept ${plan.what} in volume ${plan.name} without a date (${firstLine(error)})`);
       }
@@ -214,7 +248,7 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
 
 /** Bytes per volume. Docker measures each one, so this can take a while; an empty map when it does not answer. */
-export async function readVolumeSizes(run: DockerRun = defaultRun): Promise<Map<string, number>> {
+export async function readVolumeSizes(run: DockerRun = dockerRun(60_000)): Promise<Map<string, number>> {
   try {
     const { Volumes = [] } = JSON.parse(await run(['system', 'df', '-v', '--format', '{{json .}}'])) as { Volumes?: Array<{ Name?: string; Size?: string }> };
     return new Map(Volumes.flatMap(({ Name, Size }) => {
@@ -233,7 +267,7 @@ export async function describeKeptVolumes(kept: readonly KeptVolume[] | undefine
   return kept.map((one) => {
     const bytes = sizes.get(one.volume);
     const size = bytes === undefined ? 'size unknown' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
-    return `The ${one.what} in Docker volume ${one.volume} (${size}) stays until ${keptUntil(one).slice(0, 10)}, then Overdeck removes it. The Resources page can remove it now`;
+    return `The ${one.what} in Docker volume ${one.volume} (${size}) stays ${untilText(one)}${keptUntil(one) ? ', then Overdeck removes it' : ''}. The Resources page can remove it now`;
   });
 }
 
@@ -285,9 +319,12 @@ export async function removeExpiredVolumes(overrides: Partial<ExpiryDeps> = {}):
       actions.push(`volume ${kept.volume} has no date any more: ${back}`);
       continue;
     }
-    if (deps.now() < Date.parse(keptUntil(kept))) continue;
-    // Without its issue and project nobody can say whether it is still needed.
-    if (!kept.issueId || !project) continue;
+    // Without its issue and project nobody can say whether it is still needed, so it shows no date either.
+    if (kept.issueId && (kept.noProject ?? false) !== !project) {
+      await writeRecord({ ...kept, noProject: !project }).catch(() => undefined);
+      if (project) actions.push(`volume ${kept.volume} has its date again: its project is known`);
+    }
+    if (!kept.issueId || !project || deps.now() < Date.parse(kept.keptAt) + KEEP_MS) continue;
     // A slot is finished when it is merged, while its issue goes on.
     if (!part) {
       try {
