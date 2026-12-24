@@ -221,6 +221,12 @@ export async function handoffCommand(
       packs,
       hold: options.hold,
       fresh: options.fresh,
+      // PAN-6087: polling can take minutes and the command may be killed; a caller that
+      // sees no id concludes it died and retries.
+      onCreated: (created) => {
+        console.log(chalk.gray(`  Created conversation ${created.id}: https://overdeck.localhost/conv/${created.id}`));
+        console.log(chalk.gray('  Still in progress. Do not run the command again; wait, or watch that page.'));
+      },
     });
   } catch (err) {
     if (err instanceof ForkServerError) {
