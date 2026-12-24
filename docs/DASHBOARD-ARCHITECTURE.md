@@ -5942,8 +5942,8 @@ CI running 1 min means that for 1 min nothing above it happened while CI ran.
 | --- | --- | --- |
 | 1 | Reviewer working | model, tool and gate intervals in the transcripts of `review` and `test` agents |
 | 2 | Model | model intervals in the transcripts of the authors: every other agent of the issue, and conversations |
-| 3 | Tool | their tool calls, without gate commands and waiting (`sleep`, `pan ci wait`, questions, subagents). A build is a tool. |
-| 4 | Gate running | the ran part of the [gate log](PIPELINE-GATES.md#the-gate-log-pan-7338); then, after line 5, the rest of the authors' gate commands (Vitest, Playwright, tsc, ESLint) and the verification |
+| 3 | Tool | their tool calls, without gate commands and waiting (`sleep`, `pan ci wait`, questions, subagents) |
+| 4 | Gate running | the ran part of the [gate log](PIPELINE-GATES.md#the-gate-log-pan-7338); then, after line 5, the rest of the authors' gate commands (Vitest, Playwright, tsc, ESLint, `npm run build`) and the verification |
 | 5 | Gate waiting | the waited part of the gate log |
 | 6 | CI running | `started_at` to `completed_at` of any GitHub job |
 | 7 | Waiting for a runner | `created_at` to `started_at` of any GitHub job |
@@ -5986,8 +5986,11 @@ Known limits:
 - A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
   the transcript covers the rest as gate running.
 - Single-repository projects with `github_repo` only.
-- The published PAN-7326 numbers count `npm run build` as a local gate; here a build is a tool. Local
-  gates are lower than those numbers by the build time: PAN-7060 shows 133 min here and 162 min there.
+- Rows recorded before PAN-7371 count `npm run build` as a tool, and rows are never changed. Their local
+  gates are lower by the build time than newer rows and than the published PAN-7326 numbers, which count
+  a build as a local gate: PAN-7060 shows 133 min here and 162 min there.
+- A build does not use the admission queue, so the gate log has no line for it: it is always running,
+  never waiting, and does not make the split of 4 and 5 unknown.
 - A session that signed a commit of the pull request and lost one of its transcripts makes the author
   unknown, also when it is a standing one such as the sequencer.
 
