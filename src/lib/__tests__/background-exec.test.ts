@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface Child { kill: ReturnType<typeof vi.fn>; args: string[]; options: { timeout?: number }; settle: (error?: Error) => void }
 const children = vi.hoisted(() => [] as Child[]);
-vi.mock('node:child_process', () => {
+vi.mock('node:child_process', async (importOriginal) => {
   function execFile(): void { /* the exempt, direct call */ }
   (execFile as unknown as Record<symbol, unknown>)[Symbol.for('nodejs.util.promisify.custom')] =
     (_file: string, args: string[], options: Child['options']) => {
@@ -14,13 +14,14 @@ vi.mock('node:child_process', () => {
       });
       return Object.assign(exited, { child: { kill } });
     };
-  return { execFile };
+  return { ...(await importOriginal<typeof import('node:child_process')>()), execFile };
 });
 
 import {
   BACKGROUND_CHILD_TIMEOUT_MS, BACKGROUND_CHILDREN_MAX, BACKGROUND_KILL_GRACE_MS, BACKGROUND_STARTS_PER_TURN,
   backgroundExecFile, backgroundExecLoad,
 } from '../background-exec.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const realTurn = setImmediate;
 const turns = async (count: number): Promise<void> => {
@@ -80,6 +81,23 @@ describe('backgroundExecFile', () => {
     await calls[0];
     await turns(1);
     expect(backgroundExecLoad().running).toBe(1);
+  });
+
+  it("starts a merge's `gh` at once while the limit is reached, and makes a poller's wait", async () => {
+    void burst(BACKGROUND_CHILDREN_MAX);
+    await turns(10);
+    const poll = runGh(['pr', 'list'], { caller: 'pr-cache' });
+    const merge = runGh(['pr', 'merge', '1'], { caller: 'merge' });
+    await turns(3);
+    expect(children.slice(BACKGROUND_CHILDREN_MAX).map((child) => child.args)).toEqual([['pr', 'merge', '1']]);
+
+    children.at(-1)!.settle();
+    await merge;
+    children[0]!.settle();
+    await turns(3);
+    expect(children.at(-1)!.args).toEqual(['pr', 'list']);
+    children.at(-1)!.settle();
+    await poll;
   });
 
   it('leaves a direct call alone while the limit is reached', async () => {

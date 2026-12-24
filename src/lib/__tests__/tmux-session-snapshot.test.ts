@@ -17,7 +17,8 @@ vi.mock('../host-tools.js', () => ({
 }));
 
 import { BOUNDED_TMUX_CHILD } from '../tmux-managed-server.js';
-import { __resetTmuxSessionSnapshotForTests, readTmuxSessions, tmuxSessionNameSnapshot } from '../tmux-session-snapshot.js';
+import { __resetTmuxSessionSnapshotForTests, tmuxSessionNameSnapshot } from '../tmux-session-snapshot.js';
+import { readTmuxSessions } from '../tmux-sessions.js';
 
 function failure(stderr: string): Error {
   return Object.assign(new Error('Command failed: tmux list-sessions'), { stderr });

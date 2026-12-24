@@ -34,7 +34,7 @@ import {
 } from '../../lib/agents/transcript-resolver.js';
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
-import { readTmuxSessions } from '../../lib/tmux-session-snapshot.js';
+import { readTmuxSessions } from '../../lib/tmux-sessions.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';

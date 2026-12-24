@@ -18,7 +18,7 @@ import type { AgentState, Role } from '../agents.js';
 import { getAgentState, isRole, normalizeAgentId } from '../agents.js';
 import { killSession, listSessionsSync } from '../tmux.js';
 import { getRuntimeCensusSnapshot } from '../runtime-census.js';
-import { readTmuxSessions } from '../tmux-session-snapshot.js';
+import { readTmuxSessions } from '../tmux-sessions.js';
 import { AGENTS_DIR } from '../paths.js';
 // PAN-3917/lint:circular: agent-state.ts's write side chains back to
 // agents.ts (via registry/feature-registry-population.ts); import the

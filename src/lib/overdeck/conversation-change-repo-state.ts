@@ -46,7 +46,8 @@ async function git(repoRoot: string, args: string[]): Promise<string | null> {
   try {
     const env = await gitEnvForFolder(repoRoot);
     const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, ...args], {
-      ...(env ? { env } : {}),
+      // Without this `git status` takes the worktree's index.lock for a moment, and an agent's commit then fails.
+      env: { ...(env ?? process.env), GIT_OPTIONAL_LOCKS: '0' },
       timeout: 60_000,
       maxBuffer: STATUS_MAX_BUFFER,
     });

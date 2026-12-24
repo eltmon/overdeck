@@ -4788,7 +4788,7 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   list totals" under Conversation changes (`readRepoState`, the commit caches,
   the `repoRootForDir` memo).
 - **tmux session snapshot.** `tmuxSessionNameSnapshot()`
-  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 5 s
+  (`src/lib/tmux-session-snapshot.ts`, over the read in `src/lib/tmux-sessions.ts`) runs one `tmux list-sessions` per 5 s
   window for every caller. On a Herdr host, `conversation-liveness.ts` answers
   the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
   `listLiveConversationSessions` from it, so it spawns no `has-session`.
@@ -5119,8 +5119,22 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
-- A child-process concurrency cap is #6176 and the health-collection timeouts
-  are #6177.
+- **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
+  `backgroundExecFile` runs at most 8 children together and starts at most 2
+  in one turn of the event loop; the rest wait, first come, first served. Every
+  child has a timeout (30 s by default). One that ignores the SIGTERM is killed
+  5 s later and its slot is given back.
+  - Behind the limit: the feature-branch map, the resource discovery branches,
+    the project-wide membership gather, `git worktree list` for the issue
+    states, the `origin` and remote checks of the PR listings, workspace git
+    status, the Conversation Changes reads, and every `gh` call whose caller is
+    in `NON_ESSENTIAL_GITHUB_CALLERS`.
+  - Never behind it: merges, verdicts, pushes, the git questions close-out
+    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    `execFile` directly.
+  - A slot covers one child. Do not call `backgroundExecFile` from code that
+    already holds a slot, and prepare the environment before the call.
+- The health-collection timeouts are #6177.
 
 ### Live check
 

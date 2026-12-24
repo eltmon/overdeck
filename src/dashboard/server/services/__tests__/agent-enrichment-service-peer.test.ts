@@ -29,7 +29,7 @@ vi.mock('../../../../lib/agent-enrichment.js', () => ({
 }))
 vi.mock('../backend-inventory.js', () => ({ getBackendPanes: mocks.getBackendPanes, isBackendInventoryDegraded: () => false }))
 vi.mock('../../../../lib/terminal-backends/select.js', () => ({ hostTerminalBackendName: async () => 'tmux' }))
-vi.mock('../../../../lib/tmux-session-snapshot.js', () => ({ readTmuxSessions: mocks.readTmuxSessions }))
+vi.mock('../../../../lib/tmux-sessions.js', () => ({ readTmuxSessions: mocks.readTmuxSessions }))
 vi.mock('../../event-store.js', () => ({ getEventStore: () => mocks.store }))
 vi.mock('../agent-projection.js', () => ({ saveAgentStateAndEmitEvent: mocks.saveAgentStateAndEmitEvent }))
 vi.mock('../../../../lib/activity-logger.js', () => ({

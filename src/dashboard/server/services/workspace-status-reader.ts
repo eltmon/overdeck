@@ -30,7 +30,7 @@ export interface DockerNameStatus { name: string; status: string }
 
 async function git(cwd: string, args: string[]): Promise<string> {
   const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
-  const { stdout } = await backgroundExecFile('git', args, { cwd, ...(env ? { env } : {}), timeout: GIT_TIMEOUT_MS });
+  const { stdout } = await backgroundExecFile('git', args, { cwd, env: { ...(env ?? process.env), GIT_OPTIONAL_LOCKS: '0' }, timeout: GIT_TIMEOUT_MS });
   return stdout;
 }
 

@@ -218,7 +218,7 @@ vi.mock('../backend-inventory.js', () => ({
   isBackendInventoryDegraded: pollerMocks.isBackendInventoryDegraded,
 }))
 vi.mock('../../../../lib/terminal-backends/select.js', () => ({ hostTerminalBackendName: async () => 'herdr' }))
-vi.mock('../../../../lib/tmux-session-snapshot.js', () => ({ readTmuxSessions: pollerMocks.readTmuxSessions }))
+vi.mock('../../../../lib/tmux-sessions.js', () => ({ readTmuxSessions: pollerMocks.readTmuxSessions }))
 vi.mock('../../event-store.js', () => ({ getEventStore: () => pollerMocks.store }))
 vi.mock('../agent-projection.js', () => ({ saveAgentStateAndEmitEvent: pollerMocks.saveAgentStateAndEmitEvent }))
 vi.mock('../../../../lib/activity-logger.js', () => ({

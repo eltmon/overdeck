@@ -10,7 +10,7 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const readTmuxSessions = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/lib/tmux-session-snapshot.js', () => ({ readTmuxSessions }));
+vi.mock('../../../../src/lib/tmux-sessions.js', () => ({ readTmuxSessions }));
 
 import { _resetAgentStateReadCacheForTests } from '../../../../src/lib/agents/agent-state-read.js';
 import { listRunningAgents } from '../../../../src/lib/agents/queries.js';
