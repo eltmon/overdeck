@@ -1,0 +1,78 @@
+/**
+ * The limit on the child processes the dashboard's background readers run (PAN-6176).
+ *
+ * Starting a child costs time on the calling thread, more for a larger process, and the dashboard is large.
+ * A refresh of many repositories asks for dozens at once. Here at most `BACKGROUND_CHILDREN_MAX` run together,
+ * at most `BACKGROUND_STARTS_PER_TURN` start before the event loop gets a turn, and the rest wait, first come,
+ * first served.
+ *
+ * Rules for callers:
+ * - Only reads nobody waits for: refreshes, polls, listings. A merge, a kill, a message to an agent, a push and
+ *   a liveness check before an action use `execFile` directly, so they never wait here.
+ * - The slot covers one child and nothing else. Prepare what the command needs before the call.
+ */
+import { execFile, type ExecFileOptions } from 'node:child_process';
+import { promisify } from 'node:util';
+
+export const BACKGROUND_CHILDREN_MAX = 8;
+export const BACKGROUND_STARTS_PER_TURN = 2;
+export const BACKGROUND_CHILD_TIMEOUT_MS = 30_000;
+/** A child that outlives its timeout signal gives its slot back after this. */
+export const BACKGROUND_KILL_GRACE_MS = 5_000;
+
+const execFileAsync = promisify(execFile);
+// Kept from load time, so a test with fake timers does not stop the queue.
+const afterThisTurn = setImmediate;
+
+const waiting: Array<() => void> = [];
+let running = 0;
+let startedThisTurn = 0;
+let turnScheduled = false;
+
+function startWaiting(): void {
+  while (waiting.length > 0 && running < BACKGROUND_CHILDREN_MAX && startedThisTurn < BACKGROUND_STARTS_PER_TURN) {
+    running += 1;
+    startedThisTurn += 1;
+    waiting.shift()!();
+  }
+  if (startedThisTurn === 0 || turnScheduled) return;
+  turnScheduled = true;
+  afterThisTurn(() => {
+    turnScheduled = false;
+    startedThisTurn = 0;
+    startWaiting();
+  });
+}
+
+/**
+ * `execFile` with text output, in its turn. `timeout` (default 30 s) counts from the start of the child, not
+ * from the call, and cannot be turned off: a hung child must give its slot back.
+ */
+export function backgroundExecFile(
+  file: string,
+  args: readonly string[],
+  options: Omit<ExecFileOptions, 'encoding'> = {},
+): Promise<{ stdout: string; stderr: string }> {
+  const timeout = options.timeout || BACKGROUND_CHILD_TIMEOUT_MS;
+  return new Promise((resolve, reject) => {
+    waiting.push(() => {
+      let held = true;
+      const release = (): void => {
+        if (!held) return;
+        held = false;
+        clearTimeout(overdue);
+        running -= 1;
+        startWaiting();
+      };
+      const overdue = setTimeout(release, timeout + BACKGROUND_KILL_GRACE_MS);
+      overdue.unref?.();
+      execFileAsync(file, args, { ...options, timeout, encoding: 'utf-8' }).then(resolve, reject).finally(release);
+    });
+    startWaiting();
+  });
+}
+
+/** How many background children run and how many calls wait. */
+export function backgroundExecLoad(): { running: number; waiting: number } {
+  return { running, waiting: waiting.length };
+}
