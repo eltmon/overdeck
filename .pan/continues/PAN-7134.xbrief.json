@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T05:49:30.848Z",
+  "updated": "2026-12-24T05:49:33.229Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,7 +148,7 @@
     "nav-surface": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:49:26.081Z"
+      "claimedAt": "2026-12-24T05:49:33.228Z"
     }
   },
   "agentModel": "claude-opus-5-6"
