@@ -22,7 +22,9 @@ for (const lib of ['react', 'react-dom', 'lucide-react'])
   await copyFile(resolve(Bun.resolveSync(lib + '/package.json', ui), '../LICENSE'), out + '/LICENSE-' + lib);
 await writeFile(
   out + '/style.css',
-  (await readFile(pkg + '/fonts.css', 'utf8')) + (await readFile(src + '/style.css', 'utf8')),
+  (await readFile(pkg + '/fonts.css', 'utf8')) +
+    (await readFile(ui + '/src/themes/blueprint.css', 'utf8')) +
+    (await readFile(src + '/style.css', 'utf8')),
 );
 await writeFile(
   out + '/index.html',

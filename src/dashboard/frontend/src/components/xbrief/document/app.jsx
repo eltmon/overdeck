@@ -28,6 +28,7 @@ async function start(host) {
   );
 }
 const host = document.getElementById('app');
+host.dataset.theme = 'blueprint';
 start(host).catch((error) => {
   host.textContent = error.message;
 });

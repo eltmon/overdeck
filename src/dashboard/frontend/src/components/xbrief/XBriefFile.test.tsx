@@ -9,6 +9,7 @@ vi.mock('../../lib/openInEditor', () => mocks);
 const toastMock = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: toastMock }));
 
+import { useTheme } from '../../hooks/useTheme';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { pathDraftKey, usePlanDrafts } from './planDrafts';
 import { XBriefFileHost } from './XBriefFileHost';
@@ -39,6 +40,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('XBriefFile', () => {
+  it('follows the dashboard between light and dark while a plan is open', async () => {
+    const before = useTheme.getState().resolvedTheme;
+    const setMode = (mode: 'light' | 'dark') => act(() => useTheme.getState().setLocalTheme(mode));
+    try {
+      setMode('light');
+      open();
+      await viewer();
+      const app = screen.getByRole('dialog', { name: 'a plan.json xBRIEF viewer' }).shadowRoot!.querySelector('#app')!;
+      expect(app).not.toHaveClass('dark');
+      setMode('dark');
+      expect(app).toHaveClass('dark');
+      setMode('light');
+      expect(app).not.toHaveClass('dark');
+      expect(app.isConnected).toBe(true);
+    } finally {
+      setMode(before);
+    }
+  });
+
   it('edits a writable plan and saves it at the version it was read', async () => {
     mocks.writeFileAtPath.mockResolvedValueOnce({ mtimeMs: 20 }).mockRejectedValueOnce(new PanRpcError({ message: 'x', code: 'WRITE_CONFLICT' }));
     open();

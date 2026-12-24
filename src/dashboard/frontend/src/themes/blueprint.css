@@ -1,0 +1,70 @@
+/*
+ * The Blueprint palette: the colors of the xBRIEF viewer, in light and dark.
+ *
+ * The viewer reads this file as text into its shadow root (components/xbrief/document/PlanFrame.tsx),
+ * and packages/xbrief/build.mjs puts it before the viewer's rules for `npx @overdeck/xbrief`.
+ */
+[data-theme="blueprint"] {
+  --background: #ffffff;
+  --foreground: #162b3d;
+  --body-foreground: #33495b;
+  --muted-foreground: #53697b;
+  --card: #ffffff;
+  --nav: #f3f7fa;
+  --muted: #edf2f6;
+  --accent: #e6edf2;
+  --border: #dbe4ea;
+  --input: #ccd0d4;
+  --primary: #006b5b;
+  --primary-foreground: #ffffff;
+  --ring: #0b8a74;
+  --selection: #d9f1eb;
+  --selection-foreground: #0b4a40;
+  --selection-rail: #0b8a74;
+  --surface-overlay: #ffffff;
+  --surface-overlay-field: #f7fafc;
+  --overlay-scrim: rgb(12 36 58 / 0.42);
+  --chrome: #102535;
+  --chrome-foreground: #ffffff;
+  --chrome-muted-foreground: #a9bccb;
+  --chrome-border: #2c4656;
+  --chrome-hover: #243e50;
+  --chrome-mark: #97edd3;
+  --destructive-foreground: #b91c1c;
+  --success-foreground: #3a6b0a;
+  --warning-foreground: #92400e;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+}
+
+.dark[data-theme="blueprint"],
+.dark [data-theme="blueprint"] {
+  --background: #132330;
+  --foreground: #e7eff4;
+  --body-foreground: #c9d7e0;
+  --muted-foreground: #9bb0bf;
+  --card: #182b39;
+  --nav: #0f1d28;
+  --muted: #1d3242;
+  --accent: #203646;
+  --border: #2a4151;
+  --input: #41505b;
+  --primary: #86e6cd;
+  --primary-foreground: #07251f;
+  --ring: #86e6cd;
+  --selection: #16433d;
+  --selection-foreground: #d3f7ec;
+  --selection-rail: #5fd3b8;
+  --surface-overlay: #1c3140;
+  --surface-overlay-field: #132330;
+  --overlay-scrim: rgb(3 10 16 / 0.62);
+  --chrome: #0a1620;
+  --chrome-foreground: #ffffff;
+  --chrome-muted-foreground: #a9bccb;
+  --chrome-border: #223847;
+  --chrome-hover: #1b3040;
+  --chrome-mark: #97edd3;
+  --destructive-foreground: #fca5a5;
+  --success-foreground: #a5dc68;
+  --warning-foreground: #fbbf24;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+}
