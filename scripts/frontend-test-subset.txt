@@ -1014,6 +1014,7 @@ src/lib/__tests__/composerSendNow.test.ts
 src/lib/__tests__/composerStore.test.ts
 src/lib/__tests__/composerUploads.test.ts
 src/lib/__tests__/connectionState.test.ts
+src/lib/__tests__/conversationListFetch.test.ts
 src/lib/__tests__/conversationReferences.test.ts
 src/lib/__tests__/conversationRewind.test.ts
 src/lib/__tests__/conversationViewRequest.test.ts

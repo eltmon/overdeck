@@ -30,7 +30,10 @@ export async function fetchForRoute<T>(
   read: (response: APIResponse) => Promise<T>,
 ): Promise<{ response: APIResponse; body: T } | null> {
   try {
-    const response = await route.fetch();
+    // PAN-7177: a page that holds the conversation list asks only for what changed since. A spec that
+    // edits the answer needs the whole list, which a request without the mark gets.
+    const { 'x-overdeck-list-mark': _mark, ...headers } = route.request().headers();
+    const response = await route.fetch({ headers });
     return { response, body: await read(response) };
   } catch (error) {
     if (isRouteTeardownError(error)) return null;

@@ -13,7 +13,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '../../CommandDeck/ConversationList';
-import { fetchWithTimeout } from '../../../lib/apiFetch';
+import { fetchConversations } from '../../../lib/conversationListFetch';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import {
   filterSpecOnlyPlanned,
@@ -31,11 +31,6 @@ import {
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode';
 import { useDeckProjects } from './useDeckProjects';
 
-export async function fetchConversations(): Promise<Conversation[]> {
-  const res = await fetchWithTimeout('/api/conversations');
-  if (!res.ok) throw new Error('Failed to fetch conversations');
-  return res.json();
-}
 
 export interface ProjectMembership {
   /** The project list or the registry has not loaded yet. */

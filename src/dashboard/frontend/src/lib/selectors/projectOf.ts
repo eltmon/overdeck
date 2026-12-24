@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState'
-import { fetchConversations } from '../../components/CommandDeck/ConversationList'
+import { fetchConversations } from '../conversationListFetch'
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData'
 
 /** A registered project with its issue prefix (GET /api/registered-projects sends `linearTeam`). */
