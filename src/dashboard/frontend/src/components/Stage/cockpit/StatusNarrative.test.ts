@@ -145,3 +145,25 @@ describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () 
     expect(narrative().headline).toBe('The reviewer is checking the finished work')
   })
 })
+
+describe('deriveNarrative for an operator-push wait (PAN-7128)', () => {
+  const narrative = (status: NonNullable<DerivedIssueState['operatorPush']>['status'], fix: string) => deriveNarrative({
+    hasPlan: true,
+    issue: { issueId: 'PAN-7', state: 'working', attention: 'awaiting-push', operatorPush: { status, at: '2026-12-23T00:00:00Z', fix, repos: [] } },
+    ci: undefined,
+    plan: { done: 3, total: 3 },
+    workRunning: true,
+  })
+
+  it('says the work is ready and the next line names the branch (ac1)', () => {
+    const model = narrative('push', 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws.')
+    expect(model.headline).toBe('Ready, waiting for your push')
+    expect(model.next).toContain('feature/pan-7')
+    expect(model.needsYou).toBe(true)
+  })
+
+  it('says the push arrived and the pull request is next (ac4)', () => {
+    expect(narrative('pull-request', 'Your push of feature/pan-7 arrived.').headline).toBe('Pushed, waiting for the pull request')
+    expect(narrative('nothing-to-push', 'Every item is closed with evidence.').headline).toBe('Finished, nothing to push')
+  })
+})

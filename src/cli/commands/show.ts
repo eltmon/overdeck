@@ -380,6 +380,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       state: issueState.state,
       attention: issueState.attention ?? null,
       prOutsidePipeline: issueState.prOutsidePipeline ?? null,
+      operatorPush: issueState.operatorPush ?? null,
       pr: issueState.pr,
       mergedSlice: issueState.mergedSlice ?? null,
       branch: issueState.branch,
@@ -404,6 +405,14 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   if (issueState.attention) {
     console.log(`  ${chalk.dim('needs')}    ${chalk.yellow(issueState.attention)}`);
     if (issueState.prOutsidePipeline) console.log(`  ${chalk.dim('fix')}      ${issueState.prOutsidePipeline.fix}`);
+  }
+  // PAN-7128: push_policy is operator; what waits for the operator's push.
+  if (issueState.operatorPush) {
+    console.log(`  ${chalk.dim('push')}     ${issueState.operatorPush.status}`);
+    for (const line of issueState.operatorPush.fix.split('\n')) console.log(`  ${chalk.dim('fix')}      ${line}`);
+    for (const repo of issueState.operatorPush.repos) {
+      for (const commit of repo.commits) console.log(`           ${repo.branch}  ${commit.sha.slice(0, 8)} ${commit.subject}`);
+    }
   }
 
   // What Overdeck DID — the last few journal entries, newest last. This is a

@@ -638,6 +638,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     rawTrackerState: feature.rawTrackerState,
     workStart: storeDerived?.workStart,
     prOutsidePipeline: storeDerived?.prOutsidePipeline,
+    operatorPush: storeDerived?.operatorPush,
   });
 
   // Dominant session state for the feature row StatusDot (blocker-7)

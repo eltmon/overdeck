@@ -34,6 +34,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     rawTrackerState: trackerStatus ?? undefined,
     workStart: derived?.workStart,
     prOutsidePipeline: derived?.prOutsidePipeline,
+    operatorPush: derived?.operatorPush,
   });
   if (!badge) return null;
   return (

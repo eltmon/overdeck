@@ -1,4 +1,4 @@
-import type { DerivedPrOutsidePipeline, DerivedWorkStart, IssueState, PipelineBucket, SessionNode } from '@overdeck/contracts';
+import type { DerivedOperatorPush, DerivedPrOutsidePipeline, DerivedWorkStart, IssueState, PipelineBucket, SessionNode } from '@overdeck/contracts';
 
 export type FeatureStateTone = 'rest' | 'machine' | 'specialist' | 'human' | 'outcome';
 
@@ -21,6 +21,8 @@ export interface FeatureStateBadgeInput {
   workStart?: DerivedWorkStart | null;
   /** PAN-4605: an open PR the pipeline never picked up. */
   prOutsidePipeline?: DerivedPrOutsidePipeline | null;
+  /** PAN-7128: push_policy is operator and the work waits for the operator's push. */
+  operatorPush?: DerivedOperatorPush | null;
 }
 
 const STATE_BADGES: Record<IssueState, Omit<FeatureStateBadge, 'key'>> = {
@@ -55,6 +57,9 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
   }
 
   if (state !== null) {
+    if (input.operatorPush) {
+      return { key: 'awaiting-push', label: 'Waiting for your push', tone: 'human', title: input.operatorPush.fix };
+    }
     if (input.prOutsidePipeline?.workingConversation) {
       return { key: 'pr-in-conversation', label: 'In a conversation', tone: 'machine', title: input.prOutsidePipeline.fix };
     }
