@@ -103,6 +103,29 @@ describe('useConversationOutline', () => {
     expect(hook.result.current.rows.map((r) => r.position)).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it('drops all rows of a transcript that was rewritten in the same file', async () => {
+    const server = { size: 100, transcript: '1:2:a' };
+    const fetchMock = stubServer(server);
+    const { hook, settle } = setup({});
+    await waitFor(() => expect(hook.result.current.complete).toBe(true));
+    // A rewind cuts the file to 95 messages. The loaded rows are replaced, and the file has the same id for them.
+    Object.assign(server, { size: 95, transcript: '1:2:b' });
+    hook.rerender({ messages: range(90, 95) });
+    await waitFor(() => expect(hook.result.current.rows).toHaveLength(95));
+    await settle();
+    expect(urls(fetchMock).map((url) => url.split('?')[1])).toEqual([undefined, 'after=99', undefined]);
+  });
+
+  it('asks only once about a message that the loaded rows never have', async () => {
+    const fetchMock = stubServer({ size: 100 });
+    const { hook, settle } = setup({ messages: range(90, 99) });
+    await waitFor(() => expect(hook.result.current.complete).toBe(true));
+    await settle();
+    hook.rerender({ messages: [...range(90, 99), { ...message(120), role: 'assistant' }] });
+    await settle();
+    expect(urls(fetchMock).map((url) => url.split('?')[1])).toEqual([undefined, 'after=99']);
+  });
+
   it.each<[string, () => Response]>([
     ['a 404', () => new Response('{}', { status: 404 })],
     ['a harness without an index', () => Response.json({ supported: false, transcript: null, complete: true, rows: [] })],
