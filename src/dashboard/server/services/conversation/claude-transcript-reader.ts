@@ -95,6 +95,8 @@ function slideWindow(result: ParseResult, options: ClaudeTranscriptReadOptions):
     if (retained > (options.windowTargetChars ?? TRANSCRIPT_WINDOW_TARGET_CHARS) && row.sequence < oldestKept) break;
     oldestKept = row.sequence;
   }
+  // The window only moves forward: a late row from before it never brings its start back.
+  oldestKept = Math.max(oldestKept, result.historyStartOffset ?? 0);
   const kept = (row: { sequence?: number }) => (row.sequence ?? 0) >= oldestKept;
   return { ...result, messages: result.messages.filter(kept), workLog: result.workLog.filter(kept), historyStartOffset: oldestKept, historyFormat: 'claude' };
 }
@@ -151,6 +153,8 @@ export async function readClaudeTranscript(
     let result: ParseResult;
     if (grew) {
       const appended = await parseChunksToEnd(sessionFile, parsedTo, parseStateFromSnapshot(previous.result));
+      // The file was cut or removed after the check above: the rows already held may be gone.
+      if (appended && appended.byteOffset < parsedTo) return await readClaudeTranscript(sessionFile, undefined, options);
       result = appended ? appendTo(previous.result, appended) : previous.result;
     } else {
       result = await readFromEnd(handle, sessionFile, size, options);

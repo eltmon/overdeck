@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeTimelineCursor, timelineKeyOfMessage, timelineKeyOfWork } from '@overdeck/contracts';
 
 const reads = vi.hoisted(() => [] as Array<{ position: number; bytes: number }>);
+/** Runs once, after `reads` more reads, to change the file in the middle of an operation. */
+const afterRead = vi.hoisted(() => ({ reads: 0, run: async (): Promise<void> => undefined }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>();
@@ -19,6 +21,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         read: async (buffer: Buffer, offset: number, length: number, position: number) => {
           const result = await read(buffer, offset, length, position);
           reads.push({ position, bytes: result.bytesRead });
+          if (afterRead.reads > 0 && --afterRead.reads === 0) await afterRead.run();
           return result;
         },
       });
@@ -30,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const { findClaudeToolEntryFrom, readCachedClaudeTranscript, readClaudeTranscript, withOpenToolCalls } = await import('../claude-transcript-reader.js');
 const { resolveToolBodyEntry, selectHistoryPageBefore } = await import('../codex-transcript-ranges.js');
 const { parseEntireConversation } = await import('../parser.js');
-const { selectInitialWindow } = await import('../window.js');
+const { selectInitialWindow, selectNewest } = await import('../window.js');
 const { resolveConversationMessageLocator } = await import('../../conversation-message-resolver.js');
 
 const KIB = 1024;
@@ -151,6 +154,20 @@ describe('readClaudeTranscript', () => {
     expect(read.result.totalTokens).toBe(40 * 15);
   });
 
+  it('starts over when the file is cut while appended bytes are read', async () => {
+    await writeFile(file, turns(0, 5));
+    const first = await readClaudeTranscript(file);
+    await appendFile(file, turn(5));
+    // The two reads that compare the parsed prefix succeed; the file is cut before the parse.
+    Object.assign(afterRead, { reads: 2, run: () => writeFile(file, turns(0, 2)) });
+    const second = await readClaudeTranscript(file, first);
+    expect(second.result.messages.map((m) => m.id)).toEqual(['u0', 'a0', 'u1', 'a1']);
+
+    await appendFile(file, turn(2));
+    const third = await readClaudeTranscript(file, second);
+    expect(third.result.messages.map((m) => m.id)).toEqual(['u0', 'a0', 'u1', 'a1', 'u2', 'a2']);
+  });
+
   it('reads a missing transcript as empty, then the file once it exists', async () => {
     const missing = await readClaudeTranscript(file);
     expect(missing.result.messages).toEqual([]);
@@ -202,6 +219,54 @@ describe('older rows of a bounded Claude conversation', () => {
       for (const row of [...page.messages, ...page.workLog]) seen.add(row.id);
     }
     expect([...seen].sort()).toEqual([...full.messages, ...full.workLog].map((row) => row.id).sort());
+  });
+
+  describe('with a tool call older than the rows in memory', () => {
+    const LIMITS = { maxRetainedChars: 48 * KIB, windowTargetChars: 32 * KIB };
+    const TURNS = 80;
+
+    /** Reads the transcript turn by turn, as a live view does, so the window slides past turn 3. */
+    async function readLive(lateResult: boolean) {
+      await writeFile(file, turns(0, 3) + turn(3).replace(result(3), ''));
+      let read = await readClaudeTranscript(file, undefined, LIMITS);
+      for (let i = 4; i < TURNS; i++) {
+        await appendFile(file, turn(i));
+        read = await readClaudeTranscript(file, read, LIMITS);
+      }
+      if (lateResult) {
+        await appendFile(file, result(3));
+        read = await readClaudeTranscript(file, read, LIMITS);
+      }
+      const parsed = withOpenToolCalls(read.result);
+      const old = parsed.workLog.find((row) => row.id === 't3')!;
+      expect(old.sequence).toBeLessThan(parsed.historyStartOffset!);
+      return parsed;
+    }
+
+    /** Every row a viewer sees by following `window.cursor` to the start, as the timeline does. */
+    async function rowsSeen(parsed: Awaited<ReturnType<typeof readLive>>, first: ReturnType<typeof selectInitialWindow>) {
+      let page = first;
+      const seen = new Set([...page.messages, ...page.workLog].map((row) => row.id));
+      for (let i = 0; page.window.hasOlder && i < 200; i++) {
+        page = await selectHistoryPageBefore(parsed, file, decodeTimelineCursor(page.window.cursor!)!, 10, 'x', { stepBytes: 8 * KIB, maxBytes: 64 * KIB });
+        for (const row of [...page.messages, ...page.workLog]) seen.add(row.id);
+      }
+      return seen;
+    }
+
+    it.each([['never finished', false], ['finished after the window moved on', true]])('reaches every row when it %s', async (_name, lateResult) => {
+      const parsed = await readLive(lateResult);
+      // A window that holds only some of the rows in memory, one that holds all of them, and `?limit=N`.
+      const small = selectInitialWindow(parsed, 'x', { maxRows: 6, maxBytes: 1024 * KIB });
+      expect((await rowsSeen(parsed, small)).size).toBe(TURNS * 3);
+      expect((await rowsSeen(parsed, selectInitialWindow(parsed, 'x'))).size).toBe(TURNS * 3);
+      expect((await rowsSeen(parsed, selectNewest(parsed, 200, 'x'))).size).toBe(TURNS * 3);
+    });
+
+    it('still shows an open call in the first window', async () => {
+      const window = selectInitialWindow(await readLive(false), 'x', { maxRows: 6, maxBytes: 1024 * KIB });
+      expect(window.workLog[0]).toMatchObject({ id: 't3' });
+    });
   });
 
   it('keeps the rows of one record on one page', async () => {

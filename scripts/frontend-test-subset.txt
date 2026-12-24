@@ -966,6 +966,7 @@ src/lib/__tests__/bootRequests.test.ts
 src/lib/__tests__/browserDocuments.test.ts
 src/lib/__tests__/browserPasswordsApi.test.tsx
 src/lib/__tests__/buildDrift.test.ts
+src/lib/__tests__/busyServerSocket.test.ts
 src/lib/__tests__/citationFormat.test.ts
 src/lib/__tests__/colorThemeEditor.test.ts
 src/lib/__tests__/commandDeckSelection.test.ts

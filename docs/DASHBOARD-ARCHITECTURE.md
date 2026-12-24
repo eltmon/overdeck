@@ -731,7 +731,10 @@ door that does not exist; a real record read door would be a separate change.
       byte offset of its record, so a row has the same number in every read, and a search hit
       (`conversation-message-resolver.ts`) parses only the line it points at. Older pages and
       tool bodies come from disk, as for Codex; `ParseResult.historyFormat` selects the Claude
-      parser. Results are not cut to 65,536 characters.
+      parser. Results are not cut to 65,536 characters. A tool call from before the window that
+      never finished, or finished late, stays in memory but takes no part in paging
+      (`rowsInWindow` in `window.ts`): the first window shows it only while it is open, and the
+      disk page that covers its record returns it.
     - A Claude read that starts inside the file has partial totals (`parsedFromOffset` > 0). They
       never replace the stored conversation totals, and `GET .../messages` returns the stored
       ones. The cost shown in the dashboard comes from the cost ledger, which grows with the
