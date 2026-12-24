@@ -37,7 +37,6 @@ import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js'
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
-import { reportUndeliveredFeedback } from '../../../lib/cloister/undelivered-feedback.js';
 import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
 import {
@@ -649,6 +648,7 @@ async function recordVerdict(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // PAN-7274: the entry is what raises Needs-you, once nobody has reacted.
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
       await reportUndeliveredFeedback(workspacePath, {
         issueId: normalizedIssueId,
         kind: 'review',
@@ -698,6 +698,7 @@ async function recordVerdict(
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
       await reportUndeliveredFeedback(workspacePath, {
         issueId: normalizedIssueId,
         kind: 'uat',

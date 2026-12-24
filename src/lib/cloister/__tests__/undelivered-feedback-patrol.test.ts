@@ -95,6 +95,7 @@ beforeEach(() => {
   }) as never);
   deps = {
     listWorkspaces: () => workspaces as never,
+    hasOneRepository: vi.fn(async () => true),
     readPr: vi.fn(async () => OPEN_PR),
     findAuthor: vi.fn(async () => AUTHOR),
     hadTurnSince: vi.fn(async () => false),
@@ -207,6 +208,27 @@ describe('what settles a case', () => {
   it('a conversation that was started on the issue since', async () => {
     await raised();
     deps.conversationStartedSince = vi.fn(async () => 'conv-20261224-aaaa');
+    await patrol();
+    expect(needsYou()).toEqual([]);
+  });
+
+  it.each([
+    ['has several repositories', async () => false],
+    ['has an unreadable layout', async () => { throw new Error('no such project'); }],
+  ])('not a pull request when the issue %s: it can be another one, and the review names a digest', async (_name, hasOneRepository) => {
+    workspace('PAN-7255', PAN_7255);
+    deps.hasOneRepository = vi.fn(hasOneRepository);
+    // Another repository's merge request: its head never matches the digest, and it is merged already.
+    deps.readPr = vi.fn(async () => ({ ...OPEN_PR, number: 12, headSha: 'aaaaaaaa494f339197bd4b1076ec211b7486e8eb', merged: true, draft: true }));
+    await patrol();
+    expect(deps.readPr).not.toHaveBeenCalled();
+    expect(deps.tellFlywheel).toHaveBeenCalledTimes(1);
+    clock += UNDELIVERED_RAISE_AFTER_MS;
+    await patrol();
+    expect(needsYou()).toEqual([expect.objectContaining({ summary: expect.stringContaining('The review of PAN-7255 has reached nobody.') })]);
+
+    deps.hadTurnSince = vi.fn(async () => true);
+    clock += MINUTE;
     await patrol();
     expect(needsYou()).toEqual([]);
   });

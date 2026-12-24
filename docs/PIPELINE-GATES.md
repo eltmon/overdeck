@@ -4972,7 +4972,9 @@ running is skipped and logged, never stacked.
       issue. The author is read from the newest `Overdeck-Conversation`
       commit trailer on the branch, then from the issue's conversations. A
       turn is a stored `agent.message_received` event, or the supervisor's
-      turn start for a harness without prompt hooks.
+      turn start for a harness without prompt hooks. For an issue with
+      several repositories the pull request settles nothing: `getPrFacts`
+      knows one of them, and the head a review names there is a digest.
     - **Flywheel first.** A running Flywheel gets one message with every new
       case: what reached nobody, whom to pass it to, and the feedback file.
     - **Operator after 10 minutes.** A case that is still open then gets one

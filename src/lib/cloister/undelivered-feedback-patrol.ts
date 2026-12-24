@@ -12,6 +12,9 @@
  *    approved, replaced by another one or has a newer commit, or when the conversation that wrote
  *    the change, or the issue's work agent, has had a turn since then, or a conversation was
  *    started on the issue. A settled case's row is replaced by a diagnostic row with the same id.
+ *    The pull request is asked only for an issue with one repository. `getPrFacts` knows one pull
+ *    request per issue, so with several repositories it can be another one than the feedback is
+ *    about, and the head a review names there is a digest of all heads, not a commit.
  * 2. **Flywheel first.** An open case is told to a running Flywheel once, with what to do.
  * 3. **Then the operator.** `UNDELIVERED_RAISE_AFTER_MS` after that, a case that is still open gets
  *    its one Needs-you row. A pull request that cannot be read raises nothing in that patrol.
@@ -71,6 +74,8 @@ type PrRead = Pick<PrFacts, 'exists' | 'draft' | 'merged' | 'closed' | 'approved
 
 export interface UndeliveredFeedbackDeps {
   listWorkspaces: () => ReturnType<typeof listWorkspaces>;
+  /** Whether the issue has one repository, so that one pull request speaks for all of it. */
+  hasOneRepository: (issueId: string, workspacePath: string) => Promise<boolean>;
   /** Null when the forge could not be read. */
   readPr: (issueId: string) => Promise<PrRead | null>;
   findAuthor: (issueId: string, workspacePath: string) => Promise<AuthorConversation | null>;
@@ -220,6 +225,14 @@ const landed = (outcome: ActivityEmitOutcome): boolean => outcome !== 'failed';
 
 const defaultDeps: UndeliveredFeedbackDeps = {
   listWorkspaces,
+  hasOneRepository: async (issueId, workspacePath) => {
+    const [{ resolveWorkspaceRepoRoots }, { layoutOfRoot }] = await Promise.all([
+      import('../project-repos.js'),
+      import('../workspace-root-layout.js'),
+    ]);
+    const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+    return roots.length === 1 && layoutOfRoot(roots[0]!) === 'single';
+  },
   readPr: async (issueId) => {
     const { getPrFacts } = await import('./pr-facts.js');
     const facts = await getPrFacts(issueId);
@@ -296,6 +309,8 @@ async function judge(
   }
   state.turnsCheckedTo = now;
 
+  // Unknown counts as several: a row too many is better than feedback that nobody hears about.
+  if (!(await deps.hasOneRepository(issueId, workspacePath).catch(() => false))) return { issueId, found, state, prNumber: null, author };
   if (state.raised && now - (state.prReadAt ?? 0) < RAISED_PR_READ_INTERVAL_MS) return null;
   const pr = await deps.readPr(issueId);
   if (pr === null) return null;
