@@ -1,0 +1,215 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:45:10.514Z",
+    "updated": "2026-12-24T17:45:10.514Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7276: Each message waits over a second for a snapshot that hashes every file of the folder again"
+  },
+  "plan": {
+    "id": "pan-7276",
+    "title": "Each message waits over a second for a snapshot that hashes every file of the folder again",
+    "status": "active",
+    "uid": "a9d4d069-0898-4c95-91ec-50cef7af9a8d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-24T17:45:10.514Z",
+    "updated": "2026-12-24T17:45:10.514Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7276",
+        "label": "PAN-7276",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "conversations",
+      "git"
+    ],
+    "narratives": {
+      "Problem": "Before each message Overdeck takes a snapshot of the folder for \"Edit from here\". It starts from a new index (git read-tree HEAD), which holds no file times, so git add -A reads and hashes every file. In this repository that is over a second on a quiet computer and 3.5 to 5.3 s on a busy one, and the message waits for it. Then git rm takes Overdeck's own plan and memory files (3,682 here) out of the index one at a time, which takes another 1.5 s.",
+      "Proposal": "Start from a copy of the worktree's own index and reset the copy to HEAD with git read-tree --reset HEAD. The copy is then the same list as today, but keeps the file times of every entry that equals HEAD, so git add -A reads only files that changed. Staged changes and conflicts go away with the reset. When a file is marked assume-unchanged or skip-worktree, or any step fails, the snapshot is taken as today and the log says so. Overdeck's own files leave the index in one step, with git update-index --force-remove.",
+      "NonGoals": "- Never write to the worktree's own index, and add nothing to its git folder but objects and the snapshot ref\n- Apart from that decision, no change to what a snapshot holds, to the refs, to the 5 s limit or to the restore\n- No setting to switch between the two ways\n- No change to the vault capture (src/lib/vault/wip-capture.ts), which copies the index too\n- No change to the time the terminal needs to confirm a message"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reset the copy to HEAD instead of comparing it with HEAD and falling back.",
+        "rationale": "Agents often have staged files. The reset gives the same tree for them and stays fast."
+      },
+      {
+        "summary": "The copy gets the time of the original, rounded down to a second.",
+        "rationale": "git finds edits made in the second the index was written only by comparing file times with the index file's own time. A copy with a later time would miss them."
+      },
+      {
+        "summary": "Fall back for assume-unchanged and skip-worktree files instead of removing the marks in the copy.",
+        "rationale": "They are rare, and the old way is known to be right for them."
+      },
+      {
+        "summary": "A file that git counts as unchanged keeps the content HEAD has for it, also where .gitattributes, core.autocrlf or a filter would now store it differently.",
+        "rationale": "The old way stored the converted file, and Edit from here then rewrote it on disk. Falling back would mean reading every file again. The Flywheel approved it on 2026-12-24."
+      },
+      {
+        "summary": "The time per message is measured and written in the pull request, not tested.",
+        "rationale": "A time limit in a test fails on a busy runner. The test proves instead that no unchanged file is read."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "One small item; the issue holds the measurement, the cause and the expected change."
+      }
+    ],
+    "items": [
+      {
+        "id": "seed-from-own-index",
+        "title": "Start the snapshot from a copy of the worktree's own index",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:45:10.514Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7276",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/own-index.ts",
+            "src/lib/checkpoint/__tests__/own-index.test.ts",
+            "src/lib/checkpoint/__tests__/turn-checkpoint.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7276.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/checkpoint/__tests__",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "own-index.test.ts and the other tests in src/lib/checkpoint/__tests__ pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "First write src/lib/checkpoint/__tests__/own-index.test.ts: for each special case of the issue it takes the snapshot and compares its tree with the tree of a new index from read-tree HEAD. Then add src/lib/checkpoint/own-index.ts, which copies the index of the worktree (GIT_DIR of gitEnvForFolder, else readGitDirs) into the temporary folder with the original's time rounded down to a second, runs git -c core.splitIndex=false -c core.fsmonitor=false read-tree --reset --no-recurse-submodules HEAD on the copy, and looks for marked files with git ls-files -v. In captureCheckpointBody (src/lib/checkpoint/checkpoint-manager.ts) use it before today's read-tree HEAD, which stays as the fallback. Describe it in docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-7276.md."
+        },
+        "items": [
+          {
+            "id": "seed-from-own-index.ac1",
+            "title": "Given staged changes (an edit, git add -f of an ignored file, git rm --cached, git add -N), merge conflicts, a split index, or a submodule with a moved, a staged or no checkout, the snapshot tree equals the tree of a new index from read-tree HEAD, also from a subfolder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-from-own-index.ac2",
+            "title": "Given a file marked assume-unchanged or skip-worktree, the snapshot tree equals the old way's tree, and the log shows the folder and the reason once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-from-own-index.ac3",
+            "title": "When a file changes at the same size within the second in which the index was written, the snapshot tree contains the new content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-from-own-index.ac4",
+            "title": "When the index is missing, damaged or not a plain file, or HEAD has no commit, the snapshot is still created, with the old way's tree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-from-own-index.ac5",
+            "title": "In a linked worktree of a registered project, the test's clean filter writes no line for an unchanged file when a snapshot runs, and the index file contains the same bytes before and after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-own-files-at-once",
+        "title": "Take Overdeck's own files out of the snapshot in one step",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T17:45:10.514Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7276",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/__tests__/state-exclusions.test.ts",
+            "src/lib/checkpoint/__tests__/turn-checkpoint.test.ts",
+            "src/lib/conversations/rewind-snapshots.ts",
+            "src/lib/conversations/turn-snapshots.ts",
+            "tests/unit/lib/conversations/rewind-snapshots.test.ts",
+            "tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/checkpoint/__tests__",
+            "npx vitest run tests/unit/lib/conversations/rewind-snapshots.test.ts tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "expected_outputs": [
+            "state-exclusions.test.ts and turn-checkpoint.test.ts pass",
+            "rewind-snapshots.test.ts and turn-snapshots.test.ts pass"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "In captureCheckpointBody (src/lib/checkpoint/checkpoint-manager.ts) replace git rm -r --cached with git ls-files -z for the paths of checkpointStateExclusions() and git update-index -z --force-remove --stdin for what it lists. When a name is not UTF-8 or the step fails, git rm runs as before. When a snapshot is dropped at its time limit, the log names the limit instead of \"undefined\"."
+        },
+        "items": [
+          {
+            "id": "remove-own-files-at-once.ac1",
+            "title": "Given committed files under .overdeck and .pan/specs, also below the folder of the snapshot, the snapshot tree contains none of them and equals the tree that git rm --cached returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-own-files-at-once.ac2",
+            "title": "Given such a file whose name is not UTF-8, the snapshot tree contains no file under .overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-own-files-at-once.ac3",
+            "title": "When a snapshot takes longer than its limit, the log shows \"it took longer than 5000 ms\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "seed-from-own-index",
+        "to": "remove-own-files-at-once",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7276-each-message-waits-over-a-second-for-a-snapshot-that-hashes-every-file-of-the-folder-again.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  },
+  "status": "active"
+}
