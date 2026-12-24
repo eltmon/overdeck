@@ -65,6 +65,7 @@ import type {
   BackendPane,
   DerivedBranchState,
   DerivedIssueState,
+  DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedWorkStart,
@@ -76,6 +77,7 @@ import type {
 import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { loadOperatorPushFacts, localPlanSpecExists, visibleOperatorPush } from './derived-operator-push.js';
 import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
@@ -193,6 +195,8 @@ export interface IssueStateFacts {
   /** PAN-6944: a spanning issue's landed and required member PR counts (`derived-member-state.ts`). */
   readonly landedCount?: number;
   readonly requiredCount?: number;
+  /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
+  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
 }
 
 // ─── the pure function ───────────────────────────────────────────────────────
@@ -260,6 +264,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.
   if (livePanes.some((pane) => pane.state === 'blocked')) return 'needs-you';
+  if (visibleOperatorPush(facts)) return 'awaiting-push'; // PAN-7128: the operator has the next move.
 
   if (facts.apiError) return 'api-error';
   // PAN-6824: a conversation still working on the branch requests the review itself.
@@ -269,7 +274,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   const unpushedWork = facts.branch !== undefined
     && facts.branch.aheadOfMain > 0
     && !facts.branch.pushed;
-  if (!unpushedWork) return undefined;
+  if (!unpushedWork || facts.operatorPushPolicy === true) return undefined; // PAN-7128: unpushed is the plan there.
   const idled = livePanes.some((pane) => (
     (pane.state === 'idle' || pane.state === 'done')
     && pane.stateSince !== undefined
@@ -292,6 +297,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
+  const operatorPush = visibleOperatorPush(facts); if (operatorPush) derived.operatorPush = operatorPush;
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
@@ -529,7 +535,7 @@ async function readBranchWithGit(projectPath: string, branch: string): Promise<D
  */
 export function specExistsFor(issueId: string, projectPath: string): boolean {
   const workspace = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  return [projectPath, workspace].some((root) => {
+  return localPlanSpecExists(issueId) || [projectPath, workspace].some((root) => {
     if (findSpecByIssue(root, issueId) !== null) return true;
     const { specsDir } = getProjectPanPaths(root);
     return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
@@ -755,6 +761,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
+    ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
   };
   return facts;
 }
@@ -805,7 +812,7 @@ async function listPromotedSpecIssues(projectPath: string): Promise<Set<string>>
 
 /** `specExistsFor`'s workspace half, for a workspace the batch saw on disk. */
 function specExistsInWorkspace(workspacePath: string, issueId: string): boolean {
-  if (findSpecByIssue(workspacePath, issueId) !== null) return true;
+  if (localPlanSpecExists(issueId) || findSpecByIssue(workspacePath, issueId) !== null) return true;
   const { specsDir } = getProjectPanPaths(workspacePath);
   return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
     || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
@@ -960,6 +967,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
+      ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
     };
     out.set(issueId, deriveIssueState(facts));
   }
