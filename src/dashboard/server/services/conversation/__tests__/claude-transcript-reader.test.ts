@@ -204,6 +204,22 @@ describe('older rows of a bounded Claude conversation', () => {
     expect([...seen].sort()).toEqual([...full.messages, ...full.workLog].map((row) => row.id).sort());
   });
 
+  it('keeps the rows of one record on one page', async () => {
+    const calls = (i: number) => line({ type: 'assistant', uuid: `a${i}`, timestamp: at(i), message: { id: `m${i}`, role: 'assistant', content: [
+      { type: 'text', text: `reply ${i} ${'x'.repeat(KIB)}` },
+      ...[1, 2, 3].map((n) => ({ type: 'thinking', thinking: `thought ${i}.${n}` })),
+    ] } });
+    await writeFile(file, Array.from({ length: 80 }, (_, i) => calls(i)).join(''));
+    const parsed = (await readClaudeTranscript(file, undefined, TAIL)).result;
+    let page = selectInitialWindow(parsed, 'x');
+    const seen = new Set([...page.messages, ...page.workLog].map((row) => row.id));
+    for (let i = 0; page.window.hasOlder && i < 200; i++) {
+      page = await selectHistoryPageBefore(parsed, file, decodeTimelineCursor(page.window.cursor!)!, 1, 'x', { stepBytes: 4 * KIB, maxBytes: 64 * KIB });
+      for (const row of [...page.messages, ...page.workLog]) seen.add(row.id);
+    }
+    expect(seen.size).toBe(80 * 4);
+  });
+
   it('reads a tool body that is only on disk from its call onward', async () => {
     await writeFile(file, turns(0, 80));
     const parsed = (await readClaudeTranscript(file, undefined, TAIL)).result;
