@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { PostHog } from 'posthog-node';
 import type { TelemetryEventName, TelemetryPropertiesFor } from '@overdeck/contracts';
+import { describeDroppedConnection, isDroppedConnectionError, trackSockets } from '../dropped-connection.js';
 import { packageRoot } from '../paths.js';
 import { resolveTelemetryEnabled } from './config.js';
 import { getOrCreateInstallId } from './install-id.js';
@@ -73,6 +74,8 @@ export class AnalyticsService {
     unhandledRejection: (reason: unknown) => void;
   } | undefined;
   private fatalExceptionInFlight = false;
+  /** PAN-7249: set by `installProcessExceptionHandlers`; the handlers then outlive `shutdown()`. */
+  private processOwner: { onDroppedConnection?: (error: NodeJS.ErrnoException) => void } | undefined;
 
   constructor(
     private readonly clientType: AnalyticsClientType,
@@ -183,12 +186,37 @@ export class AnalyticsService {
     }
   }
 
+  /**
+   * PAN-7249: attach the process exception handlers now and for good, whether or not telemetry is on.
+   * A dropped connection that no listener handled is logged and reported to `onDroppedConnection`, and
+   * the process goes on; every other error is written to stderr and ends the process, as before.
+   */
+  installProcessExceptionHandlers(onDroppedConnection?: (error: NodeJS.ErrnoException) => void): void {
+    this.processOwner = { onDroppedConnection };
+    trackSockets();
+    this.attachProcessExceptionHandlers();
+  }
+
+  /** True when `error` is only a peer that went away: it is logged, never fatal. */
+  private survivesDroppedConnection(error: unknown): boolean {
+    if (!isDroppedConnectionError(error)) return false;
+    try {
+      console.error(describeDroppedConnection(error));
+      this.processOwner?.onDroppedConnection?.(error);
+    } catch {
+      // Reporting must not turn a survivable error into a fatal one.
+    }
+    return true;
+  }
+
   private attachProcessExceptionHandlers(): void {
     if (!this.options.captureProcessExceptions || this.processExceptionHandlers) return;
     const uncaughtException = (error: Error): void => {
+      if (this.survivesDroppedConnection(error)) return;
       this.captureFatalProcessException(error, 'uncaught_exception');
     };
     const unhandledRejection = (reason: unknown): void => {
+      if (this.survivesDroppedConnection(reason)) return;
       this.captureFatalProcessException(reason, 'unhandled_rejection');
     };
     this.processExceptionHandlers = { uncaughtException, unhandledRejection };
@@ -220,7 +248,7 @@ export class AnalyticsService {
 
   private detachProcessExceptionHandlers(): void {
     const handlers = this.processExceptionHandlers;
-    if (!handlers) return;
+    if (!handlers || this.processOwner) return;
     process.off('uncaughtException', handlers.uncaughtException);
     process.off('unhandledRejection', handlers.unhandledRejection);
     this.processExceptionHandlers = undefined;

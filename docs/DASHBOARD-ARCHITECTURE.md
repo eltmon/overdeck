@@ -24,6 +24,23 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 - `GET /api/deacon/status` and `GET /api/cloister/status` compose `deaconLite` from that report: `running` is whether the child process is running, `intervalMs` is 60000, and `lastRunAt`/`lastRunError` are the relayed report.
 - The `pan up` supervisor watchdog restarts the dashboard when `deaconLite.lastRunAt` is older than three intervals. A null `lastRunAt` never produces a verdict.
 
+**Dropped connections** (PAN-7249): a peer that goes away must never end the process. An `error`
+event without a listener is an uncaught exception, so every socket needs a listener for its whole life:
+- `guardConnections(server)` (`src/lib/connection-guard.ts`) gives each accepted connection one that
+  stays, and turns an upgrade handler that throws into a 500 for that connection only. Call it on
+  every HTTP server of ours before anything else is attached. The dashboard (`installRawNodeHandlers`),
+  the `pan up` supervisor and the localhost label proxy use it.
+- Call `guardSocket` on a socket that reaches HTTP without the server's `connection` event
+  (`channel-listener.ts`), and on each WebSocket a raw handler accepts: `ws` reports a malformed frame
+  as an `error` event on the WebSocket.
+- Give each outgoing socket its own `error` listener in the same tick it is opened, and keep it.
+- The last net is in `AnalyticsService.installProcessExceptionHandlers` (`src/lib/telemetry/service.ts`),
+  which `main.ts` calls at boot whether or not telemetry is on. `ECONNRESET`, `EPIPE` or `ECONNABORTED`
+  from a socket is logged under `[connection-net]` with the socket's ports, the code that opened it,
+  the last routes and the stack. The activity feed gets at most one row in 10 minutes. The process
+  goes on. Every other uncaught error still ends it. A `[connection-net]` line is a bug to fix at
+  the socket it names, not a normal event.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
