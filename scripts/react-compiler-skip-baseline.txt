@@ -145,4 +145,3 @@
 2 src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts
 1 src/dashboard/frontend/src/lib/uiCommands/useUiCommands.ts
 1 src/dashboard/frontend/src/lib/useChannelMediaSrc.ts
-6 src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx

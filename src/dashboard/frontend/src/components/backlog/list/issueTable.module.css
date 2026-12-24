@@ -1,9 +1,10 @@
 /*
  * PAN-6397: the shared issue table (Project Home's Pipeline card; #6396
  * reuses it on /backlog). Grid, lane header, backlog bar, chips, note and the
- * scroll region, copied from docs/design/project-home/mockup.html. Under
- * 1000 px of card width the header row hides, the Sort select shows, and rows
- * become two lines 58 px tall.
+ * scroll region, copied from docs/design/project-home/mockup.html. From 640
+ * to 1000 px of card width the number, size and age columns hide (PAN-6396).
+ * Under 640 px the header row hides, the Sort select shows, and rows become
+ * two lines 58 px tall.
  */
 
 .card {
@@ -102,6 +103,24 @@
   display: none;
 }
 
+.orderMenu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.orderMenu select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+}
+
 .lane {
   display: flex;
   align-items: center;
@@ -116,6 +135,15 @@
 
 .lane b {
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.laneNote {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row {
@@ -129,6 +157,10 @@
 .row:hover,
 .row[data-menu-open='true'] {
   background: var(--accent);
+}
+
+.row[aria-current='true'] {
+  background: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
 
 .num {
@@ -396,7 +428,22 @@
   gap: 10px;
 }
 
-@container issue-table (max-width: 1000px) {
+@container issue-table (min-width: 640px) and (max-width: 1000px) {
+  .cols {
+    grid-template-columns: 70px minmax(0, 1fr) minmax(0, 300px) 26px;
+  }
+
+  .row .rankCell,
+  .row .sizeCell,
+  .row .ageCell,
+  .head > :nth-child(1),
+  .head > :nth-child(5),
+  .head > :nth-child(6) {
+    display: none;
+  }
+}
+
+@container issue-table (max-width: 639.98px) {
   .head {
     display: none;
   }
@@ -406,7 +453,12 @@
   }
 
   .toolbar {
+    flex-wrap: wrap;
     padding-bottom: 8px;
+  }
+
+  .laneNote {
+    display: none;
   }
 
   .row {
