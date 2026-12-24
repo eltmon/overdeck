@@ -28,6 +28,7 @@ import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
+import { CONVERSATION_READ_STATE_TOP_UPS } from './conversation-read-state-schema.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
@@ -235,6 +236,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by` text');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_conversation_id` text');
   runSchemaTopUp(db, CONVERSATION_STARTED_BY_BACKFILL_SQL);
+  for (const sql of CONVERSATION_READ_STATE_TOP_UPS) runSchemaTopUp(db, sql); // PAN-7135
 }
 
 /** `app_settings` key recording that the pipeline-mirror drop already ran. */
