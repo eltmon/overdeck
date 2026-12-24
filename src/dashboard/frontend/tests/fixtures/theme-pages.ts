@@ -290,6 +290,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await answer(page, 'registered-projects', [PROJECT]);
     await page.goto(`${baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('nav[aria-label="Settings sections"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Loading (workhorse|role) models/)).toHaveCount(0, { timeout: 30_000 });
     await delayedBanner(page);
   } },
   { id: 'narrow', viewport: PHONE, open: async (page, baseUrl, mode) => {

@@ -53,7 +53,10 @@ if (OUT) {
             let ours = Buffer.alloc(0);
             await withLookPage(browser, dashboard.baseUrl, themePage, mode, async (page) => {
               await setLook(page, 'blueprint', mode === 'dark');
-              // Opened wide first: the left column and the Settings sections are hidden on a phone.
+              // Opened wide first: the left column and the Settings sections are hidden on a phone,
+              // where the activity feed would cover the page.
+              const feed = page.locator('[data-testid="topbar-activity-feed"][aria-pressed="true"]');
+              if (size.width < 500 && await feed.isVisible()) await feed.click();
               await page.setViewportSize(size);
               await screen.prepare?.(page);
               ours = await page.screenshot();
