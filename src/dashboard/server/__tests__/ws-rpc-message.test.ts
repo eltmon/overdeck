@@ -45,7 +45,7 @@ let port: number;
 const sockets: WsClient[] = [];
 
 async function boot(): Promise<number> {
-  const group = PanRpcGroup.omit(...[...PanRpcGroup.requests.keys()].filter((tag) => tag !== WS_METHODS.deliverConversationMessage) as never[]);
+  const group = PanRpcGroup.omit(...[...PanRpcGroup.requests.keys()].filter((tag) => tag !== WS_METHODS.deliverConversationMessage && tag !== WS_METHODS.sendConversationMessage) as never[]);
   const routes = Layer.unwrap(Effect.gen(function* () {
     const context = yield* Layer.build(Layer.mergeAll(group.toLayer(messageRpcHandlers as never), RpcSerialization.layerJson));
     const rpcHttp = yield* RpcServer.toHttpEffectWebsocket(group).pipe(Effect.provide(context as never));
@@ -160,6 +160,26 @@ describe('pan.deliverConversationMessage', () => {
     expect(settled).toBe(false);
     finish();
     await expect(answer).resolves.toMatchObject({ kind: 'answered', status: 200, body: '{"ok":true}' });
+  });
+
+  it('sends a page from before the update to the route, and leaves its other streams alone (PAN-7275)', async () => {
+    let finish!: () => void;
+    deliver.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(jsonResponse({ ok: true })); }));
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    const { received, answer } = begin(ws, { message: 'open stream', clientMessageId: 'open' });
+    await received;
+    const old = new Promise((resolve) => {
+      ws.on('message', (raw) => {
+        const exit = ([JSON.parse(String(raw))].flat() as Array<{ _tag: string; requestId?: string; exit?: { value?: unknown } }>)
+          .find((message) => message._tag === 'Exit' && message.requestId === '9000');
+        if (exit) resolve(exit.exit?.value);
+      });
+    });
+    ws.send(JSON.stringify({ _tag: 'Request', id: '9000', tag: 'pan.sendConversationMessage', payload: { name: 'conv-a', body: { message: 'old' } }, headers: [] }));
+    await expect(old).resolves.toMatchObject({ answered: false, status: 0, body: '' });
+    expect(deliver).toHaveBeenCalledTimes(1);
+    finish();
+    await expect(answer).resolves.toMatchObject({ kind: 'answered', status: 200 });
   });
 
   it('goes on with the delivery when the page goes away after it was received (PAN-7275)', async () => {

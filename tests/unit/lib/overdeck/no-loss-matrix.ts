@@ -1351,6 +1351,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'pan.sendTerminalInput',          kind: 'rpc', disposition: 'RELOCATE',    door: 'Terminal RPC (ws-terminal.ts)' },
   { surface: 'pan.resizeTerminal',             kind: 'rpc', disposition: 'RELOCATE',    door: 'Terminal RPC (ws-terminal.ts)' },
   { surface: 'pan.deliverConversationMessage', kind: 'rpc', disposition: 'WRITE',       door: 'sendConversationMessageAs (PAN-7164): the same door as POST /api/conversations/:name/message' },
+  { surface: 'pan.sendConversationMessage',    kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'Sends nothing: tells a page from before PAN-7275 to use POST /api/conversations/:name/message' },
   { surface: 'pan.shellOpenInEditor',          kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'Shell editor open; outside 8 remodel domains' },
   { surface: 'pan.getAvailableEditors',        kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'Editor discovery; outside 8 remodel domains' },
   { surface: 'pan.shellOpenInBrowser',         kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'Shell browser open (PAN-4762); outside 8 remodel domains' },

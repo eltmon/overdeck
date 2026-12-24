@@ -23,3 +23,16 @@ export const ConversationMessageUpdate = Schema.Struct({
   boot: Schema.String,
 })
 export type ConversationMessageUpdate = typeof ConversationMessageUpdate.Type
+
+/**
+ * The answer of `pan.sendConversationMessage`, the method before PAN-7275. A page that was open during the
+ * update still calls it, because it signs in only once. A method that the server does not know ends every
+ * stream on that page, so this one stays and always answers `answered: false`: the page then uses the route.
+ */
+export const SendConversationMessageResult = Schema.Struct({
+  answered: Schema.Boolean,
+  status: Schema.Number,
+  body: Schema.String,
+  boot: Schema.String,
+})
+export type SendConversationMessageResult = typeof SendConversationMessageResult.Type

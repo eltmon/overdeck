@@ -13,7 +13,7 @@
  * `refused` and nothing is sent: the client then uses the POST route, which
  * answers as it always did.
  */
-import { Stream } from 'effect';
+import { Effect, Stream } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 import type { ConversationMessageUpdate, PanRpcGroup } from '@overdeck/contracts';
 import { WS_METHODS } from '@overdeck/contracts';
@@ -58,4 +58,6 @@ export async function* messageUpdates(
 export const messageRpcHandlers = {
   [WS_METHODS.deliverConversationMessage]: (input, { headers }) =>
     Stream.fromAsyncIterable(messageUpdates(headers as HeaderMap, input), (error) => error).pipe(Stream.orDie),
-} satisfies Pick<Parameters<typeof PanRpcGroup.of>[0], typeof WS_METHODS.deliverConversationMessage>;
+  // A page from before PAN-7275 then sends its message over the route. See `SendConversationMessageResult`.
+  [WS_METHODS.sendConversationMessage]: () => Effect.succeed({ answered: false, status: 0, body: '', boot: RECEIPTS_BOOT_ID }),
+} satisfies Pick<Parameters<typeof PanRpcGroup.of>[0], typeof WS_METHODS.deliverConversationMessage | typeof WS_METHODS.sendConversationMessage>;

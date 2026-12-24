@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -189,7 +189,7 @@ describe('conversation message HTTP receipts', () => {
 
 describe('a server that starts again in the middle of a delivery (PAN-7275)', () => {
   const BODY = { clientMessageId: 'send-1', message: 'hello' };
-  const RETRY = { ...BODY, retry: true, sentToBoot: 'first' };
+  const RETRY = { ...BODY, retry: true, sentToBoot: 'journal-first' };
   const NOW = Date.parse('2026-12-24T10:00:00Z');
   let dir: string;
   let file: string;
@@ -204,7 +204,8 @@ describe('a server that starts again in the middle of a delivery (PAN-7275)', ()
   });
 
   /** One server process: its receipts are its own, the file is not. */
-  const server = (boot: string) => createConversationMessageReceipts(boot, createMessageCommits(() => file)).deliver;
+  const receipts = (boot: string) => createConversationMessageReceipts(`journal-${boot}`, createMessageCommits(() => file));
+  const server = (boot: string) => receipts(boot).deliver;
   const paste = () => vi.fn(async (gate: ConversationDeliveryGate) => (gate.commit() ? jsonResponse({ ok: true }) : jsonResponse({}, { status: 409 })));
 
   it('delivers what the first one had received but not begun to paste, and only once', async () => {
@@ -215,7 +216,7 @@ describe('a server that starts again in the middle of a delivery (PAN-7275)', ()
     expect(await second('a', RETRY, pasted)).toMatchObject({ status: 200 });
     expect(pasted).toHaveBeenCalledTimes(1);
     // A third start: the second one had pasted it.
-    expect(await server('third')('a', { ...RETRY, sentToBoot: 'second' }, pasted)).toMatchObject({ status: 409, body: { deliveryUnknown: true } });
+    expect(await server('third')('a', { ...RETRY, sentToBoot: 'journal-second' }, pasted)).toMatchObject({ status: 409, body: { deliveryUnknown: true } });
     expect(pasted).toHaveBeenCalledTimes(1);
   });
 
@@ -230,15 +231,50 @@ describe('a server that starts again in the middle of a delivery (PAN-7275)', ()
     expect(pasted).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses a retry for a process that kept no notes', async () => {
+    const pasted = paste();
+    expect(await server('second')('a', { ...RETRY, sentToBoot: '0b9e7a52-older' }, pasted)).toMatchObject({ status: 409 });
+    expect(pasted).not.toHaveBeenCalled();
+  });
+
+  it('does not deliver a message whose cancel the first one had confirmed', async () => {
+    const first = receipts('first');
+    void first.deliver('a', BODY, () => new Promise(() => {}));
+    expect(first.cancel('a', 'send-1')).toBe('cancelled');
+    const pasted = paste();
+    expect(await server('second')('a', RETRY, pasted)).toMatchObject({ status: 409 });
+    expect(pasted).not.toHaveBeenCalled();
+  });
+
+  it('never calls a message cancelled that the first one may have pasted', async () => {
+    void server('first')('a', BODY, (gate) => { gate.commit(); return new Promise(() => {}); });
+    await Promise.resolve();
+    const second = receipts('second');
+    expect(second.cancel('a', 'send-1')).toBe('unknown');
+    expect(await second.deliver('a', RETRY, paste())).toMatchObject({ status: 409, body: { deliveryUnknown: true } });
+  });
+
   it('refuses a retry that does not say where it was sent, and one whose list cannot be read', async () => {
     const pasted = paste();
     expect(await server('second')('a', { ...BODY, retry: true }, pasted)).toMatchObject({ status: 409 });
-    const unreadable = createConversationMessageReceipts('second', createMessageCommits(() => dir)).deliver;
+    const unreadable = createConversationMessageReceipts('journal-second', createMessageCommits(() => dir)).deliver;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await unreadable('a', RETRY, pasted)).toMatchObject({ status: 409 });
     expect(pasted).not.toHaveBeenCalled();
     // A list that cannot be written stops no message.
     expect(await unreadable('a', { ...BODY, clientMessageId: 'new' }, pasted)).toMatchObject({ status: 200 });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('keeps every line, and stops no message, when the list cannot be shortened', async () => {
+    writeFileSync(file, `${JSON.stringify([0, '["a","old"]'])}\n${JSON.stringify([NOW, '["a","send-1"]'])}\n`);
+    mkdirSync(`${file}.next`); // the new list cannot be written
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const pasted = paste();
+    const second = server('second');
+    expect(await second('a', RETRY, pasted)).toMatchObject({ status: 409 });
+    expect(await second('a', { ...BODY, clientMessageId: 'new' }, pasted)).toMatchObject({ status: 200 });
+    expect(readFileSync(file, 'utf8')).toContain('send-1');
     vi.mocked(console.error).mockRestore();
   });
 
