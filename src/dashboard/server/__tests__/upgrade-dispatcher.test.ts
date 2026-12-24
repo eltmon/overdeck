@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { atPath, onUpgrade, requestPathname, upgradeRouteNames } from '../upgrade-dispatcher.js';
+import { atPath, onUpgrade, requestPathname, upgradeFallbackCount, upgradeRouteNames } from '../upgrade-dispatcher.js';
 
 let server: Server;
 let port: number;
@@ -33,7 +33,9 @@ describe('the upgrade dispatcher', () => {
     const effect = vi.fn(answers('effect'));
     for (let index = 0; index < 20; index += 1) onUpgrade(server, { name: `r${index}`, takes: atPath(`/r${index}`), handle: answers(`r${index}`) });
     onUpgrade(server, { name: 'late', takes: atPath('/r3'), handle: answers('late') });
+    expect(upgradeFallbackCount(server)).toBe(0);
     server.on('upgrade', effect as never);
+    expect(upgradeFallbackCount(server)).toBe(1);
 
     expect(server.listenerCount('upgrade')).toBe(1);
     expect(upgradeRouteNames(server)).toHaveLength(21);
