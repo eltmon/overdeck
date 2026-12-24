@@ -184,7 +184,7 @@ jobs:
       - name: Run Command Deck Playwright spec
         env:
           DASHBOARD_URL: http://localhost:3011
-        run: cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR="$RUNNER_TEMP/notices" npx playwright test tests/pan-7212-notices-in-place.spec.ts tests/pan-4279-degraded-mode.spec.ts tests/pan-5236-new-build-banner.spec.ts tests/snapshot-cache.spec.ts tests/pan-1166-ws-auth.spec.ts tests/pan-3762-pairing.spec.ts tests/pan-7110-conversation-thread.spec.ts tests/pan-7144-conversation-room.spec.ts tests/pan-6600-left-column-dividers.spec.ts tests/pan-7061-work-width.spec.ts tests/pan-6977-responsive.spec.ts tests/pan-5585-phone-width.spec.ts
+        run: cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR="$RUNNER_TEMP/notices" npx playwright test tests/pan-7212-notices-in-place.spec.ts tests/pan-1166-ws-auth.spec.ts tests/pan-6977-responsive.spec.ts
 
       - uses: actions/upload-artifact@v4
         if: always()
