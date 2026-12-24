@@ -252,6 +252,28 @@ describe('getMergeTrainBoard merging only while a merge is in progress (PAN-5774
     expect(car.state).toBe('held');
   });
 
+  it('says who cancelled the auto-merge of the open PR, and nothing for an earlier PR of the issue (PAN-7352)', async () => {
+    const pr = open('PAN-1');
+    const cancelled = row('PAN-1', 'cancelled', {
+      prUrl: pr.url!, headSha: 'an-older-head', cancelledBy: 'conv-flywheel', cancelledAt: '2026-11-14T11:30:00.000Z',
+    });
+    expect((await onlyCar({ ...base, open: [pr], rows: { 'PAN-1': cancelled } })).autoMergeCancelled)
+      .toEqual({ by: 'conv-flywheel', at: '2026-11-14T11:30:00.000Z' });
+    expect((await onlyCar({ ...base, open: [pr], rows: { 'PAN-1': { ...cancelled, prUrl: `${pr.url}9` } } })).autoMergeCancelled).toBeNull();
+    // A merge under way is not held by an earlier cancel.
+    expect((await onlyCar({
+      ...base, open: [pr], rows: { 'PAN-1': cancelled }, runs: [{ issueId: 'PAN-1', phase: 'merging', step: 'rebasing', updatedAt: '' }],
+    })).autoMergeCancelled).toBeNull();
+  });
+
+  it('says who cancelled the auto-merge of a strike PR (PAN-7352)', async () => {
+    const pr: OpenPr = { ...open('PAN-1'), kind: 'strike', branch: 'strike/pan-1' };
+    const board = await getMergeTrainBoard({}, deps({
+      open: [pr], facts: { 'PAN-1': facts('PAN-1') }, rows: { 'PAN-1': row('PAN-1', 'cancelled', { prUrl: pr.url!, cancelledBy: 'operator' }) },
+    }));
+    expect(board.projects[0]!.strikes[0]!.autoMergeCancelled).toEqual({ by: 'operator', at: null });
+  });
+
   it('a transient merge error: the run ends failed with the row, so it is not merging', async () => {
     const error = 'github merge failed: Timed out waiting for GitHub PR to merge';
     const car = await onlyCar({

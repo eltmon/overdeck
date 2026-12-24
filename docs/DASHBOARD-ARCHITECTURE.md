@@ -5894,6 +5894,74 @@ fact measures of attempts whose first in-window activity precedes it are null (u
 
 No pipeline, merge or review code reads `delivery_facts`; it is never pipeline state.
 
+**`delivery_timelines`** (PAN-7338, `overdeck.db`, `src/lib/cloister/delivery-timelines.ts`) holds one
+row per merged pull request: where its time went between the start and the merge. The DDL is in
+`src/lib/overdeck/delivery-timelines-schema.ts`, applied by the top-up loop in `infra.ts`. Columns: `id`,
+`issue_id` (upper-case), `project_key`, `repository`, `pr_number` (unique with `repository`), `way`
+(`pipeline` when a plan, work or strike agent was active before the pull request opened, else
+`conversation`), `started_at`, `work_started_at`, `opened_at`, `merged_at`, `journaled_at` (time of the
+`merge.completed` entry), `recorded_at` (all epoch ms), and the milliseconds `reviewer_ms`, `model_ms`,
+`tool_ms`, `gate_ms`, `gate_running_ms`, `gate_waiting_ms`, `ci_running_ms`, `runner_wait_ms`,
+`review_wait_ms`, `still_ms`. NULL is unknown, never 0. Rows are inserted once and never updated, and
+no pipeline, merge or review code reads them.
+
+A moment belongs to the first step that covers it (`splitSteps`, `src/lib/cloister/delivery-timeline-steps.ts`),
+so the steps add up to exactly merge minus start, and a number is what is left after the steps above it.
+CI running 1 min means that for 1 min nothing above it happened while CI ran.
+
+| # | Step | Covered by |
+| --- | --- | --- |
+| 1 | Reviewer working | model, tool and gate intervals in the transcripts of `review` and `test` agents |
+| 2 | Model | model intervals in the transcripts of the authors: every other agent of the issue, and conversations |
+| 3 | Tool | their tool calls, without gate commands and waiting (`sleep`, `pan ci wait`, questions, subagents). A build is a tool. |
+| 4 | Gate running | the ran part of the [gate log](PIPELINE-GATES.md#the-gate-log-pan-7338); then, after line 5, the rest of the authors' gate commands (Vitest, Playwright, tsc, ESLint) and the verification |
+| 5 | Gate waiting | the waited part of the gate log |
+| 6 | CI running | `started_at` to `completed_at` of any GitHub job |
+| 7 | Waiting for a runner | `created_at` to `started_at` of any GitHub job |
+| 8 | Waiting for the review | `review.requested` to the next `review.verdict`, `verification.failed`, `review.aborted` or the merge |
+| 9 | Standing still | everything else |
+
+A step is unknown when its source, or a source above it, is unknown:
+
+| Source | Unknown when | Steps |
+| --- | --- | --- |
+| Reviewer | the journal has a `review.verdict` but no reviewer record was read, or a reviewer transcript in the window cannot be read | all |
+| Author | no author record was found, or an author transcript from after the previous merge cannot be read | 2 and below |
+| Journal | the timeline starts more than 7 days before the computation and the workspace journal is gone | 4 and below |
+| CI | GitHub could not be read for 24 hours after the merge | 6 and below |
+| Gate log | the timeline starts before the log did, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
+
+The timeline starts at the first author record after the previous merge of the issue, so an issue with
+several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and
+the steps are counted from `opened_at`. An unreadable plan, work or strike agent that started before the
+pull request opened still makes the way `pipeline`; an unreadable work or strike agent makes
+`work_started_at` NULL.
+Readers exist for Claude Code and Codex transcripts (`src/lib/cloister/transcript-activity.ts`, on the
+database worker's `long` lane). A model gap over 10 minutes is no model time.
+
+**Recorder** (`services/delivery-timeline-recorder.ts`): `refreshOnPipelineJournalEntry` queues each
+`merge.completed` entry, and one merge is built at a time (`services/delivery-timeline-builder.ts`, GitHub
+reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
+the merges of the last 7 days without a row follow, newest first, one start every 20 s. A build that fails
+or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
+nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
+
+Known limits:
+
+- Work of a conversation in a folder without the branch, or on a detached `HEAD`, is not counted. About
+  half of the pull requests built in conversations therefore have unknown author steps.
+- In a workspace that gets the gate log while its issue is being built, the wait of the gates before
+  that counts as running.
+- A conversation's gates count only in folders where it had the branch checked out.
+- Time between a finished plan and the start of work counts as standing still.
+- A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
+  the transcript covers the rest as gate running.
+- Single-repository projects with `github_repo` only.
+- The published PAN-7326 numbers count `npm run build` as a local gate; here a build is a tool. Local
+  gates are lower than those numbers by the build time: PAN-7060 shows 133 min here and 162 min there.
+- A session that signed a commit of the pull request and lost one of its transcripts makes the author
+  unknown, also when it is a standing one such as the sequencer.
+
 **Routes** (`src/dashboard/server/routes/delivery-metrics.ts`). Both run the per-route dashboard
 guard before any read.
 

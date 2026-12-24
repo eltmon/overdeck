@@ -211,11 +211,13 @@ This atomically:
 
 Estimate the changed lines of code, tests and docs together (not the files under `.pan/`), then choose the number of items:
 
-| Expected changed lines | Items |
-|---|---|
-| under 300 | 1 to 3 |
-| 300 to 899 | 3 to 5 |
-| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD |
+| Expected changed lines | Items | PRD lines, at most |
+|---|---|---|
+| under 300 | 1 to 3 | 80 |
+| 300 to 899 | 3 to 5 | 140 |
+| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD | 200 |
+
+Each fact has one home: the how, the why and the decisions go in the PRD, and acceptance criteria, NonGoals, files and commands go only in the xBRIEF. With a PRD, an item's `narrative.Action` is `Follow WI-2 of .pan/drafts/<issue>.md: <one sentence>` plus only what the PRD lacks; without one, it keeps the full text.
 
 **Start with one item and split only for a reason.** Every item costs a commit, a push and a test run. Split off a part when at least one of these is true:
 - It can be reverted on its own and leaves the tree working.

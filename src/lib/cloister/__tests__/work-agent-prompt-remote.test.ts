@@ -18,7 +18,7 @@ describe('REMOTE work prompt workspace path', () => {
     expect(text).toContain('Your workspace is at /workspace/overdeck/workspaces/feature-pan-1 ');
     expect(text).toContain('`/workspace/overdeck/workspaces/feature-pan-1/.overdeck/continue.json`');
     expect(text).toContain('`/workspace/overdeck/workspaces/feature-pan-1/.pan/specs/');
-    expect(text).toContain('`/workspace/overdeck/workspaces/feature-pan-1/.pan/drafts/');
+    expect(text).toContain('- `/workspace/overdeck/workspaces/feature-pan-1/.pan/drafts/<ISSUE-ID>.md` — PRD draft (markdown narrative), if planning produced one');
     expect(text).toContain('touch /workspace/.pan/REMOTE_DONE');
   });
 
@@ -37,6 +37,16 @@ describe('REMOTE work prompt workspace path', () => {
     expect(text).toContain('NEVER stop working without creating `/workspace/.pan/REMOTE_DONE`');
     expect(text).not.toContain('you MUST call `pan done PAN-1 -c "summary"` as your final action');
     expect(text).not.toContain('pan done PAN-1 -c "Work already complete from previous session"');
+  });
+
+  // PAN-7334: an item's Action points into the PRD, so a local agent is told where it is.
+  it('names the PRD path in the files a local agent reads first', async () => {
+    const text = await buildWorkAgentPrompt({ issueId: 'PAN-1', env: 'LOCAL', workspacePath: '/tmp/ws', skipDynamicContext: true });
+    const contextFiles = text.split('## IMPORTANT: Read Context Files First')[1]!.split('## Playwright Isolation')[0]!;
+
+    expect(contextFiles).toContain('/tmp/ws/.pan/drafts/pan-1.md');
+    expect(contextFiles).toContain('PAN-1.md');
+    expect(contextFiles).toContain("An item's Action names a work item in it");
   });
 
   it('keeps the pan done mandate for a local agent', async () => {

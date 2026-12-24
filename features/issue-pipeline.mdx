@@ -65,11 +65,11 @@ In a project with `push_policy: operator` the agent commits locally and never pu
 
 ## Verification
 
-Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head before review starts. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
+Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
 
 The per-project `verification.tests` setting in `projects.yaml` picks `ci` or `local` test mode, and when it is unset Overdeck detects it: `ci` when a GitHub Actions workflow runs a recognizable test job on pull requests, otherwise `local`. In CI mode the host skips its own test gate, because the CI test job on the PR head is the test gate.
 
-A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review never starts until verification passes. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
+A failed gate sends the work agent a message naming the failed check and asking it to fix, push and request review again. Review starts beside the slow gates, as soon as the target branch is synced and the quick checks have passed. Its verdict counts only when verification passes on the same commit; a failed gate stops the review. Overdeck allows up to 3 attempts per PR head; on the last attempt, or when the same check fails twice in a row, it pauses the work agent with a Needs-you signal instead of retrying further.
 
 A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` always fails it, and removing tests fails it too unless the whole diff balances or the tested subject was deleted. An operator can let one net test removal through with `pan review waive-test-removal`.
 

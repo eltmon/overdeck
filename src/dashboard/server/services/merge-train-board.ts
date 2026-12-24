@@ -42,6 +42,7 @@ import type { MergeRun } from './merge-queue-service.js';
 import type { UatGenerationPayload } from './uat-train.js';
 import type { MergedPr } from './recent-merges.js';
 import type {
+  AutoMergeCancelled,
   BatchWindowState,
   BoardProject,
   CarBlocker,
@@ -59,6 +60,7 @@ import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } f
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
+import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 import { isRedMainRepair } from '../../../lib/ci/red-main-repairs.js';
 import { recentMergesForProject } from './recent-merges.js';
 import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
@@ -105,7 +107,8 @@ export interface BoardDeps {
   approvalAtHead(issueId: string, headSha: string | null): boolean | undefined;
   /** Feature facts (cached); with `strikeBranch`, the strike PR's facts. Null on failure. */
   facts(issueId: string, strikeBranch?: string, headSha?: string | null): Promise<PrFacts | null>;
-  latestAutoMerge(issueId: string): PendingAutoMerge | null;
+  /** The newest row of the issue, or with `prUrl` the row that decides for that PR (PAN-7352). */
+  latestAutoMerge(issueId: string, prUrl?: string | null): PendingAutoMerge | null;
   /** Active and problem auto-merge rows of every project. */
   autoMergeRows(): PendingAutoMerge[];
   /** The scheduler's last pass: candidates it left unscheduled, with why (PAN-4772, PAN-5036). */
@@ -159,6 +162,12 @@ function runActive(run: MergeRun | undefined): boolean {
 /** Whether the row was judged at this head (a row without a head counts). */
 function rowAtHead(row: PendingAutoMerge | null, head: string | null | undefined): boolean {
   return !!row && (!row.headSha || !head || row.headSha === head);
+}
+
+/** PAN-7352: who cancelled the auto-merge of a PR in `urls`, while the cancel holds it. */
+function cancelledFor(row: PendingAutoMerge | null, urls: ReadonlyArray<string | null>): AutoMergeCancelled | null {
+  if (row?.status !== 'cancelled' || urls.every((url) => latestAutoMergeAllowsSchedule(row, { url, headSha: null }))) return null;
+  return { by: row.cancelledBy ?? 'operator', at: row.cancelledAt ?? null };
 }
 
 /** Polyrepo: the row names one member's head; it still applies while that member has not moved. */
@@ -382,7 +391,9 @@ async function boardProject(
     const member = identity.polyrepo ? await polyrepoCarFacts(issueId, listing, members, deps) : null;
     const facts = member ? null : await deps.facts(issueId).catch(() => null);
     const run = runs.get(issueId);
-    const row = deps.latestAutoMerge(issueId);
+    // A polyrepo row carries one member's PR, landed or not, so a member car reads the issue's newest row.
+    const prUrl = pr?.url ?? facts?.url ?? null;
+    const row = deps.latestAutoMerge(issueId, member ? null : prUrl);
     const rowLive = row && (row.status === 'pending' || row.status === 'merging' || row.status === 'failed' || row.status === 'blocked');
     // PRD candidate rule: approved, approved at head or changes requested,
     // unless a row or a run already puts it on the train.
@@ -449,6 +460,9 @@ async function boardProject(
       readyAt: (member ? member.approved : facts?.approved) ? iso(pr?.readySince) : null,
       mergeAt: state === 'cooldown' ? row?.scheduledMergeAt ?? null : null,
       autoMergeRowId: state === 'cooldown' ? row?.id ?? null : null,
+      autoMergeCancelled: state === 'merging' ? null : cancelledFor(row, member
+        ? [...listing.open, ...listing.merged].filter((listed) => listed.issueId === issueId).map((listed) => listed.url)
+        : [prUrl]),
       step: state === 'merging' || state === 'failed' ? stepOf(run) : null,
       notes,
       blockers,
@@ -511,7 +525,7 @@ async function strikeOf(
   deps: BoardDeps,
 ): Promise<TrainStrike> {
   const facts = await deps.facts(pr.issueId, pr.branch, pr.headSha).catch(() => null);
-  const row = deps.latestAutoMerge(pr.issueId);
+  const row = deps.latestAutoMerge(pr.issueId, pr.url);
   const journal = deps.journal(pr.issueId, pr.branch);
   const routing = routingFor(pr.issueId, pr.branch, config, root, trainOn, deps);
   const blockers = blockersOf(facts, 0).filter((blocker) => blocker.type !== 'changes_requested');
@@ -551,6 +565,7 @@ async function strikeOf(
     route: routing.route,
     reviewSummary,
     notes,
+    autoMergeCancelled: state === 'merging' ? null : cancelledFor(row, [pr.url]),
     step: state === 'merging' || state === 'failed' ? stepOf(run) : null,
     blockers,
   };
@@ -721,7 +736,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
       strikeFactsCache.set(key, { at: Date.now(), facts });
       return facts;
     },
-    latestAutoMerge: (issueId) => mergeSync.getLatestAutoMerge(issueId),
+    latestAutoMerge: (issueId, prUrl) => mergeSync.getLatestAutoMerge(issueId, prUrl),
     autoMergeRows: () => [...mergeSync.listActiveAutoMerges(), ...mergeSync.listProblemAutoMerges()],
     notScheduled: () => skipReasons.listNotScheduledAutoMerges(),
     mergeRuns: () => queue.listMergeRuns(),

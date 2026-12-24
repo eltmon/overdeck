@@ -34,7 +34,8 @@ verdict, every time it's asked.
 > per-PR (see below), or it already has a `pending`/`merging` auto-merge row
 > (and is not held), the per-PR path merges it and no batch includes it. Held
 > features, normal-priority features while the merge train is on, Deft
-> human-merge features, a cancelled auto-merge, an auto-merge that failed at
+> human-merge features, a cancelled auto-merge of the open PR (PAN-7352: a
+> cancel holds its own PR, never a later one), an auto-merge that failed at
 > the current PR head, single-repo GitLab projects (PAN-6075), polyrepo
 > projects without `auto_merge_polyrepo: true`, and every feature while the
 > kill switch is set stay on the batch path.
@@ -87,7 +88,7 @@ the ready set. Features the train may merge with no click go to the
 **window lane**: its batches are named `uat/<prefix>-train-<codename>-<MMDD>`
 and merge on the window. Features only a human may merge go to the **UAT
 lane**: held for UAT by their own `hold-for-uat` label, a Deft
-`requireHumanMerge` hold, an auto-merge the operator cancelled, or an
+`requireHumanMerge` hold, a cancelled auto-merge of the open PR, or an
 auto-merge that failed at the PR's current head (`needsHumanMerge` in
 `src/dashboard/server/services/merge-train-batching.ts`). UAT-lane batches
 keep the plain `uat/<prefix>-<codename>-<MMDD>` names and today's semantics,

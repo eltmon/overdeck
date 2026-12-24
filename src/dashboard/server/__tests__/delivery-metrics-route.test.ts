@@ -1,12 +1,27 @@
 /** PAN-6519: the delivery metrics routes (D-12 and the PRD's error answers). */
-import { Option } from 'effect';
+import { Effect, Option } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryMetricsResponse } from '@overdeck/contracts';
 
+// PAN-7338: a read of any of these during the GET fails the case below.
+const forbidden = vi.hoisted(() => (name: string) => () => { throw new Error(`the GET route called ${name}`); });
+vi.mock('../../../lib/cloister/transcript-activity.js', () => ({
+  hasTranscriptReader: forbidden('hasTranscriptReader'), readTranscriptActivity: forbidden('readTranscriptActivity'),
+}));
+vi.mock('../services/delivery-timeline-github.js', () => ({
+  findMergedPullRequest: forbidden('findMergedPullRequest'), readCiIntervals: forbidden('readCiIntervals'),
+}));
+vi.mock('../../../lib/cloister/gate-admission-log.js', () => ({
+  appendGateLog: forbidden('appendGateLog'), gateLogEntry: forbidden('gateLogEntry'),
+  pruneGateLog: forbidden('pruneGateLog'), readGateLog: forbidden('readGateLog'),
+}));
+
 import { recordDeliveryFact } from '../../../lib/cloister/delivery-facts.js';
+import { listDeliveryTimelines, recordDeliveryTimeline } from '../../../lib/cloister/delivery-timelines.js';
 import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
+import { DELIVERY_TIMELINES_DDL } from '../../../lib/overdeck/delivery-timelines-schema.js';
 import { ensureDeliveryFactsTableSync } from '../../../lib/overdeck/infra.js';
 import { requiredScopeFor } from '../route-scopes.js';
 import {
@@ -20,6 +35,7 @@ import {
   type DeliveryMetricsRouteDeps,
   type ReviewActivityRouteDeps,
 } from '../routes/delivery-metrics.js';
+import { buildDeliveryAttempts } from '../services/delivery-attempts.js';
 
 const READY: DeliveryMetricsResponse = {
   status: 'ready', projectKey: 'proj', days: 30, startMs: 0, endMs: 1, nowMs: 1,
@@ -69,6 +85,41 @@ describe('GET /api/projects/:projectKey/delivery-metrics (PAN-6519)', () => {
     const deps = readDeps();
     expect(await read(await handleDeliveryMetricsRead('proj', '30', deps))).toEqual({ status: 200, json: READY });
     expect(deps.build).toHaveBeenCalledWith('proj', 30);
+  });
+
+  it('answers stored timelines without reading a transcript, GitHub or the gate log (PAN-7338)', async () => {
+    const now = Date.parse('2026-12-14T00:00:00.000Z');
+    const db = openDatabase(':memory:');
+    try {
+      for (const ddl of DELIVERY_TIMELINES_DDL) db.exec(ddl);
+      const timeline = {
+        prNumber: 10, way: 'pipeline' as const, startedAt: now - 9_000, workStartedAt: null, openedAt: now - 5_000, mergedAt: now - 1_000, gateMs: 0,
+        steps: { reviewer: 1, model: 2, tool: 3, gateRunning: 0, gateWaiting: 0, ciRunning: 4, runnerWait: 5, reviewWait: 6, still: 7 },
+      };
+      recordDeliveryTimeline({ ...timeline, issueId: 'PAN-1', projectKey: 'proj', repository: 'o/r', journaledAt: now }, db);
+      const deps = readDeps({
+        build: (projectKey, days) => Effect.runPromise(buildDeliveryAttempts(projectKey, days, {
+          now: () => now,
+          getProject: () => ({ name: 'P', path: '/repo', issue_prefix: 'PAN' }),
+          projectOfIssue: () => 'proj',
+          listMergeCommits: async () => [],
+          listCostRows: async () => [{ issueId: 'PAN-1', accountKey: 'api', cost: 1, unpriced: 0, firstTs: now - 1, lastTs: now - 1 }],
+          listReviewActivity: async () => [],
+          listReviewRecords: async () => [],
+          listFacts: async () => [],
+          captureStartedAt: async () => null,
+          listTimelines: async (query) => listDeliveryTimelines(query, db),
+          releaseEnabled: () => false,
+          mergesAsSet: () => false,
+          trackerRows: async () => [],
+          listSpecFiles: async () => [],
+        })),
+      });
+      expect(await read(await handleDeliveryMetricsRead('proj', '30', deps)))
+        .toMatchObject({ status: 200, json: { attempts: [{ issueId: 'PAN-1', timelines: [timeline] }] } });
+    } finally {
+      db.close();
+    }
   });
 
   it('refuses an invalid window and an unknown project', async () => {

@@ -472,6 +472,19 @@ async function recordVerdict(
         return exitCli(VERDICT_HELD_EXIT_CODE);
       }
     }
+    // PAN-7335: the reviewer may have finished before the verification of its commit was decided.
+    // The verdict waits, not the reviewer. Asked again after it is saved: a pass in between had nothing to record yet.
+    if (caller.kind === 'agent' && !strike) {
+      const { admitVerdict, claimHeldVerdict } = await import('../../../lib/cloister/early-review-admission.js');
+      if (admitVerdict(normalizedIssueId, runId) === 'hold') {
+        const { holdReviewVerdict } = await import('../../../lib/cloister/held-review-verdict.js');
+        const held = holdReviewVerdict(workspacePath, normalizedIssueId, { status: options.status, runId, notes: options.notes, callerId: caller.id });
+        if (admitVerdict(normalizedIssueId, runId) === 'hold' || !claimHeldVerdict(normalizedIssueId, held.at)) {
+          console.log(chalk.green(`Verdict saved (${options.status}). Overdeck records it when verification of this commit passes; a commit that fails gets no verdict. You are done: do not wait and do not run this again.`));
+          return;
+        }
+      }
+    }
     const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
     let result: Awaited<ReturnType<typeof postReviewVerdict>>;
     let reviewedHeads: string | undefined;
