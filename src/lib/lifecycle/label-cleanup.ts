@@ -13,6 +13,7 @@ import type { LifecycleContext, StepResult } from './types.js';
 import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 
 const MERGED_LABEL = 'merged';
@@ -47,6 +48,8 @@ async function cleanupMergedLabelsImpl(ctx: LifecycleContext, addMerged: boolean
   const step = 'label-cleanup:merged';
 
   if (ctx.github) {
+    const refusal = await githubIssueWriteRefusal(ctx.issueId);
+    if (refusal) return stepSkipped(step, [refusal]);
     return cleanupLabelsGitHub(ctx, addMerged);
   }
 

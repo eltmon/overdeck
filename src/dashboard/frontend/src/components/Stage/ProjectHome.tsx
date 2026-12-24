@@ -82,6 +82,8 @@ type RegisteredProjectRow = RegisteredProject & {
   linearTeam?: string | null
   githubRepo?: string | null
   gitlabRepo?: string | null
+  /** PAN-7293: the project names Linear or Rally, but its issues are read from GitHub. */
+  trackerConflict?: string
 }
 
 /** GitLab repositories open on gitlab.com, the host `src/lib/anywhere/project-origin.ts` assumes. */
@@ -263,6 +265,12 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {registered?.trackerConflict && (
+            <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
+              {/* Text between backticks is a setting. */}
+              {registered.trackerConflict.split('`').map((part, i) => (i % 2 ? <code key={i} className="font-mono text-[12px]">{part}</code> : part))}
+            </p>
+          )}
           {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
           {showPipeline && (

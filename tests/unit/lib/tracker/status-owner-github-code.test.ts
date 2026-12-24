@@ -22,6 +22,11 @@ vi.mock('../../../../src/lib/github-quota/run-gh.js', async (original) => ({
   },
 }));
 
+// Without an event store an entry would go to a running dashboard.
+vi.mock('../../../../src/lib/activity-logger.js', async (original) => ({
+  ...(await original<object>()), emitActivityEntryOncePortable: async () => 'appended',
+}));
+
 const STATES = vi.hoisted(() => [
   { id: 'todo', name: 'Todo', type: 'unstarted', position: 0 },
   { id: 'progress', name: 'In Progress', type: 'started', position: 1 },
@@ -65,6 +70,7 @@ import type { LifecycleContext } from '../../../../src/lib/lifecycle/types.js';
 import { __testInternals } from '../../../../src/lib/lifecycle/workflows.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
 import { saveProjectsConfig, type ProjectConfig } from '../../../../src/lib/projects.js';
+import { _resetGitHubIssueWriteForTests } from '../../../../src/lib/tracker/github-issue-write.js';
 import { GitHubTracker } from '../../../../src/lib/tracker/github.js';
 import { JiraTracker } from '../../../../src/lib/tracker/jira.js';
 import { RallyTracker } from '../../../../src/lib/tracker/rally.js';
@@ -155,6 +161,15 @@ describe.each(Object.keys(PROJECTS))('status_owner: tracker with the code on Git
   it('still finds its pull requests on GitHub', () => {
     register(id, { status_owner: 'tracker' });
     expect(resolveGitHubPullRequestRepo(id)).toEqual({ owner: 'acme', repo: 'app' });
+  });
+});
+
+describe.each(['LIN-1', 'RAL-1'])('without the setting, while GitHub #1 is not known to be the ticket, %s', (id) => {
+  it.each(STEPS)('%s writes nothing to GitHub #1', async (_name, step) => {
+    _resetGitHubIssueWriteForTests();
+    register(id);
+    await step(id);
+    expect(seen.writes).toEqual([]);
   });
 });
 

@@ -58,3 +58,21 @@ export function ticketTrackerOutsideGitHub(project: ProjectConfig): WorkflowTrac
   const named = namedWorkflowTracker(project);
   return named === 'jira' || project.status_owner === 'tracker' ? named : null;
 }
+
+/**
+ * PAN-7293: the project names Linear or Rally, but its issue ids are read as
+ * issues of `github_repo`, because nothing says that the tickets are elsewhere.
+ * Reads stay that way (there are such projects with their issues on GitHub);
+ * a write asks `githubIssueWriteRefusal` (tracker/github-issue-write.ts) first.
+ */
+export function trackerConflict(project: ProjectConfig): { tracker: 'linear' | 'rally'; repo: string } | null {
+  const named = namedWorkflowTracker(project);
+  if (!project.github_repo || named === null || named === 'jira' || ticketTrackerOutsideGitHub(project)) return null;
+  return { tracker: named, repo: project.github_repo };
+}
+
+/** The contradiction and both ways out, in one sentence. */
+export function trackerConflictSentence(key: string, conflict: { tracker: 'linear' | 'rally'; repo: string }): string {
+  const name = conflict.tracker === 'linear' ? 'Linear' : 'Rally';
+  return `${key} names ${name} as its tracker, but Overdeck reads its issues from GitHub (${conflict.repo}): set \`tracker: github\` if the issues are on GitHub, or \`status_owner: tracker\` if the tickets are in ${name}.`;
+}

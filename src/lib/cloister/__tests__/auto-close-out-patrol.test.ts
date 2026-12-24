@@ -100,6 +100,7 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     workspacePath: vi.fn(() => workspace),
     checkDeploy: vi.fn(async () => row('deploy', 8, 'pass', `build contains merge ${MERGE_COMMIT.slice(0, 8)}`)),
     readHolds: vi.fn(async () => []),
+    writeRefusal: vi.fn(async (): Promise<string | null> => null),
     runCloseOut: vi.fn(async (ctx: LifecycleContext) => passedCloseOut(ctx.issueId)),
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
@@ -448,6 +449,19 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     await pass(deps);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
     at(121);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an issue alone whose GitHub number is not known to be it, and closes it once that is settled (PAN-7293)', async () => {
+    const writeRefusal = vi.fn(async (): Promise<string | null> => 'acme/app#1 is a pull request');
+    const deps = makeDeps({ writeRefusal, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) });
+    at(61);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+    expect(deps.notifyClosed).not.toHaveBeenCalled();
+    writeRefusal.mockResolvedValue(null);
+    at(200);
     await pass(deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
   });

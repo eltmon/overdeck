@@ -67,6 +67,10 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => {
   return {
     ...actual,
     resolveGitHubIssue: mockResolveGitHubIssue,
+    resolveGitHubPullRequestRepo: (issueId: string) => {
+      const issue = mockResolveGitHubIssue(issueId);
+      return issue?.isGitHub ? { owner: issue.owner, repo: issue.repo } : null;
+    },
   };
 });
 

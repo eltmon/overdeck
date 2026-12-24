@@ -359,6 +359,18 @@ describe('status-owner-entry-points (PAN-7108)', () => {
       expect(linearCallCount()).toBeGreaterThan(0);
     });
 
+    it('Rally: reopenCommand resets the workspace of a kept ticket instead of stopping (PAN-7293)', async () => {
+      registerProjects('tracker');
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        await reopenCommand('RAL-1', { force: true });
+        expect(log.mock.calls.flat().join('\n')).toContain('its status was left to Rally');
+      } finally {
+        log.mockRestore();
+      }
+      expect(rallyTransition).not.toHaveBeenCalled();
+    });
+
     it('Rally: the dashboard path (IssueLifecycle.transitionTo) sends no call kept, one unset', async () => {
       registerProjects('tracker');
       await runIssueLifecycleTransitionTo('RAL-1', 'in_progress');

@@ -147,12 +147,12 @@ const perTick = await spawnsPerTick(ledger, () => poller.tick(),
 expectSpawnBudget(perTick, { max: 0, label: 'poller' });
 ```
 
-### Shared worker home and the internal token
+### Test home and the internal token
 
-`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to
-`<run root>/worker-<VITEST_POOL_ID>`. Every test file that runs in the same
-Vitest pool slot shares that one directory, and files persist there between
-test files.
+`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to `<run root>/worker-<pid>`.
+Vitest starts a new process for each test file, so each file starts with an empty
+home that no other file uses (PAN-7302). The tests inside one file share it. `HOME`
+is still one directory per Vitest pool slot, shared by the files that run there.
 
 Mocking the `OVERDECK_HOME` or `CONFIG_DIR` constants exported from
 `paths.js` does not move the token file: `src/lib/internal-token.ts` resolves
@@ -163,17 +163,12 @@ The token file `<OVERDECK_HOME>/internal-token` wins over
 `OVERDECK_INTERNAL_TOKEN` (PAN-4628) — the env var is read only when no file
 exists. A test that authenticates with an env token must therefore delete the
 file before it resets the token cache, and again after the test, or a
-sibling test in the same worker can leave a token file that 401s it:
+sibling test in the same file can leave a token file that 401s it:
 
 ```typescript
 rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
 _resetInternalTokenCacheForTests();
 ```
-
-The setup file also deletes the worker-home token file once, before each test
-file starts (PAN-4881). That only protects against leaks *between* files in
-the same pool slot — the per-test cleanup above still covers leaks *within*
-one file.
 
 ### Plan usage and the live dashboard
 
@@ -349,7 +344,7 @@ retry fails with `A function to advance timers was called but the timers APIs ar
 
 A unit test of a function that takes a deps object passes every field. A missed field falls
 back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
-read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
+read the file's test home. Guard the file with the spawn ledger and an `afterEach` that
 expects no records.
 
 Real I/O can also come before the faked timer starts. Do not advance the clock in a loop with a
