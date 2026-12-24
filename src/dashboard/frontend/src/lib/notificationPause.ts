@@ -170,11 +170,12 @@ export function formatPausedUntil(until: string, now: Date = new Date()): string
 export function useNotificationPauseSync(): void {
   useEffect(() => {
     void refreshNotificationPause();
-    let sinceReadMs = 0;
+    // The clock, not a count of ticks: Chrome runs the timers of a hidden tab only once a minute.
+    let lastReadAt = Date.now();
     const interval = setInterval(() => {
-      sinceReadMs += NOTIFICATION_PAUSE_POLL_MS;
-      if (document.visibilityState === 'hidden' && sinceReadMs < NOTIFICATION_PAUSE_HIDDEN_POLL_MS) return;
-      sinceReadMs = 0;
+      const elapsed = Date.now() - lastReadAt;
+      if (document.visibilityState === 'hidden' && elapsed < NOTIFICATION_PAUSE_HIDDEN_POLL_MS - NOTIFICATION_PAUSE_POLL_MS / 2) return;
+      lastReadAt = Date.now();
       void refreshNotificationPause();
     }, NOTIFICATION_PAUSE_POLL_MS);
     const onFocus = () => void refreshNotificationPause();

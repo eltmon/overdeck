@@ -308,6 +308,8 @@ export function EventRouter() {
           void seedActivityFeedFromApi()
           bootstrapComplete = true
           stopFallbackPoller()
+          // The snapshot proves that the server answers; a probe still under way must not deny it.
+          probeSeq += 1
           connection.setServerReachable(true)
           connection.setStreamLive(true)
           const needsReplay = coordinator.completeSnapshotRecovery(snapshot.sequence)

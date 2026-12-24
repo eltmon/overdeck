@@ -2390,7 +2390,8 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   *unreachable*. Two sources write reachability: the App's `/api/version`
   poll (2 failed polls mean unreachable, one success means reachable; every 60 s
   while the stream is live, because the stream then proves that the server answers,
-  and every 5 s while the stream is down or the last poll failed) and
+  and every 5 s while the stream is down, the server is marked unreachable or the last
+  poll failed) and
   EventRouter's `probeServerHealth()` (`GET /api/health`). EventRouter probes on
   every stream retry, staleness strike and bootstrap failure, so a stream
   outage reads `delayed`, never `unreachable`, while HTTP still works.

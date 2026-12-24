@@ -28,14 +28,14 @@ export function BackendHealthPoller() {
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
-  const streamLive = useConnectionState((s) => s.streamLive);
+  const streamVouches = useConnectionState((s) => s.streamLive && s.serverReachable);
 
   // Backend health check — every 5s while the stream cannot vouch for the
-  // server, so an outage and its end show quickly
+  // server or a probe called it unreachable: only an answer here clears that
   const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['backend-health'],
     queryFn: fetchBackendHealth,
-    refetchInterval: (query) => (streamLive && query.state.status !== 'error' ? BACKEND_HEALTH_LIVE_POLL_MS : BACKEND_HEALTH_DOWN_POLL_MS),
+    refetchInterval: (query) => (streamVouches && query.state.status !== 'error' ? BACKEND_HEALTH_LIVE_POLL_MS : BACKEND_HEALTH_DOWN_POLL_MS),
     refetchIntervalInBackground: true,
     retry: 1, // one retry before marking as error
     retryDelay: 1000,
