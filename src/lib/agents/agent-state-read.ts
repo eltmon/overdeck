@@ -26,6 +26,7 @@ import type { RuntimeName } from '../runtimes/types.js';
 import type { TerminalBackendName } from '../terminal-backends/types.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { getOverdeckHome } from '../paths.js';
+import { createAgentStateChangeReader } from './agent-state-changes.js';
 import { normalizeAgentId } from './identity.js';
 import { isRole, type Role } from './role.js';
 
@@ -371,70 +372,139 @@ export function getAgentState(agentId: string): AgentState | null {
   return parseAgentState(readFileSync(stateFile, 'utf8'), normalizedId);
 }
 
-/**
- * Every agent's state, scanned directly from each `~/.overdeck/agents/<id>/state.json`
- * (PAN-3917: the SQLite mirror is gone — the per-agent JSON file is the only
- * copy). Roleless/unparsable entries are skipped, matching getAgentStateSync.
- * It shares the parsed files with {@link listAgentStatesAsync} (PAN-7176): a start lists all agents
- * both ways, and parsed every file twice.
- */
-export function listAgentStatesSync(): AgentState[] {
-  let entries: string[];
-  try {
-    // getOverdeckHome() reads process.env.OVERDECK_HOME at call time; a
-    // module-frozen dir constant would resolve before a test (or a later env
-    // change) can override it, so this always resolves dynamically to match
-    // getAgentStateSync/saveAgentStateSync — a scan taken after OVERDECK_HOME
-    // changes must not silently see the wrong (or no) directory.
-    entries = readdirSync(join(getOverdeckHome(), 'agents'));
-  } catch {
-    return [];
+// PAN-7379: `agents/` holds thousands of folders, nearly all of ended agents, and the lists run many times a minute. Each
+// parsed state.json is kept, and a list asks the disk only about these: a file that a writer left a note about
+// (agent-state-changes.ts), one never asked about, and one whose agent is not stopped. The dashboard's full look
+// (agent-state-full-look.ts) finds the changes that left no note. Reads run at most 16 at a time.
+const AGENT_STATE_READ_CONCURRENCY = 16;
+interface CachedStateFile { mtimeMs: number; size: number; state: AgentState | null }
+/** By path of the state file; a folder without one has no entry. */
+const stateFileCache = new Map<string, CachedStateFile>();
+/** Files asked about since the notes were last complete, also those that do not exist. */
+const askedFiles = new Set<string>();
+/** Files to read again, with the number of the note: one that comes during the read stays due. */
+const dueFiles = new Map<string, number>();
+let noteCount = 0;
+/** Counts up when the notes were incomplete; an answer from before does not count then. */
+let askedGeneration = 0;
+let readChanges = createAgentStateChangeReader();
+/** Folder name to path of its state file. */
+let agentFolders: { dir: string; mtimeMs: number; files: Map<string, string> } | null = null;
+
+/** Test seam: forget cached directory listings, notes and parsed state files. */
+export function _resetAgentStateReadCacheForTests(): void {
+  stateFileCache.clear();
+  askedFiles.clear();
+  dueFiles.clear();
+  readChanges = createAgentStateChangeReader();
+  agentFolders = null;
+}
+
+const agentsDir = (): string => join(getOverdeckHome(), 'agents');
+
+function markDue(file: string): void {
+  dueFiles.set(file, ++noteCount);
+}
+
+function takeNotes(): void {
+  const noted = readChanges();
+  if (noted === 'all') {
+    askedFiles.clear();
+    askedGeneration += 1;
+    return;
   }
+  for (const id of noted) {
+    let file: string;
+    try { file = getAgentStateFilePath(normalizeAgentId(id)); } catch { continue; } // unsafe id
+    markDue(file);
+    // A folder made in the same instant as the last listing does not change the time of `agents/`.
+    if (agentFolders && !agentFolders.files.has(id)) agentFolders.mtimeMs = NaN;
+  }
+}
+
+function keepFolders(dir: string, mtimeMs: number, names: readonly string[]): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const name of names) {
+    // getAgentStateFilePath throws on an unsafe id (assertSafeAgentId), so a bad dir name is skipped.
+    try { files.set(name, getAgentStateFilePath(normalizeAgentId(name))); } catch { /* unsafe name */ }
+  }
+  const live = new Set(files.values());
+  for (const known of [stateFileCache, askedFiles, dueFiles]) for (const file of known.keys()) if (!live.has(file)) known.delete(file);
+  agentFolders = { dir, mtimeMs, files };
+  return files;
+}
+
+function mustAsk(file: string): boolean {
+  if (dueFiles.has(file) || !askedFiles.has(file)) return true;
+  const cached = stateFileCache.get(file);
+  return cached !== undefined && cached.state?.status !== 'stopped';
+}
+
+/** What to do with a file's time and size: `read` it, or it is answered. Take `begin` before the file is asked. */
+function beginAsk(file: string): { note: number | undefined; generation: number } {
+  return { note: dueFiles.get(file), generation: askedGeneration };
+}
+
+function isKept(file: string, info: { mtimeMs: number; size: number }): boolean {
+  const cached = stateFileCache.get(file);
+  return cached !== undefined && cached.mtimeMs === info.mtimeMs && cached.size === info.size;
+}
+
+function endAsk(file: string, begin: { note: number | undefined; generation: number }): void {
+  if (begin.generation === askedGeneration) askedFiles.add(file);
+  if (begin.note !== undefined && dueFiles.get(file) === begin.note) dueFiles.delete(file);
+}
+
+function copiesOf(files: Iterable<string>): AgentState[] {
   const states: AgentState[] = [];
-  for (const name of entries) {
-    const normalizedId = normalizeAgentId(name);
-    const stateFile = getAgentStateFilePath(normalizedId);
-    const info = statSync(stateFile, { throwIfNoEntry: false });
-    if (!info) continue;
-    let cached = stateFileCache.get(stateFile);
-    if (!cached || cached.mtimeMs !== info.mtimeMs || cached.size !== info.size) {
-      cached = { mtimeMs: info.mtimeMs, size: info.size, state: parseAgentState(readFileSync(stateFile, 'utf8'), normalizedId) };
-      stateFileCache.set(stateFile, cached);
-    }
+  for (const file of files) {
+    const state = stateFileCache.get(file)?.state;
     // A copy: the cache keeps its own object.
-    if (cached.state) states.push({ ...cached.state });
+    if (state) states.push({ ...state });
   }
   return states;
 }
 
-// PAN-6440: the agents dir holds thousands of entries and the async list runs every few seconds,
-// so the listing is reused while the dir's mtime holds and each parsed state.json while its
-// (mtimeMs, size) holds. Reads run at most 16 at a time.
-const AGENT_STATE_READ_CONCURRENCY = 16;
-interface CachedStateFile { mtimeMs: number; size: number; state: AgentState | null }
-const stateFileCache = new Map<string, CachedStateFile>();
-let agentDirCache: { dir: string; mtimeMs: number; entries: string[] } | null = null;
-
-/** Test seam: forget cached directory listings and parsed state files. */
-export function _resetAgentStateReadCacheForTests(): void {
-  stateFileCache.clear();
-  agentDirCache = null;
+/**
+ * Every agent's state, from each `~/.overdeck/agents/<id>/state.json`
+ * (PAN-3917: the SQLite mirror is gone — the per-agent JSON file is the only
+ * copy). Roleless/unparsable entries are skipped, matching getAgentStateSync.
+ * It shares the kept files with {@link listAgentStatesAsync}.
+ */
+export function listAgentStatesSync(): AgentState[] {
+  takeNotes();
+  // Resolved at each call: a scan taken after OVERDECK_HOME changes must not see the wrong (or no) directory.
+  const dir = agentsDir();
+  let files: Map<string, string>;
+  try {
+    const { mtimeMs } = statSync(dir);
+    files = agentFolders?.dir === dir && agentFolders.mtimeMs === mtimeMs ? agentFolders.files : keepFolders(dir, mtimeMs, readdirSync(dir));
+  } catch {
+    return [];
+  }
+  for (const [name, file] of files) {
+    if (!mustAsk(file)) continue;
+    const begin = beginAsk(file);
+    const info = statSync(file, { throwIfNoEntry: false });
+    if (!info) stateFileCache.delete(file);
+    else if (begin.note !== undefined || !isKept(file, info)) {
+      stateFileCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, state: parseAgentState(readFileSync(file, 'utf8'), normalizeAgentId(name)) });
+    }
+    endAsk(file, begin);
+  }
+  return copiesOf(files.values());
 }
 
-async function readAgentDirEntries(dir: string): Promise<string[] | null> {
-  let mtimeMs: number;
-  try { mtimeMs = (await stat(dir)).mtimeMs; } catch { agentDirCache = null; return null; }
-  if (agentDirCache?.dir === dir && agentDirCache.mtimeMs === mtimeMs) return agentDirCache.entries;
-  let entries: string[];
-  try { entries = await readdir(dir); } catch { agentDirCache = null; return null; }
-  agentDirCache = { dir, mtimeMs, entries };
-  // getAgentStateFilePath throws on an unsafe id (assertSafeAgentId), so a bad dir name is skipped.
-  const live = new Set<string>();
-  for (const name of entries) {
-    try { live.add(getAgentStateFilePath(normalizeAgentId(name))); } catch { /* unsafe name: never cached */ }
+async function readAgentFolders(): Promise<Map<string, string> | null> {
+  const dir = agentsDir();
+  try {
+    const { mtimeMs } = await stat(dir);
+    if (agentFolders?.dir === dir && agentFolders.mtimeMs === mtimeMs) return agentFolders.files;
+    return keepFolders(dir, mtimeMs, await readdir(dir));
+  } catch {
+    agentFolders = null;
+    return null;
   }
-  for (const key of stateFileCache.keys()) if (key.startsWith(`${dir}/`) && !live.has(key)) stateFileCache.delete(key);
-  return entries;
 }
 
 /**
@@ -442,30 +512,37 @@ async function readAgentDirEntries(dir: string): Promise<string[] | null> {
  * `skip` drops directory names before any read (e.g. `conv-*`), and a
  * `state.json` removed mid-scan (agent GC) is skipped rather than thrown.
  *
- * PAN-6440: reads are bounded to 16 at a time and cached by each file's `(mtimeMs, size)`; the
- * directory is stat'ed on every call, so a just-created agent shows up on the next call. Each
- * returned state is a shallow copy: top-level fields may be changed, but nested objects are
+ * Each returned state is a shallow copy: top-level fields may be changed, but nested objects are
  * shared with the cache and must not be mutated.
  */
 export async function listAgentStatesAsync(options: { skip?: (name: string) => boolean } = {}): Promise<AgentState[]> {
-  const entries = await readAgentDirEntries(join(getOverdeckHome(), 'agents'));
-  if (!entries) return [];
-  const names = options.skip ? entries.filter((name) => !options.skip!(name)) : entries;
-  const states = await withConcurrencyLimit(names.map((name) => async (): Promise<AgentState | null> => {
-    const normalizedId = normalizeAgentId(name);
-    let stateFile: string;
-    try { stateFile = getAgentStateFilePath(normalizedId); } catch { return null; } // unsafe id
+  takeNotes();
+  const folders = await readAgentFolders();
+  if (!folders) return [];
+  const wanted = options.skip ? [...folders].filter(([name]) => !options.skip!(name)) : [...folders];
+  await withConcurrencyLimit(wanted.filter(([, file]) => mustAsk(file)).map(([name, file]) => async (): Promise<void> => {
+    const begin = beginAsk(file);
     try {
-      const info = await stat(stateFile);
-      const hit = stateFileCache.get(stateFile);
-      if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.state ? { ...hit.state } : null;
-      const state = parseAgentState(await readFile(stateFile, 'utf8'), normalizedId);
-      stateFileCache.set(stateFile, { mtimeMs: info.mtimeMs, size: info.size, state });
-      return state ? { ...state } : null;
-    } catch {
-      stateFileCache.delete(stateFile);
-      return null;
+      const info = await stat(file);
+      if (begin.note !== undefined || !isKept(file, info)) {
+        const state = parseAgentState(await readFile(file, 'utf8'), normalizeAgentId(name));
+        stateFileCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, state });
+      }
+    } catch (error) {
+      stateFileCache.delete(file);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return; // asked again by the next list
     }
+    endAsk(file, begin);
   }), AGENT_STATE_READ_CONCURRENCY);
-  return states.filter((state): state is AgentState => state !== null);
+  return copiesOf(wanted.map(([, file]) => file));
+}
+
+/** For the full look: a file that differs from the kept one is read again by the next list. */
+export async function recheckAgentStateFiles(names: readonly string[]): Promise<void> {
+  await withConcurrencyLimit(names.map((name) => async (): Promise<void> => {
+    const file = agentFolders?.files.get(name);
+    if (!file || !askedFiles.has(file)) return;
+    const info = await stat(file).catch(() => null);
+    if (info ? !isKept(file, info) : stateFileCache.has(file)) markDue(file);
+  }), AGENT_STATE_READ_CONCURRENCY);
 }

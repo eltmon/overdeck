@@ -15,8 +15,8 @@ import { createFlyProvider } from './fly-provider.js';
 import type { FlyProvider } from './fly-provider.js';
 import type { RemoteWorkspaceMetadata, ExecResult } from './interface.js';
 import { join } from 'path';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'fs';
-import { homedir } from 'os';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'fs';
+import { access } from 'fs/promises';
 import {
   buildRemoteTmuxCommand,
   ensureRemoteTmuxContext,
@@ -34,6 +34,9 @@ import {
   withAutoSpawnConsentClaim,
   type AcceptAutoSpawnConsent,
 } from '../planning/auto-spawn-consent.js';
+import { withConcurrencyLimit } from '../concurrency.js';
+import { getOverdeckHome } from '../paths.js';
+import { createAgentStateChangeReader, noteAgentStateChange } from '../agents/agent-state-changes.js';
 import { isOperatorStartedBy } from '../agents/provenance.js';
 import { determineModel } from '../agents/provider-env.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
@@ -43,7 +46,8 @@ import { sanitizePanePasteText } from '../terminal-backends/pane-paste-text.js';
 import type { RemoteKeyedDeliveryOutcome, RemoteKeyedExec } from './remote-keyed-delivery.js';
 export type { RemoteKeyedDeliveryOutcome, RemoteKeyedExec } from './remote-keyed-delivery.js';
 
-const AGENTS_DIR = join(homedir(), '.overdeck', 'agents');
+/** At each call, so that the files lie in the same home as the notes about them (PAN-7379). */
+const agentsDir = (): string => join(getOverdeckHome(), 'agents');
 export const REMOTE_HOST_HEARTBEAT_PATH = `${REMOTE_PAN_DIR}/host-heartbeat`;
 
 const PUSH_DAEMON_INTERVAL_SECONDS = 300;
@@ -321,18 +325,19 @@ export interface RemoteAgentState {
  * Get agent state file path
  */
 function getRemoteAgentStateFile(agentId: string): string {
-  return join(AGENTS_DIR, agentId, 'remote-state.json');
+  return join(agentsDir(), agentId, 'remote-state.json');
 }
 
 /**
  * Save remote agent state
  */
 export function saveRemoteAgentState(state: RemoteAgentState): void {
-  const dir = join(AGENTS_DIR, state.id);
+  const dir = join(agentsDir(), state.id);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }
   writeFileSync(getRemoteAgentStateFile(state.id), JSON.stringify(state, null, 2));
+  noteAgentStateChange(state.id);
 }
 
 /**
@@ -349,13 +354,57 @@ export function loadRemoteAgentState(agentId: string): RemoteAgentState | null {
   }
 }
 
+// PAN-7379: which of the thousands of agent folders have a remote state file. A list looks only into new folders and those
+// with a note (agent-state-changes.ts); the full look of the dashboard finds a file that appeared without one.
+let remoteFolders: { dir: string; mtimeMs: number; looked: Set<string>; remote: Set<string> } | null = null;
+let readChanges = createAgentStateChangeReader();
+
+/** Test seam. */
+export function _resetRemoteAgentFoldersForTests(): void {
+  remoteFolders = null;
+  readChanges = createAgentStateChangeReader();
+}
+
+function foldersWithRemoteState(): string[] {
+  const dir = agentsDir();
+  const noted = readChanges();
+  const info = statSync(dir, { throwIfNoEntry: false });
+  if (!info) {
+    remoteFolders = null;
+    return [];
+  }
+  if (noted === 'all' || remoteFolders?.dir !== dir) remoteFolders = { dir, mtimeMs: NaN, looked: new Set(), remote: new Set() };
+  const folders = remoteFolders;
+  const look = new Set(noted === 'all' ? [] : noted);
+  if (folders.mtimeMs !== info.mtimeMs) {
+    const names = new Set(readdirSync(dir));
+    for (const name of names) if (!folders.looked.has(name)) look.add(name);
+    for (const name of folders.remote) if (!names.has(name)) folders.remote.delete(name);
+    folders.looked = names;
+    folders.mtimeMs = info.mtimeMs;
+  }
+  for (const name of look) {
+    if (existsSync(getRemoteAgentStateFile(name))) folders.remote.add(name);
+    else folders.remote.delete(name);
+  }
+  return [...folders.remote];
+}
+
+/** For the full look: takes over a remote state file that appeared or went away without a note. */
+export async function recheckRemoteStateFiles(names: readonly string[]): Promise<void> {
+  await withConcurrencyLimit(names.map((name) => async (): Promise<void> => {
+    const exists = await access(getRemoteAgentStateFile(name)).then(() => true, () => false);
+    if (exists) remoteFolders?.remote.add(name);
+    else remoteFolders?.remote.delete(name);
+  }), 16);
+}
+
 /**
  * List remote agent states currently running/starting.
  * Local file scan only — no fly API calls.
  */
 export function listActiveRemoteAgentStates(): RemoteAgentState[] {
-  if (!existsSync(AGENTS_DIR)) return [];
-  return readdirSync(AGENTS_DIR)
+  return foldersWithRemoteState()
     .map((agentId) => loadRemoteAgentState(agentId))
     .filter((state): state is RemoteAgentState =>
       state?.location === 'remote' && (state.status === 'running' || state.status === 'starting'));
