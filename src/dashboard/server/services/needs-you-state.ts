@@ -60,6 +60,7 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
   let wakeTimer: ReturnType<typeof setTimeout> | null = null;
   let checkTimer: ReturnType<typeof setInterval> | null = null;
   let watchers = 0;
+  const woken = new Set<NeedsYouFeedName>();
 
   const changed = (): void => {
     revision += 1;
@@ -134,12 +135,15 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
         checkTimer = null;
       };
     },
-    /** A hook reported a question or a permission prompt: check that feed soon, when a page is watching. */
-    wake(): void {
+    /** This feed may have changed: check it soon, when a page is watching. The 5 s check finds a change without it. */
+    wake(name: NeedsYouFeedName = 'pendingInput'): void {
       if (watchers === 0) return;
+      woken.add(name);
       wakeTimer ??= setTimeout(() => {
         wakeTimer = null;
-        void refresh('pendingInput');
+        const names = [...woken];
+        woken.clear();
+        for (const each of names) void refresh(each);
       }, WAKE_DELAY_MS);
     },
   };

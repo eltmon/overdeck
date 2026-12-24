@@ -94,6 +94,17 @@ describe('needs-you state (PAN-7177)', () => {
     expect(emit).toHaveBeenCalledTimes(1);
   });
 
+  it('checks every feed that was named in one wake, and only those', async () => {
+    const { answers, reads, emit, state } = await watched();
+    for (const read of Object.values(reads)) read.mockClear();
+    answers.agentRequests = { requests: ['secret'] };
+    state.wake('agentRequests');
+    state.wake('fleet');
+    await vi.advanceTimersByTimeAsync(WAKE_DELAY_MS + EMIT_DELAY_MS);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(NEEDS_YOU_FEEDS.filter((name) => reads[name].mock.calls.length > 0)).toEqual(['agentRequests', 'fleet']);
+  });
+
   it('gives a read without a revision an answer that is not older than the read', async () => {
     const { state, reads } = setup();
     let finish: (data: unknown) => void = () => {};
