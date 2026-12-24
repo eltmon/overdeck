@@ -123,9 +123,8 @@ test('shows the unauthorized phase loudly when the session mint is refused', asy
     );
     await page.goto(dashboard.baseUrl, { waitUntil: 'domcontentloaded' });
 
-    const unauthorizedBanner = connectionSign(page, 'unauthorized');
-    const firstLoadRefusal = page.locator(FIRST_LOAD).getByText('Dashboard session could not be established');
-    await expect(unauthorizedBanner.or(firstLoadRefusal)).toBeVisible({ timeout: 20_000 });
+    await expect(connectionSign(page, 'unauthorized')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(FIRST_LOAD).getByText('Dashboard session could not be established')).toBeVisible();
 
     mkdirSync(SHOT_DIR, { recursive: true });
     await page.screenshot({ path: `${SHOT_DIR}/unauthorized.png` });

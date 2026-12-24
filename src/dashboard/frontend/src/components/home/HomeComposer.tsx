@@ -504,7 +504,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       {/* FR-6: the hint line names the Enter route and where it runs. */}
       <div className="relative mt-1.5 px-1 text-xs text-muted-foreground" data-testid="home-composer-hint">
         {/* PAN-7212: the hint keeps its room, so the outage text moves nothing. */}
-        {outage && <p role="status" data-testid="composer-outage" className="absolute inset-x-1 top-0 truncate text-destructive">{outage} · a conversation can&apos;t start now</p>}
+        {outage && <p role="status" data-testid="composer-outage" className={`absolute inset-x-1 top-0 truncate ${outage.tone}`}>{outage.reason} · a conversation can&apos;t start now</p>}
         <div className={`flex flex-wrap items-center gap-x-3 ${outage ? 'invisible' : ''}`}>
           <span>
             <kbd className="mr-1">↵</kbd>starts a conversation{' '}

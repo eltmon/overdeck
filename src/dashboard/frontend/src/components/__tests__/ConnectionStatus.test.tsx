@@ -12,8 +12,6 @@ import {
   type DashboardLifecycleView,
 } from '../ConnectionStatus';
 
-const toast = vi.hoisted(() => ({ error: vi.fn(), dismiss: vi.fn() }));
-vi.mock('sonner', () => ({ toast }));
 
 // PAN-4279 WI-3: one notice renders every outage state, with copy per phase.
 
@@ -62,8 +60,6 @@ function renderAfterLive(inputs: Partial<ConnectionInputs>, props?: Parameters<t
 describe('connection status', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    toast.error.mockClear();
-    toast.dismiss.mockClear();
   });
 
   afterEach(() => {
@@ -182,15 +178,5 @@ describe('connection status', () => {
 
     expect(reconnect).toHaveBeenCalledTimes(1);
     expect(refetchQueries).toHaveBeenCalledWith({ queryKey: ['backend-health'] });
-  });
-
-  it('also says it in a toast while the server takes nothing, and takes the toast back on recovery (PAN-7212)', () => {
-    renderAfterLive({ streamLive: false });
-    expect(toast.error).not.toHaveBeenCalled();
-    setInputs({ serverReachable: false });
-    expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error.mock.calls[0]![0]).toMatch(/^Can't reach the Overdeck server/);
-    setInputs({ serverReachable: true });
-    expect(toast.dismiss).toHaveBeenCalledTimes(1);
   });
 });

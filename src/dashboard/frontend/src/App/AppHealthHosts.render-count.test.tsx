@@ -13,7 +13,6 @@ vi.mock('../components/SystemHealthPill', () => ({
     <div data-testid="pill" data-signal={signal?.phase ?? 'none'}>{notices}</div>
   ),
 }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), dismiss: vi.fn(), success: vi.fn() } }));
 
 const { BackendHealthPoller, TopBarHealth } = await import('./AppHealthHosts');
 const { useConnectionState } = await import('../lib/connectionState');
