@@ -61,7 +61,11 @@ describe('the spawn counter (ac2)', () => {
       expect(takeChildSpawnCounts()).toEqual({ git: 2, gh: 0, glab: 0, other: 1 });
       expect(takeHelperStarts()).toBe(2);
       expect(takeHelperStarts()).toBe(0);
-      expect(takeChildSpawnCallers().map(({ caller }) => caller).filter((caller) => caller.startsWith('git'))).toEqual(['git readerOne', 'git readerTwo']);
+      await (async function readerOne() { await execFileAsync('git', ['--version']); })();
+      expect(takeChildSpawnCallers().filter(({ caller }) => caller.startsWith('git'))).toEqual([
+        { caller: 'git readerOne', count: 2, viaHelper: 1 },
+        { caller: 'git readerTwo', count: 1, viaHelper: 1 },
+      ]);
     } finally {
       stopSpawnHelper();
     }
