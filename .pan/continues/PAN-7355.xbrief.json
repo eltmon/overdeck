@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-24T16:30:21.616Z",
+  "updated": "2026-12-24T16:32:54.632Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-24T16:30:20.593Z"
     },
     "speech-on-stream": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7355",
-      "claimedAt": "2026-12-24T16:30:21.616Z"
+      "claimedAt": "2026-12-24T16:30:21.616Z",
+      "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "speech-on-stream.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "speech-on-stream.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "speech-on-stream.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "speech-on-stream.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:32:54.631Z"
+    },
+    "speech-on-stream.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:32:54.631Z"
     }
   }
 }
