@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7371",
   "created": "2026-12-24T17:20:38.005Z",
-  "updated": "2026-12-24T17:44:01.715Z",
+  "updated": "2026-12-24T17:44:02.707Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "kept-answer.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T17:44:01.714Z"
+    },
+    "build-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7371",
+      "claimedAt": "2026-12-24T17:44:02.706Z"
     }
   }
 }
