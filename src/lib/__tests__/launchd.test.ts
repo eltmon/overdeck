@@ -5,6 +5,7 @@ import {
   isSupervisorAgentLoaded,
   renderSupervisorPlist,
   retargetSupervisorAgent,
+  supervisorAgentHome,
   supervisorAgentPath,
   type LaunchdDeps,
   type RenderSupervisorPlistOptions,
@@ -259,5 +260,20 @@ describe('retargetSupervisorAgent (PAN-5729)', () => {
 
     await expect(retargetSupervisorAgent(STABLE, deps)).resolves.toEqual({ result: 'unexpected', domain: null });
     expect(writes()).toEqual([]);
+  });
+});
+
+describe('supervisorAgentHome (PAN-7119 review)', () => {
+  it('reads the OVERDECK_HOME the installed agent runs with', async () => {
+    const plist = renderSupervisorPlist({ ...OPTIONS, overdeckHome: '/Users/alice/Overdeck & Co' });
+    const { deps } = fakeDeps({ loaded: null, files: new Map([[PLIST, plist]]) });
+
+    await expect(supervisorAgentHome(deps)).resolves.toBe('/Users/alice/Overdeck & Co');
+  });
+
+  it('is null without an agent', async () => {
+    const { deps } = fakeDeps({ loaded: null });
+
+    await expect(supervisorAgentHome(deps)).resolves.toBeNull();
   });
 });

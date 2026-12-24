@@ -93,6 +93,29 @@ function plistString(value: string): string {
   return `<string>${xmlEscape(value)}</string>`;
 }
 
+function xmlUnescape(value: string): string {
+  return value
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
+}
+
+const SUPERVISOR_AGENT_HOME = /<key>OVERDECK_HOME<\/key>\s*<string>([^<]*)<\/string>/;
+
+/**
+ * The `OVERDECK_HOME` the installed supervisor agent runs with, or null when
+ * there is no agent or it names none. One agent serves one home: another
+ * home must leave it alone (PAN-7119 review, like `supervisorUnitAllowed`).
+ */
+export async function supervisorAgentHome(deps?: Partial<LaunchdDeps>): Promise<string | null> {
+  const d = resolveDeps(deps);
+  const plist = await d.readFile(supervisorAgentPath(d.homedir()));
+  const match = plist === null ? null : SUPERVISOR_AGENT_HOME.exec(plist);
+  return match ? xmlUnescape(match[1]!) : null;
+}
+
 export function renderSupervisorPlist(o: RenderSupervisorPlistOptions): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

@@ -11,6 +11,9 @@
  * the expected commit. The dashboard runs in its own unit, so it stays up.
  */
 
+import { resolve } from 'node:path';
+
+import { getOverdeckHome } from '../paths.js';
 import { fetchHealthBody } from './running-boot-gates.js';
 
 export type SupervisorManager = 'systemd' | 'launchd' | 'process';
@@ -41,6 +44,11 @@ export interface SupervisorRedeployDeps {
   };
   readonly launchd: {
     readonly loaded: () => Promise<{ loaded: boolean }>;
+    /**
+     * Whether the agent serves this process's OVERDECK_HOME. An agent of
+     * another home is left alone, as the systemd unit is (PAN-7119 review).
+     */
+    readonly servesThisHome: () => Promise<boolean>;
     readonly retargetAndRestart: (bundle: string, workingDirectory?: string) => Promise<{ result: 'retargeted' | 'unchanged' | 'missing' | 'unexpected' }>;
   };
   readonly process: {
@@ -77,6 +85,10 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
     },
     launchd: {
       loaded: () => launchd.isSupervisorAgentLoaded(),
+      servesThisHome: async () => {
+        const agentHome = await launchd.supervisorAgentHome();
+        return agentHome !== null && resolve(agentHome) === resolve(getOverdeckHome());
+      },
       retargetAndRestart: (bundle, workingDirectory) => launchd.retargetSupervisorAgent(bundle, undefined, workingDirectory),
     },
     process: {
@@ -208,7 +220,7 @@ export async function redeploySupervisor(
   }
 
   try {
-    if (d.platform === 'darwin' && (await d.launchd.loaded()).loaded) {
+    if (d.platform === 'darwin' && (await d.launchd.loaded()).loaded && await d.launchd.servesThisHome()) {
       const previousPid = await readSupervisorPid(d);
       const { result } = await d.launchd.retargetAndRestart(bundle, d.workingDirectory);
       if (result === 'unexpected' || result === 'missing') {

@@ -80,9 +80,11 @@ Running a command with `npx @overdeck/core <cmd>` is safe while the dashboard ru
 `up`, `restart`, `connect` and `join` run the dashboard from its own copy under
 `~/.overdeck/dashboard-copies`, and `npx @overdeck/core` commands leave a running dashboard
 alone (`up` and `serve` of another version only print the command that moves it). A dashboard
-started before PAN-7119, or from pnpm, yarn, bun or a project-local install, can still lose its
-files to a later npm run; every failed request then answers this error with code
-`dashboard-files-changed`. The fix is a restart:
+from pnpm, yarn, bun or a project-local install still runs in place, and so does one whose
+launch printed "Overdeck could not make its own copy of the dashboard": that warning means the
+running dashboard is not protected. When such a dashboard loses its files to a later npm run,
+every failed request answers this error with code `dashboard-files-changed` (a dashboard
+started before PAN-7119 answers a bare HTTP 500 instead). The fix is a restart:
 
 ```bash
 pan restart
