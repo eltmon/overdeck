@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7337",
   "created": "2026-12-24T16:01:36.115Z",
-  "updated": "2026-12-24T16:07:58.055Z",
+  "updated": "2026-12-24T16:07:58.986Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "done-gate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T16:07:58.055Z"
+    },
+    "once-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7337",
+      "claimedAt": "2026-12-24T16:07:58.986Z"
     }
   }
 }
