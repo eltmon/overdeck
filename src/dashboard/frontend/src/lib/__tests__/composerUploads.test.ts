@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getConversationAttachments, resetComposerStore, useComposerStore } from '../composerStore';
+import { MAX_ATTACHMENT_BYTES } from '../attachmentTypes';
 import { useConnectionState } from '../connectionState';
 import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr';
 
@@ -224,5 +225,25 @@ describe('retryAttachment', () => {
     retry();
     expect(xhrs()).toHaveLength(1);
     expect(card('a.txt').error).toBe('Unsupported file');
+  });
+});
+
+describe('the size limit', () => {
+  function addOfSize(size: number): void {
+    const file = new File(['x'], 'big.txt', { type: 'text/plain' });
+    Object.defineProperty(file, 'size', { value: size });
+    useComposerStore.getState().enqueueAttachments(CONV, [file]);
+  }
+
+  it('refuses a file one byte over without a request', async () => {
+    addOfSize(MAX_ATTACHMENT_BYTES + 1);
+    await tick();
+    expect(xhrs()).toHaveLength(0);
+    expect(card('big.txt')).toMatchObject({ error: 'Larger than the 5 MB limit', retryable: false, upload: null });
+  });
+
+  it('uploads a file of exactly the limit', () => {
+    addOfSize(MAX_ATTACHMENT_BYTES);
+    expect(xhrs()).toHaveLength(1);
   });
 });

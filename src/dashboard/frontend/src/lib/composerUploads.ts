@@ -7,7 +7,7 @@
  * `enqueueUploads` and never imports composerStore: that would be a cycle.
  */
 import { attachmentEndpoint } from './attachmentEndpoint';
-import type { AttachmentKind } from './attachmentTypes';
+import { MAX_ATTACHMENT_BYTES, type AttachmentKind } from './attachmentTypes';
 import { UploadError, uploadAttachmentOnce } from './attachmentUpload';
 import { isServerWriteBlocked, probeServerHealth } from './connectionState';
 
@@ -143,6 +143,8 @@ async function waitForServer(signal: AbortSignal): Promise<boolean> {
 
 /** The first attempt and, where the rule allows, one more. */
 async function uploadWithRetry(job: UploadJob): Promise<string> {
+  // The server answers an oversized file with an empty 500, which never says why.
+  if (job.attachment.file.size > MAX_ATTACHMENT_BYTES) throw new UploadError('too-large', 'Larger than the 5 MB limit');
   try {
     return await runAttempt(job, 'uploading');
   } catch (err) {
