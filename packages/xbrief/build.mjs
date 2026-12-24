@@ -1,5 +1,5 @@
 // React, icons and the existing DAG component resolve from the frontend workspace.
-import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const pkg = import.meta.dir,
   ui = resolve(pkg, '../../src/dashboard/frontend'),
@@ -14,6 +14,8 @@ const build = await Bun.build({
   define: { 'process.env.NODE_ENV': '"production"' },
 });
 if (!build.success) throw new AggregateError(build.logs);
+// The shared map's module CSS. The page does not load it: style.css has the viewer's own rules for the map.
+await rm(out + '/app.css', { force: true });
 for (const name of ['Geist', 'GeistMono']) {
   await copyFile(ui + '/public/fonts/' + name + '-Variable.woff2', out + '/' + name + '.woff2');
   await copyFile(ui + '/public/fonts/OFL-' + name + '.txt', out + '/OFL-' + name + '.txt');

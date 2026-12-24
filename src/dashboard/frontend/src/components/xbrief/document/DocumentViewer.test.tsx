@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixtureText from '../../../../../../../docs/design/mockups/xbrief/source/all.xbrief.json?raw';
 import overdeckText from '../../../../../../../packages/xbrief/test/overdeck.xbrief.json?raw';
 import { parse } from '../../../../../../../packages/xbrief/model.mjs';
+import { ROW_BOX_HEIGHT } from '../dagRows';
 import { DocumentViewer } from './DocumentViewer.jsx';
 import { human } from './fields.js';
-import { fitScale } from './mapView.js';
+import { fitRows, fitScale } from './mapView.js';
 
 type Json = Record<string, any>;
 const plan = (over: Json = {}, info: Json = {}): Json => ({
@@ -187,8 +188,13 @@ describe('DocumentViewer', () => {
 
 describe('the dependency map', () => {
   const linked = plan({ items: [item('a'), item('b'), item('c')], edges: [{ from: 'a', to: 'b', type: 'blocks' }] });
-  const box = (id: string) => document.querySelector<SVGElement>(`[data-node-id="${id}"]`)!;
-  const corner = (id: string) => ['x', 'y'].map((name) => Number(box(id).querySelector('rect')!.getAttribute(name)));
+  const box = (id: string) => document.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
+  /** Left and top of a box: HTML from top to bottom, SVG from left to right. */
+  const corner = (id: string) => {
+    const rect = box(id).querySelector('rect');
+    const { left, top } = box(id).parentElement!.style;
+    return rect ? ['x', 'y'].map((name) => Number(rect.getAttribute(name))) : [parseFloat(left), parseFloat(top)];
+  };
   const showMap = () => {
     show(linked);
     click(/^Dependency map/);
@@ -198,18 +204,27 @@ describe('the dependency map', () => {
     localStorage.clear();
   });
 
-  it('marks the links and neighbors of the box under the pointer, and Enter opens its item', () => {
+  it.each([
+    ['Top to bottom', '[data-edge][data-tone="strong"]'],
+    ['Left to right', 'path.lit'],
+  ])('%s: marks the links and neighbors of the box under the pointer or with focus, and opens its item', (direction, lit) => {
     showMap();
+    click(direction);
+    const litLinks = () => document.querySelectorAll(lit).length;
     expect(box('a')).toHaveClass('focus');
-    fireEvent.mouseLeave(box('a'));
+    expect(litLinks()).toBe(1);
     fireEvent.mouseEnter(box('c'));
-    expect(document.querySelectorAll('path.lit')).toHaveLength(0);
-    fireEvent.mouseEnter(box('b'));
-    expect(document.querySelectorAll('path.lit')).toHaveLength(1);
+    expect(litLinks()).toBe(0);
+    fireEvent.mouseLeave(box('c'));
+    act(() => box('b').focus());
+    expect(litLinks()).toBe(1);
     expect(box('b')).toHaveClass('focus');
     expect(box('a')).toHaveClass('near');
     expect(box('c')).not.toHaveClass('near');
-    fireEvent.keyDown(box('b'), { key: 'Enter' });
+    // Enter clicks a real button by itself; the SVG box needs its own key handler.
+    if (direction === 'Top to bottom') expect(box('b').tagName).toBe('BUTTON');
+    if (direction === 'Top to bottom') fireEvent.click(box('b'));
+    else fireEvent.keyDown(box('b'), { key: 'Enter' });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Title b');
   });
 
@@ -217,7 +232,7 @@ describe('the dependency map', () => {
     showMap();
     expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Left to right' })).toHaveAttribute('aria-pressed', 'false');
-    expect(corner('b')[1]).toBeGreaterThan(corner('a')[1]! + 54);
+    expect(corner('b')[1]).toBeGreaterThan(corner('a')[1]! + ROW_BOX_HEIGHT);
   });
 
   it('remembers left to right for the next viewer', () => {
@@ -252,23 +267,45 @@ describe('the dependency map', () => {
     expect(fitScale({ width: 212, height: 1090 }, box)).toBe(1);
   });
 
+  it('grows a map from top to bottom only while it stays whole and wraps no step more', () => {
+    const box = { width: 1100, height: 600 };
+    expect(fitRows(() => 200, 2, box)).toBe(1.35);
+    // 4 boxes need 1,018 px, so 105% (1,048 px) is the most.
+    expect(fitRows(() => 200, 4, box)).toBe(1.05);
+    // A step of 9 wraps at any zoom; it may keep its 4 a row.
+    expect(fitRows(() => 200, 9, box)).toBe(1.05);
+    expect(fitRows(() => 500, 1, box)).toBe(1.2);
+    expect(fitRows(() => 900, 1, box)).toBe(1);
+  });
+
   it('starts at Fit, and the percentages follow it', () => {
     showMap();
     const zoom = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zoom' });
     expect(zoom).toHaveValue('fit');
     expect([...zoom.options].map((option) => option.textContent)).toEqual(['Fit', '22%', '40%', '72%', '100%', '135%']);
+    click('Left to right');
     const width = () => document.querySelector<HTMLElement>('.diagram')!.style.width;
     fireEvent.change(zoom, { target: { value: '0.4' } });
-    expect(parseFloat(width())).toBeCloseTo(414 * 0.4);
+    expect(parseFloat(width())).toBeCloseTo(480 * 0.4);
     fireEvent.change(zoom, { target: { value: 'fit' } });
-    expect(width()).toBe('414px');
+    expect(width()).toBe('480px');
   });
 
-  it('shows only an id that fits its box', () => {
+  it('shows an id only where it fits its box', () => {
     show(plan({ items: [item('thirteen-char'), item('fourteen-chars')] }));
     click(/^Dependency map/);
-    expect(box('thirteen-char').textContent).toContain('thirteen-char ·');
+    expect(box('fourteen-chars').textContent).toContain('fourteen-chars · waiting');
+    click('Left to right');
+    expect(box('thirteen-char').textContent).toContain('thirteen-char · waiting');
     expect(box('fourteen-chars').textContent).not.toContain('fourteen-chars ·');
+  });
+
+  it('opens an item that has no id', () => {
+    show(plan({ items: [item('a'), { title: 'Nameless', status: 'running' }] }));
+    click(/^Dependency map/);
+    expect(box('@1').textContent).toBe('Nameless ●happening now');
+    fireEvent.click(box('@1'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nameless');
   });
 });
 

@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DagRenderer, layoutDag, type DagDirection, type DagEdge, type DagNode } from '../DagRenderer';
+import { DagRenderer, layoutDag, type DagEdge, type DagNode } from '../DagRenderer';
+import { largePlan, waiting } from './dagPlans';
 
 afterEach(cleanup);
 
@@ -53,31 +54,6 @@ describe('layoutDag (PAN-2400)', () => {
   });
 });
 
-const waiting = (count: number, prefix = 'n'): DagNode[] =>
-  Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, title: `Step ${i}`, status: 'waiting' }));
-
-/** 56 items in 11 ranks with 120 links, the size of the largest real plan (PAN-6944). */
-function largePlan(): { nodes: DagNode[]; edges: DagEdge[] } {
-  const sizes = [1, 12, 8, 6, 5, 5, 5, 4, 4, 3, 3];
-  const all = waiting(sizes.reduce((a, b) => a + b, 0));
-  let start = 0;
-  const ranks = sizes.map((size) => all.slice(start, (start += size)));
-  const links: DagEdge[] = [];
-  // Each item waits for one item of the rank before it, which fixes its rank.
-  for (let r = 1; r < ranks.length; r += 1) {
-    ranks[r]!.forEach((node, i) => links.push({ from: ranks[r - 1]![i % ranks[r - 1]!.length]!.id, to: node.id }));
-  }
-  // Then links that skip ranks, until there are 120.
-  for (let gap = 2; links.length < 120; gap += 1) {
-    for (let r = gap; r < ranks.length; r += 1) {
-      ranks[r]!.forEach((node, i) => {
-        if (links.length < 120) links.push({ from: ranks[r - gap]![i % ranks[r - gap]!.length]!.id, to: node.id });
-      });
-    }
-  }
-  return { nodes: all, edges: links };
-}
-
 const chain = waiting(9);
 const fan = waiting(13);
 const plans: Array<{ name: string; nodes: DagNode[]; edges: DagEdge[]; ranks: number }> = [
@@ -86,68 +62,48 @@ const plans: Array<{ name: string; nodes: DagNode[]; edges: DagEdge[]; ranks: nu
   { name: 'one item that 12 wait for', nodes: fan, edges: fan.slice(1).map((node) => ({ from: 'n0', to: node.id })), ranks: 2 },
   { name: '56 items with 120 links', ...largePlan(), ranks: 11 },
 ];
-const directions: DagDirection[] = ['right', 'down'];
 
-describe('layoutDag directions (PAN-7200)', () => {
-  for (const direction of directions) {
-    for (const plan of plans) {
-      it(`lays out ${plan.name} ${direction}, with links forward and boxes apart`, () => {
-        const { positioned, width, height } = layoutDag(plan.nodes, plan.edges, direction);
-        expect(positioned).toHaveLength(plan.nodes.length);
-        expect(new Set(positioned.map((node) => node.rank)).size).toBe(plan.ranks);
-        const byId = new Map(positioned.map((node) => [node.id, node]));
-        for (const edge of plan.edges) {
-          const [from, to] = [byId.get(edge.from)!, byId.get(edge.to)!];
-          if (direction === 'down') expect(from.y + 54).toBeLessThan(to.y);
-          else expect(from.x + 176).toBeLessThan(to.x);
+describe('layoutDag sizes (PAN-7200)', () => {
+  for (const plan of plans) {
+    it(`lays out ${plan.name} with links forward and boxes apart`, () => {
+      const { positioned, width, height } = layoutDag(plan.nodes, plan.edges);
+      expect(positioned).toHaveLength(plan.nodes.length);
+      expect(new Set(positioned.map((node) => node.rank)).size).toBe(plan.ranks);
+      const byId = new Map(positioned.map((node) => [node.id, node]));
+      for (const edge of plan.edges) expect(byId.get(edge.from)!.x + 176).toBeLessThan(byId.get(edge.to)!.x);
+      for (const a of positioned) {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.y).toBeGreaterThanOrEqual(0);
+        expect(a.x + 176).toBeLessThanOrEqual(width);
+        expect(a.y + 54).toBeLessThanOrEqual(height);
+        for (const b of positioned) {
+          if (a.id !== b.id) expect(Math.abs(a.x - b.x) < 176 && Math.abs(a.y - b.y) < 54).toBe(false);
         }
-        for (const a of positioned) {
-          expect(a.x).toBeGreaterThanOrEqual(0);
-          expect(a.y).toBeGreaterThanOrEqual(0);
-          expect(a.x + 176).toBeLessThanOrEqual(width);
-          expect(a.y + 54).toBeLessThanOrEqual(height);
-          for (const b of positioned) {
-            if (a.id !== b.id) expect(Math.abs(a.x - b.x) < 176 && Math.abs(a.y - b.y) < 54).toBe(false);
-          }
-        }
-      });
-    }
+      }
+    });
   }
 
   it('returns the exact sizes of the simple plans', () => {
-    const size = (index: number, direction: DagDirection) => {
-      const { width, height } = layoutDag(plans[index]!.nodes, plans[index]!.edges, direction);
+    const sizes = plans.slice(0, 3).map((plan) => {
+      const { width, height } = layoutDag(plan.nodes, plan.edges);
       return [width, height];
-    };
-    expect(size(0, 'right')).toEqual([212, 90]);
-    expect(size(0, 'down')).toEqual([212, 90]);
-    expect(size(1, 'down')).toEqual([212, 890]);
-    expect(size(1, 'right')).toEqual([2356, 90]);
-    expect(size(2, 'down')).toEqual([2434, 190]);
-  });
-
-  it('runs to the right when no direction is given', () => {
-    for (const plan of plans) {
-      expect(layoutDag(plan.nodes, plan.edges)).toEqual(layoutDag(plan.nodes, plan.edges, 'right'));
-    }
+    });
+    expect(sizes).toEqual([[212, 90], [2356, 90], [480, 970]]);
   });
 });
 
-describe('DagRenderer directions (PAN-7200)', () => {
+describe('DagRenderer text size (PAN-7200)', () => {
   const two = { nodes: waiting(2), edges: [{ from: 'n0', to: 'n1' }] };
-  const line = (container: HTMLElement) => container.querySelector('.stroke-muted-foreground path')!.getAttribute('d');
 
-  it('draws the same map as before without the new props', () => {
+  it('draws the same map as before without the new prop', () => {
     const { container } = render(<DagRenderer {...two} />);
     expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 480 90');
-    expect(line(container)).toBe('M 194 45 C 238.5 45, 238.5 45, 283 45');
+    expect(container.querySelector('.stroke-muted-foreground path')).toHaveAttribute('d', 'M 194 45 C 238.5 45, 238.5 45, 283 45');
     expect(container.querySelector('text.fill-muted-foreground')).toHaveAttribute('font-size', '10');
   });
 
-  it('draws links from the bottom of a box to the top of the next, with the given text size', () => {
-    const { container } = render(<DagRenderer {...two} direction="down" subtitleSize={11} />);
-    expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 212 190');
-    expect(line(container)).toBe('M 106 72 C 106 93.5, 106 93.5, 106 115');
+  it('draws the line under the title at the given size', () => {
+    const { container } = render(<DagRenderer {...two} subtitleSize={11} />);
     expect(container.querySelector('text.fill-muted-foreground')).toHaveAttribute('font-size', '11');
   });
 });

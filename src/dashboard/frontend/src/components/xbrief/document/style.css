@@ -1088,7 +1088,7 @@ dialog input {
   margin: 0 auto;
   position: relative;
 }
-.diagram svg {
+.diagram [data-component='dag-renderer'] svg {
   min-width: 0 !important;
   max-height: none !important;
   width: 100%;
@@ -1128,6 +1128,71 @@ dialog input {
   stroke: var(--primary);
   stroke-width: 2;
   stroke-dasharray: none;
+}
+/* The map from top to bottom. Its module CSS does not reach this shadow root (DagRowsMap.tsx). */
+[data-component='dag-rows'] {
+  position: relative;
+}
+[data-component='dag-rows'] > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+[data-component='dag-rows'] > div {
+  position: absolute;
+  display: flex;
+}
+[data-tone] {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted-foreground) 55%, var(--nav));
+  stroke-width: 1.5;
+}
+[data-tone='strong'] {
+  stroke: var(--selection-rail);
+}
+[data-dimmed] > [data-tone='quiet'] {
+  opacity: 0.35;
+}
+.node {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 10px;
+  border: 1px dashed color-mix(in srgb, var(--muted-foreground) 75%, var(--card));
+  border-radius: 9px;
+  background: var(--card);
+}
+.node.done,
+.node.in-progress,
+.node.blocked {
+  border-style: solid;
+}
+.node strong,
+.node span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node strong {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 545;
+}
+.node span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 430;
+}
+.node.near,
+.node.focus {
+  border: 1px solid var(--selection-rail);
+  box-shadow: 0 0 0 1px var(--selection-rail);
+}
+.node.focus {
+  background: var(--selection);
 }
 .diagram g[data-node-id]:focus {
   outline: 0;
