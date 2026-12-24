@@ -17,7 +17,8 @@ import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 test.setTimeout(120_000);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SHOT_DIR = path.join(HERE, '..', 'test-results', 'pan-7201');
+// Not test-results/: Playwright empties that folder at the start of every run.
+const SHOT_DIR = path.resolve(HERE, '..', '..', '..', '..', 'docs', 'screenshots', 'pan-7201');
 const STATUS = JSON.parse(readFileSync(path.join(HERE, 'fixtures', 'flywheel-board-status.json'), 'utf8'));
 
 interface Question { id: string; status: string; answer: string | null; title: string; [key: string]: unknown }
