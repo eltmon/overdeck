@@ -1788,7 +1788,7 @@ describe('generateLauncherScript', () => {
         _overdeck_gh_api_files "\\$@"
       }
       _overdeck_gh_refuse_text() {
-        echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh issue view <number> --json state,labels"
+        echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"
         echo "Overdeck refused this gh read. Its output says what to run instead." >&2
         exit 1
       }
@@ -1815,7 +1815,7 @@ describe('generateLauncherScript', () => {
             case "\\$_overdeck_gh_sub:\\$_ogt_comments" in view:1) _overdeck_gh_refuse_text ;; esac
             case "\\$_ogt_fields" in *,comments,*|*,reviews,*|*,latestReviews,*) _overdeck_gh_refuse_text ;; esac
             case "\\$_overdeck_gh_cmd:\\$_ogt_fields" in issue:*,body,*|search:*,body,*) _overdeck_gh_refuse_text ;; esac
-            case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub:\\$_ogt_page:\\$_ogt_fields" in issue:view:1:) _overdeck_gh_refuse_text ;; esac ;;
+            case "\\$_overdeck_gh_sub:\\$_ogt_page:\\$_ogt_fields" in view:1:) _overdeck_gh_refuse_text ;; esac ;;
           api:*)
             _ogt_path="\\$(_overdeck_gh_api_path)"
             case "\\$_ogt_path" in

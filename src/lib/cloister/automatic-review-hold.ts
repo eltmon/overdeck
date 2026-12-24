@@ -2,7 +2,7 @@
  * PAN-7298: while a review loop does not converge, Overdeck starts no further
  * round by itself. The author's own `pan review request` or `pan done` still
  * does, and so do unpause, the operator's push and a review started from the
- * dashboard. Restarting a reviewer does not pass this door.
+ * dashboard. Restarting a reviewer goes around this door and does not end the hold.
  *
  * The journal entry of the last verdict's delivery names the blockers that came
  * back (`repeatedBlockers`). A request by a person or the author since the

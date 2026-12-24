@@ -68,7 +68,7 @@ const query = (fields: string) => `query={repository(owner:"eltmon",name:"overde
 
 describe('what a reviewer may read with gh (PAN-7309)', () => {
   it.each([
-    ['pr view 7142 --comments'], ['pr view 7142 -c'], ['pr view 7142 -wc'], ['-R eltmon/overdeck pr view 7142 --comments=true'],
+    ['pr view 7142'], ['pr view'], ['pr view 7142 --comments'], ['pr view 7142 -c'], ['pr view 7142 -wc'], ['-R eltmon/overdeck pr view 7142 --comments=true'],
     ['pr view feature/pan-7105 --json number,url,headRefOid,title,body,comments,reviews'],
     ['pr view 7142 --json=latestReviews'], ['pr view 7142 --json state --json comments'], ['pr view 7142 --json "comments"'],
     ['pr list --json number,comments'], ['pr status --json reviews'],
@@ -125,12 +125,14 @@ describe('what a reviewer may read with gh (PAN-7309)', () => {
     expect((await gh(['pr', 'view', '7142', '--comments'], 'work')).code).toBe(0);
   });
 
-  it('reaches every launcher written for the review role', () => {
-    for (const agentId of ['agent-pan-7309-review', 'agent-pan-7309-review-security']) {
-      const script = generateLauncherScript({
-        role: 'review', workingDir: repo, baseCommand: 'claude', gitGuardMode: 'default', overdeckEnv: { agentId },
-      } as Parameters<typeof generateLauncherScript>[0]);
-      expect(script, agentId).toContain('pan review discussion');
-    }
+  // A crash or rotation relaunch writes the launcher with the role `work`, whatever the agent is.
+  it.each<[Role, string, boolean]>([
+    ['review', 'agent-pan-7309-review', true], ['review', 'agent-pan-7309-review-security', true],
+    ['work', 'agent-pan-7309-review', true], ['work', 'agent-pan-7309-review-security', true], ['work', 'agent-pan-7309', false],
+  ])('role %s, session %s: refused is %s', (role, agentId, refused) => {
+    const script = generateLauncherScript({
+      role, workingDir: repo, baseCommand: 'claude', gitGuardMode: 'default', overdeckEnv: { agentId },
+    } as Parameters<typeof generateLauncherScript>[0]);
+    expect(script.includes('pan review discussion')).toBe(refused);
   });
 });

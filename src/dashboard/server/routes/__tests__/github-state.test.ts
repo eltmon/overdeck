@@ -140,6 +140,8 @@ describe('PR and CI state routes (PAN-6698 WI-7)', () => {
 });
 
 describe('GET /api/github/discussions/:owner/:repo/:number (PAN-7309)', () => {
+  beforeEach(() => { deps = { ...deps, isRegistered: async () => true }; });
+
   it('answers the filtered text, also on a peer dashboard', async () => {
     const readDiscussion = vi.fn(async () => 'the text');
     expect(await handleDiscussion(request(PR), { ...deps, isPeer: () => true, readDiscussion })).toEqual({ status: 200, body: { text: 'the text' } });
@@ -152,9 +154,11 @@ describe('GET /api/github/discussions/:owner/:repo/:number (PAN-7309)', () => {
       .toEqual({ status: 503, body: { error: 'github-unavailable', message: 'HTTP 502' } });
   });
 
-  it('reads nothing of an unregistered repository for an isolated agent', async () => {
+  it('reads nothing of a repository that belongs to no project, whoever asks', async () => {
     const readDiscussion = vi.fn(async () => 'the text');
-    expect(await handleDiscussion(request(PR), { ...deps, isIsolated: () => true, readDiscussion })).toMatchObject({ status: 404 });
+    expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, readDiscussion })).toMatchObject({ status: 403, body: { error: 'unregistered-repository' } });
+    expect(await handleDiscussion(request(PR), { ...deps, isRegistered: async () => false, isIsolated: () => true, readDiscussion })).toMatchObject({ status: 404 });
+    expect(await handleDiscussion(request(PR, 'host=git.example.com'), { ...deps, readDiscussion })).toMatchObject({ status: 403 });
     expect(readDiscussion).not.toHaveBeenCalled();
   });
 });

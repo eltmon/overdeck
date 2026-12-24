@@ -109,7 +109,10 @@ export async function handlePrState(request: GitHubStateRequest, deps: GitHubSta
 export async function handleDiscussion(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
   const target = await prKeyOf(request, deps);
   if (!('key' in target)) return target;
-  if (target.key.host !== 'github.com') return bad('only github.com discussions can be read');
+  // For every caller: whoever opens a pull request here is trusted only because the repository is the operator's.
+  if (target.key.host !== 'github.com' || !await (deps.isRegistered ?? isRegisteredRepository)(target.key.repository)) {
+    return { status: 403, body: { error: 'unregistered-repository', message: `${target.key.repository} belongs to no registered project` } };
+  }
   try {
     const text = await (deps.readDiscussion ?? readGithubDiscussion)(target.key.repository, target.key.number);
     return text === null ? { status: 404, body: { error: 'unknown-discussion' } } : { status: 200, body: { text } };

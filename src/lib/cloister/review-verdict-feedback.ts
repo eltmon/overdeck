@@ -103,9 +103,9 @@ function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker
   if (repeated.length === 0) return undefined;
   const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
   // Replies are read from GitHub only (`author-replies.ts`).
-  const disagree = prUrl && /^https:\/\/github\.com\//i.test(prUrl)
-    ? 'say why in a comment on the pull request, which the next reviewer reads.'
-    : 'ask the operator with `pan ask`: the next reviewer does not see comments on this pull request.';
+  const disagree = prUrl?.includes('/-/merge_requests/')
+    ? 'ask the operator with `pan ask`: the next reviewer does not see comments on a merge request.'
+    : 'say why in a comment on the pull request, which the next reviewer reads.';
   return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, ${disagree} Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
 }
 

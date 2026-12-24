@@ -2981,7 +2981,7 @@ What happens when a loop does not converge:
    `not-converging`). `pan review request` and `pan done` start a round, and so
    do unpause, the operator's push and a review started from the dashboard
    (`POST /api/review/:issueId/trigger`); from then on automatic requests work
-   again. Restarting a reviewer passes this door too, but does not end the hold.
+   again. Restarting a reviewer goes around this door and does not end the hold.
 
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered

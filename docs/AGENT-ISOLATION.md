@@ -596,7 +596,7 @@ an agent's `gh` runs with the operator's login, so GitHub records the operator a
 ## What a reviewer cannot read with `gh` (PAN-7309)
 
 On a public repository anyone can write a comment, and a reviewer's verdict merges code. So the shim of an agent with
-the role `review` refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
+the role `review`, or with a reviewer's session name, refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
 `pan review discussion <number>`. The dashboard serves that command (`GET /api/github/discussions/:owner/:repo/:number`,
 `src/lib/cloister/github-discussion.ts`) with the text of trusted accounts only, matched by login and account type:
 
@@ -610,7 +610,7 @@ the operator is its assignee, because its author can still edit it. The reviewer
 | Refused for a reviewer | Passes |
 | --- | --- |
 | `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` | other `--json` fields, `gh pr checks`, `gh pr diff` |
-| `gh issue view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
+| `gh issue view` and `gh pr view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
 | `gh api` GET on comments, reviews, timelines, discussions, issues and event lists | pull requests, commits, checks, runs, files, an issue's labels and events |
 | `gh api graphql` with a `body…` field, or from a file it cannot read | queries without a `body…` field, mutations |
 | `gh status`, `gh project item-list` | |
@@ -619,8 +619,11 @@ the operator is its assignee, because its author can still edit it. The reviewer
   answer would read as "there are no comments".
 - **Overdeck's own calls pass** (`OVERDECK_GH_METERED=1`), because `pan admin specialists done review` runs in the
   reviewer's shell and reads the pull request's comments.
-- **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). Titles in lists, and the
-  text of a pull request itself, which a stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
+- **Registered projects only.** The route answers 403 for any other repository, whoever asks: the opener of a pull
+  request is trusted only because the repository is the operator's.
+- **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). The `browser_*` tools,
+  which can open a pull request's page. Titles in lists, and the text of a pull request itself (`--json body`), which a
+  stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
 
 ## The `gh` shim's polling limits (PAN-6698)
 

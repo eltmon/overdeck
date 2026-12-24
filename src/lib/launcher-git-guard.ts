@@ -758,7 +758,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), role === 'review'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), isReviewer(agentId, role)),
     prependPathLine(guardDir),
   ];
 }
@@ -844,6 +844,9 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
   ];
 }
 
+/** Crash and rotation relaunches pass the role `work` for every agent, so the session name counts too. */
+const isReviewer = (agentId: string, role: Role | undefined): boolean => role === 'review' || /^agent-.+-review(-[a-z]+)?$/i.test(agentId);
+
 /** Quote a value for a shim written through the launcher's unquoted heredoc. */
 function heredocShellQuote(value: string): string {
   return shellQuote(value).replace(/[\\$`]/g, '\\$&');
@@ -875,7 +878,7 @@ function heredocShellQuote(value: string): string {
  * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = [], isReviewer = false): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = [], refuseText = false): string[] {
   const ghPath = join(guardDir, 'gh');
   const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
@@ -893,7 +896,7 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     ...refusalLines,
     ...ghApiMethodShimLines(),
     // Before the other refusals: only this one speaks on stdout.
-    ...(isReviewer ? ghReviewReadsShimLines() : []),
+    ...(refuseText ? ghReviewReadsShimLines() : []),
     ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     ...ghWatchDenyShimLines(),

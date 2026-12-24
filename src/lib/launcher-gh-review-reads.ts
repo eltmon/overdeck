@@ -5,8 +5,8 @@
  * anyone can write there, and a reviewer's verdict merges code.
  *
  * Issue text is refused whoever wrote it: the shim cannot tell the author
- * without a request of its own. Titles, and the text of a pull request itself,
- * pass. A query or body the shim cannot read is refused.
+ * without a request of its own. Titles, and the text of a pull request itself
+ * (`--json body`), pass. A query or body the shim cannot read is refused.
  *
  * `OVERDECK_GH_METERED=1` passes, because `pan admin specialists done review`
  * runs in the reviewer's shell and reads the pull request's comments through
@@ -21,7 +21,7 @@
  */
 const GH_REVIEW_READS_SH = [
   '_overdeck_gh_refuse_text() {',
-  '  echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh issue view <number> --json state,labels"',
+  '  echo "Overdeck does not show a reviewer GitHub comments, reviews or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"',
   '  echo "Overdeck refused this gh read. Its output says what to run instead." >&2',
   '  exit 1',
   '}',
@@ -49,8 +49,8 @@ const GH_REVIEW_READS_SH = [
   '      case "$_overdeck_gh_sub:$_ogt_comments" in view:1) _overdeck_gh_refuse_text ;; esac',
   '      case "$_ogt_fields" in *,comments,*|*,reviews,*|*,latestReviews,*) _overdeck_gh_refuse_text ;; esac',
   '      case "$_overdeck_gh_cmd:$_ogt_fields" in issue:*,body,*|search:*,body,*) _overdeck_gh_refuse_text ;; esac',
-  // Without `--json` the page itself is the issue's text.
-  '      case "$_overdeck_gh_cmd:$_overdeck_gh_sub:$_ogt_page:$_ogt_fields" in issue:view:1:) _overdeck_gh_refuse_text ;; esac ;;',
+  // Without `--json` the page is the text; in a terminal `gh pr view` adds the newest comment.
+  '      case "$_overdeck_gh_sub:$_ogt_page:$_ogt_fields" in view:1:) _overdeck_gh_refuse_text ;; esac ;;',
   '    api:*)',
   '      _ogt_path="$(_overdeck_gh_api_path)"',
   '      case "$_ogt_path" in',
