@@ -1584,8 +1584,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 
 The React Compiler now memoizes every component it can compile; see [React Compiler (PAN-4561)](#react-compiler-pan-4561) for the rules that make it skip one and for the no-manual-memo policy.
 
-**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend-subset`,
-which runs the files listed in `scripts/frontend-test-subset.txt`:
+**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend`:
 
 - `src/lib/__tests__/selectBackendPanes.render-count.test.tsx`
 - `src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx`
@@ -5666,7 +5665,7 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 **Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
 
-Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
+Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both run in CI) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
 ## Work at narrow widths (PAN-7061)
 
@@ -5694,7 +5693,7 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all in the CI frontend subset) and the
+`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
 browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
 and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.
