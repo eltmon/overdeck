@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EpicSummary } from '@overdeck/contracts';
 
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import {
   useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices,
 } from '../../lib/useDecisions';
@@ -32,7 +33,7 @@ export function useEpicList(): EpicSummary[] {
  * for a secret or a machine link.
  */
 export function useAskingConversations(): Conversation[] {
-  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10_000 });
+  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, ...usePageStatusPolling('conversations', 10_000) });
   const { decisions } = usePendingAgentRequestDecisions();
   const inputRows = useConversationPendingInputRows();
   return withPendingPaneChoices(withPendingAgentRequests(Array.isArray(data) ? data : [], decisions), inputRows);

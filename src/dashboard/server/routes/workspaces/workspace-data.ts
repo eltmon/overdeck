@@ -33,6 +33,7 @@ import { loadWorkspaceMetadata } from '../../../../lib/remote/workspace-metadata
 import {
   collectDockerContainerLifecycleSnapshot,
   getWorkspaceStackHealth,
+  type WorkspaceStackHealth,
 } from '../../../../lib/workspace/stack-health.js';
 import type { DockerContainerLifecycle } from '../../../../lib/docker-stats.js';
 import { capturePane } from '../../../../lib/tmux.js';
@@ -329,8 +330,14 @@ async function readWorkspaceUatChangedFiles(workspacePath: string): Promise<UatC
 }
 // ─── Route: GET /api/workspace-stack-health ──────────────────────────────────
 
+export interface WorkspaceStacksRead {
+  /** By upper-case issue id; without `stackHealth` when the workspace is on another machine or does not exist. */
+  workspaces: Record<string, { exists: boolean; issueId: string; stackHealth?: WorkspaceStackHealth }>;
+  containers: DockerContainerLifecycle[] | undefined;
+}
+
 /** The stack health of each workspace, from one listing of the containers, which it also gives: absent when no project here has a stack. An id that is not an issue id is left out. */
-export async function readWorkspaceStackHealth(issueIds: readonly string[]) {
+export async function readWorkspaceStackHealth(issueIds: readonly string[]): Promise<WorkspaceStacksRead> {
   const workspaceRequests = issueIds.flatMap((issueId) => parseIssueId(issueId) ?? []).map((parsed) => {
     const normalizedIssueId = parsed.raw.toUpperCase();
     const workspaceMetadata = (() => {

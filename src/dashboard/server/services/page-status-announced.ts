@@ -116,8 +116,7 @@ async function workspaceStacks(): Promise<Record<string, string>> {
   // The listing answers with no containers when Docker does not answer in time; that must not look like stacks that went.
   if (containers?.length === 0) throw new Error('Docker listed no containers');
   return Object.fromEntries(issueIds.map((issueId) => {
-    const workspace = workspaces[issueId.toUpperCase()];
-    const health = workspace && 'stackHealth' in workspace ? workspace.stackHealth : null;
+    const health = workspaces[issueId.toUpperCase()]?.stackHealth;
     const states = (containers ?? []).filter(({ name }) => name.includes(`feature-${issueId.toLowerCase()}-`)).map(({ name, status }) => `${name}:${containerState(status)}`).sort();
     // The reasons contain ages.
     return [issueId, JSON.stringify([health?.healthy, health?.reclaimed, health?.reasons.map((reason) => reason.replace(/\d/g, '')), states])];

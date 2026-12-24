@@ -17,6 +17,8 @@ import type { ProjectFeature } from '../components/CommandDeck/ProjectTree/Proje
 import { useScheduledMessages } from '../components/chat/scheduledMessages';
 import { DialogProvider } from '../components/DialogProvider';
 import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
+import { useAskingConversations } from '../components/epics/useEpicList';
+import { useWorkspacesSectionRows } from '../components/frame/useWorkspacesSectionRows';
 import { NeedsYouSync } from '../components/NeedsYouSync';
 import { PageStatusSync } from '../components/PageStatusSync';
 import { useOnlineMachineCount } from '../components/sidebar/MachinesNavItem';
@@ -153,6 +155,7 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
   /** The large answers: the shared read has only the time since each changed. */
   const LARGE: Record<string, [string, unknown]> = {
     conversations: ['/api/conversations', []],
+    workspaceRegistry: ['/api/workspace-registry', { workspaces: [] }],
     systemHealth: ['/api/system/health', { ...unavailableSystemHealthSnapshot(), state: 'healthy' }],
     machines: ['/api/machines', { links: [] }],
     githubApp: ['/api/github/app', { check: null, missingSince: null }],
@@ -165,6 +168,7 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
   const answers: Record<string, unknown> = {
     ...ANSWERS,
     '/api/resources': { containers: [] },
+    '/api/epics': [],
     '/api/registered-projects': [{ key: 'alpha', path: '/p/alpha' }],
     '/api/workspaces/PAN-821': { exists: true, issueId: 'PAN-821', hasDocker: true, containers: {} },
     '/api/needs-you/feeds': { revision: 1, feeds: {}, unanswered: [] },
@@ -189,6 +193,8 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
     useConversationSearchStatus();
     useFlywheelRunning();
     useTtsControl();
+    useWorkspacesSectionRows(null);
+    useAskingConversations();
     const { projectsWithSessions } = useDeckProjects();
     useContainerStats(projectsWithSessions);
     return <>
@@ -223,6 +229,8 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
     '/api/needs-you/feeds': 1,
     '/api/costs/by-issue': 1,
     '/api/resources': 2,
+    // The epics of the Workspaces section (PAN-7139) are not announced.
+    '/api/epics': 2,
   };
 
   it('sends fewer than 10 a minute when nothing changes, with a container running', async () => {
