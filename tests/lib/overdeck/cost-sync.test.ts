@@ -14,6 +14,7 @@ import {
   getCostsByIssueFullScan,
   COST_ISSUE_ROLLUP_READ_SQL,
   getCostForIssueAggregate,
+  getIssueTotalCost,
   getAgentCostStats,
   getEffortRollup,
 } from '../../../src/lib/overdeck/cost-sync.js';
@@ -205,6 +206,21 @@ describe('getTodayCostSummary (PAN-4052)', () => {
     const plan = (getOverdeckDatabase().prepare(`EXPLAIN QUERY PLAN ${sql}`).all(0, 10) as Array<{ detail: string }>)
       .map((step) => step.detail);
     expect(plan[0]).toBe('SEARCH cost_events USING INDEX cost_ts_idx (ts>?)');
+  });
+});
+
+describe('getIssueTotalCost (PAN-7176)', () => {
+  it('equals the total of the full aggregate, for any case of the id, and is null without events', () => {
+    insertCostEvent(costEvent({ issueId: 'pan-42', model: 'a', cost: 1.5, requestId: 'x1' }));
+    insertCostEvent(costEvent({ issueId: 'PAN-42', model: 'b', provider: 'openai', cost: 2, requestId: 'x2' }));
+    insertCostEvent(costEvent({ issueId: 'PAN-43', cost: 0, requestId: 'x3' }));
+
+    for (const id of ['PAN-42', 'pan-42', 'PAN-43', 'PAN-44']) {
+      expect(getIssueTotalCost(id), id).toEqual(getCostForIssueAggregate(id)?.totalCost ?? null);
+    }
+    expect(getIssueTotalCost('PAN-42')).toBeCloseTo(3.5, 8);
+    expect(getIssueTotalCost('PAN-43')).toBe(0);
+    expect(getIssueTotalCost('PAN-44')).toBeNull();
   });
 });
 

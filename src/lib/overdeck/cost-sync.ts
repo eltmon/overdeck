@@ -408,6 +408,19 @@ function shapeIssueAggregates(
 }
 
 /**
+ * PAN-7176: `getCostForIssueAggregate(issueId)?.totalCost ?? null` in one small read of the
+ * rollup, for callers that need no breakdown. Null when the issue has no cost events.
+ */
+export function getIssueTotalCost(issueId: string): number | null {
+  const db = getOverdeckDatabase();
+  if (!ensureCostIssueRollup(db)) return getCostForIssueAggregate(issueId)?.totalCost ?? null;
+  const row = db
+    .prepare('SELECT SUM(cost) AS total, COUNT(*) AS grains FROM cost_issue_rollup WHERE issue_key = UPPER(?)')
+    .get(issueId) as { total: number | null; grains: number };
+  return row.grains === 0 ? null : row.total ?? 0;
+}
+
+/**
  * Get aggregated costs for a single issue. Mirrors getCostForIssueFromDb.
  */
 export function getCostForIssueAggregate(issueId: string): IssueAggregate | null {

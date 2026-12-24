@@ -27,6 +27,10 @@ export interface HomeSeed {
   dock?: 'open';
   /** PAN-6977: PAN-101 (busy project only) waits on the operator, so Needs you shows one row. */
   needsYou?: boolean;
+  /** PAN-7198: PAN-101 (busy project only) was started without a plan. */
+  plan?: 'missing';
+  /** PAN-7198: a live pane carries PAN-101, so its plan refreshes every 5 seconds. */
+  agentLive?: true;
   /** PAN-6977: the pipeline membership read fails, so the left column shows its banner. */
   membership?: 'error';
   /** PAN-6977: a saved split of the left column's lists, in percent. */
@@ -58,11 +62,11 @@ function feature({ id, title, stateLabel }: (typeof ISSUES)[number]) {
   };
 }
 
-function snapshot(busy: boolean, ci: 'success' | 'failure', issues: NonNullable<HomeSeed['issues']>, needsYou: boolean) {
+function snapshot(busy: boolean, ci: 'success' | 'failure', issues: NonNullable<HomeSeed['issues']>, needsYou: boolean, pan101: Pick<HomeSeed, 'plan' | 'agentLive'>) {
   const derived = [
     // No registered project has this prefix, so these wait outside the project.
     ...['ZZZ-1', 'ZZZ-2', 'ZZZ-3'].map((issueId) => ({ issueId, state: 'working', attention: 'needs-you' })),
-    ...(busy ? ISSUES.map(({ id, state, pr }) => ({ issueId: id, state, ...(needsYou && id === 'PAN-101' ? { attention: 'needs-you' } : {}), ...(pr ? { pr: { number: pr, url: `https://github.test/pull/${pr}`, state: 'open', reviewState: 'none', checks: 'pending', mergeable: true } } : {}) })) : []),
+    ...(busy ? ISSUES.map(({ id, state, pr }) => ({ issueId: id, state, ...(needsYou && id === 'PAN-101' ? { attention: 'needs-you' } : {}), ...(id === 'PAN-101' ? pan101 : {}), ...(pr ? { pr: { number: pr, url: `https://github.test/pull/${pr}`, state: 'open', reviewState: 'none', checks: 'pending', mergeable: true } } : {}) })) : []),
     ...issues.map(({ id, state }) => ({ issueId: id, state })),
   ];
   return {
@@ -165,7 +169,7 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
       theme: seed.theme,
       collapsed: String(seed.leftColumn !== 'open'),
       feed: String(seed.activityFeed === 'open'),
-      cache: { data: snapshot(busy, seed.ci ?? 'success', seed.issues ?? [], seed.needsYou === true), timestamp: minutesAgo(0), issuesStripped: false },
+      cache: { data: snapshot(busy, seed.ci ?? 'success', seed.issues ?? [], seed.needsYou === true, { ...(seed.plan ? { plan: seed.plan } : {}), ...(seed.agentLive ? { agentLive: true } : {}) }), timestamp: minutesAgo(0), issuesStripped: false },
       dock: seed.dock === 'open',
       listsSplit: seed.listsSplit ?? null,
       projectKey: PROJECT_KEY,
