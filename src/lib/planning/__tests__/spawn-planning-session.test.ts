@@ -83,6 +83,31 @@ describe('buildPlanningPrompt', () => {
     expect(prompt).toContain('the DAG controls when it dispatches');
   });
 
+  // PAN-7333: the plan is sized by the change, and no effort level asks for more items.
+  it('sizes the plan by the expected changed lines and asks for no lint in verify_commands', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model');
+
+    expect(prompt).toContain('Size the Plan by the Change');
+    expect(prompt).toContain('| under 300 | 1 to 3 |');
+    expect(prompt).not.toContain('Decompose Aggressively');
+    expect(prompt).not.toContain('When in doubt, split');
+    expect(prompt).not.toContain('npm run lint:changed');
+  });
+
+  it('asks for a better plan, not more items, at high effort', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model', 'high');
+
+    expect(prompt).toContain('not more items');
+    expect(prompt).not.toContain('finer-grained');
+  });
+
+  it('keeps a low-effort plan at the low end of the table', async () => {
+    const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model', 'low');
+
+    expect(prompt).toContain('the low end of the table');
+    expect(prompt).not.toContain('3–5 items max');
+  });
+
   it('renders child stories section for Rally Features', async () => {
     const featureIssue: PlanningIssue = {
       ...baseIssue,

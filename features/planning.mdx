@@ -84,6 +84,8 @@ The plan is an [xBRIEF](https://github.com/deftai/xBRIEF) document (current vers
 
 ### Items and acceptance criteria
 
+The planner sizes the plan by the change: 1 to 3 items under about 300 changed lines, 3 to 5 up to about 900, and 5 to 8 above that. It splits off an item only when it can be reverted on its own, built in parallel, or when later items build on it. This is guidance, finalize does not check it.
+
 An item's acceptance criteria are child items with `metadata.kind: "acceptance_criterion"` and ids like `<item>.ac1`. The verification gate requires every acceptance criterion to be `completed` before review. A small example of the shape, two items and one dependency between them. It is not a finalize-ready plan: the quality lint (exit code `3`) also requires, per item, `metadata.files_scope`, `files_scope_confidence`, `readiness` and `requiresInspection`, a `narrative.Action` of at least 8 words, and 2 to 5 acceptance criteria (or `metadata.acJustification`) whose titles name observable behavior:
 
 ```json

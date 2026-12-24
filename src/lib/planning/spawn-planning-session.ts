@@ -281,7 +281,7 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
 
 **The user has requested LOW effort planning.** Be concise and fast:
 - Focus on the most critical decisions only
-- Keep the task list tight — 3–5 items max unless truly necessary
+- Keep the task list tight: the low end of the table in "Task Granularity"
 - Skip deep exploration; read only the directly relevant files
 - Ask only essential clarifying questions
 
@@ -293,7 +293,7 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
 - Identify edge cases, potential failure modes, and risks
 - Consider multiple implementation approaches and explain tradeoffs
 - Ask more clarifying questions when scope is ambiguous
-- Break down tasks into finer-grained subtasks
+- Size the items by the change, as "Task Granularity" says: more effort means a better plan, not more items
 
 ` : '';
 

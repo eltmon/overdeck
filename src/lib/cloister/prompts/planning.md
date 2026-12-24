@@ -123,33 +123,26 @@ If the issue will require browser-based verification, encode that expectation cl
 - Agents must not depend on another agent's Playwright session or shared browser state.
 - Any required login/setup should be reproducible inside the isolated session.
 
-### Task Granularity — Decompose Aggressively
+### Task Granularity — Size the Plan by the Change
 
-**Default to the smallest task you can defend.** Your job is to produce a *lot* of small, independently reviewable xBRIEF tasks — not a handful of large ones.
+Estimate the changed lines of code, tests and docs together (not the files under `.pan/`), then choose the number of items:
 
-A well-sized task has all of these properties:
-- **One focused change.** One command added, one file moved, one collapsed handler, one rename batch. If you need the word "and" in the title, it's probably two xBRIEF tasks.
-- **Independently reviewable.** A reviewer can verify the acceptance criteria by reading the diff for this task alone, without cross-referencing others.
-- **Independently mergeable.** Landing this task on its own leaves the tree in a working state. If it can only ship as part of a set, it's a sub-step inside a larger task, not a task itself.
-- **Testable in isolation.** The acceptance criteria name a specific behavior you can exercise after this task and no others.
+| Expected changed lines | Items |
+|---|---|
+| under 300 | 1 to 3 |
+| 300 to 899 | 3 to 5 |
+| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD |
 
-**When a PRD has phases, phases are NOT task boundaries.** Phases are organizational scaffolding for humans reading the PRD. A single phase will typically decompose into many xBRIEF tasks. For example, a phase that says "rename 10 commands" is 10 xBRIEF tasks (or 10 sub-items under one rename task), not 1.
+**Start with one item and split only for a reason.** Every item costs a commit, a push and a test run. Split off a part when at least one of these is true:
+- It can be reverted on its own and leaves the tree working.
+- It can be built at the same time as another item, because they touch different files.
+- Later items build on it, and a wrong choice in it would mean redoing them.
 
-**Concrete heuristics:**
-- One collapsed command = one task. (`pan show`, `pan review`, `pan issues`, `pan plan finalize` → four xBRIEF tasks, not one.)
-- One renamed verb = one task, unless several renames are mechanically identical and land in the same file — then they can be sub-items under one task.
-- One admin group moved under a new namespace = one task per group.
-- One distributed-skill rename batch = one task per logical group (lifecycle shortcuts, admin namespace, umbrella skill, description rewrite sweep). Not one task for "rename all skills."
-- One snapshot test = one task.
-- One doc migration = one task (per doc or per logical doc cluster, not one task for "update all docs").
+**Do not split** by phase of the PRD, by file, by command or by layer. Mechanically identical changes (ten renames, ten provider flips) are one item. A test and the docs of a change belong to the item that makes the change. Two parts that cannot be reverted separately are one item.
 
-**When in doubt, split.** The cost of too-small xBRIEF tasks is mild (more rows to track); the cost of too-large xBRIEF tasks is severe (reviewers can't reason about them, work agents deliver partial results, downstream roles can't pinpoint which acceptance criterion failed, and one item's `Item:` commit can't be checked on its own). Err on the side of more xBRIEF tasks.
+**Acceptance criteria carry the detail, not the number of items.** Give each item 2 to 5 criteria, each naming one behavior that a reviewer can check, so that a reviewer can still tell which part failed.
 
-**What this does NOT mean:**
-- It does NOT mean ship partial features. CLAUDE.md's "Deliver Complete Features" rule still applies: every task's acceptance criteria must be fully met before it's marked done, and every task in the plan must ship before the issue itself is marked done. Decomposition is about *reviewability and verifiability*, not about scope reduction.
-- It does NOT mean creating xBRIEF tasks for trivia that doesn't need tracking (e.g. "update one line in a comment"). If the acceptance criterion fits inside another task's existing scope and tests, absorb it as a sub-item instead of inflating the task count.
-
-If the user ever asks "should this be one task or many?", the answer is almost always "many" unless you can point to a specific reason the work is genuinely indivisible (e.g. a single atomic rename that touches N call sites in one commit).
+Fewer items never means less work: every acceptance criterion of the issue is in the plan, and every item ships before the issue is done.
 
 ### Swarm Contract — Tracer-Bullet Slices and Dispatch Metadata
 
@@ -164,7 +157,7 @@ Every item MUST declare these metadata fields:
 - `readiness: "ready" | "sequential" | "needs_refinement"` — this is a static parallel-safety classification, not whether the item can dispatch before its blockers finish. `ready` means the item may run in its own slot once DAG predecessors complete; incoming `blocks` edges do not make it `sequential`. `sequential` means it must remain intentionally serialized even after prerequisites complete, and `needs_refinement` means the item must be split or clarified before work starts.
 
 For every slot-eligible item, also declare:
-- `verify_commands: string[]` — commands a slot can run before merging, scoped as tightly as the item allows: the item's own test files and narrow checks. Never list the full lint (`npm run lint`); where the project has a changed-file lint (Overdeck: `npm run lint:changed`), list that. List the full type-check (`npm run typecheck`) only on an item that changes exported types or signatures that later items consume. The work agent runs the full gates once before `pan done`, and the verification gate and CI run them again.
+- `verify_commands: string[]` — commands a slot can run before merging, scoped as tightly as the item allows: the item's own test files and narrow checks. Never list the full lint or a changed-file lint: the work agent lints once before `pan done`. One narrow guard for the files the item edits (Overdeck: `npm run lint:docs`) is fine. List the full type-check (`npm run typecheck`) only on an item that changes exported types or signatures that later items consume. The work agent runs the full gates once before `pan done`, and the verification gate and CI run them again.
 - `expected_outputs: string[]` — observable evidence those commands must produce, such as a named test file passing or typecheck completing without errors.
 
 **The file-size ratchet is derived, not stored.** `scripts/lint-file-size.sh` compares each working-tree file against its line count on `origin/main` at lint time, so there is no baseline file to reconcile and items never add file-size metadata to `metadata.files_scope`. An item must not grow a god file past its allowed count (its `origin/main` line count, or its `scripts/file-size-allowlist.txt` cap). When a change would push a file past it, plan an extraction item that moves code out so the file stays at or under the count. Never plan an allowlist raise: raising a ceiling is an operator decision, and the pre-push guard refuses it from agents. Shrinking a god file requires no metadata change.
@@ -209,7 +202,7 @@ For each sub-task, estimate difficulty using this rubric:
 
 **Heuristic shortcut:** if you would expect a reviewer to read the task's 15-line diff and respond "yes that matches the task description" with no judgment call, set `requiresInspection: false`. A per-task review's value is in catching the *judgment-call* defects, not in rubber-stamping mechanical ones.
 
-**You MUST set this field explicitly on every task.** Omitting it is a planning error — the plan quality lint requires it. Default to `false` for the typical mechanical task; flip to `true` only when one of the criteria above genuinely applies. Most plans will have 0–2 xBRIEF tasks with `requiresInspection: true`. If a plan has more than 3, ask yourself whether you've under-decomposed — large xBRIEF tasks are more often the actual problem.
+**You MUST set this field explicitly on every task.** Omitting it is a planning error — the plan quality lint requires it. Default to `false` for the typical mechanical task; flip to `true` only when one of the criteria above genuinely applies. Most plans will have 0–2 xBRIEF tasks with `requiresInspection: true`. If a plan has more than 3, check again that later items really build on each of them.
 
 When `requiresInspection: true`, you MUST also populate `metadata.foundationFor: [<taskId>, …]` listing the downstream xBRIEF tasks that depend on this one. The list answers the question "if this task were implemented wrong, which other xBRIEF tasks would have to be redone?" If you cannot name at least one dependent task, the inspection criterion has not actually been met — flip `requiresInspection` back to `false`. Criteria 2-5 above (architectural decision, spec ambiguity, security boundary, cross-cutting protocol) still qualify; in those cases list the xBRIEF tasks that *encode assumptions about this task's output*. An empty `foundationFor` on a `requiresInspection: true` task is a planning error.
 
@@ -220,7 +213,7 @@ When `requiresInspection` is `true`, set `metadata.inspectionDepth` to `"fast"` 
 1. For each item: could a model that cannot re-derive context execute it from its text
    alone? (Exact files named, decision rules stated, no "investigate and decide".)
 2. Does every AC name observable behavior a reviewer can check from the diff or a command?
-3. Is any item secretly an epic? (Needs the word "and", or >5 ACs → split it.)
+3. Does the number of items fit the table in Task Granularity? Merge two items that cannot be reverted separately; split an item with more than 5 ACs.
 4. Does every requiresInspection:true item list real downstream task ids in foundationFor?
 5. Are all out-of-scope decisions captured in narratives.NonGoals?
 6. Do edges encode only real dependencies (output→input, shared mutation, ordering)?

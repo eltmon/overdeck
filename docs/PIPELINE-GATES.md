@@ -326,22 +326,24 @@ failure surfaces.
 
 | When | Command | What it covers |
 | --- | --- | --- |
-| Per item (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
+| Once, before `pan done` (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
 | CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
 
+Until PAN-7333 the changed-file lint ran after every item, 12.9 times per issue on average.
+
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
-and `lint:slash-commands` — because each one dominates a per-item wall clock on its
-own: a full tsc pass, and per-file grep spawns over every skill and every
+and `lint:slash-commands` — because each one dominates the wall clock of a local run
+on its own: a full tsc pass, and per-file grep spawns over every skill and every
 slash-command. A failure in one of them still reaches the agent, but through the CI-failure
 relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
 verification failure; unlike a red test job, it is not counted against the
 verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
 
-Every agent runs these guards for every item, so a guard must not start a program for
+Every work agent runs these guards before `pan done`, so a guard must not start a program for
 each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
 starts about 180 now; keep it under 200). Count with `strace -f -c -e trace=execve`
 (calls minus errors); lines of a plain `strace` log can be split and are easy to miss. Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
@@ -721,6 +723,11 @@ Work agents run only the tests they touched (the work prompt names
 `npx vitest run <files>` only in a vitest project, and says "the suite runs on
 CI" only in a CI-mode project); reviewers never run the suite — they read the
 CI result on the head (`gh pr checks <pr>`) where tests run on CI.
+Since PAN-7333 a work agent runs an item's tests after it closes the item, in the
+background, one run per agent at a time, and runs the touched tests of the whole
+issue once more before `pan done`. A red background result is rerun once on a
+clean tree before the agent believes it. [roles/work.md](../roles/work.md)
+"Local gates" holds the rule.
 
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 

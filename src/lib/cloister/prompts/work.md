@@ -234,7 +234,7 @@ completion — one item per commit keeps that trailer unambiguous.
 1. `pan task next {{ISSUE_ID}}` — find the next unblocked item for this issue
 2. `pan task claim {{ISSUE_ID}} <item-id>` — claim it.
    If the claim is refused, run `pan task next` and pick another item — never pass `--steal` for a worker.
-3. Implement only that item's work
+3. Implement only that item's work. Do not lint or type-check per item
 4. `git add` specific files and `git commit` — one item = one commit, with the body line
    `Item: <item-id>`. Add one more body line `Item: <item-id>.acN` for each acceptance
    criterion of the item, so this one commit is the evidence for the item and all of its
@@ -261,8 +261,27 @@ completion — one item per commit keeps that trailer unambiguous.
    branch and records them all outside the repository, or nothing if any id lacks its
    line; each row prints `done, not pushed`.
 {{/OPERATOR_PUSH}}
-7. `metadata.requiresInspection` on an item is a subscription signal for a standing
+7. If items remain, start this item's own test files in the background and go on with step 1 at once. See "Local gates".
+8. `metadata.requiresInspection` on an item is a subscription signal for a standing
    tier-supervisor; it asks nothing of you. Continue to the next item.
+
+### Local gates
+
+After each item, while items remain:
+
+- Run only the test files the item touched, with {{#USES_VITEST}}`npx vitest run <files>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those files{{/USES_VITEST}}. Name files, at most 10 per run, never a directory; split a longer list into runs one after another.
+- Start the run in the background (Claude Code: `run_in_background: true`) and claim the next item in the same turn. If your harness cannot run a command beside your work, run it in the foreground, once.
+- Keep one background test run at a time, because it holds a gate slot the whole machine shares. If the last one is still going, add this item's files to the next run.
+- Read a finished result at the next item boundary: after the current item is closed, before you claim another. If the run is not finished, go on.
+- A red result may be false, because the run read your files while you were editing the next item. Rerun only the failing files once, in the foreground. If they fail again, fix them before you claim another item, in a separate commit with the `Item: <item-id>` line of the item that broke{{^OPERATOR_PUSH}}, and push it{{/OPERATOR_PUSH}}. That item stays closed. If a failure stops you from finishing the current item, fix it at once.
+
+Once, on the final code, {{#LOCAL}}before `pan done`{{/LOCAL}}{{#REMOTE}}before you signal completion{{/REMOTE}}:
+
+- all test files you changed or whose subjects you changed, for the whole issue;
+- the project's changed-file lint, if its instructions name one (Overdeck: `npm run lint:changed`);
+- the project's full type-check, if it has one.
+
+Start the test run and the lint in the background and end your turn; their notifications wake you. Start the type-check when the test run has ended, because each of them holds a gate slot. Fix what they find, commit it with the `Item:` line of the item it belongs to, and rerun the gate that failed plus the test files the fix touches. Signal completion only when all of them are green. After review feedback, do the same once before you ask for review again.
 
 **Research and decision items.** An item whose kind is `research` or `decision` makes no
 commit: close it and its ACs with `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ... --evidence <path to the document>`
@@ -332,7 +351,7 @@ writes.
 **You have unlimited time and context. Use it. Do not be lazy.**
 
 {{#LOCAL}}
-**CRITICAL: NEVER stop working without calling `pan done`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete, you MUST call `pan done {{ISSUE_ID}} -c "summary"` as your final action. Ending your turn without either continuing work or calling `pan done` is a failure state that blocks the entire pipeline — with one exception: while a Monitor or background task you started is still running, ending your turn is the correct way to wait. Its notification wakes you; that is not parking.
+**CRITICAL: NEVER stop working without calling `pan done`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete, you MUST call `pan done {{ISSUE_ID}} -c "summary"` as your final action. Ending your turn without either continuing work or calling `pan done` is a failure state that blocks the entire pipeline — with one exception: while a Monitor or background task you started is still running, ending your turn is the correct way to wait. Its notification wakes you; that is not parking. Use this for the gates before completion, not for an item's tests while items remain.
 {{/LOCAL}}
 {{#REMOTE}}
 **CRITICAL: NEVER stop working without creating `/workspace/.pan/REMOTE_DONE`.** If you have remaining tasks, keep going — do NOT end your turn to "wait for input." If ALL tasks are complete and your branch is pushed, run `touch /workspace/.pan/REMOTE_DONE` as your final action. Never run `pan done` instead: on this machine it starts a review nobody receives.
@@ -343,12 +362,13 @@ writes.
 **You are NOT done until ALL of these are true:**
 
 1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}
-2. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
+2. **Changed-file lint passes** - Run it once, now, if the project's instructions name one (Overdeck: `npm run lint:changed`). Do not run it per item.
+3. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
 {{^OPERATOR_PUSH}}
-3. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
+4. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
-3. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
+4. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
 {{/OPERATOR_PUSH}}
 
 {{#LOCAL}}
@@ -361,6 +381,7 @@ reporting failure. If there are genuinely no anomalies, say "No deviations." fir
 **Before declaring work complete, run these as BASH COMMANDS (using the Bash tool):**
 ```bash
 {{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched{{/USES_VITEST}}
+<changed-file lint>   # once, if the project's instructions name one
 git add -A && git commit -m "feat: description"  # Commit ALL changes
 {{^OPERATOR_PUSH}}
 pan task push {{ISSUE_ID}}                       # Push the issue branch (works for ssh remotes)
@@ -404,6 +425,7 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for 
 When ALL tasks are complete:
 ```bash
 {{#USES_VITEST}}npx vitest run <changed test files>{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>{{/USES_VITEST}}   # only the tests you touched; the full suite runs {{#TESTS_ON_CI}}on CI{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}in the verification gate{{/TESTS_ON_CI}}
+<changed-file lint>   # once, if the project's instructions name one
 pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ...   # one call per item, ACs included
 git add -A && git commit -m "feat: description"
 git push -u origin $(git branch --show-current)
