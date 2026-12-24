@@ -84,6 +84,11 @@ function describeError(error: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+function buildCommitOf(body: unknown): string | null {
+  const commit = (body as { buildCommit?: unknown } | null)?.buildCommit;
+  return typeof commit === 'string' && commit.trim() ? commit.trim() : null;
+}
+
 /**
  * The commit the running dashboard was built from (`/api/health` `buildCommit`,
  * the full `git rev-parse HEAD` of its build worktree), or null when the
@@ -95,11 +100,48 @@ export async function readRunningBuildCommit(
 ): Promise<string | null> {
   try {
     const body = await (deps.fetchHealth ?? fetchHealthBody)(`http://127.0.0.1:${apiPort}/api/health`, deps.timeoutMs ?? 3_000);
-    const commit = (body as { buildCommit?: unknown } | null)?.buildCommit;
-    return typeof commit === 'string' && commit.trim() ? commit.trim() : null;
+    return buildCommitOf(body);
   } catch {
     return null;
   }
+}
+
+const BUILD_READ_TRIES = 3;
+const BUILD_READ_TIMEOUT_MS = 8_000;
+/** A refused read fails at once; two pauses outlast a normal dashboard restart (5 to 10 s). */
+const BUILD_READ_PAUSE_MS = 5_000;
+
+function lostReadReason(error: unknown, apiPort: number): string {
+  if ((error as { cause?: { code?: unknown } } | null)?.cause?.code === 'ECONNREFUSED') return `connection refused on port ${apiPort}`;
+  if (error instanceof Error && error.name === 'SyntaxError') return 'an answer without a version (not JSON)';
+  return describeError(error);
+}
+
+/**
+ * Like `readRunningBuildCommit`, for a caller that cannot go on without the
+ * commit (`pan reload --green`, PAN-7173): it tries three times, because one
+ * blocked event loop loses one read, and rejects with the cause.
+ */
+export async function requireRunningBuildCommit(
+  apiPort: number,
+  deps: { readonly fetchHealth?: (url: string, timeoutMs: number) => Promise<unknown> } = {},
+): Promise<string> {
+  let reason = '';
+  for (let attempt = 1; attempt <= BUILD_READ_TRIES; attempt += 1) {
+    if (attempt > 1) await new Promise<void>((done) => setTimeout(done, BUILD_READ_PAUSE_MS));
+    let body: unknown;
+    try {
+      body = await (deps.fetchHealth ?? fetchHealthBody)(`http://127.0.0.1:${apiPort}/api/health`, BUILD_READ_TIMEOUT_MS);
+    } catch (error) {
+      reason = lostReadReason(error, apiPort);
+      continue;
+    }
+    const commit = buildCommitOf(body);
+    // The commit is compiled into the bundle, so another read would not find one.
+    if (!commit) throw new Error('an answer without a version');
+    return commit;
+  }
+  throw new Error(`${BUILD_READ_TRIES} tries, the last one: ${reason}`);
 }
 
 /**
