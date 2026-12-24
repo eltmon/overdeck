@@ -158,15 +158,20 @@ function computeSwapActivityBytesPerMinute(
   return available(Math.round(pageDelta * pageSizeBytes * 60_000 / elapsedMs));
 }
 
+/** PAN-5972: fixed while the machine runs, so `getconf` runs once. */
+let pageSizeBytes: number | null = null;
+
 const defaultAdapters: LinuxCollectorAdapters = {
   readFile: (path) => readFile(path, 'utf-8'),
   readPageSizeBytes: async () => {
+    if (pageSizeBytes !== null) return pageSizeBytes;
     const { stdout } = await execFileAsync('getconf', ['PAGESIZE'], {
       encoding: 'utf-8',
       timeout: 5_000,
     });
     const value = Number(stdout.trim());
     if (!Number.isFinite(value) || value <= 0) throw new Error('getconf returned an invalid page size');
+    pageSizeBytes = value;
     return value;
   },
   now: () => Date.now(),
