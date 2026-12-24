@@ -5,7 +5,7 @@ description: >
   planning agent. The workspace copy lives in the runtime dir `.overdeck/`; finalize
   reads it and promotes the canonical spec to `.pan/specs/` in the project repo. Use when the work is well-understood
   and the agent can author the plan from the issue body and codebase alone.
-  Also use when you ARE the work agent and need to self-plan before implementing.
+  Also use when you ARE the work agent on the small path (`pan start --plan inline`) and plan before implementing.
   Covers the full xBRIEF v0.8 schema, continue.json format, task sizing rules,
   and the `pan plan finalize` handoff command.
 triggers:
@@ -30,7 +30,7 @@ allowed-tools:
 Use this skill when you want to author an xBRIEF plan directly, bypassing the interactive planning agent. This is appropriate when:
 
 - The work is well-scoped and doesn't need a Q&A discovery session
-- You are a work agent that received an issue without a pre-existing plan
+- You are a work agent on the small path (`pan start <id> --plan inline`), whose spec is still provisional; any other work agent asks for re-planning, because `pan plan finalize` refuses it
 - The issue is small enough that a full planning session would cost more than the work itself
 - You need to rewrite or patch a broken xBRIEF before continuing work
 
