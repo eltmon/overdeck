@@ -1000,6 +1000,8 @@ export interface StartConversationRuntimeDeps {
   captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
   recordFirstMessage?: typeof recordFirstMessageDelivery;
 }
+/** Who wrote a conversation's first message, by who started the conversation. */
+const FIRST_MESSAGE_ORIGIN = { operator: 'typed', agent: 'agent', pipeline: 'system', unknown: 'system' } as const;
 /**
  * PAN-4223 D16: the one launch path shared by `POST /api/conversations` and the
  * lane door. Spawn, wait for readiness, deliver the first message; on failure
@@ -1028,15 +1030,16 @@ export async function startConversationRuntime(
     if (message || contextInFirstMessage) {
       await captureTurnBegin({ tmuxSession, cwd }).catch(() => undefined); // PAN-6022: turn 1's begin snapshot; dashboard sends take theirs in conversation-message.ts.
       const method = resolveConversationDeliveryMethod(conv);
+      const origin = FIRST_MESSAGE_ORIGIN[conv.startedBy]; // PAN-7204
       const delivery = contextInFirstMessage
         ? await deliver(
             tmuxSession,
             message,
             'conversation-message',
             method,
-            { kimiContext: { workspace: cwd } },
+            { kimiContext: { workspace: cwd }, origin },
           )
-        : await deliver(tmuxSession, message, 'conversation-message', method);
+        : await deliver(tmuxSession, message, 'conversation-message', method, { origin });
       await noteFirstMessageDelivery(tmuxSession, claudeSessionId, delivery, deps.recordFirstMessage); // PAN-7006: never thrown
       if (caps.initialPromptMustLand && !delivery.ok) {
         throw new Error(`${getHarnessBehavior(harness).displayName} initial prompt did not land: ${delivery.failure ?? 'unknown failure'}`);

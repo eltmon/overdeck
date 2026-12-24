@@ -83,6 +83,31 @@ describe('GET /api/conversations/:name/outline', () => {
     expect((await get('/api/conversations/c2/outline?after=0')).body['rows']).toMatchObject([{ messageId: 'u2', kind: 'typed' }]);
   });
 
+  it('says who sent each message (PAN-7204)', async () => {
+    const { recordMessageOrigin } = await import('../../../../lib/overdeck/message-origins.js');
+    createConversation({ name: 'c4', tmuxSession: 'conv-c4', cwd: home });
+    const long = `Please\n\nrebase ${'and test '.repeat(30)}`;
+    recordMessageOrigin({ session: 'conv-c4', text: long, origin: 'agent', sender: 'agent-pan-9', now: Date.parse('2026-12-23T09:59:59.000Z') });
+    writeFileSync(transcript.path, prompt(1, 'typed') + prompt(2, long) + prompt(3, '[Overdeck] restarted'));
+    expect((await get('/api/conversations/c4/outline')).body['rows']).toMatchObject([
+      { messageId: 'u1', kind: 'typed' }, { messageId: 'u2', kind: 'agent', senderName: 'agent-pan-9' }, { messageId: 'u3', kind: 'injected' },
+    ]);
+  });
+
+  it('lists the first message of a conversation that is too large to hold in memory (PAN-7204)', async () => {
+    createConversation({ name: 'c5', tmuxSession: 'conv-c5', cwd: home });
+    const answer = `${JSON.stringify({ type: 'assistant', uuid: 'a', timestamp: '2026-12-23T10:00:01.000Z', message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(1024 * 1024) }] } })}\n`;
+    writeFileSync(transcript.path, prompt(1, 'the very first') + answer.repeat(18) + prompt(2, 'the last'));
+    const { readClaudeTranscript } = await import('../../services/conversation/claude-transcript-reader.js');
+    const parsed = await readClaudeTranscript(transcript.path);
+    // The part in memory starts after the first message.
+    expect(parsed.result.historyStartOffset).toBeGreaterThan(0);
+    expect(parsed.result.messages.some((message) => message.id === 'u1')).toBe(false);
+    expect((await get('/api/conversations/c5/outline')).body).toMatchObject({
+      complete: true, rows: [{ messageId: 'u1', position: 0, preview: 'the very first' }, { messageId: 'u2' }],
+    });
+  });
+
   it('says when a harness is not indexed, and refuses a wrong request', async () => {
     createConversation({ name: 'c3', tmuxSession: 'conv-c3', cwd: home });
     mkdirSync(join(home, 'codex-home', 'sessions'), { recursive: true });

@@ -1,5 +1,7 @@
 import {
   compareTimelineKeys,
+  CONVERSATION_JUMP_PAGE_MAX_BYTES,
+  CONVERSATION_JUMP_PAGE_MAX_ROWS,
   CONVERSATION_PAGE_DEFAULT_LIMIT,
   CONVERSATION_PAGE_MAX_LIMIT,
   CONVERSATION_WINDOW_MAX_BYTES,
@@ -58,13 +60,15 @@ export function transcriptIdOf(stats: { dev: number; ino: number }): string {
 /**
  * FR-4 query parsing shared by the HTTP routes: `before` (cursor) and `limit`.
  * Returns null when no `before` is present, and 'invalid-cursor' for a cursor
- * that does not decode. `limit` defaults to 75 and clamps to [1, 200].
+ * that does not decode. `limit` defaults to 75 and clamps to [1, 200]. `jump=1`
+ * asks for one large page of a jump instead (PAN-7204).
  */
-export function readPageParams(params: URLSearchParams): { before: TimelineKey; limit: number } | 'invalid-cursor' | null {
+export function readPageParams(params: URLSearchParams): { before: TimelineKey; limit: number; maxBytes?: number } | 'invalid-cursor' | null {
   const rawBefore = params.get('before');
   if (rawBefore === null) return null;
   const before = decodeTimelineCursor(rawBefore);
   if (!before) return 'invalid-cursor';
+  if (params.get('jump') === '1') return { before, limit: CONVERSATION_JUMP_PAGE_MAX_ROWS, maxBytes: CONVERSATION_JUMP_PAGE_MAX_BYTES };
   const parsed = Number.parseInt(params.get('limit') ?? '', 10);
   const limit = Number.isNaN(parsed)
     ? CONVERSATION_PAGE_DEFAULT_LIMIT
@@ -82,7 +86,7 @@ export function readPageParams(params: URLSearchParams): { before: TimelineKey; 
 export type ConversationMessagesReadOptions =
   | { mode: 'window' }
   | { mode: 'all' }
-  | { mode: 'page'; before: TimelineKey; limit: number }
+  | { mode: 'page'; before: TimelineKey; limit: number; maxBytes?: number }
   | { mode: 'latest'; limit: number };
 
 export function readMessagesQuery(params: URLSearchParams): ConversationMessagesReadOptions | 'invalid-cursor' {
@@ -204,9 +208,15 @@ export function selectNewest(input: WindowInput, limit: number, transcript?: str
 }
 
 /** FR-4: the page of entries strictly older than `before`. */
-export function selectPageBefore(input: WindowInput, before: TimelineKey, limit: number, transcript?: string): WindowedRows {
+export function selectPageBefore(
+  input: WindowInput,
+  before: TimelineKey,
+  limit: number,
+  transcript?: string,
+  maxBytes = CONVERSATION_WINDOW_MAX_BYTES,
+): WindowedRows {
   const items = timelineItems(rowsInWindow(input)).filter((item) => compareTimelineKeys(item.key, before) < 0);
-  const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
+  const { taken, oldestIndex } = takeNewest(items, { maxRows: limit, maxBytes });
   return { ...splitSorted(taken), window: windowOf(items, taken, oldestIndex, transcript) };
 }
 
@@ -215,9 +225,14 @@ export function selectPageBefore(input: WindowInput, before: TimelineKey, limit:
  * the next page ends where this one's oldest record starts, so rows are chosen by record offset, not by
  * time: a record with a late timestamp is not lost, and a record's rows stay on one page.
  */
-export function selectNewestRecords(input: WindowInput, limit: number, transcript?: string): WindowedRows {
+export function selectNewestRecords(
+  input: WindowInput,
+  limit: number,
+  transcript?: string,
+  maxBytes = CONVERSATION_WINDOW_MAX_BYTES,
+): WindowedRows {
   const items = timelineItems(input).sort((a, b) => a.key[1] - b.key[1]);
-  const newest = takeNewest(items, { maxRows: limit, maxBytes: CONVERSATION_WINDOW_MAX_BYTES });
+  const newest = takeNewest(items, { maxRows: limit, maxBytes });
   const taken = [...newest.taken];
   let oldestIndex = newest.oldestIndex;
   while (oldestIndex > 0 && items[oldestIndex - 1]!.key[1] === items[oldestIndex]!.key[1]) {

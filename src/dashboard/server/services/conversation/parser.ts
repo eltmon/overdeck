@@ -5,7 +5,7 @@ import { observedEffortFromRecord } from '../../../../lib/claude-effort-transcri
 import { calculateCost, getPricing } from '../../../../lib/cost.js';
 import { summarizeToolInputForWorkLog } from '../format-tool-input.js';
 import { findLastCompactBoundary } from './compact-boundary.js';
-import { renderableUserText } from './message-filters.js';
+import { provisionalKind, renderableUserText } from './message-filters.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { providerFromModel } from './provider.js';
 import {
@@ -234,10 +234,12 @@ export async function parseConversationMessages(
         const text = renderableUserText(rawContent, { slashCommands: entry.scheduledTaskId === undefined });
         if (text !== null) {
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind(entry, rawContent);
           messages.push({
             id: entry.uuid ?? `user-${lineSequence}`,
             role: 'user',
             text,
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             sequence: lineSequence,
             ...(isBuiltInSlashCommandRecord(rawContent) ? { localCommand: true } : {}),
@@ -290,22 +292,26 @@ export async function parseConversationMessages(
 
         // Collect all text blocks, joining with newlines to preserve multiline input
         const textBlocks: string[] = [];
+        const rawTexts: string[] = [];
         let hasBuiltInSlashCommand = false;
         for (const block of rawContent as ContentBlock[]) {
           if (block.type === 'text' && block.text) {
             const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined });
             if (text !== null) {
               textBlocks.push(text);
+              rawTexts.push(block.text);
               if (isBuiltInSlashCommandRecord(block.text)) hasBuiltInSlashCommand = true;
             }
           }
         }
         if (textBlocks.length > 0) {
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind(entry, rawTexts.join('\n'));
           messages.push({
             id: entry.uuid ?? `user-${lineSequence}`,
             role: 'user',
             text: textBlocks.join('\n'),
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             ...(hasBuiltInSlashCommand ? { localCommand: true } : {}),
             sequence: lineSequence,
@@ -601,10 +607,12 @@ export async function parseConversationMessages(
             pendingAssistant = null;
           }
           const ts = entry.timestamp ?? new Date().toISOString();
+          const kind = provisionalKind({ ...entry, origin: attachment.origin }, text);
           messages.push({
             id: ((entry as Record<string, unknown>).uuid as string | undefined) ?? `queued-${lineSequence}`,
             role: 'user',
             text: renderableText,
+            ...(kind ? { kind } : {}),
             createdAt: ts,
             sequence: lineSequence,
           });

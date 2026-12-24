@@ -289,14 +289,14 @@ export async function injectForkSummary(conv: Conversation, summary: string, cal
   const behavior = getHarnessBehavior(conv.harness);
   if (behavior.transcriptKind === 'ohmypi-jsonl') {
     await waitForPiTuiReady(conv.tmuxSession, 60000, conv.harness ?? undefined);
-    assertForkDelivered(conv, caller, await deliverAgentMessage(conv.tmuxSession, summary, caller, method));
+    assertForkDelivered(conv, caller, await deliverAgentMessage(conv.tmuxSession, summary, caller, method, { origin: 'handoff' }));
     return 'submitted';
   }
   const ready = await waitForReadySignal(conv.tmuxSession, 60);
   if (!ready) {
     console.warn(`[${caller}] ready signal not detected for ${conv.name} within 60s — delivering and confirming anyway`);
   }
-  const delivery = await deliverAgentMessage(conv.tmuxSession, summary, caller, method);
+  const delivery = await deliverAgentMessage(conv.tmuxSession, summary, caller, method, { origin: 'handoff' });
   assertForkDelivered(conv, caller, delivery);
   const outcome = await self.confirmForkPromptAccepted(conv.tmuxSession, 8000);
   if (outcome === 'accepted') return 'submitted';
