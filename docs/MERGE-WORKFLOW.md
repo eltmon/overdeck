@@ -1183,9 +1183,15 @@ derived from the workspace and the pipeline journal (no workspace directory,
 and the journal's last close-out step after any later handoff or review
 step) instead of a tracker status, so an open ticket for a kept project is
 not read as unfinished work. It then
-archives the issue's Claude Code Flywheel handoff successors whose last turn ended
+archives the issue's finished Claude Code Flywheel handoff successors
 (successors on other harnesses are kept)
-(`close-out:archive-handoff-successor`). A `pan handoff --fresh` conversation has no
+(`close-out:archive-handoff-successor`). An ended turn is not enough (PAN-7259,
+`lifecycle/conversation-open-work.ts`): a successor is kept while a background
+command, a Monitor watch or a background agent of it runs, while a worktree it
+works in or created has uncommitted or unpushed work, while a pull request linked
+to it is open, or while the branch or folder of such a worktree names another
+issue that is not closed. The step names the reason. The conversation that
+started an archived one gets one message saying so. A `pan handoff --fresh` conversation has no
 parent or handoff document, so it counts as a Flywheel successor when the conversation
 that started it, followed back, is the Flywheel (PAN-6840); one with no recorded
 starter is kept. Close-out then removes their clean, pushed handoff
@@ -1379,7 +1385,10 @@ given and never materializes the rest of the config into the file. Four keys:
   closes an open GitHub issue labelled `verifying-on-main` once every
   Definition-of-Done row passes, with no `--accept-*` override. It skips an
   issue with the `parked` label or an operator-paused work agent, and reads
-  the pause again just before teardown (PAN-6809). A missed
+  the pause again just before teardown (PAN-6809). It also leaves an issue open
+  that a merged pull request did not finish: "Part of #n" alone, another open
+  pull request, or a pushed branch with unmerged commits (PAN-7259). `pan close`
+  prints the same reasons as warnings and goes on. A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
 - `auto_delay_minutes` — how long automatic close-out waits, in whole

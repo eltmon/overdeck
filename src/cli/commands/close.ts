@@ -292,6 +292,21 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
     }
   }
 
+  const ctx = {
+    issueId,
+    projectPath,
+    ...(isGitHub && owner && repo && number
+      ? { github: { owner, repo, number } }
+      : {}),
+  };
+
+  // PAN-7259: what the automatic close-out would wait for. stderr, so --json stays readable.
+  // An abandoned or residue issue is closed without landed work on purpose.
+  if (!abandonReason && !residueReason) {
+    const { closeOutWarnings } = await import('../../lib/lifecycle/close-out-warnings.js');
+    for (const warning of await closeOutWarnings(ctx, canonicalState === 'done' || canonicalState === 'canceled')) console.error(chalk.yellow(`Warning: ${warning}`));
+  }
+
   // Confirmation
   if (!options.force) {
     console.log(chalk.yellow(`\nClose-out ceremony for ${issueUpper}\n`));
@@ -344,14 +359,6 @@ export async function closeOutCommand(id: string, options: CloseOutOptions): Pro
       return exitCli(1);
     }
   }
-
-  const ctx = {
-    issueId,
-    projectPath,
-    ...(isGitHub && owner && repo && number
-      ? { github: { owner, repo, number } }
-      : {}),
-  };
 
   const result = await Effect.runPromise(closeOut(ctx, {
     dodAcceptedRows,

@@ -35,6 +35,12 @@
  *    store's idempotency key keeps it to one post across passes and deacon
  *    restarts, and a different set of misses posts again.
  *
+ * Just before close-out it reads what says the issue is not finished (PAN-7259,
+ * `lifecycle/close-out-holds.ts`): no merged pull request that finishes it, an
+ * open pull request, or a pushed branch with unmerged commits. Such an issue
+ * waits. Its issue page gets one activity entry with the reason and what to do;
+ * a different set of reasons posts again.
+ *
  * An issue that waits is logged with the row it waits on when that changes, not
  * on every pass (PAN-7123).
  *
@@ -43,8 +49,9 @@
  */
 import { existsSync } from 'node:fs';
 
-import type { ActivityAudience } from '@overdeck/contracts';
+import { CLOSE_OUT_HOLD_ACTIVITY_PREFIX, type ActivityAudience } from '@overdeck/contracts';
 import { PARKED_LABEL } from '../backlog/pickup.js';
+import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
@@ -52,6 +59,8 @@ import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js'
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
 export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
 export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
+/** A held issue's reasons are posted again after this long: the event store keeps an entry for 7 days. */
+export const CLOSE_OUT_HOLD_REPOST_MS = 5 * 24 * 60 * 60_000;
 
 export interface AutoCloseOutSettings {
   auto: boolean;
@@ -90,6 +99,8 @@ export interface AutoCloseOutDeps {
   workspacePath(issueId: string): string | null;
   /** DoD row 8 (`checkDeployRow`) for this merge commit. */
   checkDeploy(ctx: LifecycleContext, merge: AutoCloseOutMerge): Promise<DodRowResult>;
+  /** What says the issue is not finished (PAN-7259); empty when nothing does. */
+  readHolds(ctx: LifecycleContext): Promise<CloseOutHold[]>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
   /** `emitOnce`: post an activity entry once per id. */
@@ -101,6 +112,8 @@ const retryAfter = new Map<string, number>();
 const mergeMemo = new Map<string, AutoCloseOutMerge>();
 /** The last wait logged per issue, so an unchanged wait is logged once, not every pass (PAN-7123). */
 const lastWait = new Map<string, string>();
+/** The reasons last posted per issue, and the period they were posted in (PAN-7259). */
+const lastHold = new Map<string, { reasons: string; period: number }>();
 /** Fallback anchor when the issue has no workspace to journal into. */
 const deployObservedInMemory = new Map<string, number>();
 
@@ -113,6 +126,7 @@ export function __resetAutoCloseOutPatrolForTests(): void {
   retryAfter.clear();
   mergeMemo.clear();
   lastWait.clear();
+  lastHold.clear();
   deployObservedInMemory.clear();
 }
 
@@ -180,6 +194,31 @@ async function announceMisses(
     details,
   });
   return `auto-close-out: ${issueId} stays open, DoD missed ${misses.join(', ')}`;
+}
+
+/**
+ * Post why an unfinished issue stays open: when the reasons change, also back to
+ * earlier ones, and again after `CLOSE_OUT_HOLD_REPOST_MS`, because the issue
+ * page shows the newest entry. After a deacon restart the period in the id keeps
+ * unchanged reasons to one post. Returns the log line.
+ */
+async function announceHolds(issueId: string, holds: readonly CloseOutHold[], now: number, deps: AutoCloseOutDeps): Promise<string> {
+  // A read that failed says nothing about the issue: it is logged, and the next scan reads again.
+  const reasons = holds.filter((hold) => hold.kind !== 'unreadable').map((hold) => hold.text);
+  const key = [...reasons].sort().join('|');
+  const period = Math.floor(now / CLOSE_OUT_HOLD_REPOST_MS);
+  const last = lastHold.get(issueId);
+  if (reasons.length > 0 && (last?.reasons !== key || last.period !== period)) {
+    lastHold.set(issueId, { reasons: key, period });
+    await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${last && last.reasons !== key ? now : period}:${key}`, {
+      level: 'info',
+      audience: 'timeline',
+      message: `Automatic close-out leaves ${issueId} open: ${reasons.join('; ')}`,
+      issueId,
+      details: `The issue closes by itself after a pull request that says "Closes #${issueId.replace(/^.*-/, '')}" merges and nothing else of it is open. If it is finished already, run \`pan close ${issueId}\`.`,
+    });
+  }
+  return `auto-close-out: ${issueId} waits: ${holds.map((hold) => hold.text).join('; ')}`;
 }
 
 function missedRows(result: WorkflowResult): DodRowResult[] {
@@ -278,7 +317,21 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       }
       if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${delayMinutes} min`);
       if (now - anchor.at < delayMs) continue;
-      // The pause read above is stale after the merge and deploy reads.
+      const holds = await deps.readHolds(ctx);
+      if (holds.length > 0) {
+        // The pull request that finishes the issue may be a later one, so its merge is read again.
+        mergeMemo.delete(issueId);
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, await announceHolds(issueId, holds, now, deps));
+        continue;
+      }
+      // The pull request that finished the issue may have merged after the one the delay counted from.
+      const newest = await deps.readMerge(issueId);
+      if ('waitingOn' in newest || newest.mergedAt !== merge.mergedAt) {
+        mergeMemo.delete(issueId);
+        continue;
+      }
+      // The pause read above is stale after the merge, deploy and hold reads.
       if (deps.issuePause(issueId) !== 'unpaused') continue;
 
       ran += 1;
@@ -286,6 +339,7 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       if (result.success) {
         retryAfter.delete(issueId);
         lastWait.delete(issueId);
+        lastHold.delete(issueId);
         await deps.notifyClosed(issueId);
         actions.push(`auto-close-out: closed out ${issueId}`);
       } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
