@@ -4,17 +4,17 @@
     "created": "2026-12-24T18:54:25.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7388: Opening an epic searches every repository and starts up to 225 programs in a minute",
-    "updated": "2026-12-24T18:54:30.225Z"
+    "updated": "2026-12-24T18:55:01.848Z"
   },
   "plan": {
     "id": "pan-7388",
     "title": "Opening an epic searches every repository and starts up to 225 programs in a minute",
-    "status": "proposed",
+    "status": "running",
     "uid": "42739074-75dc-4ceb-adec-63a44f075f18",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T18:54:25.000Z",
-    "updated": "2026-12-24T18:54:30.225Z",
+    "updated": "2026-12-24T18:55:01.848Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7388",
@@ -315,5 +315,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
