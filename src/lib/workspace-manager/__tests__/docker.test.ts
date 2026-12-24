@@ -560,6 +560,24 @@ describe("'caches' (PAN-7308): the workspace goes, a database stays", () => {
     expect(keptVolumes).toMatchObject([{ volume: `${project}_pgdata`, issueId: 'PAN-9999', what: 'Postgres data' }]);
   });
 
+  it('"all" says that a kept volume is deleted only when it is gone', async () => {
+    await stop();
+    const emit = vi.fn(async (_entry: { message: string }) => true);
+    vi.doMock('../../activity-logger.js', () => ({ emitActivityEntryPortable: emit }));
+    try {
+      const { listKeptVolumes } = await import('../kept-volumes.js');
+      const all = async () => (await import('../docker.js')).teardownWorkspaceDockerByName('pan-9999', { wipeVolumes: 'all' });
+      await all(); // The volume is still listed: `down -v` failed.
+      expect(emit).not.toHaveBeenCalled();
+      expect(await listKeptVolumes()).toHaveLength(1);
+
+      mockExecAsync.mockImplementation(async (command: string) => ({ stdout: command.startsWith('docker volume ls --filter') ? `${project}\n` : '', stderr: '' }));
+      await all();
+      expect(emit.mock.calls.map(([entry]) => entry.message)).toEqual([expect.stringMatching(/^Deleted the Postgres data of PAN-9999 .*its workspace was deleted with all data$/)]);
+      expect(await listKeptVolumes()).toEqual([]);
+    } finally { vi.doUnmock('../../activity-logger.js'); }
+  });
+
   it('a second clean-up, with the containers gone, still deletes no database', async () => {
     await stop();
     calls = [];

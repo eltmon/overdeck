@@ -32,7 +32,7 @@ export interface StatEntryResult {
   isDirectory: boolean;
 }
 
-interface KeptVolumeHolder { volume: string; what: string; until: string; bytes: number }
+interface KeptVolumeHolder { volume: string; what: string; until: string | null; bytes: number | null }
 
 export interface HolderDeps {
   home: string;
@@ -106,10 +106,7 @@ async function defaultKeptVolumes(): Promise<KeptVolumeHolder[]> {
   const kept = await listKeptVolumes();
   if (kept.length === 0) return [];
   const sizes = await readVolumeSizes();
-  return kept.flatMap((one) => {
-    const bytes = sizes.get(one.volume);
-    return bytes === undefined ? [] : [{ volume: one.volume, what: one.what, until: keptUntil(one), bytes }];
-  });
+  return kept.map((one) => ({ volume: one.volume, what: one.what, until: keptUntil(one), bytes: sizes.get(one.volume) ?? null }));
 }
 
 function resolveDeps(deps: Partial<HolderDeps>): HolderDeps {
@@ -211,7 +208,10 @@ export async function collectDiskHolders(deps: Partial<HolderDeps> = {}): Promis
 
   // PAN-7308: named whatever their size, because they hold data and never go by themselves before their date.
   const volumes = await d.keptVolumes();
-  for (const volume of volumes) kept.push({ label: `${volume.what} kept until ${volume.until.slice(0, 10)} (${volume.volume})`, path: null, bytes: volume.bytes });
+  for (const { what, until, volume, bytes } of volumes) {
+    if (bytes === null) incomplete = true;
+    kept.push({ label: `${what} kept until ${until ? until.slice(0, 10) : 'somebody removes it'} (${volume}${bytes === null ? ', size unknown' : ''})`, path: null, bytes: bytes ?? 0 });
+  }
 
   for (const indexRow of indexRows) {
     if (!kept.some((row) => row.label === indexRow.label)) kept.push(indexRow);
