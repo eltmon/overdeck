@@ -1,0 +1,319 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T18:54:25.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7388: Opening an epic searches every repository and starts up to 225 programs in a minute",
+    "updated": "2026-12-24T18:54:30.225Z"
+  },
+  "plan": {
+    "id": "pan-7388",
+    "title": "Opening an epic searches every repository and starts up to 225 programs in a minute",
+    "status": "proposed",
+    "uid": "42739074-75dc-4ceb-adec-63a44f075f18",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T18:54:25.000Z",
+    "updated": "2026-12-24T18:54:30.225Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7388",
+        "label": "PAN-7388",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "epics",
+      "github-quota",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The search of an epic asks every GitHub repository separately and reads the branches of every repository again in each round: 172 programs for 30 tickets.",
+      "Proposal": "Hold each repository's branches for 5 minutes, ask GitHub once for all repositories, and read two repositories at a time.",
+      "NonGoals": "- No repository is left out of the search, and there is no \"not searched\" line, button or contract field.\n- No change to the answer of `GET /api/epics/:key`, to `packages/contracts` or to the frontend.\n- No change to the results, pacing or fresh branch reads of `GET /api/tickets/:key/work`.\n- No finds or branches are stored on disk or in the database; a restart still starts a new search.\n- No change to how GitLab is searched per key, and none to its request limit.\n- No feature flag, environment variable or setting.\n- Not the move of these programs into the spawn helper; that is PAN-7380 (#7386)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Every repository is searched; none is left out.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The branch hold is 5 minutes, and `?refresh=1` does not skip it.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The \"find work\" panel of a ticket keeps reading branches fresh.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Two repositories at a time, the own projects first.",
+        "rationale": "PRD D-9; the issue allows one or two, and two keeps the wait shorter."
+      },
+      {
+        "summary": "Finds are not kept across a restart.",
+        "rationale": "PRD D-10"
+      }
+    ],
+    "items": [
+      {
+        "id": "branch-hold",
+        "title": "The branches of a repository are read once in 5 minutes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:54:25.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tickets/ticket-remote-branches.ts",
+            "src/lib/tickets/ticket-forge-sources.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "tests/unit/lib/tickets/ticket-remote-branches.test.ts",
+            "tests/unit/lib/tickets/ticket-forge-sources.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-remote-branches.test.ts tests/unit/lib/tickets/ticket-forge-sources.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "expected_outputs": [
+            "ticket-remote-branches.test.ts, ticket-forge-sources.test.ts and epic-read.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7388.md: hold the branch read per checkout in the module and use it for the epic search only."
+        },
+        "items": [
+          {
+            "id": "branch-hold.ac1",
+            "title": "Given two searches of different epics within 5 minutes, or two at the same time, when both read the branches of one checkout, then `git ls-remote` starts once; after 5 minutes it starts again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-hold.ac2",
+            "title": "Given a branch read that failed, when the next search asks for that checkout, then `git ls-remote` starts again and its result is returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-hold.ac3",
+            "title": "Given a caller with 1 s of its budget left, when it starts the shared read, then the read still gets 20 s and other callers receive its result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-hold.ac4",
+            "title": "When `GET /api/tickets/:key/work` runs, it starts its own `git ls-remote` for each repository and does not use the held branches.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-hold.ac5",
+            "title": "The table under \"Holds\" in docs/WORKSPACES-AND-PROJECTS.md shows the branches of a repository with 5 minutes, and the text states that `?refresh=1` does not skip this hold.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "joint-search",
+        "title": "One GitHub search covers all repositories",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:54:25.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tickets/ticket-github-source.ts",
+            "src/lib/tickets/ticket-work-search.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "tests/unit/lib/tickets/ticket-github-source.test.ts",
+            "tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tickets/ticket-github-source.test.ts tests/unit/lib/tickets/ticket-work-search.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "expected_outputs": [
+            "ticket-github-source.test.ts, ticket-work-search.test.ts and epic-read.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7388.md: search all GitHub sources together per key group first, and let each source search alone what that did not read completely."
+        },
+        "items": [
+          {
+            "id": "joint-search.ac1",
+            "title": "Given 30 keys and 22 GitHub repositories with no truncated page and no unmatched branch, when both rounds are searched, then exactly 5 `gh` searches start, and each pull request is returned under its own repository and key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joint-search.ac2",
+            "title": "Given a page that one busy repository fills, when the key group is searched, then the other repositories are asked once more together, the busy one searches alone, and the matches of all of them are returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joint-search.ac3",
+            "title": "Given a joint search that fails or runs out of its 20 s, when the round ends, then every GitHub repository has searched the missing keys alone, and `errors` and `unsearchedKeys` name only repositories whose own search failed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joint-search.ac4",
+            "title": "Given a GitHub project whose repository cannot be read, when the round runs, then that source keeps its present error and is not named in the joint search.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "joint-search.ac5",
+            "title": "When the joint search is passed to `isGhRead`, it returns true; `packages/contracts`, the frontend and the present cases of epic-read.test.ts contain no change for this item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pacing-and-count",
+        "title": "Two repositories at a time, and the programs counted before and after",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T18:54:25.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-7388.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "epic-read.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7388.md: slow the epic search down, search the own projects first, add the changelog entry and count the programs for the pull request."
+        },
+        "items": [
+          {
+            "id": "pacing-and-count.ac1",
+            "title": "When an epic is searched, at most two repositories are read at once, while `findTicketWork` still reads four at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pacing-and-count.ac2",
+            "title": "Given an epic whose tickets belong to one registered project, when its search starts, then the repositories of that project are read before all others, and all other repositories are still searched.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pacing-and-count.ac3",
+            "title": "The pull request shows the programs started for 30 keys before (172) and after, by program, from one counted run with the real repositories, with at most one `git ls-remote` per repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pacing-and-count.ac4",
+            "title": "The pull request shows that the old and the new search return the same pairs of key and pull request on GitHub for the 30 `PAN` keys and for `BOT-1` to `BOT-6`, or explains each difference.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pacing-and-count.ac5",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md states two repositories at a time for the epic search and 4 for \"Finding a ticket's work\", and `changelog.d/pan-7388.md` contains an \"Improved\" entry that links #7388.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "branch-hold",
+        "to": "joint-search",
+        "type": "blocks"
+      },
+      {
+        "from": "joint-search",
+        "to": "pacing-and-count",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7388-opening-an-epic-searches-every-repository-and-starts-up-to-225-programs-in-a-minute.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
