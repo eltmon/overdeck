@@ -5,7 +5,7 @@
  * (PAN-7128), in the issue workspace's plan home, and in the main checkout's.
  */
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getProjectPanPaths } from '../pan-dir/paths.js';
@@ -31,9 +31,30 @@ export function specExistsFor(issueId: string, projectPath: string): boolean {
   });
 }
 
-/** PAN-6480: upper-case ids with a promoted spec in `<planHome>/.pan/specs/`, from one async listing. */
-export async function listPromotedSpecIssues(projectPath: string): Promise<Set<string>> {
-  const { specsDir } = getProjectPanPaths(projectPath);
+/** A folder that changed this recently may change again without a new mtime, so its listing is not kept. */
+const SPEC_LISTING_SETTLE_MS = 2_000;
+const specListings = new Map<string, { mtimeMs: number; ids: ReadonlySet<string> }>();
+
+/**
+ * PAN-6480: upper-case ids with a spec in `<planHome>/.pan/specs/`, from one async listing.
+ * PAN-7176: kept until the folder's mtime changes. A spec added, removed or renamed changes it.
+ */
+export async function listSpecIssues(root: string): Promise<ReadonlySet<string>> {
+  const { specsDir } = getProjectPanPaths(root);
+  const mtimeMs = await stat(specsDir).then((info) => info.mtimeMs, () => null);
+  if (mtimeMs === null) {
+    specListings.delete(specsDir);
+    return new Set();
+  }
+  const kept = specListings.get(specsDir);
+  if (kept?.mtimeMs === mtimeMs) return kept.ids;
+  const ids = await readSpecIssues(specsDir);
+  if (Date.now() - mtimeMs > SPEC_LISTING_SETTLE_MS) specListings.set(specsDir, { mtimeMs, ids });
+  else specListings.delete(specsDir);
+  return ids;
+}
+
+async function readSpecIssues(specsDir: string): Promise<Set<string>> {
   const filenames = await readdir(specsDir).catch(() => [] as string[]);
   const ids = new Set<string>();
   for (const filename of filenames) {
@@ -45,9 +66,6 @@ export async function listPromotedSpecIssues(projectPath: string): Promise<Set<s
 }
 
 /** `specExistsFor`'s workspace half, for a workspace the batch saw on disk. */
-export function specExistsInWorkspace(workspacePath: string, issueId: string): boolean {
-  if (localPlanSpecExists(issueId) || findSpecByIssue(workspacePath, issueId) !== null) return true;
-  const { specsDir } = getProjectPanPaths(workspacePath);
-  return existsSync(join(specsDir, `${issueId.toLowerCase()}.xbrief.json`))
-    || existsSync(join(specsDir, `${issueId.toUpperCase()}.xbrief.json`));
+export async function specExistsInWorkspace(workspacePath: string, issueId: string): Promise<boolean> {
+  return localPlanSpecExists(issueId) || (await listSpecIssues(workspacePath)).has(issueId.toUpperCase());
 }

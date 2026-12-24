@@ -99,6 +99,7 @@ vi.mock('../../../../src/dashboard/server/routes/resources/history.js', async (i
 }));
 
 const {
+  getResourcesResponseEffect,
   getResourcesSnapshotEffect,
   noteResourcesViewer,
   refreshResourcesSnapshot,
@@ -181,6 +182,24 @@ describe('resources snapshot viewer cadence (PAN-6438)', () => {
     await advance(RESOURCES_SNAPSHOT_INTERVAL_MS);
 
     expect(getIssues).toHaveBeenCalledTimes(3);
+  });
+
+  it('a container-stats read is no viewer: no build, and the loop stays on 30 s light ticks (PAN-7176)', async () => {
+    startResourcesSnapshotService();
+    await settleResourcesSnapshotForTests();
+
+    for (let read = 0; read < 4; read += 1) {
+      const response = await Effect.runPromise(getResourcesResponseEffect('containers'));
+      expect(response.status).toBe(200);
+      expect(JSON.parse(new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body))).toEqual({ containers: [] });
+      await advance(RESOURCES_IDLE_INTERVAL_MS);
+    }
+
+    expect(getIssues).not.toHaveBeenCalled();
+    expect(recordResourceHistorySample).toHaveBeenCalledTimes(5);
+    // The page's own read still builds.
+    await Effect.runPromise(getResourcesResponseEffect(null));
+    expect(getIssues).toHaveBeenCalledTimes(1);
   });
 
   it('the loop stays on 3 s while viewers arrive every 30 s, and returns to 30 s light ticks 90 s after the last viewer', async () => {
