@@ -271,6 +271,14 @@ function isKimiWireSessionFile(sessionFile: string): boolean {
   return isKimiWirePath(sessionFile);
 }
 
+/** True for a transcript in Claude Code's format: every other harness has its own path. */
+export function isClaudeSessionFile(sessionFile: string): boolean {
+  return ![
+    isCodexSessionFile, isAcpSessionFile, isPrimeAgentSessionPath, isOhmypiSessionFile,
+    isMuseSessionPath, isKimiWireSessionFile, isPiSessionFile,
+  ].some((isOther) => isOther(sessionFile));
+}
+
 const claudeReads = new Map<string, Promise<ClaudeTranscriptRead>>();
 
 /** Requests that reach the same state of a transcript together share one read of it. */

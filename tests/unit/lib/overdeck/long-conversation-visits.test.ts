@@ -230,7 +230,6 @@ async function readerVisits(messages: number): Promise<{ appended: number; uncha
  * conversations slower.
  */
 const CHANGES_AFTER_APPEND = 9.6;
-const TRANSCRIPT_AFTER_APPEND = 5;
 const FIRST_WINDOW = 6.3;
 
 describe('one action on a long conversation (PAN-7161)', () => {
@@ -248,11 +247,10 @@ describe('one action on a long conversation (PAN-7161)', () => {
     expect([long.unchanged, long.turnLookup]).toEqual([0, 0]);
   }, 60_000);
 
-  it('takes in an appended record within the limit, and reads no row of an unchanged transcript', async () => {
+  it('takes in an appended record without reading a row that it already holds', async () => {
     for (const messages of [SHORT, LONG]) {
       const read = await readerVisits(messages);
-      expect(read.unchanged).toBe(0);
-      expect(read.appended / read.rows).toBeLessThanOrEqual(TRANSCRIPT_AFTER_APPEND);
+      expect([read.unchanged, read.appended]).toEqual([0, 0]);
       expect(read.firstWindow / read.rows).toBeLessThanOrEqual(FIRST_WINDOW);
     }
   }, 60_000);

@@ -355,6 +355,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/message-locator",
   "/api/conversations/:name/message/cancel",
   "/api/conversations/:name/messages",
+  "/api/conversations/:name/outline",
   "/api/conversations/:name/plan-action",
   "/api/conversations/:name/preview-ports",
   "/api/conversations/:name/pull-requests",
