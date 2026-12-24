@@ -510,6 +510,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/projects/:projectKey/issues': 'refused',
   // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
   'PATCH /api/conversations/:name/issue': 'refused',
+  // PAN-7135: only a person reads; an agent's report must not clear the operator's unread mark.
+  'POST /api/conversations/:name/read-state': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

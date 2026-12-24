@@ -80,6 +80,8 @@ src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts
 src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx
 src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx
+src/components/CommandDeck/__tests__/ConversationRowContent.unread.test.tsx
+src/components/CommandDeck/__tests__/ConversationRowMenu.unread.test.tsx
 src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx
@@ -808,6 +810,7 @@ src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx
 src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview.test.tsx
 src/components/AwaitingMergePage.test.tsx
+src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx
 src/components/flywheel/__tests__/FlywheelHeadlineStrip.test.tsx
 src/components/issue-view/useIssueView.test.tsx
 src/components/mobile/__tests__/AppearanceChoice.test.tsx
@@ -1142,3 +1145,4 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx
+src/lib/conversationReadReports.test.tsx

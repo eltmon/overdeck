@@ -120,6 +120,10 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-7006: the first message was delivered but no turn started (no transcript
    *  after the grace period); the text may sit unsent in the composer. */
   firstMessageUnsent?: boolean;
+  /** PAN-7135: something new since the operator last looked, or marked unread by hand. */
+  unread?: boolean;
+  /** PAN-7135: the operator chose **Mark as unread**; opening the conversation clears it. */
+  markedUnread?: boolean;
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;
