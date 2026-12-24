@@ -22,7 +22,7 @@ import { listRunningAgents, type AgentState } from '../../../lib/agents.js'
 import { computeAgentEnrichment, getAgentJsonlMtime, type AgentEnrichment, type PendingInputsScan } from '../../../lib/agent-enrichment.js'
 import { getBackendPanes, isBackendInventoryDegraded } from './backend-inventory.js'
 import { withConcurrencyLimit } from '../../../lib/concurrency.js'
-import { getRuntimeCensus, type RuntimeCensus } from '../../../lib/runtime-census.js'
+import { readTmuxSessions } from '../../../lib/tmux-session-snapshot.js'
 import { getEventStore, type EventStore } from '../event-store.js'
 import { saveAgentStateAndEmitEvent } from './agent-projection.js'
 import { createLiveFiguresPublisherState, publishAgentLiveFigures, type LiveFiguresPublisherState } from './agent-live-figures-publisher.js'
@@ -134,13 +134,13 @@ export function buildAwaitingInputActivityMessage(
 }
 
 // PAN-3055 — no liveness evidence means no liveness claims. Under tmux the
-// evidence is the tmux census; under Herdr it is a non-degraded backend
+// evidence is the tmux session list; under Herdr it is a non-degraded backend
 // inventory — a Herdr host may run no tmux server at all (PAN-4320).
 export function shouldSkipEnrichmentCycle(
-  census: Pick<RuntimeCensus, 'tmuxAvailable'>,
+  tmux: { tmuxAvailable: boolean },
   inventory: { readonly backend: TerminalBackendName; readonly degraded: boolean },
 ): boolean {
-  return inventory.backend === 'herdr' ? inventory.degraded : !census.tmuxAvailable
+  return inventory.backend === 'herdr' ? inventory.degraded : !tmux.tmuxAvailable
 }
 
 export function hasReapablePendingInput(enrichment: AgentEnrichment): boolean {
@@ -186,13 +186,8 @@ export function buildExpiredQuestionActivityMessage(agentId: string, issueId: st
 // ─── Poller ───────────────────────────────────────────────────────────────────
 
 async function pollOnce(state: EnrichmentServiceState): Promise<void> {
-  let census: RuntimeCensus
-  try {
-    census = await getRuntimeCensus()
-  } catch {
-    return
-  }
-  if (shouldSkipEnrichmentCycle(census, { backend: await hostTerminalBackendName(), degraded: isBackendInventoryDegraded() })) return
+  const tmux = await readTmuxSessions()
+  if (shouldSkipEnrichmentCycle({ tmuxAvailable: tmux.available }, { backend: await hostTerminalBackendName(), degraded: isBackendInventoryDegraded() })) return
 
   let runningAgents: RunningAgent[]
   try {

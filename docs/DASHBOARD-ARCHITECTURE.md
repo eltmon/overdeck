@@ -4788,7 +4788,7 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   list totals" under Conversation changes (`readRepoState`, the commit caches,
   the `repoRootForDir` memo).
 - **tmux session snapshot.** `tmuxSessionNameSnapshot()`
-  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 2 s
+  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 5 s
   window for every caller. On a Herdr host, `conversation-liveness.ts` answers
   the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
   `listLiveConversationSessions` from it, so it spawns no `has-session`.
@@ -5107,6 +5107,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   branches and the default branch. The feature-branch map also lists nested
   names (`feature/a/b`), whose folders are not watched, so it asks again after
   60 s; the other two ask again after an hour.
+- **Timers** (PAN-5972): a poller that needs only tmux session names uses
+  `readTmuxSessions`, not the runtime census, which starts `ps` and
+  `list-panes`. The Docker collector polls every 10 s
+  (`DOCKER_POLL_INTERVAL_MS`).
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.

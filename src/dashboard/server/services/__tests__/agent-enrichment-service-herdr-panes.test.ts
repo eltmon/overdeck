@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   getAgentJsonlMtime: vi.fn(),
   getBackendPanes: vi.fn(),
   isBackendInventoryDegraded: vi.fn(),
-  getRuntimeCensus: vi.fn(),
+  readTmuxSessions: vi.fn(),
   saveAgentStateAndEmitEvent: vi.fn(),
   emitActivityEntry: vi.fn(),
   emitActivityTts: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock('../backend-inventory.js', () => ({
   isBackendInventoryDegraded: mocks.isBackendInventoryDegraded,
 }))
 vi.mock('../../../../lib/terminal-backends/select.js', () => ({ hostTerminalBackendName: async () => 'herdr' }))
-vi.mock('../../../../lib/runtime-census.js', () => ({ getRuntimeCensus: mocks.getRuntimeCensus }))
+vi.mock('../../../../lib/tmux-session-snapshot.js', () => ({ readTmuxSessions: mocks.readTmuxSessions }))
 vi.mock('../../event-store.js', () => ({ getEventStore: () => mocks.store }))
 vi.mock('../agent-projection.js', () => ({ saveAgentStateAndEmitEvent: mocks.saveAgentStateAndEmitEvent }))
 vi.mock('../../../../lib/activity-logger.js', () => ({
@@ -110,7 +110,7 @@ describe('agent enrichment service — Herdr pane join by agent key (PAN-4320)',
     vi.stubEnv('OVERDECK_DISABLE_DEACON', '')
     // On Herdr the gate follows isBackendInventoryDegraded, not the tmux
     // census — a Herdr host may run no tmux server at all (PAN-4320).
-    mocks.getRuntimeCensus.mockResolvedValue({ tmuxAvailable: false })
+    mocks.readTmuxSessions.mockResolvedValue({ available: false, names: new Set() })
     mocks.isBackendInventoryDegraded.mockReturnValue(false)
     mocks.getAgentJsonlMtime.mockResolvedValue(null)
     mocks.computeAgentEnrichment.mockResolvedValue(NEUTRAL_ENRICHMENT)
@@ -133,7 +133,7 @@ describe('agent enrichment service — Herdr pane join by agent key (PAN-4320)',
   // always false. The gate must not skip on that account — only a degraded
   // Herdr inventory does.
   it('does not skip the enrichment cycle on Herdr even with no tmux census evidence', async () => {
-    mocks.getRuntimeCensus.mockResolvedValue({ tmuxAvailable: false })
+    mocks.readTmuxSessions.mockResolvedValue({ available: false, names: new Set() })
     mocks.isBackendInventoryDegraded.mockReturnValue(false)
     mocks.listRunningAgents.mockImplementation(() => Effect.succeed([makeAgent('agent-pan-herdr-no-tmux', 'running')]))
     mocks.getBackendPanes.mockResolvedValue([herdrPane('agent-pan-herdr-no-tmux', 4, 'working')])

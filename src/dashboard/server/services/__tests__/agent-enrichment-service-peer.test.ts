@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   computeAgentEnrichment: vi.fn(),
   getAgentJsonlMtime: vi.fn(),
   getBackendPanes: vi.fn(),
-  getRuntimeCensus: vi.fn(),
+  readTmuxSessions: vi.fn(),
   saveAgentStateAndEmitEvent: vi.fn(),
   emitActivityEntry: vi.fn(),
   emitActivityTts: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock('../../../../lib/agent-enrichment.js', () => ({
 }))
 vi.mock('../backend-inventory.js', () => ({ getBackendPanes: mocks.getBackendPanes, isBackendInventoryDegraded: () => false }))
 vi.mock('../../../../lib/terminal-backends/select.js', () => ({ hostTerminalBackendName: async () => 'tmux' }))
-vi.mock('../../../../lib/runtime-census.js', () => ({ getRuntimeCensus: mocks.getRuntimeCensus }))
+vi.mock('../../../../lib/tmux-session-snapshot.js', () => ({ readTmuxSessions: mocks.readTmuxSessions }))
 vi.mock('../../event-store.js', () => ({ getEventStore: () => mocks.store }))
 vi.mock('../agent-projection.js', () => ({ saveAgentStateAndEmitEvent: mocks.saveAgentStateAndEmitEvent }))
 vi.mock('../../../../lib/activity-logger.js', () => ({
@@ -95,7 +95,7 @@ describe('agent enrichment service — peer vs primary dashboard (PAN-3931)', ()
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    mocks.getRuntimeCensus.mockResolvedValue({ tmuxAvailable: true })
+    mocks.readTmuxSessions.mockResolvedValue({ available: true, names: new Set() })
     mocks.getAgentJsonlMtime.mockResolvedValue(null)
     mocks.computeAgentEnrichment.mockResolvedValue(BLOCKED)
   })

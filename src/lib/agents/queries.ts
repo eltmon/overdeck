@@ -17,7 +17,8 @@ import type { AgentStatus } from '@overdeck/contracts';
 import type { AgentState, Role } from '../agents.js';
 import { getAgentState, isRole, normalizeAgentId } from '../agents.js';
 import { killSession, listSessionsSync } from '../tmux.js';
-import { getRuntimeCensus, getRuntimeCensusSnapshot } from '../runtime-census.js';
+import { getRuntimeCensusSnapshot } from '../runtime-census.js';
+import { readTmuxSessions } from '../tmux-session-snapshot.js';
 import { AGENTS_DIR } from '../paths.js';
 // PAN-3917/lint:circular: agent-state.ts's write side chains back to
 // agents.ts (via registry/feature-registry-population.ts); import the
@@ -68,7 +69,7 @@ export const listRunningAgents = (): Effect.Effect<(AgentState & { tmuxActive: b
     //
     // TRAP — `tmuxActive` reflects whether THIS process can see the agent's tmux
     // session on the `overdeck` socket. A one-off `tsx -e`/CLI process may not;
-    // unavailable census evidence deliberately fails open rather than declaring
+    // an unavailable tmux deliberately fails open rather than declaring
     // every agent dead. Trust the dashboard server's view (it owns the socket) or
     // check the tmux session directly with `tmux -L overdeck list-sessions`.
     //
@@ -76,17 +77,16 @@ export const listRunningAgents = (): Effect.Effect<(AgentState & { tmuxActive: b
     // only): agent state dirs carry role prefixes (planning-/agent-/conv-/strike-),
     // and planning/conv/strike sessions must read tmuxActive:true so the
     // enrichment poller scans them for AskUserQuestion / pending input (PAN-1395).
-    const [runtimeCensus, states] = yield* Effect.promise(() =>
-      Promise.all([getRuntimeCensus(), listAgentStatesAsync()]),
+    const [tmux, states] = yield* Effect.promise(() =>
+      Promise.all([readTmuxSessions(), listAgentStatesAsync()]),
     );
-    const tmuxNames = runtimeCensus.sessionNames;
 
     return states.map((state) => {
       const normalizedId = normalizeAgentId(state.id);
       return {
         ...state,
         id: normalizedId,
-        tmuxActive: !runtimeCensus.tmuxAvailable || tmuxNames.has(normalizedId),
+        tmuxActive: !tmux.available || tmux.names.has(normalizedId),
       };
     });
   });
