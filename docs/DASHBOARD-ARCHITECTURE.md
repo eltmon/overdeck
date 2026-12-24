@@ -5148,7 +5148,9 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   checkpoint and takes none when they match. A checkpoint, its listing and its
   diff start about 13 processes. A conversation's turn snapshots
   (`captureTurnCheckpoint`) always get a ref, but commit the last tree again
-  while the stamp matches: 3 processes.
+  while the stamp matches: 3 processes. A message to the agent waits for that
+  snapshot, so its stamp uses `{ atOnce: true }`: a direct `git status`, outside
+  the limit on background children. A capture whose caller gave up writes no ref.
 - **Plain `gh api` reads** (PAN-5972): the server sends these itself
   (`src/lib/github-quota/gh-api-fetch.ts`) with the token `gh` uses, so
   `runGh` meters and pauses them as before. An option it does not know, a
@@ -5173,7 +5175,7 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     status, the Conversation Changes reads, and every `gh` call whose caller is
     in `NON_ESSENTIAL_GITHUB_CALLERS`.
   - Never behind it: merges, verdicts, pushes, the git questions close-out
-    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    asks about one issue, turn snapshots, tmux, and `docker ps` for a pending stack operation. They call
     `execFile` directly.
   - A slot covers one child. Do not call `backgroundExecFile` from code that
     already holds a slot, and prepare the environment before the call.
