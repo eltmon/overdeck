@@ -2,6 +2,10 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 const CONFIG_PATH = '../../../vitest.config.ts';
 
+// An example entry, so these cases do not depend on what is in quarantine today.
+const QUARANTINED = 'tests/example/quarantined.test.ts';
+vi.mock('../../src/lib/test-infra/quarantine.js', () => ({ readQuarantineList: () => [QUARANTINED] }));
+
 describe('vitest.config.ts flake policy', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -25,7 +29,7 @@ describe('vitest.config.ts flake policy', () => {
     const config = await loadConfig();
 
     expect(config.test.retry).toBe(0);
-    expect(config.test.exclude).not.toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
+    expect(config.test.exclude).not.toContain(QUARANTINED);
     expect(config.test.exclude).not.toContain('src/lib/xbrief/__tests__/create-tasks.test.ts');
     expect(config.test.include).toContain('tests/**/*.test.ts');
     expect(config.test.maxWorkers).toBe(4);
@@ -39,7 +43,7 @@ describe('vitest.config.ts flake policy', () => {
     const config = await loadConfig();
 
     expect(config.test.retry).toBe(1);
-    expect(config.test.exclude).toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
+    expect(config.test.exclude).toContain(QUARANTINED);
     expect(config.test.maxWorkers).toBe(4);
   });
 
@@ -51,7 +55,7 @@ describe('vitest.config.ts flake policy', () => {
     const config = await loadConfig();
 
     expect(config.test.retry).toBe(1);
-    expect(config.test.exclude).toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
+    expect(config.test.exclude).toContain(QUARANTINED);
     expect(config.test.maxWorkers).toBe(4);
   });
 
@@ -63,7 +67,7 @@ describe('vitest.config.ts flake policy', () => {
     const config = await loadConfig();
 
     expect(config.test.retry).toBe(1);
-    expect(config.test.exclude).not.toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
+    expect(config.test.exclude).not.toContain(QUARANTINED);
     expect(config.test.exclude).not.toContain('src/lib/xbrief/__tests__/create-tasks.test.ts');
   });
 });

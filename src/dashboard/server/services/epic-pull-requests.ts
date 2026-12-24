@@ -1,13 +1,14 @@
 /**
  * The pull requests that count for one ticket of an epic (PAN-7137): every PR
- * on a repository and branch where Overdeck keeps the ticket's work, and the
- * PRs adopted for it. Only these decide the ticket's state.
+ * on a repository and branch where Overdeck keeps the ticket's work, the PRs
+ * adopted for it, and those the operator confirmed (PAN-7138). Only these
+ * decide the ticket's state.
  *
  * They come from the cached repository listings. A PR that no listing holds
  * costs one read, at most 4 at once and held for 60 seconds. What cannot be
  * read is `unknown`, never passing. Nothing is written.
  */
-import type { DerivedIssueState, EpicPullRequest, PrChecksState, PullRequestSnapshot } from '@overdeck/contracts';
+import type { DerivedIssueState, EpicPullRequest, ParsedPullRequestRef, PrChecksState, PullRequestSnapshot } from '@overdeck/contracts';
 
 import { createPromiseConcurrencyLimiter, createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { getMergeSet } from '../../../lib/merge-set.js';
@@ -15,10 +16,12 @@ import { forgeForProject, prFromGhRow, readRepoMergeRequestsStaleOk, readRepoPul
 import { gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { gitHubPrSources, isPolyrepoProject, withCiNone } from '../../../lib/overdeck/github-member-prs.js';
 import { gitLabMrSources, mrFromGlabRow, type GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
+import type { StoredSnapshot } from '../../../lib/overdeck/epic-items.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { TicketKeysSourceWork, TicketPrMatch } from '../../../lib/tickets/ticket-work-search.js';
 import { memberSourceBranch, resolveIssueMembers, reviewBranchFor } from '../../../lib/workspace-manager/issue-members.js';
 import { githubPullRequestKeyFromUrl, readPullRequestSnapshotNow } from './pull-request-sync-service.js';
+import { registeredRepositoryFor, type RegisteredRepository } from './registered-repositories.js';
 
 /** How long one PR read outside a listing is held. */
 const SINGLE_READ_TTL_MS = 60_000;
@@ -120,6 +123,7 @@ export interface EpicPullRequestDeps {
   /** One GitHub PR, read on its own; null when it did not answer. */
   readSnapshot: (url: string) => Promise<PullRequestSnapshot | null>;
   gitHubRepoForListing: typeof gitHubRepoForListing;
+  registeredRepository: (ref: ParsedPullRequestRef) => Promise<RegisteredRepository | null>;
 }
 
 const liveDeps: EpicPullRequestDeps = {
@@ -131,13 +135,22 @@ const liveDeps: EpicPullRequestDeps = {
     return key ? readPullRequestSnapshotNow(key) : null;
   },
   gitHubRepoForListing,
+  registeredRepository: (ref) => registeredRepositoryFor(ref),
 };
 
 const singleReadLimiter = createPromiseConcurrencyLimiter(SINGLE_READ_CONCURRENCY);
 const heldSnapshots = createSettledTtlPromiseCache<string, PullRequestSnapshot | null>(SINGLE_READ_TTL_MS);
 
+/** Confirmed PRs read as merged. A merge is final, so none of them is read again. */
+const mergedForGood = new Map<string, EpicPullRequest>();
+
+function readHeldSnapshot(url: string, deps: EpicPullRequestDeps): Promise<PullRequestSnapshot | null> {
+  return heldSnapshots(pullRequestUrlKey(url), () => singleReadLimiter(() => deps.readSnapshot(url).catch(() => null)));
+}
+
 export function _resetEpicPullRequestHoldsForTests(): void {
   heldSnapshots.invalidate(undefined, { includeInFlight: true });
+  mergedForGood.clear();
 }
 
 const CHECKS: Record<PrChecksState, NonNullable<EpicPullRequest['checks']>> = { green: 'passing', red: 'failing', pending: 'running' };
@@ -213,15 +226,72 @@ async function readOwnRows(source: OwnSource, deps: EpicPullRequestDeps): Promis
 async function readAdopted(source: OwnSource, adopted: { number: number; url: string }, deps: EpicPullRequestDeps): Promise<EpicPullRequest> {
   const identity: Identity = { url: adopted.url, number: adopted.number, title: null, isDraft: false, headRef: source.branch, adopted: true };
   if (source.repoMerged) return counting(identity, 'merged', NOT_READ);
-  const snapshot = source.forge === 'github'
-    ? await heldSnapshots(pullRequestUrlKey(adopted.url), () => singleReadLimiter(() => deps.readSnapshot(adopted.url).catch(() => null)))
-    : null;
-  if (!snapshot) return counting(identity, 'unknown', NOT_READ);
+  const snapshot = source.forge === 'github' ? await readHeldSnapshot(adopted.url, deps) : null;
+  return snapshot ? fromSnapshot(identity, snapshot) : counting(identity, 'unknown', NOT_READ);
+}
+
+/** `read: false`: the snapshot is an old one, so an open PR's checks and review are not known. */
+function fromSnapshot(identity: Identity, snapshot: PullRequestSnapshot, read = true): EpicPullRequest {
   return counting(
-    { ...identity, title: snapshot.title || null, isDraft: snapshot.isDraft, headRef: snapshot.headBranch ?? source.branch },
+    { ...identity, title: snapshot.title || null, isDraft: snapshot.isDraft, headRef: snapshot.headBranch ?? identity.headRef },
     snapshot.state,
-    { checks: CHECKS[snapshot.checks], review: snapshot.reviewState, mergeable: snapshot.mergeable },
+    read ? { checks: CHECKS[snapshot.checks], review: snapshot.reviewState, mergeable: snapshot.mergeable } : NOT_READ,
   );
+}
+
+/**
+ * A PR as `epic_items` holds it. The checks and review of an open one are
+ * unknown when its last read failed, as for a confirmed one. A stored GitLab
+ * snapshot never says what its pipeline did.
+ */
+export function pullRequestFromStored(ref: ParsedPullRequestRef, stored: StoredSnapshot | null): EpicPullRequest & { stale?: true } {
+  const identity: Identity = { url: ref.url, number: ref.number, title: null, isDraft: false, headRef: null, adopted: false };
+  if (!stored) return counting(identity, 'unknown', NOT_READ);
+  const pr = fromSnapshot(identity, stored, !stored.stale);
+  return {
+    ...pr,
+    ...(ref.forge === 'gitlab' && pr.state === 'open' ? { checks: 'unknown' as const } : {}),
+    ...(stored.stale ? { stale: true as const } : {}),
+  };
+}
+
+/** The PR in the cached listing of its registered repository; null when it is not there or was not read. */
+async function readFromListing(ref: ParsedPullRequestRef, deps: EpicPullRequestDeps): Promise<EpicPullRequest | null> {
+  const registered = await deps.registeredRepository(ref).catch(() => null);
+  if (!registered) return null;
+  const source: OwnSource = { forge: registered.forge, repoPath: registered.repoPath, branch: '', ...(registered.ciNone ? { ciNone: true } : {}) };
+  if (registered.forge === 'github') {
+    const row = (await deps.readPullRequests(registered.repoPath).catch(() => null))?.find((candidate) => candidate.number === ref.number);
+    return row ? fromGitHubRow(row, source) : null;
+  }
+  const row = (await deps.readMergeRequests(registered.repoPath).catch(() => null))?.find((candidate) => candidate.iid === ref.number);
+  return row ? fromGitLabRow(row, source) : null;
+}
+
+/**
+ * A PR the operator confirmed for a ticket (PAN-7138): from its repository's
+ * listing, else read on its own, else its stored state, marked stale. `stored`
+ * is the find at the moment of the answer.
+ */
+export async function readConfirmedPullRequest(
+  ref: ParsedPullRequestRef,
+  stored: StoredSnapshot | null,
+  overrides: Partial<EpicPullRequestDeps> = {},
+): Promise<EpicPullRequest & { stale?: true }> {
+  const deps: EpicPullRequestDeps = { ...liveDeps, ...overrides };
+  const identity: Identity = { url: ref.url, number: ref.number, title: null, isDraft: false, headRef: null, adopted: false };
+  const known = mergedForGood.get(ref.url);
+  if (known) return known;
+
+  let read = await readFromListing(ref, deps);
+  if (!read && stored?.state === 'merged') return fromSnapshot(identity, stored);
+  if (!read && ref.forge === 'github') {
+    const snapshot = await readHeldSnapshot(ref.url, deps);
+    read = snapshot && fromSnapshot(identity, snapshot);
+  }
+  if (read?.state === 'merged') mergedForGood.set(ref.url, read);
+  if (read) return read;
+  return stored ? { ...fromSnapshot(identity, stored, false), stale: true } : counting(identity, 'unknown', NOT_READ);
 }
 
 /**
@@ -276,8 +346,8 @@ export async function readCountingPullRequests(
 }
 
 /** Newest number first within a repository; the repositories keep their order. */
-export function newestFirst(pullRequests: readonly EpicPullRequest[]): EpicPullRequest[] {
-  const byRepository = new Map<string, EpicPullRequest[]>();
+export function newestFirst<T extends EpicPullRequest>(pullRequests: readonly T[]): T[] {
+  const byRepository = new Map<string, T[]>();
   for (const pr of pullRequests) {
     const repository = pr.repository.toLowerCase();
     byRepository.set(repository, [...(byRepository.get(repository) ?? []), pr]);

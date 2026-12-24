@@ -88,6 +88,7 @@ const KNOWN_CALL_SITES = new Set([
   // order-book item it left unstarted for 30 minutes. A failed delivery is
   // logged to deacon.log and not retried; the next tick's miss raises a
   // needs-you row instead.
+  'lib/cloister/closed-issue-stop.ts|const delivery = await deliverAgentMessage(session, message, \'closed-issue-reaper\');',
   'lib/cloister/flywheel-startable-watch.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   // PAN-7274: the Flywheel hears about feedback that reached nobody before the
   // operator does. A failed delivery is logged and not retried: the operator's

@@ -77,6 +77,7 @@ function mockFetch(workspaceOverride?: Record<string, unknown>) {
     if (url.includes('/api/command-deck/activity/')) return Response.json({ sections: activitySections });
     if (url === '/api/issues/PAN-1/activity') return Response.json({ issueId: 'PAN-1', title: null, trail: [], items: timelineItems });
     if (url.includes('/api/issues/') && url.endsWith('/costs')) return Response.json({ sessions: [] });
+    if (url.includes('/api/issues/') && url.endsWith('/conversations')) return Response.json({ conversations: [] });
     const currentIssue = useDashboardStore.getState().issuesRaw.find((candidate) => candidate.identifier === 'PAN-1');
     if (url.endsWith('/artifacts')) return Response.json({ artifacts: [] });
     if (url.endsWith('/plan')) return Response.json(null);
@@ -1033,13 +1034,17 @@ describe('IssueDrawer', () => {
     { tab: 'activity', sections: ['DrawerActivityRail / DrawerActivityPanel'] },
   ];
 
-  it('renders every console inventory marker on a visible element', () => {
+  it('renders every console inventory marker on a visible element', async () => {
     for (const { tab, sections } of MARKERS_BY_TAB) {
       useDashboardStore.getState().openIssue('PAN-1', tab);
       const { container, unmount } = renderDrawer();
       for (const section of sections) {
-        const el = container.querySelector(`[data-section="${section}"]`);
-        expect(el, `${tab}: ${section}`).toBeInTheDocument();
+        // The start surface waits for the issue's conversations (PAN-7324).
+        const el = await waitFor(() => {
+          const found = container.querySelector(`[data-section="${section}"]`);
+          expect(found, `${tab}: ${section}`).toBeInTheDocument();
+          return found;
+        });
         expect(el?.closest('[hidden]'), `${tab}: ${section} is hidden`).toBeNull();
       }
       unmount();
@@ -1077,7 +1082,7 @@ describe('IssueDrawer', () => {
     expect(review.querySelector('[data-reviewer="correctness"]')!.getAttribute('data-status')).toBe('done');
   });
 
-  it('resolves a legacy Conversation URL to the consolidated Session surface', () => {
+  it('resolves a legacy Conversation URL to the consolidated Session surface', async () => {
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=conversation');
     useDashboardStore.getState().syncDrawerFromUrl();
 
@@ -1087,11 +1092,11 @@ describe('IssueDrawer', () => {
     expect(screen.queryByTestId('drawer-tab-conversation')).not.toBeInTheDocument();
     expect(screen.queryByTestId('drawer-tab-terminal')).not.toBeInTheDocument();
     const panel = screen.getByTestId('drawer-tab-panel-conversation');
-    expect(within(panel).getByText('No agent has run on this issue yet')).toBeInTheDocument();
+    expect(await within(panel).findByText('No agent has run on this issue yet')).toBeInTheDocument();
     expect(within(panel).getByText(/each agent's conversation appears here/)).toBeInTheDocument();
   });
 
-  it('resolves a legacy Terminal URL to the consolidated Session surface', () => {
+  it('resolves a legacy Terminal URL to the consolidated Session surface', async () => {
     window.history.replaceState(null, '', '/?issue=PAN-1&tab=terminal');
     useDashboardStore.getState().syncDrawerFromUrl();
 
@@ -1099,7 +1104,7 @@ describe('IssueDrawer', () => {
 
     expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
     const panel = screen.getByTestId('drawer-tab-panel-terminal');
-    expect(within(panel).getByText(/live terminal/)).toBeInTheDocument();
+    expect(await within(panel).findByText(/live terminal/)).toBeInTheDocument();
   });
 
   it('opens Session from the tab strip and switches modes through the in-pane selector', () => {

@@ -1595,7 +1595,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
-  - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
+  - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
   - **A page only removes.** `openNeedsYouItems()` takes out what this tab answered or dismissed, and `withNewerAnswers()` (`lib/needsYouNewerAnswers.ts`) what a feed that the page read after the list no longer has, so an answer never waits for the server's next list. A page without a list from the server (an older server, a stream that is down) runs the same function on its own feeds. While the stream is down, `NeedsYouSync` also reads `GET /api/activity/feed`, so that the Activity rows count on every page.
   - **Every surface shows the same item.** They read `useNeedsYouItems()` and render `NeedsYouRowActions` (`components/needsYou/`) beside their Open button: Retry start, Open conversation, Start agent, and one button per question when several agents ask about one issue.
   - **The phone** (`MobileNeedsYou`) lists what waits on linked machines apart, under **On other machines**. The number above its first group is what the Live Activity counts for this machine.
@@ -5380,11 +5380,23 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     a frequent caller without it is a candidate to move, if it only reads.
 - **The server's malloc setting** (PAN-7253, `src/lib/server-malloc-env.ts`):
   what the server still starts itself costs time for each page of memory
-  outside the JavaScript heap. `pan restart` and `pan reload` start the server
-  with `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
+  outside the JavaScript heap. Every command that starts the server (`pan up`,
+  `pan restart`, `pan reload`, `pan serve`, `pan dev`, the local dashboard of
+  `pan join`, and the supervisor through `pan restart`) sets
+  `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
   file reads back once they are freed; by default it keeps them. A value the
   operator set wins. `path-env.ts` removes it from the environment, so nothing
-  the server starts inherits it.
+  the server starts inherits it. The desktop app does not set it: Electron has
+  its own allocator, and the setting changed nothing there.
+- **A new build starts its own server** (PAN-7253, `src/cli/dashboard-launcher.ts`):
+  `pan reload` runs in the old version. It keeps the lock, the approval, the
+  stop, the health check and the way back, and lets
+  `dist/dashboard-launcher.js` of the new build start the server, so that a new
+  start setting holds on the first reload. It asks the launcher with `--check`
+  before the old server stops, and starts the server itself when the build has
+  no launcher that runs. After the start there is no second try, because a
+  launcher that failed may have started a server. Older versions call this
+  file: keep accepting `--check` and the fields of `LaunchRequest`.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
@@ -6983,6 +6995,8 @@ recognition live in `packages/xbrief/model.mjs` for every host.
 - **An issue without a plan:** `IssueNoPlan` reads `GET /api/issues/:id/brief`,
   the brief or handoff document of the issue's newest conversation. A brief reads
   like a conversation, so the route is not in `route-scopes.ts` and needs `admin`.
+  `GET /api/issues/:id/conversations` names the conversation that built the issue
+  (PAN-7324, [ISSUE-VIEW.md](ISSUE-VIEW.md#a-phase-that-did-not-happen)).
 - **In a code pane:** `usePlanVerdict` recognizes a plan by name or content
   and `CodePane` shows `PlanPane` as the `preview` view (labelled **Plan**) and
   Monaco as `edit` (**JSON**). `PlanPane` saves through `explorerWriteFile` with

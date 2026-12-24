@@ -5,6 +5,7 @@ import { PlanMapViewer } from './xbrief/PlanMapViewer.js';
 import type { XBriefItem, XBriefDocument } from './xbrief/types.js';
 import { taskStatusBucket } from '../lib/taskStatus';
 import { usePlanQuery } from './xbrief/usePlanQuery.js';
+import { ReadFromLine, type DocumentPlace } from './xbrief/ReadFromLine';
 import { LoadingBoundary } from './primitives/LoadingBoundary';
 
 interface TaskTask {
@@ -24,6 +25,7 @@ interface TasksResponse {
   issueId: string;
   workspacePath: string;
   tasks: TaskTask[];
+  readFrom?: DocumentPlace;
 }
 
 interface TasksPanelProps {
@@ -143,6 +145,8 @@ export function TasksPanel({ issueId }: TasksPanelProps) {
           </button>
         </div>
       </div>
+
+      <ReadFromLine readFrom={tasksData?.readFrom} />
 
       {/* Graph view */}
       {view === 'graph' && planHasItems && (

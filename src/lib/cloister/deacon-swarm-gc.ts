@@ -13,7 +13,7 @@ import { deleteLocalBranch } from '../git/branch-delete.js';
 import { mergeBranchIntoWorkspace } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
-import { workLostByRemoval } from '../workspaces/removal-guard.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import {
   resolveSlotWorkspaceWorktrees,
   resolveWorkspaceRepoRoots,
@@ -322,7 +322,10 @@ export async function detachAndRemoveSlotWorkspace(
   // PAN-7304: the slot of a project with one repository has no nested checkout, so nothing above looked at its files.
   if (!isPolyrepo) {
     const lost = await (deps.lostWork ?? ((path, id) => workLostByRemoval(path, id, 'judged')))(slotWorkspace, issueId);
-    if (lost) return `preserving unsaved work: ${lost}`;
+    if (lost) {
+      await reportKeptWorkspace(issueId, slotWorkspace, lost);
+      return `preserving unsaved work: ${lost}`;
+    }
   }
 
   // Decide the aggregate root's removal route up front: a registered working

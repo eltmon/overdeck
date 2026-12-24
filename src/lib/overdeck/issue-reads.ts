@@ -18,11 +18,8 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../remote/workspace-metadata.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
-import { readWorkspacePlanSync } from '../xbrief/io.js';
-import { readContinueState } from '../xbrief/continue-state.js';
 import { readPipelineJournal } from '../cloister/pipeline-journal.js';
-import { resolvePlanHome } from '../pan-dir/paths.js';
-import { findPrdAnywhere, readPrdContent } from '../prd-locations.js';
+import { readIssuePlan, readIssuePrd } from './issue-documents.js';
 
 function isGitHubIssue(issueId: string): {
   isGitHub: boolean;
@@ -130,12 +127,14 @@ export function getIssueTasks(id: string) {
       return { isRemoteWorkspace: false, remoteVmName: null };
     });
 
-    const doc = workspacePath ? readWorkspacePlanSync(workspacePath) : null;
-    if (!doc) return jsonResponse({ error: `The xBRIEF for ${id} is missing or unreadable.` }, { status: 404 });
-    const items = workspacePath ? (readContinueState(resolvePlanHome(workspacePath), id)?.items ?? {}) : {};
+    const plan = projectPath ? yield* Effect.promise(() => readIssuePlan(projectPath, id)) : null;
+    if (!plan) return jsonResponse({ error: `The xBRIEF for ${id} is missing or unreadable.` }, { status: 404 });
+    const { doc, items } = plan;
     // PAN-7128: an item closed on a local commit is "not pushed" until a later operator.push-observed
     // entry. The journal is read only when some item carries commit evidence.
-    const lastPushObservedAt = Object.values(items).some((state) => state?.evidence?.kind === 'commit')
+    // A finished issue has no workspace, and its plan arrived with the merge, so nothing waits for a push.
+    const hasWorkspace = existsSync(workspacePath);
+    const lastPushObservedAt = hasWorkspace && Object.values(items).some((state) => state?.evidence?.kind === 'commit')
       ? readPipelineJournal(workspacePath).filter((entry) => entry.type === 'operator.push-observed').at(-1)?.at ?? null
       : null;
     const blockers = new Map<string, string[]>();
@@ -154,7 +153,7 @@ export function getIssueTasks(id: string) {
       const state = items[item.id];
       const claim = state?.claimedBy ? { agentId: state.claimedBy, claimedAt: state.claimedAt } : undefined;
       const evidence = state?.evidence;
-      const notPushed = evidence?.kind === 'commit' && !!state?.doneAt && !(lastPushObservedAt && lastPushObservedAt > state.doneAt);
+      const notPushed = hasWorkspace && evidence?.kind === 'commit' && !!state?.doneAt && !(lastPushObservedAt && lastPushObservedAt > state.doneAt);
       return { ...item, labels, blockedBy: blockers.get(item.id) ?? [], claim, ...(evidence ? { evidence } : {}), ...(notPushed ? { notPushed: true } : {}) };
     });
 
@@ -166,6 +165,7 @@ export function getIssueTasks(id: string) {
       workspacePath,
       count: tasks.length,
       source: 'vbrief',
+      readFrom: plan.readFrom,
       isRemote: isRemoteWorkspace,
     });
   });
@@ -175,24 +175,12 @@ export function getIssuePrd(id: string) {
   return Effect.gen(function* () {
     const resolvedProject = resolveProjectFromIssueSync(id);
     const projectPath = resolvedProject?.projectPath ?? resolveIssueProjectPath(id);
-    const workspacePath = projectPath ? join(projectPath, 'workspaces', `feature-${id.toLowerCase()}`) : '';
-    const location = projectPath ? findPrdAnywhere(projectPath, id, workspacePath) : null;
-    if (!location) {
-      return jsonResponse({ hasPrd: false, error: `No PRD draft for ${id}.` }, { status: 404 });
+    const prd = projectPath ? yield* Effect.promise(() => readIssuePrd(projectPath, id)) : null;
+    if (!prd) {
+      return jsonResponse({ hasPrd: false, error: `No readable PRD draft for ${id}.` }, { status: 404 });
     }
 
-    const content = yield* Effect.promise(() => readPrdContent(location));
-    if (content === null) {
-      return jsonResponse({ hasPrd: false, error: `The PRD draft for ${id} is unreadable.` }, { status: 404 });
-    }
-
-    return jsonResponse({
-      hasPrd: true,
-      content,
-      path: location.path,
-      status: location.status,
-      format: location.format,
-    });
+    return jsonResponse({ hasPrd: true, ...prd });
   });
 }
 

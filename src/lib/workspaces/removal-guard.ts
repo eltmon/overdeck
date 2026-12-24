@@ -24,15 +24,15 @@ const firstLine = (error: unknown): string => (error instanceof Error ? error.me
  * knows about its commits:
  *
  * - `merged`: it has proven that the merge covers the feature branch (the reaper);
- * - `judged`: a strike or slot worktree, whose branch it has judged and which outlives the folder;
+ * - `judged`: a strike or slot worktree, whose branch it has judged, so only a commit on no branch is lost;
  * - `{ projectPath }`: nothing, so a commit must be on origin, or a merge must cover it.
  */
 export async function workLostByRemoval(path: string, issueId: string, commits: 'merged' | 'judged' | { projectPath: string }): Promise<string | null> {
   try {
     const work = commits === 'merged' ? await checkWorkspaceUncommittedWork(path, issueId)
-      : commits === 'judged' ? await checkWorkspaceUncommittedWork(path, issueId, async (_id, dir) => (await gitEnvForFolder(dir)) ?? process.env, { commits: false })
+      : commits === 'judged' ? await checkWorkspaceUncommittedWork(path, issueId, async (_id, dir) => (await gitEnvForFolder(dir)) ?? process.env, { heldBy: 'any-branch' })
         : await checkWorkspaceUncommittedWork(path, issueId, undefined, {
-          pushedOnly: { mergeCovers: async () => await commitsLostByBranchRemoval(issueId, commits.projectPath) === null },
+          heldBy: { mergeCovers: async () => await commitsLostByBranchRemoval(issueId, commits.projectPath) === null },
         });
     return work.clean ? null : work.reason;
   } catch (error) {

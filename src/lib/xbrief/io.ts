@@ -348,7 +348,7 @@ function planHomeForWorkspace(workspacePath: string): string {
  * findPlanSync. Not lifecycle-io's readContinueStateForIssue: lifecycle-io
  * imports this module.
  */
-function continuePlanHomeForWorkspace(workspacePath: string, issueId: string): string {
+export function continuePlanHomeForWorkspace(workspacePath: string, issueId: string): string {
   const own = planHomeForWorkspace(workspacePath);
   if (existsSync(continueStatePath(own, issueId))) return own;
   const main = resolvePlanHome(mainCheckoutFromWorkspace(workspacePath));
@@ -403,7 +403,7 @@ export function readWorkspacePlanSync(workspacePath: string): XBriefDocument | n
  * agent can pick up work or the plan is done. Excludes 'draft' (still being
  * written) and 'cancelled' (abandoned).
  */
-const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
+export const PLANNING_FINISHED_STATUSES: ReadonlySet<string> = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
 
 /**

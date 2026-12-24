@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DerivedIssueState, PullRequestSnapshot } from '@overdeck/contracts';
+import { parsePullRequestRef, type DerivedIssueState, type ParsedPullRequestRef, type PullRequestSnapshot } from '@overdeck/contracts';
 
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import type { GlabMrRow } from '../../../../lib/overdeck/gitlab-mr-listing.js';
@@ -7,6 +7,7 @@ import {
   _resetEpicPullRequestHoldsForTests,
   isOwnSearchResult,
   ownSourcesFor,
+  readConfirmedPullRequest,
   readCountingPullRequests,
   type EpicPullRequestDeps,
   type OwnSource,
@@ -195,6 +196,64 @@ describe('readCountingPullRequests', () => {
     });
 
     expect((await readCountingPullRequests('ABC-12', undefined, deps)).pullRequests).toHaveLength(1);
+  });
+});
+
+describe('readConfirmedPullRequest', () => {
+  const ref = (url: string): ParsedPullRequestRef => parsePullRequestRef(url)!;
+  const nine = ref('https://github.com/acme/web/pull/9');
+  const registered = (forge: 'github' | 'gitlab', repoPath: string) => async () => ({ projectKey: 'web', forge, repository: 'acme/web', repoPath });
+  const depsWith = (over: Partial<EpicPullRequestDeps> = {}) => ({ ...depsFor([]), registeredRepository: vi.fn(async () => null), ...over });
+
+  it('takes the row of its registered repository, on any branch, without a read of its own', async () => {
+    const deps = depsWith({ registeredRepository: registered('github', '/code/web'), readPullRequests: vi.fn(async () => [ghRow(8), ghRow(9, { headRefName: 'try-it' })]) });
+    expect(await readConfirmedPullRequest(nine, snapshot({ title: 'Old' }), deps)).toMatchObject({ number: 9, title: 'PR 9', headRef: 'try-it', checks: 'passing', adopted: false });
+    expect(deps.readPullRequests).toHaveBeenCalledWith('/code/web');
+    expect(deps.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('reads no checks as passing only in a repository that declares ci: none', async () => {
+    const readPullRequests = async () => [ghRow(9, { statusCheckRollup: [] })];
+    const checksWith = async (ciNone: boolean) => (await readConfirmedPullRequest(nine, null, depsWith({
+      readPullRequests, registeredRepository: async () => ({ projectKey: 'web', forge: 'github', repository: 'acme/web', repoPath: '/code/web', ciNone }),
+    }))).checks;
+    expect(await checksWith(true)).toBe('passing');
+    expect(await checksWith(false)).toBe('running');
+  });
+
+  it('reads one that no listing holds once in 60 seconds, and never again once it is merged', async () => {
+    const deps = depsWith();
+    deps.readSnapshot.mockResolvedValueOnce(snapshot({ title: 'Read' })).mockResolvedValueOnce(snapshot({ state: 'merged' }));
+    for (let i = 0; i < 3; i += 1) expect(await readConfirmedPullRequest(nine, null, deps)).toMatchObject({ state: 'open', title: 'Read', checks: 'passing' });
+    expect(deps.readSnapshot).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 3; i += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await readConfirmedPullRequest(nine, snapshot(), deps)).toMatchObject({ state: 'merged', checks: null });
+    }
+    expect(deps.readSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes a stored merge without a read', async () => {
+    const deps = depsWith();
+    const pr = await readConfirmedPullRequest(nine, snapshot({ state: 'merged' }), deps);
+    expect(pr).toMatchObject({ state: 'merged', title: 'Adopted', url: 'https://github.com/acme/web/pull/9' });
+    expect(pr).not.toHaveProperty('stale');
+    expect(deps.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored state as stale when it cannot be read, never with passing checks', async () => {
+    expect(await readConfirmedPullRequest(nine, snapshot(), depsWith()))
+      .toMatchObject({ state: 'open', title: 'Adopted', stale: true, checks: 'unknown', review: 'unknown', mergeable: null });
+    expect(await readConfirmedPullRequest(ref('https://github.com/acme/web/pull/10'), null, depsWith())).toMatchObject({ state: 'unknown', title: null });
+  });
+
+  it('reads a merge request only from its registered listing', async () => {
+    const seven = ref('https://gitlab.test/acme/team/api/-/merge_requests/7');
+    const listed = depsWith({ registeredRepository: registered('gitlab', '/code/api'), readMergeRequests: vi.fn(async () => [glRow(7)]) });
+    expect(await readConfirmedPullRequest(seven, null, listed)).toMatchObject({ number: 7, state: 'open', checks: 'unknown' });
+    const gone = depsWith({ registeredRepository: registered('gitlab', '/code/api') });
+    expect(await readConfirmedPullRequest(seven, snapshot({ checks: 'pending' }), gone)).toMatchObject({ state: 'open', stale: true, checks: 'unknown' });
+    expect(gone.readSnapshot).not.toHaveBeenCalled();
   });
 });
 
