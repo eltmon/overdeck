@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-24T12:45:50.000Z · model: claude-opus-5-6 · open: 801_
+_Last sequenced: 2026-12-24T13:12:45.000Z · model: claude-opus-5-6 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -35,51 +35,51 @@ _Last sequenced: 2026-12-24T12:45:50.000Z · model: claude-opus-5-6 · open: 801
 | 28 | PAN-7176 | L | high | ok |  |  | conversation-runtime (0.40), costs (0.50) | Idle dashboard used 30% of a core and read 20 MB/s; target under 5% and 1 MB/s. Fixes are on main, more on its branch; then measure. |
 | 29 | PAN-7177 | L | high | ok |  |  | composer-chat (0.40), conversation-list (0.70) | An idle tab still makes 93 requests a minute (was 235; target 10). Pushed status checks are on main; #7292 shrinks the list download. |
 | 30 | PAN-7276 | S | high | ok |  |  | conversation-runtime (0.60) | The rewind snapshot rehashes every file before each message: 1.36 s and a core. Copying the worktree's index takes 0.05 s. |
-| 31 | PAN-7275 | M | high | ok |  |  | composer-chat (0.80), terminal-delivery (0.40) | Nearly every message is also sent as a POST after 3 s and shows 'Sending…' for 5 s; the server should confirm receipt at once. |
-| 32 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 33 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
-| 34 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 35 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 36 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 37 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 38 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 39 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 40 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 41 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 42 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 43 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 44 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 45 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 46 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 47 | PAN-7298 | M | high | ok |  |  | review-pipeline (0.90) | When the review loop counts as not converging, the author never gets the verdict and work stops. Starts after #7297; #7291 is on main. |
-| 48 | PAN-7309 | M | high | ok |  | PAN-7298 | github-api (0.50), review-pipeline (0.80) | A reviewer can still read strangers' comments through gh, and its verdict merges code. Filter in the gh shim; reuses #7306's filter. |
-| 49 | PAN-7265 | M | high | ok |  |  | merge-door (0.40), post-merge-closeout (0.90) | A merged PR that closes a second issue leaves it open when our app merges; Overdeck must close it. Can use PAN-7259's hold check. |
-| 50 | PAN-7251 | M | high | ok |  |  | project-home (0.50) | After a restart, resource-allocated answers [] for over 4 minutes, so pages say nothing is running. Mark 'not ready' and speed the scan. |
-| 51 | PAN-7280 | S | medium | ok |  |  | backlog-sequencer (0.60), project-home (0.80) | Home and Backlog list 10 idle planned issues under 'Building' with a live dot; hide them or give them a 'Planned' group. |
-| 52 | PAN-7283 | M | medium | ok |  |  | needs-you (0.90), project-home (0.50), top-bar (0.60) | Top bar says 0 need you while Activity lists 2; build one server list for every page. PAN-7274 and PAN-7255 are on main: unblocked. |
-| 53 | PAN-7299 | S | high | ok |  |  | verification-gates (0.50) | Admission test hangs when another waiter becomes the judge (18 of 150 local runs); it turned main red. Count polls, not memory reads. |
-| 54 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 55 | PAN-7302 | S | high | ok |  |  |  | Test files in one Vitest slot share an OVERDECK_HOME, so one file's GitHub pause fails the next. Give every test file its own home. |
-| 56 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 57 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
-| 58 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 59 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 60 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 61 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 62 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 63 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 64 | PAN-7229 | XS | medium | ok |  |  | agent-liveness (0.50) | agents-spawn-supervisor test imports agents.js inside its 5 s limit and timed out on an unrelated PR; import it in beforeAll. |
-| 65 | PAN-7313 | XS | medium | ok |  |  |  | Quarantined fork-recovery test fails on every run since #7278; expect the new branch note and take the file out of quarantine. |
-| 66 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 67 | PAN-7315 | S | medium | ok |  |  |  | Quarantined conversation-supervisor UAT failed in 43 of 43 lane runs; update it to four newer rules and move it to the gating browser job. |
-| 68 | PAN-7212 | M | medium | ok |  |  | top-bar (0.50) | The 'Live updates are delayed' banner moves the page 35 px on every restart, so clicks miss; it also failed two browser tests in CI. |
-| 69 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 70 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 71 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 72 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
-| 73 | PAN-7188 | M | medium | ok |  |  | remote-fly (0.70) | listActiveRemoteAgentStates scans ~8,000 agent folders synchronously, up to 109 ms per call; share one bounded read across callers. |
-| 74 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
-| 75 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab downloads 12.7 MB a minute uncompressed, costly on phones and linked machines; measure first, then send less or answer 304. |
+| 31 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 32 | PAN-4551 | L | high | ok |  |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
+| 33 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 34 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 35 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 36 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 37 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 38 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 39 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 40 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 41 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 42 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 43 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 44 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 45 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 46 | PAN-7298 | M | high | ok |  |  | review-pipeline (0.90) | When the review loop counts as not converging, the author never gets the verdict and work stops. Starts after #7297; #7291 is on main. |
+| 47 | PAN-7309 | M | high | ok |  | PAN-7298 | github-api (0.50), review-pipeline (0.80) | A reviewer can still read strangers' comments through gh, and its verdict merges code. Filter in the gh shim; reuses #7306's filter. |
+| 48 | PAN-7265 | M | high | ok |  |  | merge-door (0.40), post-merge-closeout (0.90) | A merged PR that closes a second issue leaves it open when our app merges; Overdeck must close it. Can use PAN-7259's hold check. |
+| 49 | PAN-7251 | M | high | ok |  |  | project-home (0.50) | After a restart, resource-allocated answers [] for over 4 minutes, so pages say nothing is running. Mark 'not ready' and speed the scan. |
+| 50 | PAN-7324 | L | high | ok |  |  | backlog-sequencer (0.40), ticket-workspace-page (0.80), xbrief-viewer (0.60) | Finished issues show no PRD, 0/0 tasks and no builder conversation; local main also drifted 264 commits behind without a warning. |
+| 51 | PAN-7283 | M | medium | ok |  |  | needs-you (0.90), project-home (0.50), top-bar (0.60) | Top bar says 0 need you while Activity lists 2; build one server list for every page. PAN-7274 and PAN-7255 are on main: unblocked. |
+| 52 | PAN-7299 | S | high | ok |  |  | verification-gates (0.50) | Admission test hangs when another waiter becomes the judge (18 of 150 local runs); it turned main red. Count polls, not memory reads. |
+| 53 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 54 | PAN-7302 | S | high | ok |  |  |  | Test files in one Vitest slot share an OVERDECK_HOME, so one file's GitHub pause fails the next. Give every test file its own home. |
+| 55 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
+| 56 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
+| 57 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 58 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 59 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 60 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 61 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 62 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 63 | PAN-7229 | XS | medium | ok |  |  | agent-liveness (0.50) | agents-spawn-supervisor test imports agents.js inside its 5 s limit and timed out on an unrelated PR; import it in beforeAll. |
+| 64 | PAN-7313 | XS | medium | ok |  |  |  | Quarantined fork-recovery test fails on every run since #7278; expect the new branch note and take the file out of quarantine. |
+| 65 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 66 | PAN-7315 | S | medium | ok |  |  |  | Quarantined conversation-supervisor UAT failed in 43 of 43 lane runs; update it to four newer rules and move it to the gating browser job. |
+| 67 | PAN-7212 | M | medium | ok |  |  | top-bar (0.50) | The 'Live updates are delayed' banner moves the page 35 px on every restart, so clicks miss; it also failed two browser tests in CI. |
+| 68 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 69 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 70 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 71 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
+| 72 | PAN-7188 | M | medium | ok |  |  | remote-fly (0.70) | listActiveRemoteAgentStates scans ~8,000 agent folders synchronously, up to 109 ms per call; share one bounded read across callers. |
+| 73 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
+| 74 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab downloads 12.7 MB a minute uncompressed, costly on phones and linked machines; measure first, then send less or answer 304. |
+| 75 | PAN-7320 | M | medium | ok |  |  | conversation-list (0.70), costs (0.70), ticket-workspace-page (0.40) | Agent rows never show their cost and the Costs tab says 0 sessions: the per-issue cost answer has no sessions. Overlaps PAN-7177. |
 | 76 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 77 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 78 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
@@ -113,7 +113,7 @@ _Last sequenced: 2026-12-24T12:45:50.000Z · model: claude-opus-5-6 · open: 801
 | 106 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
 | 107 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
 | 108 | PAN-7304 | S | high | ok |  |  | post-merge-closeout (0.70) | Cleanup can read an unrelated closed GitHub issue as a Linear or Rally ticket's state and remove an open ticket's workspace. Needs #7297. |
-| 109 | PAN-7311 | S | high | ok |  | PAN-7304 | agent-liveness (0.50), post-merge-closeout (0.80) | The closed-issue reaper stops agents and containers on old local state. Ask the tracker first; reuses #7307's check, so after PAN-7304. |
+| 109 | PAN-7311 | S | high | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.80) | The closed-issue reaper stops agents and containers on old local state. Ask the tracker first; reuses #7307's check, so after PAN-7304. |
 | 110 | PAN-7308 | M | medium | ok |  |  | post-merge-closeout (0.80), resources-page (0.50), workspace-docker (0.80) | Workspace clean-up deletes database volumes without a check. Keep them 7 days after close-out, name them, and show them on the disk page. |
 | 111 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
 | 112 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
@@ -490,322 +490,324 @@ _Last sequenced: 2026-12-24T12:45:50.000Z · model: claude-opus-5-6 · open: 801
 | 483 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 484 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
 | 485 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
-| 486 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
-| 487 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
-| 488 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
-| 489 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 490 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 491 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 492 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 493 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 494 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 495 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 496 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 497 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 498 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 499 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 500 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 501 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 502 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 503 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 504 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 505 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 506 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 507 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 508 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 509 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 510 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
-| 511 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 512 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
-| 513 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 514 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 515 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 516 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 517 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 518 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 519 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 520 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 521 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 522 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 523 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 524 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 525 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 526 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 527 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 528 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 529 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 530 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 531 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 532 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 533 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 534 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 535 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 536 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 537 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 538 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 539 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 540 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 541 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 542 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 543 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 544 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 545 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 546 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 547 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 548 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 549 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 550 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 551 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 552 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 553 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 554 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 555 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 556 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 557 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 558 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 559 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 560 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 561 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 562 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 563 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 564 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 565 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 566 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 567 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 568 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 569 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 570 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 571 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 572 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 573 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 574 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 575 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 576 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 577 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 578 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 579 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 580 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 581 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 582 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 583 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 584 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 585 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 586 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 587 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 588 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 589 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 590 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 591 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 592 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 593 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 594 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 595 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 596 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 597 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 598 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 599 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 600 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 601 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 602 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 603 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 604 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 605 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 606 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 607 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 608 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 609 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 610 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 611 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 612 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 613 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 614 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 615 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 616 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
-| 617 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 618 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 619 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 620 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 621 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 622 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 623 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 624 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 625 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 626 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 627 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 628 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 629 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 630 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 631 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 632 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 633 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 634 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 635 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 636 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 637 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 638 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 639 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 640 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 641 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 642 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
-| 643 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 644 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 645 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 646 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 647 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 648 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 649 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 650 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 651 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 652 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 653 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 654 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 655 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 656 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 657 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 658 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 659 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 660 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 661 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 662 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 663 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 664 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 665 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 666 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 667 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 668 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 669 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 670 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 671 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 672 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 673 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 674 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 675 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 676 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 677 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 678 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 679 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 680 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 681 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 682 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 683 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 684 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 685 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 686 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 687 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 688 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 689 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 690 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 691 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 692 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 693 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 694 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 695 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 696 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 697 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 698 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 699 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 700 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 701 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 702 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 703 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 704 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 705 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 706 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 707 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 708 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 709 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 710 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 711 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 712 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 713 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 714 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
-| 715 | PAN-7171 | XS | low | needs-refinement |  |  | post-merge-closeout (0.80) | 1 Minor CodeRabbit finding on merged PAN-7108 PR #7142; main already reads the close-out entry back, with a test. Verify, then close. |
-| 716 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 717 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 718 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 719 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 720 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 721 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 722 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 723 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 724 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 725 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 726 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 727 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 728 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 729 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 730 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 731 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 732 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 733 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 734 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 735 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 736 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 737 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 738 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 739 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 740 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 741 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 742 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 743 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 744 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 745 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 746 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 747 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 748 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 749 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 750 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 751 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 752 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 753 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 754 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
-| 755 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
-| 756 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
-| 757 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
-| 758 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
-| 759 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 760 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 761 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 762 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 763 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 764 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
-| 765 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
-| 766 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
-| 767 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
-| 768 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
-| 769 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 770 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
-| 771 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
-| 772 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 773 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 774 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 775 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 776 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 777 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
-| 778 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
-| 779 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 780 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
-| 781 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
-| 782 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
-| 783 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
-| 784 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 785 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
-| 786 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 787 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 788 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
-| 789 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
-| 790 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 791 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 792 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 793 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 794 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 795 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 796 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
-| 797 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 798 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 799 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 800 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 801 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 486 | PAN-7318 | S | medium | ok |  | PAN-7283 | needs-you (0.80) | Two small Needs-you faults: a loading row stays on the phone for a held session; an old list survives a short break. After PAN-7283. |
+| 487 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
+| 488 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
+| 489 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
+| 490 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 491 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 492 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 493 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 494 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 495 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 496 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 497 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 498 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 499 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 500 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 501 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 502 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 503 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 504 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 505 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 506 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 507 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 508 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 509 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 510 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 511 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
+| 512 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 513 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
+| 514 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 515 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 516 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 517 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 518 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 519 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 520 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 521 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 522 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 523 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 524 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 525 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 526 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 527 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 528 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 529 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 530 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 531 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 532 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 533 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 534 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 535 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 536 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 537 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 538 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 539 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 540 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 541 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 542 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 543 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 544 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 545 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 546 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 547 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 548 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 549 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 550 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 551 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 552 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 553 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 554 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 555 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 556 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 557 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 558 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 559 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 560 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 561 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 562 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 563 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 564 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 565 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 566 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 567 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 568 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 569 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 570 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 571 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 572 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 573 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 574 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 575 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 576 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 577 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 578 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 579 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 580 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 581 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 582 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 583 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 584 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 585 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 586 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 587 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 588 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 589 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 590 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 591 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 592 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 593 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 594 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 595 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 596 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 597 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 598 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 599 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 600 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 601 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 602 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 603 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 604 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 605 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 606 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 607 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 608 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 609 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 610 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 611 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 612 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 613 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 614 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 615 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 616 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 617 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
+| 618 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 619 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 620 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 621 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 622 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 623 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 624 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 625 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 626 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 627 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 628 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 629 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 630 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 631 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 632 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 633 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 634 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 635 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 636 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 637 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 638 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 639 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 640 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 641 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 642 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 643 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
+| 644 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 645 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 646 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 647 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 648 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 649 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 650 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 651 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 652 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
+| 653 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 654 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 655 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 656 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 657 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 658 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 659 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 660 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 661 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 662 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 663 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 664 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 665 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 666 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 667 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 668 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 669 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 670 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 671 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 672 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 673 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 674 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 675 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 676 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 677 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 678 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 679 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 680 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 681 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 682 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 683 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 684 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 685 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 686 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 687 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 688 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 689 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 690 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 691 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 692 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 693 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 694 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 695 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 696 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 697 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 698 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 699 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 700 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 701 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 702 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 703 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 704 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 705 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 706 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 707 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 708 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 709 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 710 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 711 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 712 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 713 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 714 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 715 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 716 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
+| 717 | PAN-7171 | XS | low | needs-refinement |  |  | post-merge-closeout (0.80) | 1 Minor CodeRabbit finding on merged PAN-7108 PR #7142; main already reads the close-out entry back, with a test. Verify, then close. |
+| 718 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 719 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 720 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 721 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 722 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 723 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 724 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 725 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 726 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 727 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 728 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 729 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 730 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 731 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 732 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 733 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 734 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 735 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 736 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 737 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 738 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 739 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 740 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 741 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 742 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 743 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 744 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 745 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 746 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 747 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 748 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 749 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 750 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 751 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 752 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 753 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 754 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 755 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 756 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
+| 757 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
+| 758 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
+| 759 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
+| 760 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
+| 761 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 762 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 763 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 764 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 765 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 766 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
+| 767 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
+| 768 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
+| 769 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
+| 770 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
+| 771 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 772 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
+| 773 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
+| 774 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 775 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 776 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 777 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 778 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 779 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
+| 780 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
+| 781 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 782 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
+| 783 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
+| 784 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
+| 785 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
+| 786 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 787 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
+| 788 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 789 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 790 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
+| 791 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 792 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 793 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 794 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 795 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 796 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 797 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 798 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
+| 799 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 800 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 801 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 802 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 803 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
 
@@ -929,185 +931,185 @@ Back in the open backlog, so it returns to its earlier place beside PAN-7176, th
 
 New, placed at the end of the dashboard performance tier. Every conversation message waits for this snapshot, and the issue measured 1.36 s against 0.03 to 0.05 s when the snapshot starts from a copy of the worktree's own index. checkpoint-manager.ts on main still fills an empty index with read-tree HEAD, so the cause stands. The fix is small, and the body lists the index states that a test must compare.
 
-### PAN-7275 (rank 31)
-
-New, placed directly after PAN-7276 because both concern the wait on every conversation message. The server answers only after the terminal confirms the message, which takes longer than the 3 s limit, so the fallback POST runs nearly every time and holds one of the browser's six connections. PAN-7276 shortens that wait but does not remove the fault, so neither blocks the other. The message is still delivered only once, so this is a delay and not a loss.
-
-### PAN-7102 (rank 32)
+### PAN-7102 (rank 31)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-4551 (rank 33)
+### PAN-4551 (rank 32)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
 
-### PAN-6556 (rank 34)
+### PAN-6556 (rank 33)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 35)
+### PAN-5970 (rank 34)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 36)
+### PAN-6088 (rank 35)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 37)
+### PAN-6210 (rank 36)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 38)
+### PAN-6504 (rank 37)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 39)
+### PAN-6016 (rank 38)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 40)
+### PAN-6332 (rank 39)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 41)
+### PAN-6334 (rank 40)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-6494 (rank 42)
+### PAN-6494 (rank 41)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 43)
+### PAN-6539 (rank 42)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 44)
+### PAN-6499 (rank 43)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-6502 (rank 45)
+### PAN-6502 (rank 44)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 46)
+### PAN-4675 (rank 45)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-7298 (rank 47)
+### PAN-7298 (rank 46)
 
 Rank held directly after PAN-7222, which delivers verdicts to the author's conversation in the branch that this case skips. A pull request with changes requested stands still without a word to its author, and different blockers in new code also count as a stall. The body asks to start after #7291 and #7297. #7291 (PAN-7272) has merged, so only #7297 (PAN-7293) holds it now.
 
-### PAN-7309 (rank 48)
+### PAN-7309 (rank 47)
 
 New security hardening, placed directly after PAN-7298. Text from strangers on a public repository can steer an agent whose verdict merges code, and today only the role text tells the reviewer not to read it. It uses the filter of #7306 (PAN-7298), which is not on main yet, so it starts after that.
 
-### PAN-7265 (rank 49)
+### PAN-7265 (rank 48)
 
 Rank held with PAN-4675 and PAN-7222, the other faults around a merge that nobody is told about. PAN-6111 and PAN-6112 stayed open until someone closed them by hand, so finished work kept its place in the backlog. The recommended option reuses readCloseOutHolds, which is now on main with PAN-7259, so nothing holds this issue back.
 
-### PAN-7251 (rank 50)
+### PAN-7251 (rank 49)
 
 New substrate defect, placed after PAN-7173 with the other problems around a dashboard restart. The false zero appears after every restart and misleads the operator about running work, but no work is lost and it ends by itself, so it ranks below the performance tier. The issue says #7250 repairs the Backlog page; Project Home has the same gap. The body asks for a list of all readers and for other routes with the same fault.
 
-### PAN-7280 (rank 51)
+### PAN-7324 (rank 50)
 
-New bug, placed after PAN-7274 with the other pages that report work wrongly. All ten issues shown as building had only a spec file, with no agent, while the agents that did work were on other issues. The cause is named in homeLaneFor. The body offers two answers, and either is a small change. PAN-6072 looks similar but has a different cause.
+New bug reported by the operator and reproduced on the live server, placed after PAN-7251 with the other pages that report work wrongly. No work is lost, but the issue page says no agent ran when a conversation did the work. The cause of the missing PRD is named: the reader never looks at origin/main. The drift of the local main is related to PAN-4166 at a higher importance; this issue adds the warning and the repair. The page part and the drift part could be split at planning.
 
-### PAN-7283 (rank 52)
+### PAN-7283 (rank 51)
 
 Rank held. Reviews that reached nobody and failed starts show only on the Activity page, so an operator who trusts the top bar misses them, but no work is lost. The body asks to start after #7266 and #7282, and both are now on main, so nothing holds it back. The design is decided and the test is named.
 
-### PAN-7299 (rank 53)
+### PAN-7299 (rank 52)
 
 New flaky-test bug, already in the pipeline, placed directly before PAN-4705 because both sit in quality-gate-admission.test.ts. It turned main red on cd1c348b, and a red main holds every merge. The cause is proven and the repair is in the test only, so it is small and safe.
 
-### PAN-4705 (rank 54)
+### PAN-4705 (rank 53)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-7302 (rank 55)
+### PAN-7302 (rank 54)
 
 New flaky-test bug, already in the pipeline, placed with the other CI flakes after PAN-4705. It is the third leak through the shared home, after PAN-4881 and PAN-5824, and one home per test file ends the whole class instead of adding one more delete to the setup. The failure is reproduced by file order.
 
-### PAN-6205 (rank 56)
+### PAN-6205 (rank 55)
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-7211 (rank 57)
+### PAN-7211 (rank 56)
 
 New this pass, placed beside PAN-6205, the other defect that makes recorded cost wrong. On one machine 16.8% of output landed in the wrong minute and one row was 9.5 hours late. The cause is traced to one line and the fix is small, but the stream cursor must change with it. PAN-7178 has merged and changed when the hook records costs, but main still stamps rows with the current time, so build on that version. PAN-4544 covers the same route.
 
-### PAN-6093 (rank 58)
+### PAN-6093 (rank 57)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 59)
+### PAN-6117 (rank 58)
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-6301 (rank 60)
+### PAN-6301 (rank 59)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 61)
+### PAN-6302 (rank 60)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-6586 (rank 62)
+### PAN-6586 (rank 61)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 63)
+### PAN-6561 (rank 62)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
 
-### PAN-7229 (rank 64)
+### PAN-7229 (rank 63)
 
 New this pass, placed after PAN-6561, the other very small fix for a flaky test that fails unrelated pull requests. The cause and the change are both named in the issue, and it asks for the same pattern to be found in other files that import agents.js.
 
-### PAN-7313 (rank 65)
+### PAN-7313 (rank 64)
 
 New and already in review, placed after PAN-7229 with the other small test repairs. The product is right and the test is outdated. The quarantine hid the failure, so handoff recovery has no gating coverage until the file is repaired and leaves the list.
 
-### PAN-6587 (rank 66)
+### PAN-6587 (rank 65)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
 
-### PAN-7315 (rank 67)
+### PAN-7315 (rank 66)
 
 New, placed after the flake fixes because it blocks no pull request today. It is the only test that sends a message through the real conversation routes into a terminal in scroll mode, so message delivery has a gap in coverage. The causes and the repair are named in the issue.
 
-### PAN-7212 (rank 68)
+### PAN-7212 (rank 67)
 
 New this pass, placed at the end of the CI flake group because the page shift made two browser tests fail at random and blocked two deploys on 2026-12-23. Users meet it on every dashboard restart. The expected result and the test are specific; the placement of the banner is a small design choice the issue leaves to the style guide.
 
-### PAN-4555 (rank 69)
+### PAN-4555 (rank 68)
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
-### PAN-4572 (rank 70)
+### PAN-4572 (rank 69)
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
-### PAN-5180 (rank 71)
+### PAN-5180 (rank 70)
 
 Moved up from 465: PAN-7177, the browser part of the performance sweep the operator asked for on 2026-12-23, names this issue as part of its area. It sits beside PAN-4572, the other known browser-side performance follow-up.
 
-### PAN-7187 (rank 72)
+### PAN-7187 (rank 71)
 
 New follow-up from PAN-7176. The one query known to be wrong is already fixed on main by #7184, so this guards against the next one; it leads the three small dashboard performance follow-ups because a bad plan can block the main thread for seconds.
 
-### PAN-7188 (rank 73)
+### PAN-7188 (rank 72)
 
 New follow-up from PAN-7176, one of the exceptions to its 50 ms limit. It affects every dashboard, but each call is far shorter than the stalls in the top performance tier, and making it asynchronous touches all callers including the spend cap.
 
-### PAN-7189 (rank 74)
+### PAN-7189 (rank 73)
 
 New follow-up from PAN-7176. It costs about 1% of the main thread on a quiet server, so it ranks last of the three server-side follow-ups. PAN-5970 covers the work after this read, so neither has to wait for the other.
 
-### PAN-7186 (rank 75)
+### PAN-7186 (rank 74)
 
 New follow-up from PAN-7177. The cost falls only on phones and linked machines, and nobody has measured either yet, so it ranks behind the dashboard server follow-ups. The issue gives the order of the possible fixes and a clear target.
+
+### PAN-7320 (rank 75)
+
+New bug, placed after the dashboard performance follow-ups. The feature has been silent on every issue checked (28 with cost, none with a session), but the totals are right and no work is affected. The cause is named. The fix must not bring the per-issue polls back, and PAN-7177 is changing the same cost reads in the open pull request #7322, so they share a zone.
 
 ### PAN-6340 (rank 76)
 
@@ -1136,10 +1138,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-24T12:45:50.000Z",
+  "generatedAt": "2026-12-24T13:12:45.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 803,
   "zones": [
     {
       "id": "acp-harness",
@@ -2350,33 +2352,8 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
-      "issue": "PAN-7275",
-      "rank": 31,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "composer-chat",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        },
-        {
-          "zone": "terminal-delivery",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        }
-      ],
-      "why": "Nearly every message is also sent as a POST after 3 s and shows 'Sending…' for 5 s; the server should confirm receipt at once.",
-      "rationale": "New, placed directly after PAN-7276 because both concern the wait on every conversation message. The server answers only after the terminal confirms the message, which takes longer than the 3 s limit, so the fallback POST runs nearly every time and holds one of the browser's six connections. PAN-7276 shortens that wait but does not remove the fault, so neither blocks the other. The message is still delivered only once, so this is a delay and not a loss.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7102",
-      "rank": 32,
+      "rank": 31,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2401,7 +2378,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4551",
-      "rank": 33,
+      "rank": 32,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2415,7 +2392,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6556",
-      "rank": 34,
+      "rank": 33,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2440,7 +2417,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5970",
-      "rank": 35,
+      "rank": 34,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2460,7 +2437,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6088",
-      "rank": 36,
+      "rank": 35,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2490,7 +2467,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6210",
-      "rank": 37,
+      "rank": 36,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2510,7 +2487,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6504",
-      "rank": 38,
+      "rank": 37,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -2530,7 +2507,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6016",
-      "rank": 39,
+      "rank": 38,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2555,7 +2532,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6332",
-      "rank": 40,
+      "rank": 39,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2575,7 +2552,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6334",
-      "rank": 41,
+      "rank": 40,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2595,7 +2572,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6494",
-      "rank": 42,
+      "rank": 41,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2615,7 +2592,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6539",
-      "rank": 43,
+      "rank": 42,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2629,7 +2606,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6499",
-      "rank": 44,
+      "rank": 43,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2659,7 +2636,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6502",
-      "rank": 45,
+      "rank": 44,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2673,7 +2650,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4675",
-      "rank": 46,
+      "rank": 45,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2703,7 +2680,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7298",
-      "rank": 47,
+      "rank": 46,
       "size": "M",
       "importance": "high",
       "score": 75,
@@ -2723,7 +2700,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7309",
-      "rank": 48,
+      "rank": 47,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2750,7 +2727,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7265",
-      "rank": 49,
+      "rank": 48,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2775,7 +2752,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7251",
-      "rank": 50,
+      "rank": 49,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2794,33 +2771,38 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
-      "issue": "PAN-7280",
-      "rank": 51,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
+      "issue": "PAN-7324",
+      "rank": 50,
+      "size": "L",
+      "importance": "high",
+      "score": 68,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
           "zone": "backlog-sequencer",
           "source": "ai-inferred",
-          "confidence": 0.6
+          "confidence": 0.4
         },
         {
-          "zone": "project-home",
+          "zone": "ticket-workspace-page",
           "source": "ai-inferred",
           "confidence": 0.8
+        },
+        {
+          "zone": "xbrief-viewer",
+          "source": "ai-inferred",
+          "confidence": 0.6
         }
       ],
-      "why": "Home and Backlog list 10 idle planned issues under 'Building' with a live dot; hide them or give them a 'Planned' group.",
-      "rationale": "New bug, placed after PAN-7274 with the other pages that report work wrongly. All ten issues shown as building had only a spec file, with no agent, while the agents that did work were on other issues. The cause is named in homeLaneFor. The body offers two answers, and either is a small change. PAN-6072 looks similar but has a different cause.",
+      "why": "Finished issues show no PRD, 0/0 tasks and no builder conversation; local main also drifted 264 commits behind without a warning.",
+      "rationale": "New bug reported by the operator and reproduced on the live server, placed after PAN-7251 with the other pages that report work wrongly. No work is lost, but the issue page says no agent ran when a conversation did the work. The cause of the missing PRD is named: the reader never looks at origin/main. The drift of the local main is related to PAN-4166 at a higher importance; this issue adds the warning and the repair. The page part and the drift part could be split at planning.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-7283",
-      "rank": 52,
+      "rank": 51,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -2850,7 +2832,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7299",
-      "rank": 53,
+      "rank": 52,
       "size": "S",
       "importance": "high",
       "score": 77,
@@ -2870,7 +2852,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4705",
-      "rank": 54,
+      "rank": 53,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2890,7 +2872,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7302",
-      "rank": 55,
+      "rank": 54,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -2904,7 +2886,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6205",
-      "rank": 56,
+      "rank": 55,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2934,7 +2916,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7211",
-      "rank": 57,
+      "rank": 56,
       "size": "S",
       "importance": "medium",
       "score": 66,
@@ -2959,7 +2941,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6093",
-      "rank": 58,
+      "rank": 57,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2984,7 +2966,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6117",
-      "rank": 59,
+      "rank": 58,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3004,7 +2986,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6301",
-      "rank": 60,
+      "rank": 59,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3024,7 +3006,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6302",
-      "rank": 61,
+      "rank": 60,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3049,7 +3031,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6586",
-      "rank": 62,
+      "rank": 61,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3063,7 +3045,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6561",
-      "rank": 63,
+      "rank": 62,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3088,7 +3070,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7229",
-      "rank": 64,
+      "rank": 63,
       "size": "XS",
       "importance": "medium",
       "score": 60,
@@ -3108,7 +3090,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7313",
-      "rank": 65,
+      "rank": 64,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -3122,7 +3104,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6587",
-      "rank": 66,
+      "rank": 65,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3136,7 +3118,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7315",
-      "rank": 67,
+      "rank": 66,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -3150,7 +3132,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7212",
-      "rank": 68,
+      "rank": 67,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3170,7 +3152,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4555",
-      "rank": 69,
+      "rank": 68,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3190,7 +3172,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4572",
-      "rank": 70,
+      "rank": 69,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3204,7 +3186,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5180",
-      "rank": 71,
+      "rank": 70,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3218,7 +3200,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7187",
-      "rank": 72,
+      "rank": 71,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3238,7 +3220,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7188",
-      "rank": 73,
+      "rank": 72,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -3258,7 +3240,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7189",
-      "rank": 74,
+      "rank": 73,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -3278,7 +3260,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7186",
-      "rank": 75,
+      "rank": 74,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3298,6 +3280,36 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       ],
       "why": "One idle tab downloads 12.7 MB a minute uncompressed, costly on phones and linked machines; measure first, then send less or answer 304.",
       "rationale": "New follow-up from PAN-7177. The cost falls only on phones and linked machines, and nobody has measured either yet, so it ranks behind the dashboard server follow-ups. The issue gives the order of the possible fixes and a clear target.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7320",
+      "rank": 75,
+      "size": "M",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "conversation-list",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "ticket-workspace-page",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "Agent rows never show their cost and the Costs tab says 0 sessions: the per-issue cost answer has no sessions. Overlaps PAN-7177.",
+      "rationale": "New bug, placed after the dashboard performance follow-ups. The feature has been silent on every issue checked (28 with cost, none with a session), but the totals are right and no work is affected. The cause is named. The fix must not bring the per-issue polls back, and PAN-7177 is changing the same cost reads in the open pull request #7322, so they share a zone.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4057,9 +4069,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "high",
       "score": 69,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-7304"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "agent-liveness",
@@ -4103,7 +4113,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
         }
       ],
       "why": "Workspace clean-up deletes database volumes without a check. Keep them 7 days after close-out, name them, and show them on the disk page.",
-      "rationale": "New data-loss follow-up, placed directly after PAN-7304 with the clean-up faults. It cannot be undone when it happens, but these are databases of finished workspaces and no loss is reported, so it scores below its neighbours. The rules and tests are named. It shares the teardown code with the open pull request #7307, which its zone covers.",
+      "rationale": "Rank held after PAN-7304 and PAN-7311 with the clean-up faults. It cannot be undone when it happens, but these are databases of finished workspaces and no loss is reported, so it scores below its neighbours. The rules and tests are named. The teardown change it builds on, #7307, is now on main.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11773,8 +11783,30 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
-      "issue": "PAN-7260",
+      "issue": "PAN-7318",
       "rank": 486,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7283"
+      ],
+      "zones": [
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Two small Needs-you faults: a loading row stays on the phone for a held session; an old list survives a short break. After PAN-7283.",
+      "rationale": "New follow-up from the approving review of #7305, placed just above the other minor review follow-ups. Neither fault blocks anything and the second clears within 60 s. The phone fault is in code that exists only in the open pull request #7305 of PAN-7283, so it waits for that; the other part is in code already on main.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7260",
+      "rank": 487,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -11799,7 +11831,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7237",
-      "rank": 487,
+      "rank": 488,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11813,7 +11845,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7147",
-      "rank": 488,
+      "rank": 489,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -11833,7 +11865,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6323",
-      "rank": 489,
+      "rank": 490,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11847,7 +11879,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5565",
-      "rank": 490,
+      "rank": 491,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -11860,7 +11892,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5903",
-      "rank": 491,
+      "rank": 492,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -11880,7 +11912,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5560",
-      "rank": 492,
+      "rank": 493,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11894,7 +11926,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2976",
-      "rank": 493,
+      "rank": 494,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -11913,7 +11945,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1444",
-      "rank": 494,
+      "rank": 495,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11932,7 +11964,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5981",
-      "rank": 495,
+      "rank": 496,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11962,7 +11994,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2469",
-      "rank": 496,
+      "rank": 497,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11992,7 +12024,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5905",
-      "rank": 497,
+      "rank": 498,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -12017,7 +12049,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1433",
-      "rank": 498,
+      "rank": 499,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12030,7 +12062,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5906",
-      "rank": 499,
+      "rank": 500,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -12053,7 +12085,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1416",
-      "rank": 500,
+      "rank": 501,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12066,7 +12098,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5904",
-      "rank": 501,
+      "rank": 502,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12086,7 +12118,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5946",
-      "rank": 502,
+      "rank": 503,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12100,7 +12132,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5582",
-      "rank": 503,
+      "rank": 504,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12120,7 +12152,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4151",
-      "rank": 504,
+      "rank": 505,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -12145,7 +12177,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1330",
-      "rank": 505,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12169,7 +12201,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1173",
-      "rank": 506,
+      "rank": 507,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12182,7 +12214,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3354",
-      "rank": 507,
+      "rank": 508,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -12201,7 +12233,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3178",
-      "rank": 508,
+      "rank": 509,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -12215,7 +12247,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5571",
-      "rank": 509,
+      "rank": 510,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12245,7 +12277,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7167",
-      "rank": 510,
+      "rank": 511,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12270,7 +12302,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3017",
-      "rank": 511,
+      "rank": 512,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12289,7 +12321,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5174",
-      "rank": 512,
+      "rank": 513,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -12308,7 +12340,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3873",
-      "rank": 513,
+      "rank": 514,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -12328,7 +12360,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5346",
-      "rank": 514,
+      "rank": 515,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12348,7 +12380,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1150",
-      "rank": 515,
+      "rank": 516,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12367,7 +12399,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1149",
-      "rank": 516,
+      "rank": 517,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12386,7 +12418,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1129",
-      "rank": 517,
+      "rank": 518,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12405,7 +12437,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1128",
-      "rank": 518,
+      "rank": 519,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12424,7 +12456,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1113",
-      "rank": 519,
+      "rank": 520,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12448,7 +12480,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1068",
-      "rank": 520,
+      "rank": 521,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12461,7 +12493,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3938",
-      "rank": 521,
+      "rank": 522,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -12486,7 +12518,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-932",
-      "rank": 522,
+      "rank": 523,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12505,7 +12537,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-927",
-      "rank": 523,
+      "rank": 524,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12524,7 +12556,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5497",
-      "rank": 524,
+      "rank": 525,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12544,7 +12576,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5894",
-      "rank": 525,
+      "rank": 526,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -12569,7 +12601,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5895",
-      "rank": 526,
+      "rank": 527,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -12594,7 +12626,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3732",
-      "rank": 527,
+      "rank": 528,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12618,7 +12650,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3700",
-      "rank": 528,
+      "rank": 529,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12637,7 +12669,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5907",
-      "rank": 529,
+      "rank": 530,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -12663,7 +12695,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3132",
-      "rank": 530,
+      "rank": 531,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12687,7 +12719,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3290",
-      "rank": 531,
+      "rank": 532,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12706,7 +12738,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3909",
-      "rank": 532,
+      "rank": 533,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12726,7 +12758,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2659",
-      "rank": 533,
+      "rank": 534,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12746,7 +12778,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3831",
-      "rank": 534,
+      "rank": 535,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12766,7 +12798,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-538",
-      "rank": 535,
+      "rank": 536,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -12785,7 +12817,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1164",
-      "rank": 536,
+      "rank": 537,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12798,7 +12830,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3563",
-      "rank": 537,
+      "rank": 538,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12818,7 +12850,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1041",
-      "rank": 538,
+      "rank": 539,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12831,7 +12863,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-924",
-      "rank": 539,
+      "rank": 540,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12844,7 +12876,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4568",
-      "rank": 540,
+      "rank": 541,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12864,7 +12896,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3530",
-      "rank": 541,
+      "rank": 542,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12877,7 +12909,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3131",
-      "rank": 542,
+      "rank": 543,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12896,7 +12928,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3057",
-      "rank": 543,
+      "rank": 544,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12916,7 +12948,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3892",
-      "rank": 544,
+      "rank": 545,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12936,7 +12968,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-863",
-      "rank": 545,
+      "rank": 546,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12955,7 +12987,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-817",
-      "rank": 546,
+      "rank": 547,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12974,7 +13006,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-646",
-      "rank": 547,
+      "rank": 548,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -12994,7 +13026,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-532",
-      "rank": 548,
+      "rank": 549,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -13013,7 +13045,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2626",
-      "rank": 549,
+      "rank": 550,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13042,7 +13074,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5231",
-      "rank": 550,
+      "rank": 551,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13055,7 +13087,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5575",
-      "rank": 551,
+      "rank": 552,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13075,7 +13107,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5574",
-      "rank": 552,
+      "rank": 553,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13095,7 +13127,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2625",
-      "rank": 553,
+      "rank": 554,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -13114,7 +13146,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5577",
-      "rank": 554,
+      "rank": 555,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13134,7 +13166,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2582",
-      "rank": 555,
+      "rank": 556,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13163,7 +13195,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2566",
-      "rank": 556,
+      "rank": 557,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -13178,7 +13210,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2565",
-      "rank": 557,
+      "rank": 558,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13192,7 +13224,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3735",
-      "rank": 558,
+      "rank": 559,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13211,7 +13243,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3054",
-      "rank": 559,
+      "rank": 560,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13230,7 +13262,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2977",
-      "rank": 560,
+      "rank": 561,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13256,7 +13288,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2557",
-      "rank": 561,
+      "rank": 562,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -13285,7 +13317,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3772",
-      "rank": 562,
+      "rank": 563,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13304,7 +13336,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3853",
-      "rank": 563,
+      "rank": 564,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13324,7 +13356,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3830",
-      "rank": 564,
+      "rank": 565,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13344,7 +13376,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4924",
-      "rank": 565,
+      "rank": 566,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13364,7 +13396,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4367",
-      "rank": 566,
+      "rank": 567,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13383,7 +13415,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2443",
-      "rank": 567,
+      "rank": 568,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13402,7 +13434,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2442",
-      "rank": 568,
+      "rank": 569,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13431,7 +13463,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2409",
-      "rank": 569,
+      "rank": 570,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13444,7 +13476,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5145",
-      "rank": 570,
+      "rank": 571,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13468,7 +13500,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5201",
-      "rank": 571,
+      "rank": 572,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -13487,7 +13519,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2392",
-      "rank": 572,
+      "rank": 573,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13507,7 +13539,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2335",
-      "rank": 573,
+      "rank": 574,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -13531,7 +13563,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3767",
-      "rank": 574,
+      "rank": 575,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13550,7 +13582,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3615",
-      "rank": 575,
+      "rank": 576,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13569,7 +13601,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3558",
-      "rank": 576,
+      "rank": 577,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13588,7 +13620,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3058",
-      "rank": 577,
+      "rank": 578,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13601,7 +13633,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2288",
-      "rank": 578,
+      "rank": 579,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -13625,7 +13657,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4366",
-      "rank": 579,
+      "rank": 580,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13644,7 +13676,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5314",
-      "rank": 580,
+      "rank": 581,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13663,7 +13695,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5267",
-      "rank": 581,
+      "rank": 582,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13676,7 +13708,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2004",
-      "rank": 582,
+      "rank": 583,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13695,7 +13727,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5896",
-      "rank": 583,
+      "rank": 584,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -13720,7 +13752,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5910",
-      "rank": 584,
+      "rank": 585,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -13740,7 +13772,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5912",
-      "rank": 585,
+      "rank": 586,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13760,7 +13792,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1967",
-      "rank": 586,
+      "rank": 587,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13780,7 +13812,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1965",
-      "rank": 587,
+      "rank": 588,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13799,7 +13831,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1937",
-      "rank": 588,
+      "rank": 589,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13818,7 +13850,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1926",
-      "rank": 589,
+      "rank": 590,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13837,7 +13869,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1916",
-      "rank": 590,
+      "rank": 591,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13850,7 +13882,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1854",
-      "rank": 591,
+      "rank": 592,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13869,7 +13901,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1853",
-      "rank": 592,
+      "rank": 593,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13889,7 +13921,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1852",
-      "rank": 593,
+      "rank": 594,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -13908,7 +13940,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1844",
-      "rank": 594,
+      "rank": 595,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13927,7 +13959,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5202",
-      "rank": 595,
+      "rank": 596,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -13948,7 +13980,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5141",
-      "rank": 596,
+      "rank": 597,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13977,7 +14009,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1839",
-      "rank": 597,
+      "rank": 598,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13990,7 +14022,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1776",
-      "rank": 598,
+      "rank": 599,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14009,7 +14041,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4409",
-      "rank": 599,
+      "rank": 600,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -14029,7 +14061,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4410",
-      "rank": 600,
+      "rank": 601,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -14051,7 +14083,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2978",
-      "rank": 601,
+      "rank": 602,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14078,7 +14110,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4878",
-      "rank": 602,
+      "rank": 603,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -14092,7 +14124,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1754",
-      "rank": 603,
+      "rank": 604,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14111,7 +14143,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1750",
-      "rank": 604,
+      "rank": 605,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14135,7 +14167,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1748",
-      "rank": 605,
+      "rank": 606,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14154,7 +14186,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1685",
-      "rank": 606,
+      "rank": 607,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -14173,7 +14205,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1657",
-      "rank": 607,
+      "rank": 608,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14192,7 +14224,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1656",
-      "rank": 608,
+      "rank": 609,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14216,7 +14248,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6420",
-      "rank": 609,
+      "rank": 610,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -14241,7 +14273,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1655",
-      "rank": 610,
+      "rank": 611,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14265,7 +14297,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6424",
-      "rank": 611,
+      "rank": 612,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14295,7 +14327,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1654",
-      "rank": 612,
+      "rank": 613,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14314,7 +14346,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1653",
-      "rank": 613,
+      "rank": 614,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14327,7 +14359,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5309",
-      "rank": 614,
+      "rank": 615,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14346,7 +14378,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5308",
-      "rank": 615,
+      "rank": 616,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14365,7 +14397,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7075",
-      "rank": 616,
+      "rank": 617,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14385,7 +14417,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1545",
-      "rank": 617,
+      "rank": 618,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14404,7 +14436,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1542",
-      "rank": 618,
+      "rank": 619,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14417,7 +14449,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5578",
-      "rank": 619,
+      "rank": 620,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -14442,7 +14474,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1485",
-      "rank": 620,
+      "rank": 621,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -14462,7 +14494,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1443",
-      "rank": 621,
+      "rank": 622,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -14482,7 +14514,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1442",
-      "rank": 622,
+      "rank": 623,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14501,7 +14533,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1223",
-      "rank": 623,
+      "rank": 624,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14520,7 +14552,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1165",
-      "rank": 624,
+      "rank": 625,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14539,7 +14571,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1151",
-      "rank": 625,
+      "rank": 626,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -14552,7 +14584,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4360",
-      "rank": 626,
+      "rank": 627,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14571,7 +14603,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5911",
-      "rank": 627,
+      "rank": 628,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14591,7 +14623,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1037",
-      "rank": 628,
+      "rank": 629,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14615,7 +14647,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3157",
-      "rank": 629,
+      "rank": 630,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -14640,7 +14672,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5067",
-      "rank": 630,
+      "rank": 631,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -14659,7 +14691,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4908",
-      "rank": 631,
+      "rank": 632,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -14673,7 +14705,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5130",
-      "rank": 632,
+      "rank": 633,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -14687,7 +14719,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-947",
-      "rank": 633,
+      "rank": 634,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14706,7 +14738,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-903",
-      "rank": 634,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14719,7 +14751,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-901",
-      "rank": 635,
+      "rank": 636,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -14732,7 +14764,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4308",
-      "rank": 636,
+      "rank": 637,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -14762,7 +14794,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-675",
-      "rank": 637,
+      "rank": 638,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14792,7 +14824,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-654",
-      "rank": 638,
+      "rank": 639,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -14811,7 +14843,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-649",
-      "rank": 639,
+      "rank": 640,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14824,7 +14856,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-637",
-      "rank": 640,
+      "rank": 641,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -14843,7 +14875,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-613",
-      "rank": 641,
+      "rank": 642,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14856,7 +14888,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-531",
-      "rank": 642,
+      "rank": 643,
       "size": "XS",
       "importance": "medium",
       "score": 32,
@@ -14875,7 +14907,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-452",
-      "rank": 643,
+      "rank": 644,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14888,7 +14920,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-450",
-      "rank": 644,
+      "rank": 645,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14901,7 +14933,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5154",
-      "rank": 645,
+      "rank": 646,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -14920,7 +14952,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1066",
-      "rank": 646,
+      "rank": 647,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -14933,7 +14965,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2936",
-      "rank": 647,
+      "rank": 648,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -14946,7 +14978,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4373",
-      "rank": 648,
+      "rank": 649,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14965,7 +14997,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2868",
-      "rank": 649,
+      "rank": 650,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14984,7 +15016,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2767",
-      "rank": 650,
+      "rank": 651,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15002,8 +15034,22 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "skip"
     },
     {
+      "issue": "PAN-7316",
+      "rank": 652,
+      "size": "S",
+      "importance": "low",
+      "score": 30,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "zones": [],
+      "why": "A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues.",
+      "rationale": "New collection issue. The body says it is not a task, and every recurring entry is already repaired or has its own issue, so it is ranked low and marked as not ready to pick up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2679",
-      "rank": 651,
+      "rank": 653,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15032,7 +15078,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2662",
-      "rank": 652,
+      "rank": 654,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15051,7 +15097,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2645",
-      "rank": 653,
+      "rank": 655,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15070,7 +15116,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2635",
-      "rank": 654,
+      "rank": 656,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -15083,7 +15129,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5066",
-      "rank": 655,
+      "rank": 657,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -15107,7 +15153,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4350",
-      "rank": 656,
+      "rank": 658,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -15126,7 +15172,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4003",
-      "rank": 657,
+      "rank": 659,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -15140,7 +15186,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4368",
-      "rank": 658,
+      "rank": 660,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -15159,7 +15205,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2622",
-      "rank": 659,
+      "rank": 661,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -15172,7 +15218,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2600",
-      "rank": 660,
+      "rank": 662,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -15191,7 +15237,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2533",
-      "rank": 661,
+      "rank": 663,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -15210,7 +15256,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2514",
-      "rank": 662,
+      "rank": 664,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -15223,7 +15269,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2449",
-      "rank": 663,
+      "rank": 665,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -15247,7 +15293,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5608",
-      "rank": 664,
+      "rank": 666,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -15267,7 +15313,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3940",
-      "rank": 665,
+      "rank": 667,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -15282,7 +15328,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2406",
-      "rank": 666,
+      "rank": 668,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15302,7 +15348,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4823",
-      "rank": 667,
+      "rank": 669,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -15317,7 +15363,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2353",
-      "rank": 668,
+      "rank": 670,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -15342,7 +15388,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5518",
-      "rank": 669,
+      "rank": 671,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15356,7 +15402,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3133",
-      "rank": 670,
+      "rank": 672,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15375,7 +15421,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5082",
-      "rank": 671,
+      "rank": 673,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -15394,7 +15440,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2282",
-      "rank": 672,
+      "rank": 674,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15418,7 +15464,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2091",
-      "rank": 673,
+      "rank": 675,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15431,7 +15477,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2085",
-      "rank": 674,
+      "rank": 676,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15450,7 +15496,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2083",
-      "rank": 675,
+      "rank": 677,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15477,7 +15523,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2074",
-      "rank": 676,
+      "rank": 678,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15490,7 +15536,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6976",
-      "rank": 677,
+      "rank": 679,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -15505,7 +15551,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5487",
-      "rank": 678,
+      "rank": 680,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -15525,7 +15571,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2006",
-      "rank": 679,
+      "rank": 681,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15544,7 +15590,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5550",
-      "rank": 680,
+      "rank": 682,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15564,7 +15610,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2005",
-      "rank": 681,
+      "rank": 683,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15593,7 +15639,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2002",
-      "rank": 682,
+      "rank": 684,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -15612,7 +15658,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1958",
-      "rank": 683,
+      "rank": 685,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15625,7 +15671,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1907",
-      "rank": 684,
+      "rank": 686,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15638,7 +15684,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1782",
-      "rank": 685,
+      "rank": 687,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15657,7 +15703,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1646",
-      "rank": 686,
+      "rank": 688,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15670,7 +15716,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1643",
-      "rank": 687,
+      "rank": 689,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15699,7 +15745,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1592",
-      "rank": 688,
+      "rank": 690,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15728,7 +15774,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1581",
-      "rank": 689,
+      "rank": 691,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15757,7 +15803,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1533",
-      "rank": 690,
+      "rank": 692,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15770,7 +15816,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1483",
-      "rank": 691,
+      "rank": 693,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -15789,7 +15835,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1482",
-      "rank": 692,
+      "rank": 694,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15802,7 +15848,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1481",
-      "rank": 693,
+      "rank": 695,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15821,7 +15867,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1356",
-      "rank": 694,
+      "rank": 696,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15840,7 +15886,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1242",
-      "rank": 695,
+      "rank": 697,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15853,7 +15899,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1222",
-      "rank": 696,
+      "rank": 698,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15866,7 +15912,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1208",
-      "rank": 697,
+      "rank": 699,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15885,7 +15931,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4298",
-      "rank": 698,
+      "rank": 700,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -15910,7 +15956,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1152",
-      "rank": 699,
+      "rank": 701,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -15929,7 +15975,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1123",
-      "rank": 700,
+      "rank": 702,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -15942,7 +15988,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1121",
-      "rank": 701,
+      "rank": 703,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15955,7 +16001,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4248",
-      "rank": 702,
+      "rank": 704,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -15975,7 +16021,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1117",
-      "rank": 703,
+      "rank": 705,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15994,7 +16040,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1116",
-      "rank": 704,
+      "rank": 706,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16013,7 +16059,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1065",
-      "rank": 705,
+      "rank": 707,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16026,7 +16072,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6563",
-      "rank": 706,
+      "rank": 708,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16046,7 +16092,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3971",
-      "rank": 707,
+      "rank": 709,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -16065,7 +16111,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3823",
-      "rank": 708,
+      "rank": 710,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -16079,7 +16125,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1049",
-      "rank": 709,
+      "rank": 711,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16098,7 +16144,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-984",
-      "rank": 710,
+      "rank": 712,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -16117,7 +16163,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5431",
-      "rank": 711,
+      "rank": 713,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -16131,7 +16177,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5629",
-      "rank": 712,
+      "rank": 714,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -16151,7 +16197,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6188",
-      "rank": 713,
+      "rank": 715,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -16171,7 +16217,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7136",
-      "rank": 714,
+      "rank": 716,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -16185,7 +16231,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-7171",
-      "rank": 715,
+      "rank": 717,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -16205,7 +16251,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6408",
-      "rank": 716,
+      "rank": 718,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -16219,7 +16265,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-962",
-      "rank": 717,
+      "rank": 719,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16239,7 +16285,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5365",
-      "rank": 718,
+      "rank": 720,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -16259,7 +16305,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-908",
-      "rank": 719,
+      "rank": 721,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16272,7 +16318,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-898",
-      "rank": 720,
+      "rank": 722,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16285,7 +16331,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-853",
-      "rank": 721,
+      "rank": 723,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -16298,7 +16344,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4347",
-      "rank": 722,
+      "rank": 724,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16311,7 +16357,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-797",
-      "rank": 723,
+      "rank": 725,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16330,7 +16376,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6568",
-      "rank": 724,
+      "rank": 726,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16350,7 +16396,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4275",
-      "rank": 725,
+      "rank": 727,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -16370,7 +16416,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2836",
-      "rank": 726,
+      "rank": 728,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16390,7 +16436,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-790",
-      "rank": 727,
+      "rank": 729,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -16403,7 +16449,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-786",
-      "rank": 728,
+      "rank": 730,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16422,7 +16468,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-773",
-      "rank": 729,
+      "rank": 731,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -16435,7 +16481,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-772",
-      "rank": 730,
+      "rank": 732,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16455,7 +16501,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-769",
-      "rank": 731,
+      "rank": 733,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16477,7 +16523,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-765",
-      "rank": 732,
+      "rank": 734,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16496,7 +16542,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4425",
-      "rank": 733,
+      "rank": 735,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -16515,7 +16561,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-750",
-      "rank": 734,
+      "rank": 736,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -16529,7 +16575,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-735",
-      "rank": 735,
+      "rank": 737,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16548,7 +16594,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-730",
-      "rank": 736,
+      "rank": 738,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16561,7 +16607,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-701",
-      "rank": 737,
+      "rank": 739,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16580,7 +16626,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-663",
-      "rank": 738,
+      "rank": 740,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16599,7 +16645,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-622",
-      "rank": 739,
+      "rank": 741,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16612,7 +16658,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-623",
-      "rank": 740,
+      "rank": 742,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16636,7 +16682,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-591",
-      "rank": 741,
+      "rank": 743,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -16649,7 +16695,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-568",
-      "rank": 742,
+      "rank": 744,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16668,7 +16714,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-564",
-      "rank": 743,
+      "rank": 745,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16688,7 +16734,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-461",
-      "rank": 744,
+      "rank": 746,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -16707,7 +16753,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2346",
-      "rank": 745,
+      "rank": 747,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16721,7 +16767,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2345",
-      "rank": 746,
+      "rank": 748,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16735,7 +16781,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2344",
-      "rank": 747,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16749,7 +16795,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2343",
-      "rank": 748,
+      "rank": 750,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16763,7 +16809,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2071",
-      "rank": 749,
+      "rank": 751,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16782,7 +16828,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2068",
-      "rank": 750,
+      "rank": 752,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16795,7 +16841,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2067",
-      "rank": 751,
+      "rank": 753,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16808,7 +16854,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1684",
-      "rank": 752,
+      "rank": 754,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16821,7 +16867,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1683",
-      "rank": 753,
+      "rank": 755,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16840,7 +16886,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1474",
-      "rank": 754,
+      "rank": 756,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -16853,7 +16899,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-1469",
-      "rank": 755,
+      "rank": 757,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -16872,7 +16918,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-674",
-      "rank": 756,
+      "rank": 758,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16885,7 +16931,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-106",
-      "rank": 757,
+      "rank": 759,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -16905,7 +16951,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-262",
-      "rank": 758,
+      "rank": 760,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -16924,7 +16970,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-176",
-      "rank": 759,
+      "rank": 761,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -16943,7 +16989,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-304",
-      "rank": 760,
+      "rank": 762,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -16956,7 +17002,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-244",
-      "rank": 761,
+      "rank": 763,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -16976,7 +17022,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4332",
-      "rank": 762,
+      "rank": 764,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16995,7 +17041,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-113",
-      "rank": 763,
+      "rank": 765,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -17008,7 +17054,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-49",
-      "rank": 764,
+      "rank": 766,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -17021,7 +17067,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-294",
-      "rank": 765,
+      "rank": 767,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17034,7 +17080,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-277",
-      "rank": 766,
+      "rank": 768,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17047,7 +17093,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-255",
-      "rank": 767,
+      "rank": 769,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17066,7 +17112,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-252",
-      "rank": 768,
+      "rank": 770,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -17079,7 +17125,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-243",
-      "rank": 769,
+      "rank": 771,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17092,7 +17138,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-54",
-      "rank": 770,
+      "rank": 772,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -17105,7 +17151,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-37",
-      "rank": 771,
+      "rank": 773,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -17125,7 +17171,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2775",
-      "rank": 772,
+      "rank": 774,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -17155,7 +17201,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5033",
-      "rank": 773,
+      "rank": 775,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -17179,7 +17225,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3505",
-      "rank": 774,
+      "rank": 776,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -17199,7 +17245,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5065",
-      "rank": 775,
+      "rank": 777,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -17218,7 +17264,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-3321",
-      "rank": 776,
+      "rank": 778,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -17232,7 +17278,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-299",
-      "rank": 777,
+      "rank": 779,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17245,7 +17291,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-298",
-      "rank": 778,
+      "rank": 780,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17258,7 +17304,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-297",
-      "rank": 779,
+      "rank": 781,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17277,7 +17323,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-271",
-      "rank": 780,
+      "rank": 782,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17290,7 +17336,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-228",
-      "rank": 781,
+      "rank": 783,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17303,7 +17349,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-227",
-      "rank": 782,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17316,7 +17362,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-198",
-      "rank": 783,
+      "rank": 785,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17329,7 +17375,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-190",
-      "rank": 784,
+      "rank": 786,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17348,7 +17394,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-55",
-      "rank": 785,
+      "rank": 787,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -17367,7 +17413,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-44",
-      "rank": 786,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -17386,7 +17432,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5908",
-      "rank": 787,
+      "rank": 789,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17400,7 +17446,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2028",
-      "rank": 788,
+      "rank": 790,
       "size": "M",
       "importance": "low",
       "score": 8,
@@ -17420,7 +17466,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2025",
-      "rank": 789,
+      "rank": 791,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -17433,7 +17479,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5449",
-      "rank": 790,
+      "rank": 792,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -17453,7 +17499,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5434",
-      "rank": 791,
+      "rank": 793,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -17483,7 +17529,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5453",
-      "rank": 792,
+      "rank": 794,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17503,7 +17549,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5029",
-      "rank": 793,
+      "rank": 795,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17527,7 +17573,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-4851",
-      "rank": 794,
+      "rank": 796,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -17552,7 +17598,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5207",
-      "rank": 795,
+      "rank": 797,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -17578,7 +17624,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5456",
-      "rank": 796,
+      "rank": 798,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -17605,7 +17651,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5444",
-      "rank": 797,
+      "rank": 799,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -17635,7 +17681,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5405",
-      "rank": 798,
+      "rank": 800,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -17649,7 +17695,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-2423",
-      "rank": 799,
+      "rank": 801,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17669,7 +17715,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-5467",
-      "rank": 800,
+      "rank": 802,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -17683,7 +17729,7 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     },
     {
       "issue": "PAN-6455",
-      "rank": 801,
+      "rank": 803,
       "size": "S",
       "importance": "low",
       "score": 10,
@@ -18152,18 +18198,18 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "confidence": 1
     },
     {
-      "from": "PAN-7298",
-      "to": "PAN-7309",
+      "from": "PAN-7283",
+      "to": "PAN-7318",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
     },
     {
-      "from": "PAN-7304",
-      "to": "PAN-7311",
+      "from": "PAN-7298",
+      "to": "PAN-7309",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.85
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
