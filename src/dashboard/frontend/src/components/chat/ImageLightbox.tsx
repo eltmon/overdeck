@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
@@ -110,7 +111,8 @@ export function ImageLightboxHost() {
 
   if (!image) return null;
 
-  return (
+  // In the body: the Broadsheet theme clears the background of every direct child of #root.
+  return createPortal(
     <div
       data-testid="image-lightbox"
       role="dialog"
@@ -133,6 +135,7 @@ export function ImageLightboxHost() {
           </span>
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

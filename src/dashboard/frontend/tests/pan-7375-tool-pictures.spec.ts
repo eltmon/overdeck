@@ -112,6 +112,7 @@ test('a picture opens from the sign and from a preview, and the arrow keys move 
     expect(requested).toEqual([]);
     await sign.click();
     await expect(lightbox).toBeVisible();
+    await expect(lightbox).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.8)');
     await expect.poll(decodedWidth).toBe(1);
     expect(requested).toEqual([`${base}/toolu_one/pictures/0?seq=1`]);
     await expect(previews).toHaveCount(0);
