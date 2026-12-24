@@ -3666,7 +3666,10 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    and is disabled at 0, and **Shut down Overdeck…** (sub-line "Lets each
    agent finish its current step, then stops everything. Safe to reboot
    after."), which opens `ShutdownDialog` (`triggerShutdownDialog`) and is never
-   disabled (PAN-5342).
+   disabled (PAN-5342). Unless the browser preference `tokenRate` is off, the
+   button also shows the token graph and the rate (graph hidden below 1280 px,
+   number below 1100 px), a `TokenRateCard` on hover and focus, and a rate for
+   each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
    amber only when N > 0. The menu groups items by project (items without one
@@ -5086,8 +5089,8 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   memoized `ConversationListItem`, so expanding a 100-lane parent mounts only
   the visible lanes and a poll re-renders only the lanes that changed.
 - **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
-  REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
-  while closed. `useSharedTick` keeps one timer per interval, so a 30 s
+  REST queries. `AgentsMenu` subscribes only to `useAgentsWorking` and
+  the token rate, which changes once a minute (PAN-7208), while closed. `useSharedTick` keeps one timer per interval, so a 30 s
   subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
   own agent's status and permission flag, and its uptime uses the shared
   1 s tick. `Breadcrumb` and `AgentsMenuPopover` read `['conversations']`
@@ -6118,6 +6121,47 @@ resubscribes never receives a command published before it subscribed.
   `/command-deck/<deckKey>`. A `repo-not-found` answer shows `MissingRepoDialog`
   (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
+
+## Token rate stream (PAN-7208)
+
+The top bar's tokens per minute come from the cost ledger, `cost_events`. Other
+processes write almost all of its rows (the Claude Code hook, the Deacon's cost
+sweep), so no event of the dashboard server covers them, and the table is too
+large to aggregate for each update. The server reads the new rows by id instead.
+
+- **Reads:** `src/lib/overdeck/token-rate-rows.ts`, run in the database worker
+  (`runDashboardDbJob('readTokenRateRows', …)`). A **seed** reads the last 60
+  minutes through `cost_ts_idx`; the unary `+` on `id` keeps SQLite on that
+  index. A **tail** reads the rows with a higher `id` than the last one seen, by
+  primary key.
+- **Ring:** `services/token-rate-ring.ts` holds one bucket per minute for 60
+  minutes. A row counts in the minute of its own `ts`, so a row that arrives late
+  changes a past minute. No window includes the running minute.
+- **Timer:** `services/token-rate-service.ts` runs only while someone is
+  subscribed. The first subscriber seeds the ring and starts one timer, which
+  fires 5 s into each minute; the last one to leave stops it. Each run does one
+  tail and sends every subscriber a complete `TokenRateSnapshot`.
+- **A new seed replaces the tail** on the first run, more than 5 minutes after
+  the last good one, when the wall clock and the monotonic clock moved apart by
+  more than 30 s (a clock change or sleep), when a tail finds 5,000 rows or more
+  (a cost backfill), and when the highest id is below the last one seen (a
+  replaced database). A failed read sends nothing and logs one warning.
+- **Stream:** `pan.subscribeTokenRate` (payload `{}`), handler in
+  `ws-rpc-token-rate.ts`. Its scope is `read:events`, the same as
+  `pan.subscribeDomainEvents`, so every client that can open the event stream may
+  call it. An isolated agent may not: the snapshot names other sessions and
+  carries costs.
+- **Browser:** `lib/tokenRate.ts` shares one subscription between all surfaces and
+  closes it while the tab is hidden. A snapshot older than 150 s is stale.
+  `tokenRateView` and `rowRate` decide between a rate, `0/min` and `—`: zero
+  output while a harness with `tokenReporting` other than `per-request` works is
+  unknown, not zero.
+- **Phone gate:** the phone app bundles its screens and can be newer than its
+  server. A server answers an RPC method it does not know with a defect, and the
+  RPC client then ends every stream on that socket and retries forever. So
+  `MobileTokenRate` subscribes only after `GET /api/environment` reports
+  `capabilities.tokenRate: true`. Gate every new RPC method the phone calls in the
+  same way.
 
 ## File explorer server (PAN-5183)
 
