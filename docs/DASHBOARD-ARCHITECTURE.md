@@ -5358,7 +5358,7 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
   `git status` and the times of the files it lists) with the agent's last
   checkpoint and takes none when they match. A checkpoint, its listing and its
-  diff start about 15 processes. A conversation's turn snapshots
+  diff start about 16 processes. A conversation's turn snapshots
   (`captureTurnCheckpoint`) always get a ref, but commit the last tree again
   while the stamp matches: 3 processes. A message to the agent waits for that
   snapshot, so its stamp uses `{ atOnce: true }`: a direct `git status`, outside

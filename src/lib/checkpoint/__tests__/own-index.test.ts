@@ -82,6 +82,7 @@ beforeEach(() => {
   for (const name of ['same.txt', 'edited.txt', 'removed.txt', 'other.txt', 'pkg/same.txt', 'pkg/edited.txt']) write(name, `${name}\n`, checkout);
   write('.gitattributes', '*.txt filter=seen\n', checkout);
   write('.gitignore', '*.log\nworkspaces/\n', checkout);
+  for (const path of ['.gitkeep', 'pkg/.gitkeep']) write(path, '', checkout);
   git(checkout, ['add', '-A']);
   git(checkout, ['update-index', '--add', '--cacheinfo', `160000,${git(sub, ['rev-parse', 'HEAD'])},sub`]);
   git(checkout, ['commit', '-q', '-m', 'base']);
@@ -126,6 +127,19 @@ describe('a snapshot that starts from the worktree\'s own index (PAN-7276)', () 
     expect(read).toContain('pkg/edited.txt');
     expect(read).not.toContain('same.txt');
     expect(read).not.toContain('pkg/same.txt');
+  });
+
+  it.each([
+    ['.', 'on disk'], ['.', 'deleted'], ['pkg', 'on disk'], ['pkg', 'deleted'],
+  ] as const)('holds an empty file that git add -N marked, from %s, with the files %s', async (folder, state) => {
+    // The mark goes with the id of an empty file, so the entry of a file that is empty in HEAD looks the same as before.
+    git(tree, ['rm', '-q', '--cached', '.gitkeep', 'pkg/.gitkeep']);
+    git(tree, ['add', '-N', '.gitkeep', 'pkg/.gitkeep']);
+    if (state === 'deleted') for (const path of ['.gitkeep', 'pkg/.gitkeep']) rmSync(join(tree, path));
+    write('pkg/edited.txt', 'two\n');
+    const { read, show } = await snapshot(join(tree, folder));
+    expect(read).toEqual(['pkg/edited.txt']);
+    if (folder === 'pkg' || state === 'on disk') expect(show('.gitkeep')).toBe('');
   });
 
   it('keeps an ignored file out that is staged for removal from the index', async () => {
@@ -230,6 +244,14 @@ describe('a snapshot that reads every file, as before (PAN-7276)', () => {
     const { read, show } = await snapshot();
     expect(read).toContain('same.txt');
     expect(show('edited.txt')).toBe('two');
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it('is taken when an empty file has a name that is not UTF-8', async () => {
+    writeFileSync(Buffer.concat([Buffer.from(`${tree}/pkg/`), Buffer.from([0xff])]), '');
+    git(tree, ['add', '-A']);
+    git(tree, ['commit', '-q', '-m', 'name']);
+    expect((await snapshot()).read).toContain('same.txt');
     expect(warnings()).toHaveLength(1);
   });
 

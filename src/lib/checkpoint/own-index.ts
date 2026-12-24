@@ -17,6 +17,9 @@ import { readGitDirs } from '../git/git-dir-fs.js';
 /** For every git that writes a temporary index: a split one would leave its shared part in the git dir. */
 export const WHOLE_INDEX = ['-c', 'core.splitIndex=false'] as const;
 
+/** The id of an empty file, in a SHA-1 and a SHA-256 repository. */
+const EMPTY_FILE = /^. \d+ (?:e69de29bb2d1d6434b8b29ae775ad8c2e48c5391|473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813) /;
+
 const logged = new Set<string>();
 
 /** One line per folder and reason: a folder keeps its marks, and a snapshot is taken for every message. */
@@ -53,10 +56,10 @@ export async function copyIndex(from: string, to: string): Promise<boolean> {
 
 /**
  * Makes `tempIndex` list what HEAD holds, with the file times of the index of the worktree `cwd` is in. `git`
- * must run in `cwd` on `tempIndex`. False when the caller has to start from a new index: `tempIndex` can then
+ * must run in `cwd` on `tempIndex`, with pathspec magic on. False when the caller has to start from a new index: `tempIndex` can then
  * hold anything.
  */
-export async function seedFromOwnIndex(cwd: string, tempIndex: string, git: (args: string[]) => Promise<string>): Promise<boolean> {
+export async function seedFromOwnIndex(cwd: string, tempIndex: string, git: (args: string[], input?: string) => Promise<string>): Promise<boolean> {
   try {
     const gitDir = await ownGitDir(cwd);
     if (gitDir === null) return false; // no repository: the caller's git says so
@@ -65,11 +68,21 @@ export async function seedFromOwnIndex(cwd: string, tempIndex: string, git: (arg
       return false;
     }
     await git([...WHOLE_INDEX, '-c', 'core.fsmonitor=false', 'read-tree', '--reset', '--no-recurse-submodules', 'HEAD']);
-    // The reset keeps these marks, and `git add` does not look at a marked file. `h` or `s`: assume-unchanged; `S`: skip-worktree.
-    if (/^[a-zS]/m.test(await git(['ls-files', '-v']))) {
+    // `<mark> <mode> <id> <stage>\t<path>`, for the whole repository. The reset keeps the marks of an entry that equals
+    // HEAD, and `git add` does not look at a marked file. `h` or `s`: assume-unchanged; `S`: skip-worktree.
+    const entries = (await git(['ls-files', '-v', '-s', '-z', '--full-name', '--', ':/'])).split('\0').filter(Boolean);
+    if (entries.some((entry) => /^[a-zS]/.test(entry))) {
       logOldWay(cwd, 'some files are marked assume-unchanged or skip-worktree');
       return false;
     }
+    // The mark of `git add -N` is not in the list, and `git write-tree` leaves a marked file out. Such an entry has the
+    // id of an empty file, so it can equal HEAD only for one. A new entry for each of those has no mark.
+    const empty = entries.filter((entry) => EMPTY_FILE.test(entry)).map((entry) => entry.slice(2));
+    if (empty.some((entry) => entry.includes('\uFFFD'))) {
+      logOldWay(cwd, 'an empty file has a name that is not UTF-8');
+      return false;
+    }
+    if (empty.length > 0) await git([...WHOLE_INDEX, 'update-index', '-z', '--index-info'], `${empty.join('\0')}\0`);
     return true;
   } catch (error) {
     logOldWay(cwd, 'its own index could not be used', `: ${error instanceof Error ? error.message : String(error)}`);

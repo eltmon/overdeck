@@ -45,7 +45,11 @@ async function git(
   }
   if (READS.has(args[0]!)) return execFileRead('git', args, execOptions)
   const run = execFileAsync('git', args, execOptions)
-  if (input !== undefined) run.child.stdin?.end(input)
+  if (input !== undefined) {
+    // A git that ends before it has read everything breaks the pipe; its exit code tells the caller.
+    run.child.stdin?.on('error', () => undefined)
+    run.child.stdin?.end(input)
+  }
   return run
 }
 
@@ -182,7 +186,7 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
 
   try {
-    const env: NodeJS.ProcessEnv = { GIT_INDEX_FILE: tempIndex }
+    const env: NodeJS.ProcessEnv = { GIT_INDEX_FILE: tempIndex, GIT_LITERAL_PATHSPECS: '0' }
     const onTempIndex = async (args: readonly string[], input?: string): Promise<string> =>
       (await git([...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER, input })).stdout
     const writeTempIndex = (args: readonly string[], input?: string): Promise<string> => onTempIndex([...WHOLE_INDEX, ...args], input)
@@ -248,7 +252,7 @@ const lastTurnCheckpoints = new Map<string, { stamp: string; ref: string }>()
 
 /**
  * PAN-5972: a turn ends and the next one begins on the same files, and most turns change none. The tree of the
- * folder's last checkpoint is then committed again: 3 gits, where a capture starts 11. A message to the agent
+ * folder's last checkpoint is then committed again: 3 gits, where a capture starts up to 14. A message to the agent
  * waits for this, so none of its gits goes through the background limit.
  */
 async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
