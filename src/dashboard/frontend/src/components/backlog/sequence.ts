@@ -3,7 +3,6 @@
  * Home and the Orders page. Moved here from the deleted graph view (PAN-6396).
  */
 import type { SequenceEdge, SequenceZone } from '../../../../../lib/backlog/types.js';
-import type { UnrankedIssue } from './unrankedNodes';
 
 export interface PipelineState {
   ready: boolean;
@@ -62,6 +61,17 @@ export interface SequenceNode {
   heldZones?: Array<{ zone: string; holder: string }>;
   /** PAN-6981: frontend-only; true for an open issue the sequence has not ranked yet. */
   unranked?: boolean;
+}
+
+/** One entry of GET /api/backlog/sequence `unranked` (PAN-6981 FR-1). */
+export interface UnrankedIssue {
+  issueId: string;
+  title?: string;
+  isEpic: boolean;
+  inPipeline: boolean;
+  hasPrd: boolean;
+  ready: boolean;
+  state: NonNullable<SequenceNode['state']>;
 }
 
 export interface SequenceResponse {

@@ -19,7 +19,7 @@ export interface DagLevel {
   pinned?: boolean;
 }
 
-export interface DagRowsEdge { from: string; to: string }
+export interface DagRowsEdge { from: string; to: string; /** Not confirmed: drawn dashed. */ soft?: boolean }
 export interface DagBox { id: string; x: number; y: number; width: number; height: number }
 export interface DagLine<E extends DagRowsEdge> { edge: E; d: string; /** The middle of the last stretch: where a label fits. */ labelX: number; labelY: number }
 export interface DagGroupBox { group: string; y: number; height: number }

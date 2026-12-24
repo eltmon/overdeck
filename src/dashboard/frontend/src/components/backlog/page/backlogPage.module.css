@@ -696,6 +696,11 @@
     display: none;
   }
 
+  .filter {
+    flex: 1;
+    min-width: 0;
+  }
+
   .main [data-testid='issue-table-head'] label:has(input) {
     flex-basis: 100%;
     max-width: none;

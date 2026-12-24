@@ -4,8 +4,7 @@
  * lines are one SVG behind them. `dagRows.ts` places everything.
  */
 import { useId, useState, type ReactNode } from 'react';
-import type { DagEdge } from './DagRenderer';
-import { layoutDagRows, type DagLevel } from './dagRows';
+import { layoutDagRows, type DagLevel, type DagRowsEdge } from './dagRows';
 import styles from './dagRowsMap.module.css';
 
 export interface DagRowsView {
@@ -20,17 +19,17 @@ export interface DagRowsView {
   /** Lines from and to this box are drawn strong. */
   activeId?: string | null;
   /** What sits on the middle of an unconfirmed line. */
-  renderSoftLabel?: (edge: DagEdge) => ReactNode;
+  renderSoftLabel?: (edge: DagRowsEdge) => ReactNode;
 }
 
-export function DagRowsMap({ edges, view }: { edges: readonly DagEdge[]; view: DagRowsView }) {
+export function DagRowsMap({ edges, view }: { edges: readonly DagRowsEdge[]; view: DagRowsView }) {
   const { levels, width, label, renderBox, groupOf, activeId = null, renderSoftLabel } = view;
   const [hovered, setHovered] = useState<string | null>(null);
   const markerId = useId();
   if (width <= 0) return null;
   const layout = layoutDagRows(levels, edges, width);
   const shown = hovered ?? activeId;
-  const touches = (edge: DagEdge) => edge.from === shown || edge.to === shown;
+  const touches = (edge: DagRowsEdge) => edge.from === shown || edge.to === shown;
   return (
     <div className={styles.map} role="group" aria-label={label} style={{ height: layout.height, width }} data-component="dag-rows">
       {layout.groups.map((group) => {
