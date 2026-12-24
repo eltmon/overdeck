@@ -3394,7 +3394,8 @@ review or merge code reads it. The rules are in
   first counts. It is then delivered as a normal message. A failed delivery
   opens the question again with the reason.
 - A delivered answer is `sent` until the asker's transcript shows it, and then
-  the card goes. A harness without a transcript receipt closes at delivery.
+  the card goes. When the conversation moved to a new session, that transcript
+  is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
 - "Conversation ended" is read from the conversation when questions are
   listed, never stored.
 

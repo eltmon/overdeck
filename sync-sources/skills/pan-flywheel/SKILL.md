@@ -431,7 +431,8 @@ pan ask --title "Close epic PAN-5848?" \
 - Every question needs a recommendation (`--recommend <n>`). Leave it out only
   when you truly have no view, and say why in the context.
 - Add `--careful` when the question is about deleting, publishing or money.
-  Such a question is never part of "Accept all recommendations".
+  The operator then answers it on its own; the "Accept … recommendations"
+  button leaves it out.
 - `--link <url>` adds the page that helps to decide.
 - When the operator answers in the chat, or the question no longer matters, run
   `pan ask resolve <id>` in the same tick.
