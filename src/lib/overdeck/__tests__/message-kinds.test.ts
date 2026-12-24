@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ChatMessage, ConversationEvent } from '@overdeck/contracts';
+import type { ChatMessage, ConversationEvent, OutlineRow } from '@overdeck/contracts';
 import { Effect, Stream } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +10,7 @@ import { parseConversationMessages } from '../../../dashboard/server/services/co
 import { createConversation } from '../conversations.js';
 import * as infra from '../infra.js';
 import { recordMessageOrigin } from '../message-origins.js';
-import { streamWithMessageKinds, withMessageKinds } from '../message-kinds.js';
+import { streamWithMessageKinds, withMessageKinds, withOutlineSenders } from '../message-kinds.js';
 
 const T0 = Date.parse('2026-12-24T04:00:00.000Z');
 const SESSION = 'conv-a';
@@ -58,6 +58,10 @@ describe('withMessageKinds without a record', () => {
     ['an old Flywheel text', 'From the Flywheel: main is green', { kind: 'agent', senderName: 'Flywheel' }],
   ])('%s', (_name, text, expected) => {
     expect(kindOf(user('m1', text))).toEqual({ senderName: undefined, ...expected });
+  });
+
+  it('has no bar for a command that only the terminal ran', () => {
+    expect(kindOf(user('m1', '/model', { localCommand: true })).kind).toBe('system');
   });
 
   it('marks only the named first message of a handoff', () => {
@@ -117,6 +121,32 @@ describe('with a record', () => {
   it('keeps a system record without a name', () => {
     recordMessageOrigin({ session: SESSION, text: 'CI is green', origin: 'system', sender: 'agent-pan-1', now: T0 });
     expect(kindOf(user('m1', 'CI is green'))).toEqual({ kind: 'system', senderName: undefined });
+  });
+});
+
+describe('withOutlineSenders', () => {
+  const row = (i: number, kind: OutlineRow['kind'], preview: string): OutlineRow =>
+    ({ position: i, messageId: `u${i}`, at: new Date(T0 + i * 1000).toISOString(), kind, preview });
+
+  it('adds the stored sender and keeps what the index found for the rest', () => {
+    recordMessageOrigin({ session: SESSION, text: 'Please rebase', origin: 'agent', sender: 'agent-pan-1', now: T0 });
+    recordMessageOrigin({ session: SESSION, text: 'CI is green', origin: 'system', sender: null, now: T0 });
+    recordMessageOrigin({ session: SESSION, text: 'a long paste', origin: 'typed', sender: null, now: T0 });
+    const rows = withOutlineSenders(SESSION, [
+      row(1, 'typed', 'Please rebase'), row(2, 'typed', 'CI is green'), row(3, 'agent', 'a long paste'),
+      row(4, 'agent', 'an old paste'), row(5, 'typed', 'Fix it'), row(6, 'injected', 'a reminder'), row(7, 'compaction', ''),
+    ]);
+    expect(rows.map(({ kind, senderName }) => [kind, senderName])).toEqual([
+      ['agent', 'agent-pan-1'], ['injected', undefined], ['typed', undefined],
+      ['agent', undefined], ['typed', undefined], ['injected', undefined], ['compaction', undefined],
+    ]);
+  });
+
+  it('marks the first message of a handoff unless its sender is known', () => {
+    const rows = [row(1, 'typed', 'Read the brief')];
+    expect(withOutlineSenders(SESSION, rows, { handoffMessageId: 'u1' })[0]?.kind).toBe('handoff');
+    recordMessageOrigin({ session: SESSION, text: 'Read the brief', origin: 'typed', sender: null, now: T0 });
+    expect(withOutlineSenders(SESSION, rows, { handoffMessageId: 'u1' })[0]?.kind).toBe('typed');
   });
 });
 

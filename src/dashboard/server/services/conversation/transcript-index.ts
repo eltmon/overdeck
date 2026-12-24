@@ -12,44 +12,30 @@
  * that the parser gives them (`id`, `sequence`).
  */
 import { stat } from 'node:fs/promises';
-import {
-  classifyUserPayloadOrigin,
-  skipLeadingAttachmentLines,
-  type OriginRecordFields,
-} from '../../../../lib/conversation-search/chunker.js';
+import { userMessagePreview, type OutlineRow } from '@overdeck/contracts';
 import { readCursorPrefixHash } from '../../../../lib/costs/cursor-prefix.js';
 import { streamCompleteLines } from '../../../../lib/costs/transcript-line-stream.js';
 import type { SqliteDatabase } from '../../../../lib/database/driver.js';
 import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { messageKind } from '../../../../lib/overdeck/message-kinds.js';
 import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
-import { renderableUserText } from './message-filters.js';
+import { provisionalKind, renderableUserText } from './message-filters.js';
+import type { JsonlEntry } from './types.js';
 
 /** Raise it when the rows of a transcript change, so that every transcript is indexed again. */
-export const INDEX_VERSION = 1;
+export const INDEX_VERSION = 2;
 export const INDEX_STEP_BYTES = 64 * 1024 * 1024;
-export const OUTLINE_PREVIEW_CHARS = 120;
 
-/** `typed`: a person wrote it, as far as the transcript shows. `injected`: a notice, a reminder, a timer or a command. */
-export type OutlineKind = 'typed' | 'injected' | 'compaction';
+type OriginFields = Pick<JsonlEntry, 'isMeta' | 'isSidechain' | 'scheduledTaskId' | 'origin' | 'promptSource'>;
 
-export interface OutlineRow {
-  /** Byte offset of the record: the `sequence` of its message. */
-  readonly position: number;
-  readonly messageId: string;
-  readonly at: string | null;
-  readonly kind: OutlineKind;
-  readonly preview: string;
-}
-
-interface OutlineRecord extends OriginRecordFields {
+interface OutlineRecord extends OriginFields {
   type?: unknown;
   subtype?: unknown;
   uuid?: string;
   timestamp?: string;
   isCompactSummary?: unknown;
-  scheduledTaskId?: unknown;
   message?: { content?: unknown };
-  attachment?: OriginRecordFields & { type?: unknown; commandMode?: unknown; prompt?: unknown };
+  attachment?: { origin?: unknown; type?: unknown; commandMode?: unknown; prompt?: unknown };
 }
 
 /** The texts of a content value: a string, or its text blocks. */
@@ -58,12 +44,6 @@ function textsOf(content: unknown): string[] {
   if (!Array.isArray(content)) return [];
   return (content as Array<{ type?: unknown; text?: unknown } | null>)
     .flatMap((block) => (block?.type === 'text' && typeof block.text === 'string' && block.text ? [block.text] : []));
-}
-
-/** The first characters, never ending in half of a character pair. */
-function previewOf(text: string): string {
-  const start = text.slice(skipLeadingAttachmentLines(text));
-  return start.slice(0, OUTLINE_PREVIEW_CHARS).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 }
 
 /** The outline row of a transcript line, or null when it has none. */
@@ -92,17 +72,18 @@ export function outlineRowOf(line: string, position: number): OutlineRow | null 
     : raw.map((part) => renderableUserText(part, { slashCommands })).filter((part) => part !== null).join('\n') || null;
   if (text === null) return null;
 
-  const injected = record.isCompactSummary === true
-    || record.scheduledTaskId !== undefined
-    || raw.some(isBuiltInSlashCommandRecord)
-    || [record, record.attachment].some((fields) => fields !== undefined
-      && classifyUserPayloadOrigin({ text, parentSessionId: null, record: fields }) === 'injected');
+  // The live stream judges a message by the same rules, so it has one kind in both. A stored sender
+  // (`message_origins`) is not a fact of the transcript: whoever reads the outline adds it.
+  const provisional = record.isCompactSummary === true
+    ? 'system' as const
+    : provisionalKind(queued ? { ...record, origin: record.attachment!.origin } : record, raw.join('\n'));
+  const { kind } = messageKind({ text, localCommand: raw.some(isBuiltInSlashCommandRecord), ...(provisional ? { kind: provisional } : {}) }, undefined);
   return {
     position,
     messageId: record.uuid ?? `${queued ? 'queued' : 'user'}-${position}`,
     at,
-    kind: injected ? 'injected' : 'typed',
-    preview: previewOf(text),
+    kind: kind === 'system' ? 'injected' : kind,
+    preview: userMessagePreview(text),
   };
 }
 

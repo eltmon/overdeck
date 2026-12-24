@@ -31,7 +31,7 @@ vi.mock('../../../../../src/lib/agents.js', async (importOriginal) => ({
   getAgentState: vi.fn(() => null),
 }));
 
-const { buildAgentConversationWindowResult, buildAgentToolBodyResult } = await import('../../../../../src/dashboard/server/routes/agents/conversation.js');
+const { buildAgentConversationWindowResult, buildAgentOutlineResult, buildAgentToolBodyResult } = await import('../../../../../src/dashboard/server/routes/agents/conversation.js');
 const { readCachedClaudeTranscript } = await import('../../../../../src/dashboard/server/services/conversation/claude-transcript-reader.js');
 const { listAgentTranscriptCandidates } = await import('../../../../../src/lib/agents/transcript-resolver.js');
 const { resolveAgentSubagentTranscript } = await import('../../../../../src/dashboard/server/services/agent-subagents.js');
@@ -139,6 +139,30 @@ describe('buildAgentConversationWindowResult (PAN-4558)', () => {
   it('rejects a malformed cursor with 400', async () => {
     const result = await buildAgentConversationWindowResult('agent-pan-4558', new URLSearchParams('before=nope'));
     expect(result).toEqual({ status: 400, body: { error: 'Invalid cursor' } });
+  });
+});
+
+describe('buildAgentOutlineResult (PAN-7204)', () => {
+  const url = '/api/agents/agent-pan-4558/conversation/outline';
+
+  it('answers the outline of a Claude session in the same shape as a conversation', async () => {
+    const file = join(TEST_DIR, 'outline.jsonl');
+    writeFileSync(file, ['Work on it', 'Review found two problems'].map((content, i) =>
+      `${JSON.stringify({ type: 'user', uuid: `u${i}`, timestamp: at(i), message: { role: 'user', content } })}\n`).join(''));
+    vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([{ kind: 'claude', path: file }] as never);
+    const { status, body } = await buildAgentOutlineResult('agent-pan-4558', url);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ supported: true, complete: true, transcript: expect.stringMatching(/^\d+:\d+$/), rows: [{ messageId: 'u0', position: 0, kind: 'typed' }, { messageId: 'u1' }] });
+    const next = await buildAgentOutlineResult('agent-pan-4558', `${url}?after=0`);
+    expect(next.body).toMatchObject({ rows: [{ messageId: 'u1' }] });
+  });
+
+  it('refuses a wrong position, a missing transcript and a harness without an index', async () => {
+    expect((await buildAgentOutlineResult('agent-pan-4558', `${url}?after=x`)).status).toBe(400);
+    vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([{ kind: 'codex', path: transcript }] as never);
+    expect(await buildAgentOutlineResult('agent-pan-4558', url)).toEqual({ status: 200, body: { supported: false, transcript: null, complete: true, rows: [] } });
+    vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([]);
+    expect((await buildAgentOutlineResult('agent-pan-4558', url)).status).toBe(404);
   });
 });
 
