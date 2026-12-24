@@ -105,6 +105,20 @@ describe('buildNeedsYouList: who waits', () => {
     expect(keys(items)).toEqual(['agent:held-asks', 'decision:usage-limit-hold']);
   });
 
+  it('lets the hold stand for the issues of the agents it holds, whose blocked panes say no more than that they wait', () => {
+    const held = ['PAN-1', 'PAN-2', 'PAN-3'];
+    const hold = { entries: held.map((issueId) => ({ id: `agent-${issueId.toLowerCase()}`, issueId, since: '' })), run: null } as never;
+    const subjects = held.map((issueId) => asks(`agent-${issueId.toLowerCase()}`, issueId, { kinds: ['usageLimit'], pendingAskUserQuestion: undefined }));
+    const sources = {
+      subjects: subjectsBesideHold(subjects, hold),
+      decisions: feedDecisions({ usageLimitHold: hold }, new Map()),
+      derived: Object.fromEntries([...held, 'PAN-4'].map((issueId) => [issueId, { attention: 'needs-you' as const }])),
+    };
+    expect(keys(list(sources))).toEqual(['issue:PAN-4', 'decision:usage-limit-hold']);
+    // A failure of a held agent's issue is another thing, and stays.
+    expect(keys(list({ ...sources, feedRows: [issueRow('PAN-2')] })).sort()).toEqual(['decision:usage-limit-hold', 'issue:PAN-2', 'issue:PAN-4']);
+  });
+
   it('never lists a decision again that a waiting agent already is', () => {
     const subject = asks('agent-pan-1', 'PAN-1');
     expect(keys(list({ subjects: [subject], decisions: [subjectDecision(subject)] }))).toEqual(['issue:PAN-1']);
