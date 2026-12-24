@@ -1,0 +1,497 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T06:32:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7175: CI runs every frontend test file by default",
+    "updated": "2026-12-24T06:36:29.340Z"
+  },
+  "plan": {
+    "id": "pan-7175",
+    "title": "The issue menu shows an \"Actions\" section its test says must be absent, and CI does not run that test",
+    "status": "proposed",
+    "uid": "cfdbbfc4-b806-441c-bd1c-38a98889d97a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T06:32:00Z",
+    "updated": "2026-12-24T06:36:29.340Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7175",
+        "label": "PAN-7175",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3532",
+        "label": "PAN-3532",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "frontend",
+      "tests"
+    ],
+    "narratives": {
+      "Problem": "CI runs only the 1,141 frontend test files named in scripts/frontend-test-subset.txt. The other 243 can fail on main unnoticed, and two of them do. Nearly every pull request edits that file, so finished pull requests conflict with each other.",
+      "Proposal": "CI runs every frontend test file except those in a checked exclusions list, where each entry has an issue and a reason. A full run on GitHub shows which files fail today, and those seed the list. A third CI shard keeps the jobs inside their time budget. PAN-3532 repairs the excluded files.",
+      "NonGoals": "- Repairing or removing the excluded tests (PAN-3532)\n- Changing the issue menu\n- Deleting scripts/frontend-test-subset.txt (PAN-3532)\n- Excluding files in vitest.config.ts\n- Changing the Playwright specs, the root Vitest suite or scripts/flaky-quarantine.txt\n- The conflicts in docs/TELEMETRY.md"
+    },
+    "autoDecisions": [
+      {
+        "summary": "PAN-7175 covers the new default, the census and the seeded exclusions; PAN-3532 repairs the excluded files, including the FeatureItem test in the issue title.",
+        "rationale": "The last scope comment on the issue asks for the new default first, as a small pull request of its own, with repairs after. One issue has one pull request, and PAN-3532 is already open for the whole frontend suite."
+      },
+      {
+        "summary": "The old list stays in the tree, unread, with only two lines changed.",
+        "rationale": "A merge simulation showed that deleting it conflicts all five open pull requests that touch it, and that the two-line change adds no conflict."
+      },
+      {
+        "summary": "test-frontend gets a third shard.",
+        "rationale": "The two shards took 466 s and 485 s after #7225, against a 480 s budget, and this change adds 243 files."
+      },
+      {
+        "summary": "Exclusions become --exclude flags in the runner, not excludes in vitest.config.ts.",
+        "rationale": "Vitest adds the flags to the config's excludes, and an excluded file can still be run by hand while it is being repaired."
+      },
+      {
+        "summary": "The runner validates the exclusions list; there is no new lint step.",
+        "rationale": "It fails in the first seconds of the CI job, and a unit test runs the same check."
+      }
+    ],
+    "items": [
+      {
+        "id": "invert-runner",
+        "title": "Run every frontend test file except a checked exclusions list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7175",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/run-frontend-tests.mjs",
+            "scripts/run-frontend-test-subset.mjs",
+            "scripts/frontend-test-exclusions.txt",
+            "package.json",
+            ".github/workflows/ci.yml",
+            "tests/unit/scripts/run-frontend-tests.test.ts",
+            "tests/unit/scripts/run-frontend-test-subset.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/run-frontend-tests.test.ts",
+            "node scripts/run-frontend-tests.mjs --dry-run --shard=1/3",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "run-frontend-tests.test.ts passes nine tests",
+            "the dry run prints JSON whose args hold no test file path as a positional argument and end with --shard=1/3",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "third-shard",
+            "census-seed",
+            "freeze-old-list",
+            "docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Create scripts/run-frontend-tests.mjs with the source printed there, create scripts/frontend-test-exclusions.txt with only the header, rename the npm script to test:frontend in package.json, and call it from the test-frontend job in ci.yml (keep two shards here). Delete the old runner and its test, and write the nine tests WI-1 lists."
+        },
+        "items": [
+          {
+            "id": "invert-runner.ac1",
+            "title": "Given an exclusions list with two valid entries, when the runner runs with --dry-run, then it prints args with one --exclude pair per entry and no other test file path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invert-runner.ac2",
+            "title": "Given an entry that is malformed, repeated, not a test file path, or names a missing file, when the runner starts, then it prints the list path and line number and exits 1 without starting Vitest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invert-runner.ac3",
+            "title": "Given a new test file under src/dashboard/frontend/src and no edit to any list, when the runner starts Vitest, then nothing in its arguments excludes that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "invert-runner.ac4",
+            "title": "npm run test:frontend starts the new runner, npm test calls it, and the test-frontend CI job passes --shard to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "third-shard",
+        "title": "Split the test-frontend CI job into three shards",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7175",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-installs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workflow-installs.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In the test-frontend job of ci.yml change the name, the matrix and the --shard argument from two shards to three, and correct the two comments that describe the job. Leave the desktop suite and the benchmark on shard 1, and leave the test aggregator job alone."
+        },
+        "items": [
+          {
+            "id": "third-shard.ac1",
+            "title": "When CI runs on the pull request, then it shows the jobs test-frontend (1/3), (2/3) and (3/3), and each passes --shard=<i>/3 to the runner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "third-shard.ac2",
+            "title": "When shard 1 runs, then it also runs the desktop suite and the resource discovery benchmark, and shards 2 and 3 skip both steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "census-seed",
+        "title": "Run every frontend test on GitHub and list the failing files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7175",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-exclusions.txt",
+            ".github/workflows/ci.yml",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-tests.mjs --dry-run",
+            "npx vitest run tests/unit/scripts/run-frontend-tests.test.ts"
+          ],
+          "expected_outputs": [
+            "the dry run exits 0 and prints every seeded entry with its issue and reason",
+            "run-frontend-tests.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Push, open a draft pull request, and wait for CI with pan ci wait. Read the failing files from the three shard logs with the parser and the rules in WI-3, add one PAN-3532 entry with a reason for each, push again, and repeat until the three jobs are green. Then re-run them twice on the same head; a file that fails once goes on the list and the count starts again. Never exclude a file that is on scripts/frontend-test-subset.txt. If a job takes more than 480 s, use four shards."
+        },
+        "items": [
+          {
+            "id": "census-seed.ac1",
+            "title": "When CI runs three times on the head with the seeded list, then every test-frontend shard concludes success each time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-seed.ac2",
+            "title": "The files the shards report plus the files in scripts/frontend-test-exclusions.txt covers every *.test and *.spec file under src/dashboard/frontend/src",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-seed.ac3",
+            "title": "Every entry contains PAN-3532 and a reason that names the failed assertion or error, and no entry is on scripts/frontend-test-subset.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-seed.ac4",
+            "title": "Each test-frontend job closes within 480 seconds in the green run, or the workflow defaults to four shards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "freeze-old-list",
+        "title": "Retire the old list without causing conflicts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7175",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt",
+            ".gitattributes",
+            "tests/unit/scripts/frontend-test-subset-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --numstat origin/main...HEAD -- scripts/frontend-test-subset.txt",
+            "npx vitest run tests/unit/scripts/frontend-test-subset-merge.test.ts"
+          ],
+          "expected_outputs": [
+            "numstat prints 2 added and 2 deleted lines",
+            "frontend-test-subset-merge.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Replace only the first two lines of scripts/frontend-test-subset.txt with the retired notice and leave every other byte alone. Correct the comment above its .gitattributes rule and keep the rule. Delete tests/unit/scripts/frontend-test-subset-list.test.ts, because a retired list may name files that no longer exist."
+        },
+        "items": [
+          {
+            "id": "freeze-old-list.ac1",
+            "title": "When a reader opens scripts/frontend-test-subset.txt, then its first two lines say that it is retired, that nothing reads it, and that PAN-3532 deletes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "freeze-old-list.ac2",
+            "title": "git diff --numstat origin/main...HEAD prints 2 added and 2 deleted lines for scripts/frontend-test-subset.txt, so an open pull request that adds a line there gets no new conflict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "freeze-old-list.ac3",
+            "title": "git check-attr merge still returns union for scripts/frontend-test-subset.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the new default in the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7175",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "! git grep -n \"test:frontend-subset\" -- \"docs/*.md\" .overdeck/context package.json .github"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "the grep prints nothing and the command exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow the table in PRD WI-5. Add the TESTING.md table row and the section Frontend unit tests in CI (PAN-7175), and correct the five other files that tell the reader to add tests to scripts/frontend-test-subset.txt or that describe two frontend shards."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/TESTING.md contains a section that shows the default, the exclusions line format, and the command that runs an excluded file by hand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/PIPELINE-GATES.md shows test-frontend with the shard count that ci.yml contains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "When a reader searches the .md files in docs/ and .overdeck/context/ for frontend-test-subset, then the only match is the MERGE-WORKFLOW.md text that marks the file as retired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "census-report",
+        "title": "Post the census on PAN-7175 and the repair list on PAN-3532",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:32:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-7175",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7175 --repo eltmon/overdeck --comments",
+            "gh issue view 3532 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "each output contains the census comment with the CI run link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 after CI is green on the seeded list. Comment on PAN-7175 with the run link and the result of every file that was missing from the old list. Comment on PAN-3532 with the exclusions, the leads from the PRD, and the work left there, and add the section What is left after PAN-7175 at the top of its body. This item makes no commit: close it with pan task done and --result with the two comment links."
+        },
+        "items": [
+          {
+            "id": "census-report.ac1",
+            "title": "PAN-7175 shows a comment that contains the CI run link and a pass or fail result for every frontend test file that was not on the old list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-report.ac2",
+            "title": "PAN-3532 shows a comment that contains every excluded file with its reason, the PRD's leads, and the task to delete the old list with its .gitattributes rule and merge test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-report.ac3",
+            "title": "The body of PAN-3532 contains a section that names the repair of the excluded files and the deletion of the old list as the remaining work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "invert-runner",
+        "to": "third-shard",
+        "type": "blocks"
+      },
+      {
+        "from": "third-shard",
+        "to": "census-seed",
+        "type": "blocks"
+      },
+      {
+        "from": "invert-runner",
+        "to": "freeze-old-list",
+        "type": "blocks"
+      },
+      {
+        "from": "invert-runner",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "census-seed",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "census-seed",
+        "to": "census-report",
+        "type": "blocks"
+      },
+      {
+        "from": "invert-runner",
+        "to": "census-seed",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 16 files, below the limit of 25. The subsystem count comes from single files at the repository root and in scripts, .github, tests, docs and .overdeck, not from separate product areas. The runner, the npm script, the CI step and the docs that name them must change in one pull request, or CI breaks or the docs are wrong. The separable part, repairing the excluded tests, is already split off into PAN-3532.",
+      "canonicalFilename": "2026-12-24-PAN-7175-the-issue-menu-shows-an-actions-section-its-test-says-must-be-absent-and-ci-does-not-run-that-test.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
