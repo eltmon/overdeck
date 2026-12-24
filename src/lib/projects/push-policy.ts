@@ -86,6 +86,12 @@ export function operatorPushRefusal(issueId: string, deps: PushPolicyDeps = {}):
   return `push_policy is operator for ${issueId}: only the operator pushes its branch or opens its pull request. Commit locally, close items with \`pan task done\`, and finish with \`pan done ${issueId}\`.`;
 }
 
+/** PAN-7128: the refusal of a workflow that depends on pushing (remote start, swarm, strike), or null. */
+export function operatorPushWorkflowRefusal(issueId: string, deps: PushPolicyDeps = {}): string | null {
+  const refusal = operatorPushRefusal(issueId, deps);
+  return refusal ? `${refusal} Start it with pan start ${issueId} on this machine.` : null;
+}
+
 /** Canonical repo roots of operator projects, polyrepo members included; 'all' when projects.yaml cannot be read. */
 export function resolveOperatorPushRepos(load: () => ProjectsConfig = loadProjectsConfigSync): readonly string[] | 'all' {
   try {
