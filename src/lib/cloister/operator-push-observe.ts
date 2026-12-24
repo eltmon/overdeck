@@ -21,7 +21,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
-import { filterUncommittedPorcelainLines } from '../work/done-preflight.js';
+import { isOverdeckWorkspaceRuntimePath, parsePorcelainStatusPaths } from '../state-plane.js';
 import { readOperatorPushWait, WORK_PATHSPECS, type OperatorPushRepo } from './operator-push-wait.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
@@ -88,11 +88,15 @@ async function fetchBranch(root: TrustedWorkspaceRepoRoot, branch: string): Prom
 /** `retry`: nothing was done, so the push stays pending and the next settle tries again. */
 interface Alignment { aligned: boolean; message?: string; retry?: boolean }
 
-/** Uncommitted tracked changes, judged the way `pan done`'s preflight judges them (project memory counts). */
+/**
+ * Any uncommitted change to a tracked file, except Overdeck's own runtime files under `.pan/` and
+ * `.overdeck/` (project memory counts). Stricter than the `pan done` preflight, which also skips the
+ * generated harness (`dev/`, `.devcontainer/`): a reset must never run over a tracked file's edit.
+ */
 async function hasUncommittedWork(root: TrustedWorkspaceRepoRoot): Promise<boolean> {
   // Untrimmed: porcelain status codes start with a space.
   const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root.dir, env: root.gitEnv, encoding: 'utf-8' });
-  return filterUncommittedPorcelainLines(stdout).length > 0;
+  return parsePorcelainStatusPaths(stdout).some((path) => !isOverdeckWorkspaceRuntimePath(path));
 }
 
 async function align(issueId: string, root: TrustedWorkspaceRepoRoot, repo: OperatorPushRepo, tip: string): Promise<Alignment> {

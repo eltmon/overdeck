@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrustedWorkspaceRepoRoot } from '../../git/trusted-git-env.js';
 import { settleOperatorPush } from '../operator-push-observe.js';
@@ -184,6 +184,35 @@ describe('settleOperatorPush (PAN-7128)', () => {
     await expect(settleOperatorPush(ISSUE, dir, { roots })).resolves.toEqual({ kind: 'settled' });
     expect(git(dir, 'rev-parse', 'HEAD')).toBe(pushed);
     expect(observedEntries(dir).map((entry) => entry.data?.repos)).toEqual([[{ repoKey: 'app', remoteTip: pushed, aligned: true }]]);
+  });
+
+  it.each(['dev/tool.sh', '.devcontainer/devcontainer.json'])('never resets over an uncommitted edit to a tracked %s (review cycle 3)', async (file) => {
+    const { dir, origin } = repo('app');
+    commitFile(dir, 'a.txt', 'item a');
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    commitFile(dir, file, 'v1');
+    requestPush(dir, [{ repoKey: 'app', dir }]);
+    const head = git(dir, 'rev-parse', 'HEAD');
+    operatorPushesSquash(origin, 'app');
+    writeFileSync(join(dir, file), 'v2\n');
+
+    expect((await settleOperatorPush(ISSUE, dir, { roots: async () => [rootOf('app', dir)] })).kind).toBe('waiting');
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(head);
+    expect(readFileSync(join(dir, file), 'utf-8')).toBe('v2\n');
+    expect(observedEntries(dir)).toEqual([]);
+  });
+
+  it('still aligns when only Overdeck runtime files under .pan/ are modified', async () => {
+    const { dir, origin } = repo('app');
+    commitFile(dir, 'a.txt', 'item a');
+    mkdirSync(join(dir, '.pan', 'continues'), { recursive: true });
+    commitFile(dir, '.pan/continues/PAN-1.xbrief.json', '{}');
+    requestPush(dir, [{ repoKey: 'app', dir }]);
+    const pushed = operatorPushesSquash(origin, 'app');
+    writeFileSync(join(dir, '.pan', 'continues', 'PAN-1.xbrief.json'), '{"items":{}}\n');
+
+    await expect(settleOperatorPush(ISSUE, dir, { roots: async () => [rootOf('app', dir)] })).resolves.toEqual({ kind: 'settled' });
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(pushed);
   });
 
   it('counts a committed project-memory change as work when there is no wait', async () => {
