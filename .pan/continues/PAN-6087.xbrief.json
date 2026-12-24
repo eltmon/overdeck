@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T04:23:38.969Z",
+  "updated": "2026-12-24T05:46:25.033Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-24T05:45:08.762Z"
+    }
+  ],
   "items": {
     "origin-internal-token": {
       "status": "completed",
@@ -28,9 +34,27 @@
       "doneAt": "2026-12-24T04:23:37.010Z"
     },
     "cli-route-tests": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6087",
-      "claimedAt": "2026-12-24T04:23:38.969Z"
+      "claimedAt": "2026-12-24T04:23:38.969Z",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5-6"
 }
