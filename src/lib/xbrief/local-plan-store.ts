@@ -10,7 +10,7 @@
  * ordinary issues pay one `existsSync`. Every path is built from an id that
  * parses as an issue id; an id that does not parse never reaches the disk.
  */
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseIssueId } from '../issue-id.js';
 import { getOverdeckHome } from '../paths.js';
@@ -36,7 +36,16 @@ export function localPlanDir(issueId: string): string {
 /** True when the store directory exists for the issue; false for an id that does not parse. */
 export function hasLocalPlan(issueId: string): boolean {
   const key = storeKey(issueId);
-  return key !== null && existsSync(join(getOverdeckHome(), 'local-plans', key));
+  if (key === null) return false;
+  const dir = join(getOverdeckHome(), 'local-plans', key);
+  if (!existsSync(dir)) return false;
+  // The store is a directory; a stat that finds nothing overrules existsSync. A stat that fails
+  // for another reason leaves existsSync's answer.
+  try {
+    return statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  } catch {
+    return true;
+  }
 }
 
 export function localPlanSpecPath(issueId: string): string {

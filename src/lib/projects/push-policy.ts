@@ -51,6 +51,8 @@ export interface PushPolicyDeps {
  * when it does not parse; `deps.load` replaces that file with a fixed config (tests).
  */
 export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): PushPolicy {
+  // No issue id names no project, so no project's push_policy applies.
+  if (typeof issueId !== 'string' || issueId.trim() === '') return 'agent';
   try {
     const config = deps.load?.();
     const home = config ? resolveProjectFromIssueSync(issueId, [], config) : resolveProjectFromIssueSync(issueId);
@@ -76,6 +78,8 @@ export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): Pus
     }
     return memberKeys.some((key) => parsePushPolicy(project(key)?.push_policy, key) === 'operator') ? 'operator' : 'agent';
   } catch (error) {
+    // A projects.yaml that does not exist registers no project, so none says operator.
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return 'agent';
     console.warn(
       `PAN-7128: could not read the push policy of ${issueId} (projects.yaml or its member projects), treating it as push_policy operator: ${error instanceof Error ? error.message : String(error)}`,
     );

@@ -87,6 +87,21 @@ describe('issuePushPolicy', () => {
     expect(issuePushPolicy('ACME-1', { load: () => configWith('operator'), readMembers })).toBe('operator');
   });
 
+  it('returns agent when projects.yaml does not exist, since no project is registered', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const load = () => {
+      throw Object.assign(new Error("ENOENT: no such file or directory, stat 'projects.yaml'"), { code: 'ENOENT' });
+    };
+    expect(issuePushPolicy('ACME-1', { load, readMembers: noMembers })).toBe('agent');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('returns agent for a missing or empty issue id, which names no project', () => {
+    const deps = { load: () => configWith('operator'), readMembers: noMembers };
+    expect(issuePushPolicy(undefined as unknown as string, deps)).toBe('agent');
+    expect(issuePushPolicy('', deps)).toBe('agent');
+  });
+
   it('returns agent for an issue that resolves to no project', () => {
     expect(issuePushPolicy('ZZZ-9', { load: () => configWith('operator'), readMembers: noMembers })).toBe('agent');
   });

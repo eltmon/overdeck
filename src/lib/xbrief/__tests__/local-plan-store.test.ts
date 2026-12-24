@@ -82,6 +82,12 @@ describe('local plan store paths', () => {
     expect(hasLocalPlan('PAN-101')).toBe(true);
   });
 
+  it('is not a store when the path is a file, not a directory', () => {
+    mkdirSync(join(home, 'local-plans'), { recursive: true });
+    writeFileSync(join(home, 'local-plans', 'PAN-100'), 'not a store');
+    expect(hasLocalPlan(ISSUE_ID)).toBe(false);
+  });
+
   it('throws for an id that does not parse and touches no file (ac4)', () => {
     for (const bad of ['../etc', 'PAN-1/../../x', '', 'not an id']) {
       expect(() => writeLocalPlanSpec(bad, specJson())).toThrow(/not an issue id/);
