@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInPreferredEditor: vi.fn() }));
 vi.mock('../../lib/fileAtPath', () => mocks);
 vi.mock('../../lib/openInEditor', () => mocks);
-const toastMock = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMock }));
 
 import { useTheme } from '../../hooks/useTheme';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
+import { decodePlace, decodeTarget } from './planWindow';
 import { pathDraftKey, usePlanDrafts } from './planDrafts';
 import { XBriefFileHost } from './XBriefFileHost';
 
@@ -33,6 +34,7 @@ beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.readFileAtPath.mockResolvedValue(file());
   toastMock.mockReset();
+  toastMock.error.mockReset();
   usePlanDrafts.setState({ drafts: {} });
   useXbriefFileStore.getState().close();
   render(<XBriefFileHost />);
@@ -262,6 +264,42 @@ describe('XBriefFile', () => {
     fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
     vi.unstubAllGlobals();
     expect(usePlanDrafts.getState().drafts).toEqual({});
+  });
+
+  it('opens its own window at the same place and closes the overlay', async () => {
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+    open();
+    fireEvent.click((await viewer()).getByRole('button', { name: 'Open in its own window' }));
+    const { searchParams } = new URL(String(openWindow.mock.calls[0]![0]), 'http://localhost');
+    expect(decodeTarget(searchParams.get('plan'))).toEqual({ file: path });
+    expect(decodePlace(searchParams.get('place'))?.page).toBe('plan');
+    expect(useXbriefFileStore.getState().target).toBeNull();
+    openWindow.mockRestore();
+  });
+
+  it('keeps the overlay when the browser blocks the window', async () => {
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
+    open();
+    const plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Open in its own window' }));
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('blocked'));
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Before');
+    expect(useXbriefFileStore.getState().target).not.toBeNull();
+    openWindow.mockRestore();
+  });
+
+  it('opens no window over unsaved edits, and keeps them', async () => {
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+    open();
+    const plan = await viewer();
+    fireEvent.click(plan.getByRole('button', { name: 'Edit plan details' }));
+    fireEvent.change(plan.getByLabelText('Title'), { target: { value: 'Mine' } });
+    fireEvent.click(plan.getByRole('button', { name: 'Apply changes' }));
+    fireEvent.click(plan.getByRole('button', { name: 'Open in its own window' }));
+    expect(openWindow).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledWith('Save a plan.json before opening it in a new window.');
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Mine');
+    openWindow.mockRestore();
   });
 
   it('opens a plan outside the write roots read-only, and closes', async () => {

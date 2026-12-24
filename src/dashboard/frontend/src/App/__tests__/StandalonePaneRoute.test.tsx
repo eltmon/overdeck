@@ -3,15 +3,17 @@
  * the dashboard's stored deck, presence through the pane-window lock, and the
  * messages it sends back to the dashboard.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspacePane } from '../../lib/panesStore';
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const readFileAtPath = vi.hoisted(() => vi.fn());
 const inboxSpy = vi.hoisted(() => vi.fn(() => null));
 
 vi.mock('sonner', () => ({ toast: toastMock, Toaster: () => null }));
+vi.mock('../../lib/fileAtPath', () => ({ readFileAtPath, writeFileAtPath: vi.fn() }));
 vi.mock('../../hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => undefined }));
 vi.mock('../../components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../../components/NewBuildBanner', () => ({ NewBuildBanner: () => null }));
@@ -36,6 +38,9 @@ import { registerCodeEditor, resetViewStateRegistryForTests } from '../../compon
 import { setPaneWindowLinkForTests } from '../../components/Stage/paneWindows/link';
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../../components/Stage/paneWindows/__tests__/fakeLink';
 import { usePlanDrafts } from '../../components/xbrief/planDrafts';
+
+// Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
+await import('../../components/xbrief/PlanWindowPage');
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1 };
 const CODE = {
@@ -419,5 +424,41 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     await renderRoute();
     act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { label: 'Docs 2' }));
     expect(new Set(link.posted.map((m) => m.kind))).toEqual(new Set(['hello', 'spec']));
+  });
+});
+
+describe('a plan window (PAN-7200)', () => {
+  const show = (plan: unknown, place?: unknown) => {
+    const params = new URLSearchParams({ plan: JSON.stringify(plan) });
+    if (place) params.set('place', JSON.stringify(place));
+    window.history.pushState({}, '', `/popout/pane?${params.toString()}`);
+    return renderRoute();
+  };
+
+  it('shows a plan file at the given item, without a close or window button', async () => {
+    const items = ['a', 'b'].map((id) => ({ id, title: `Title ${id}`, status: 'pending' }));
+    const text = JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title: 'Plan', status: 'draft', items } });
+    readFileAtPath.mockResolvedValue({ text, mtimeMs: 1, writable: true, lang: 'json', totalLines: 1 });
+    await show({ file: '/home/me/two.json' }, { page: 'item', path: ['plan', 'items', '1'], zoom: 'fit' });
+    const host = await screen.findByRole('region', { name: 'two.json xBRIEF viewer' });
+    await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+    const viewer = within(host.shadowRoot as unknown as HTMLElement);
+    expect(viewer.getByRole('heading', { level: 1 })).toHaveTextContent('Title b');
+    expect(viewer.queryByRole('button', { name: 'Close document' })).toBeNull();
+    expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+    expect(readFileAtPath).toHaveBeenCalledWith('/home/me/two.json');
+    expect(document.title).toBe('two.json — Overdeck');
+    expect(link.posted).toEqual([]);
+    expect(link.holds).toEqual([]);
+  });
+
+  it('refuses an address that names no plan', async () => {
+    readFileAtPath.mockClear();
+    for (const plan of [{}, { file: '../two.json' }, { issue: 'PAN-1/x', view: 'live' }]) {
+      const view = await show(plan);
+      expect(screen.getByText('This plan link is not valid.')).toBeInTheDocument();
+      view.unmount();
+    }
+    expect(readFileAtPath).not.toHaveBeenCalled();
   });
 });
