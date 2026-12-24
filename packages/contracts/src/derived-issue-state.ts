@@ -181,6 +181,13 @@ export const DerivedIssueState = Schema.Struct({
   agentLive: Schema.optional(Schema.Literal(true)),
   /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
   ticket: Schema.optional(DerivedTicket),
+  /**
+   * PAN-7198: work went on and no plan was found. `missing`: the workspace is
+   * here and has none. `unrecorded`: none on disk or on the remote default
+   * branch. `planning`: a planner is live and has not finalized one. Absent
+   * when a plan exists, nothing has started, or it cannot be known.
+   */
+  plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

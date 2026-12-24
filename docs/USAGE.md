@@ -310,6 +310,9 @@ pan doctor
 
 # View dashboard logs
 less ~/.overdeck/logs/dashboard.log
+# Every hour, a log over 50 MB moves to <name>.1, which replaces the older copy.
+# The audit logs (team-audit.jsonl, budget-audit.jsonl) are never rotated.
+less ~/.overdeck/logs/dashboard.log.1
 ```
 
 ### Workspace Commands

@@ -8,7 +8,7 @@
 # against these tables is a violation of the two-doors tenet
 # (docs/PIPELINE-MEMBERSHIP.md).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 TABLES='workspaces|projects|project_targets|pinned_docs'
 

@@ -79,6 +79,7 @@ import type { DeliveryResult } from '../agents/delivery.js';
 import { refusedBeforeTyping } from '../terminal-backends/agent-pane-io.js';
 import { conversationHarnessAlive, conversationSessionAlive } from './conversation-liveness.js';
 import { writeConversationPaneRole } from './conversation-pane-role.js';
+import { findHandoffInProgress, handoffInProgressBody } from './handoff-in-progress.js';
 import { getIssueWorkspacePath } from './issue-projects.js';
 import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
@@ -912,6 +913,15 @@ export async function handleConversationSummaryFork(
         : forkMode === 'handoff'
           ? handoffTitleFromFocus(handoffFocus, conv.title || conv.name)
           : `Summary Fork: ${conv.title || conv.name}`;
+    // PAN-6087: refuse a repeat of a running handoff. The pane role is written before the row exists,
+    // so restart recovery always finds it, and no await comes between the last check and setForkRequest.
+    const findRunning = () => forkMode === 'handoff' ? findHandoffInProgress({ sourceName: conv.name, cwd: effectiveCwd, focus: handoffFocus }) : null;
+    let running = findRunning();
+    if (!running) {
+      await writeConversationPaneRole(newTmux, paneRole);
+      running = findRunning();
+    }
+    if (running) return jsonResponse(handoffInProgressBody(running, conv.name), { status: 409 });
     const newConv = createConversation({
       ...(startOrigin ? { startOrigin } : {}),
       name: newName,
@@ -964,8 +974,6 @@ export async function handleConversationSummaryFork(
       handleForkPipelineFailure(newConv.name, err);
     };
     try {
-      // Every later spawn of this conversation reads its pane role from here.
-      await writeConversationPaneRole(newTmux, paneRole);
       setForkRequest(newConv.name, JSON.stringify(forkRequest));
     } catch (err) { await failFork(err); throw err; }
     markConversationActive(newConv.name);

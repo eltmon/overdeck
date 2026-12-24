@@ -28,6 +28,7 @@ const EXPECTED_ISSUES_ROUTES = [
   'POST /api/issues/:id/close-out',
   'POST /api/issues/bulk-close-out',
   'GET /api/issues/:id/prd',
+  'GET /api/issues/:id/brief',
   'GET /api/issues/:id/tasks',
   'GET /api/issues/:id/verification',
   'GET /api/issues/:id/planning-state',
@@ -68,7 +69,7 @@ function enumerateIssuesRoutes(): Set<string> {
 describe('PAN-2148 issues route no-loss audit', () => {
   // PAN-3859 deleted GET /api/issues/:id/analyze (dead Linear-era surface) —
   // the locked surface is now 34 routes.
-  it('keeps all 31 issues + pipeline-membership method/path registrations', () => {
+  it('keeps all 32 issues + pipeline-membership method/path registrations', () => {
     const liveRoutes = enumerateIssuesRoutes();
     const allExpected = [...EXPECTED_ISSUES_ROUTES, ...EXPECTED_MEMBERSHIP_ROUTES];
     const expectedRoutes = new Set<string>(allExpected);
@@ -88,6 +89,6 @@ describe('PAN-2148 issues route no-loss audit', () => {
       ...unexpected.map((route) => `  unexpected: ${route}`),
     ].join('\n')).toEqual([]);
 
-    expect(liveRoutes.size).toBe(31);
+    expect(liveRoutes.size).toBe(32);
   });
 });

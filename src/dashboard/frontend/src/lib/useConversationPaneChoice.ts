@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNeedsYouPolling } from './needsYouPush';
 import { fetchConversationPendingInput } from './useDecisions';
 import type { AnsweredPaneChoice, PendingPaneChoice } from './paneChoice';
 
@@ -24,10 +25,11 @@ export function useConversationPaneChoice(
   conversationName: string,
   agentId?: string,
 ): ConversationPaneChoiceState {
+  const polling = useNeedsYouPolling();
   const { data: pendingInputRows } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
 
   const livePaneChoice = useMemo(() => {

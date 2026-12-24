@@ -34,7 +34,7 @@ elif [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 BASELINE="scripts/circular-deps-baseline.txt"
 LIST="scripts/list-circular-deps.mjs"

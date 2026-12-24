@@ -183,8 +183,17 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, openLink(outside), theme);
     await expect(overlay(page).locator('h1')).toBeVisible({ timeout: 30_000 });
-    // Opaque, so the dashboard never shows through.
-    await expect(overlay(page).locator('#app')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    // Opaque, so the dashboard never shows through, and in the dashboard's theme (PAN-7198).
+    const background = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--background)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    expect(background).toMatch(/^rgb\(/);
+    await expect(overlay(page).locator('#app')).toHaveCSS('background-color', background);
     expect(await overlay(page).locator('#app').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await shoot(page, `phone-${theme}`);
     await overlay(page).getByRole('button', { name: 'Show outline' }).click();

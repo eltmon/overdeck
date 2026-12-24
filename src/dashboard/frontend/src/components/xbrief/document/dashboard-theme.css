@@ -1,0 +1,91 @@
+/*
+ * The document viewer in the dashboard's theme (PAN-7198). PlanFrame adds this
+ * after style.css, so these values replace the standalone palette there. The
+ * standalone package never loads it.
+ *
+ * Dashboard variables inherit into the shadow root, so a theme or mode change
+ * reaches the viewer without a render. A `var(--a, var(--b))` names a variable
+ * that only some themes set.
+ */
+:host {
+  color-scheme: var(--pan-color-scheme, light);
+
+  --x-font: var(--font-sans);
+  --x-mono: var(--font-mono);
+
+  --x-surface: var(--background);
+  --x-ink: var(--foreground);
+  --x-body: var(--body-foreground, var(--foreground));
+  --x-muted: var(--muted-foreground);
+  /* Stands on chips and tints, where plain muted text misses 4.5 to 1. */
+  --x-soft: color-mix(in srgb, var(--muted-foreground) 85%, var(--foreground));
+  --x-line: var(--border);
+  --x-line-soft: var(--border);
+  --x-line-strong: var(--input);
+  /* Tree and map lines carry meaning. A field border is too faint for them in the dark modes. */
+  --x-link: color-mix(in srgb, var(--muted-foreground) 60%, var(--background));
+  --x-pale: var(--nav, var(--card));
+  --x-rail: var(--card);
+  --x-canvas: var(--card);
+  --x-hover: var(--accent);
+  --x-chip: var(--muted);
+  --x-ring: var(--ring);
+
+  --x-accent: var(--primary-ink, var(--primary));
+  --x-accent-line: var(--primary);
+  /* Darker than --primary, on which the button text misses 4.5 to 1 in the dark modes. */
+  --x-fill: color-mix(in srgb, var(--primary) 92%, black);
+  --x-fill-hover: color-mix(in srgb, var(--primary) 80%, black);
+  --x-on-fill: var(--primary-foreground);
+  --x-mint: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --x-tint: color-mix(in srgb, var(--primary) 12%, var(--background));
+
+  --x-select: var(--selection, var(--accent));
+  --x-select-ink: var(--selection-foreground, var(--foreground));
+  --x-select-rail: var(--selection-rail, var(--primary));
+
+  --x-head: var(--chrome, var(--card));
+  --x-head-ink: var(--chrome-foreground, var(--foreground));
+  --x-head-strong: var(--chrome-foreground, var(--foreground));
+  --x-head-muted: var(--chrome-muted-foreground, var(--muted-foreground));
+  --x-head-line: var(--chrome-border, var(--border));
+  --x-head-hover: var(--chrome-hover, var(--accent));
+  --x-head-mark: var(--chrome-mark, var(--primary));
+
+  --x-done: var(--success);
+  --x-live: var(--activity, var(--info));
+  --x-broken: var(--destructive);
+
+  --x-warn-bg: color-mix(in srgb, var(--warning) 12%, var(--background));
+  --x-warn-ink: color-mix(in srgb, var(--warning-foreground) 85%, var(--foreground));
+  --x-warn-line: var(--warning-foreground);
+  --x-del-bg: color-mix(in srgb, var(--destructive) 12%, var(--background));
+  --x-del-ink: var(--destructive-foreground);
+  --x-new-bg: color-mix(in srgb, var(--success) 12%, var(--background));
+  --x-scrim: rgb(0 0 0 / 0.45);
+  --x-shadow: rgb(0 0 0 / 0.25);
+}
+
+.mark.mark.completed {
+  color: var(--x-done);
+}
+.mark.mark.running,
+.mark.mark.in_progress {
+  color: var(--x-live);
+}
+
+/* A status tints its box, and muted text misses 4.5 to 1 on a tint. */
+.diagram text.fill-muted-foreground {
+  fill: var(--x-body);
+}
+
+/* In a pane the map takes the pane's height, not the window's. */
+#app[data-fit='pane'] .mapwrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+#app[data-fit='pane'] .graph {
+  height: auto;
+  flex: 1 0 370px;
+}

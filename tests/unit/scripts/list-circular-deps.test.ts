@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // PAN-7178: scripts/list-circular-deps.mjs replaces the madge command line in
 // lint-circular-deps.sh. It must report what madge reports, so both run here on
@@ -87,5 +87,60 @@ describe('list-circular-deps.mjs (PAN-7178)', () => {
 
   it('builds the same import graph as madge', { timeout: 30_000 }, () => {
     expect(run([SCRIPT, '--graph'])).toEqual(run([MADGE, '--json', ...MADGE_ARGS]));
+  });
+});
+
+describe('list-circular-deps.mjs cache (PAN-7191)', () => {
+  let tree: string;
+  const write = (path: string, content: string) => {
+    mkdirSync(dirname(join(tree, path)), { recursive: true });
+    writeFileSync(join(tree, path), content);
+  };
+  const cycles = (...args: string[]) => (JSON.parse(
+    execFileSync(process.execPath, [SCRIPT, ...args], { cwd: tree, encoding: 'utf-8' }),
+  ) as string[][]).map((cycle) => [...cycle].sort().join(' ')).sort();
+  const cacheFile = () => join(tree, '.cache', 'circular-deps.json');
+
+  beforeEach(() => {
+    tree = mkdtempSync(join(tmpdir(), 'list-circular-deps-cache-'));
+    write('src/a.ts', "import './b.js';\n");
+    write('src/b.ts', 'export const b = 1;\n');
+    write('src/c.ts', "import './d';\n");
+    write('src/d/index.ts', 'export const d = 1;\n');
+  });
+
+  afterEach(() => rmSync(tree, { recursive: true, force: true }));
+
+  it('finds a cycle that a changed file adds, and forgets one that a change removes', { timeout: 30_000 }, () => {
+    expect(cycles()).toEqual([]);
+    write('src/b.ts', "import './a.js';\n");
+    expect(cycles()).toEqual(['a.ts b.ts']);
+    write('src/b.ts', 'export const b = 1;\n');
+    expect(cycles()).toEqual([]);
+  });
+
+  it('finds a cycle through unchanged files when a new file changes what an import means', { timeout: 30_000 }, () => {
+    expect(cycles()).toEqual([]);
+    // './d' in the unchanged c.ts now means d.ts, not d/index.ts.
+    write('src/d.ts', "import './c.js';\n");
+    expect(cycles()).toEqual(['c.ts d.ts']);
+  });
+
+  it('ignores a cache that is broken or from another version, and keeps only entries in use', { timeout: 30_000 }, () => {
+    write('src/b.ts', "import './a.js';\n");
+    write('.cache/circular-deps.json', '{broken');
+    expect(cycles()).toEqual(['a.ts b.ts']);
+
+    const cache = JSON.parse(readFileSync(cacheFile(), 'utf-8')) as { version: string; imports: Record<string, string[]> };
+    expect(Object.keys(cache.imports)).toHaveLength(4);
+    const emptied = Object.fromEntries(Object.keys(cache.imports).map((key) => [key, []]));
+    writeFileSync(cacheFile(), JSON.stringify({ version: 'other', imports: { ...emptied, 'ts old': [] } }));
+    expect(cycles()).toEqual(['a.ts b.ts']);
+    expect(readFileSync(cacheFile(), 'utf-8')).not.toContain('ts old');
+  });
+
+  it('neither reads nor writes the cache with --no-cache', { timeout: 30_000 }, () => {
+    expect(cycles('--no-cache')).toEqual([]);
+    expect(existsSync(cacheFile())).toBe(false);
   });
 });

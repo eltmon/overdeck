@@ -11,7 +11,7 @@
 # One Node process compares every commit (PAN-7178). Git is asked once per ratchet
 # file for the commits to audit, and once each for all parents and all contents.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 RANGE=""
 if [[ "${1:-}" == "--range" && -n "${2:-}" && $# -eq 2 ]]; then

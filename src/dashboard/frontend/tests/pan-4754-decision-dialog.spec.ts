@@ -14,6 +14,7 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fakeNeedsYouFeeds } from './fixtures/needs-you-feeds.js';
 
 const SHOT_DIR = 'test-results/pan-4754';
 const DESKTOP = { viewport: { width: 1280, height: 900 } } as const;
@@ -82,7 +83,7 @@ async function openDecision(browser: Browser, theme: Theme, row: ReturnType<type
     try { window.localStorage.setItem('overdeck.ui.theme', value); } catch { /* storage blocked */ }
   }, theme);
   const page = await context.newPage();
-  await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [row] }));
+  await fakeNeedsYouFeeds(page, { pendingInput: [row] });
   await page.goto(`${dashboard!.baseUrl}/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
   if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
