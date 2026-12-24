@@ -66,7 +66,7 @@ import {
 import { findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
-import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole, type PushedOnly } from './unheld-commits.js';
+import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole, type CommitHolders } from './unheld-commits.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -155,8 +155,8 @@ export async function checkWorkspaceUncommittedWork(
   workspacePath: string,
   issueId: string,
   resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
-  /** PAN-7304: `commits: false` when the caller has judged the commits; `pushedOnly` when it has no merge proof. */
-  options: { commits?: false; pushedOnly?: PushedOnly } = {},
+  /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
+  options: { heldBy?: CommitHolders } = {},
 ): Promise<UncommittedWorkVerdict> {
   if (!existsSync(workspacePath)) return { clean: true, checked: [] };
 
@@ -216,7 +216,7 @@ export async function checkWorkspaceUncommittedWork(
       return { clean: false, reason: `uncommitted changes in ${where(dir)}: ${describePaths(paths)}` };
     }
 
-    const unheld = options.commits === false ? null : await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath, envOf, options.pushedOnly);
+    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath, envOf, options.heldBy);
     if (unheld) return { clean: false, reason: unheld };
 
     try {

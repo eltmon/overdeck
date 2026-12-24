@@ -9,8 +9,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentSnapshot, FlywheelLastTick } from '@overdeck/contracts';
-import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import type { AgentSnapshot, FeedRow, FlywheelLastTick } from '@overdeck/contracts';
+import { countNeedsYou, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 
 import { selectPendingInputSubjects, useDashboardStore } from '../../lib/store';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
@@ -38,6 +38,18 @@ vi.mock('../../components/home/GetSetUpCard', () => ({
 }));
 
 const NOW = '2026-11-14T12:00:00.000Z';
+
+/** PAN-7283: Activity rows that need a person: a start that failed, a review that reached nobody, a condition of the machine. */
+const issueFeedRow = (issueId: string, extra: object) => ({
+  kind: 'issue', key: `issue:${issueId}`, issueId, projectKey: 'overdeck', title: null, at: '2026-11-14T11:40:00.000Z',
+  trail: [], needsYou: true, prNumber: null, retry: null, link: null, ...extra,
+}) as unknown as FeedRow;
+const FEED_ROWS: Record<string, FeedRow> = Object.fromEntries([
+  issueFeedRow('PAN-21', { stage: 'could-not-start', summary: 'The work agent could not start.', retry: 'agent-start' }),
+  issueFeedRow('PAN-22', { stage: 'needs-you', summary: 'The review reached no agent.', alertId: 'feedback-undelivered:PAN-22', link: '/conv/helper' }),
+  { kind: 'entry', key: 'entry:governor', family: 'memory', source: 'governor', level: 'error', message: 'Only 1 GB is free.', details: null, at: '2026-11-14T11:41:00.000Z', since: '2026-11-14T11:41:00.000Z', needsYou: true, link: null } as FeedRow,
+  issueFeedRow('PAN-23', { stage: 'working', summary: 'The work agent started.', needsYou: false }),
+].map((row) => [row.key, row]));
 
 function agent(overrides: Partial<AgentSnapshot> & Pick<AgentSnapshot, 'id'>): AgentSnapshot {
   return {
@@ -128,10 +140,12 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
       ...INITIAL_READ_MODEL_STATE,
       agentsById: AGENTS,
       derivedIssueStateByIssueId: DERIVED,
+      activityFeedByKey: FEED_ROWS,
     } as Parameters<typeof seedDashboardStore>[0]);
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -156,11 +170,12 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
       decisions,
       issueTitles: new Map(),
       projectOf,
+      feedRows: Object.values(FEED_ROWS),
     });
     const expectedWorking = buildAgentsWorking(Object.values(AGENTS), CONVERSATIONS, projectOf);
 
     // The fixture covers every source: a pending-input item and a Flywheel item naming PAN-2.
-    expect(new Set(expectedNeedsYou.map((item) => item.kind))).toEqual(new Set(['pending-input', 'flywheel']));
+    expect(new Set(expectedNeedsYou.map((item) => item.kind))).toEqual(new Set(['pending-input', 'flywheel', 'issue', 'system']));
     expect(expectedNeedsYou.map((i) => i.key)).toContain('flywheel:pan-2 needs a scope decision');
     expect(expectedNeedsYou.map((i) => i.key)).not.toContain('issue:PAN-2');
     expect(expectedNeedsYou.length).toBeGreaterThanOrEqual(3);
@@ -168,7 +183,7 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     expect(expectedWorking.count).toBeGreaterThanOrEqual(2);
     expect(expectedWorking.rows.filter((row) => row.id === 'fixture' || row.id === 'conv-fixture')).toHaveLength(1);
 
-    const N = expectedNeedsYou.length;
+    const N = countNeedsYou(expectedNeedsYou);
     const M = expectedWorking.count;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -278,10 +293,12 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
       issuesRaw: ISSUES_5371,
       agentsById: AGENTS_5371,
       derivedIssueStateByIssueId: DERIVED_5371,
+      activityFeedByKey: FEED_ROWS,
     } as Parameters<typeof seedDashboardStore>[0]);
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -316,6 +333,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
       decisions,
       issueTitles: new Map(),
       projectOf: buildProjectResolver([], []),
+      feedRows: Object.values(FEED_ROWS),
     });
 
     const expectedKeys = new Set(expectedNeedsYou.map((item) => item.key));
@@ -327,7 +345,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
     expect(expectedKeys.has('issue:PAN-14')).toBe(false);
     expect(expectedKeys.has('issue:PAN-15')).toBe(false);
 
-    const N = expectedNeedsYou.length;
+    const N = countNeedsYou(expectedNeedsYou);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -398,6 +416,7 @@ function computeExpectedNeedsYou5413() {
     decisions,
     issueTitles: new Map(),
     projectOf: buildProjectResolver([], []),
+    feedRows: Object.values(FEED_ROWS),
   });
 }
 
@@ -414,10 +433,12 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
       issuesRaw: ISSUES_5371,
       agentsById: AGENTS_5371,
       derivedIssueStateByIssueId: DERIVED_5371,
+      activityFeedByKey: FEED_ROWS,
     } as Parameters<typeof seedDashboardStore>[0]);
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -434,9 +455,7 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     expect(expectedKeys.has('issue:PAN-14')).toBe(false);
     expect(expectedKeys.has('issue:PAN-15')).toBe(false);
 
-    const N = expectedNeedsYou.length;
-    expect(N).toBeLessThanOrEqual(6);
-
+    const N = countNeedsYou(expectedNeedsYou);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -451,8 +470,9 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
     await waitFor(() => expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(`${N}`));
 
     const rows = screen.getAllByTestId('needs-you-strip-row');
-    expect(rows).toHaveLength(Math.min(N, 6));
-    expect(new Set(rows.map((r) => r.getAttribute('data-needs-you-key')))).toEqual(expectedKeys);
+    expect(rows).toHaveLength(6);
+    expect(rows.map((r) => r.getAttribute('data-needs-you-key'))).toEqual(expectedNeedsYou.slice(0, 6).map((item) => item.key));
+    expect(screen.getByTestId('needs-you-strip-more')).toHaveTextContent(`+${N - 6} more in Loop`);
 
     const readyToStart = screen.getByTestId('needs-you-strip-ready-to-start');
     expect(within(readyToStart).getByText(/Write onboarding docs/)).toBeInTheDocument();
@@ -470,9 +490,9 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
   });
 });
 
-// PAN-6848 — the Activity feed pins its own cards, so it may list more than the
-// top bar counts, but never less. Same fixture as the two suites above.
-describe('the Activity feed lists what the top bar counts (PAN-6848)', () => {
+// PAN-7283 — the Activity feed lists exactly what the top bar counts, no more and no less.
+// Same fixture as the two suites above.
+describe('the Activity feed lists what the top bar counts (PAN-7283)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
@@ -493,10 +513,12 @@ describe('the Activity feed lists what the top bar counts (PAN-6848)', () => {
       issuesRaw: ISSUES_5371,
       agentsById: AGENTS_5371,
       derivedIssueStateByIssueId: DERIVED_5371,
+      activityFeedByKey: FEED_ROWS,
     } as Parameters<typeof seedDashboardStore>[0]);
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -514,10 +536,14 @@ describe('the Activity feed lists what the top bar counts (PAN-6848)', () => {
       </QueryClientProvider>,
     );
 
-    // PAN-11's question, the helper's question, PAN-12's attention and the two Flywheel requests.
-    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 5'));
+    // PAN-11's question, the helper's question, PAN-12's attention, the two Flywheel requests and the three Activity rows.
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 8'));
     const section = screen.getByRole('region', { name: 'Needs you' });
-    expect(section).toHaveTextContent('Needs you 5');
+    expect(section).toHaveTextContent('Needs you 8');
+    expect(section.querySelectorAll('ul > li')).toHaveLength(8);
+    expect(within(section).getByTestId('needs-you-row-PAN-21')).toHaveTextContent('The work agent could not start.');
+    expect(within(section).getByTestId('needs-you-row-PAN-22')).toHaveTextContent('Open conversation');
+    expect(within(section).getByTestId('needs-you-system-row')).toHaveTextContent('Memory is critical');
     expect(within(section).getByTestId('needs-you-row-PAN-12')).toHaveTextContent('Dashboard flakiness investigation');
 
     const [release, signIn] = within(section).getAllByTestId('needs-you-flywheel-row');

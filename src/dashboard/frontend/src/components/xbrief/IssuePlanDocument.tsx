@@ -110,7 +110,8 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
     const view = mode === 'read' ? 'live' : 'copy';
     if (openPlanWindow({ issue: issueId, view }, place, modified ? UNSAVED[mode] : undefined)) onClose?.();
   };
-  const note = plan.originOnly
+  const originOnly = plan.readFrom === 'origin';
+  const note = originOnly
     ? 'This plan is only on the main branch. Update the main checkout to change it.'
     : kept ? 'Discard or export your edits first.'
       : policy.isError ? 'The policy was not saved. Try again.' : undefined;
@@ -129,7 +130,7 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
       rich={planRichText}
       inspection={{
         value: policy.isPending ? policy.variables : policyOf(base),
-        disabled: policy.isPending || plan.originOnly === true || kept !== undefined,
+        disabled: policy.isPending || originOnly || kept !== undefined,
         note,
         onChange: policy.mutate,
       }}

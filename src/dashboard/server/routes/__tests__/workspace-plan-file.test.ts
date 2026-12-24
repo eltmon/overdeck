@@ -82,7 +82,7 @@ describe('GET /api/workspaces/:issueId/plan', () => {
 
     const { status, body } = await call('PAN-1/plan?source=file');
     expect(status).toBe(200);
-    expect(body).toEqual({ source: TEXT, statuses: { x: 'in_progress', 'x.ac1': 'completed', y: 'pending' }, criticalPath: expect.any(Array) });
+    expect(body).toEqual({ source: TEXT, statuses: { x: 'in_progress', 'x.ac1': 'completed', y: 'pending' }, criticalPath: expect.any(Array), readFrom: 'local' });
     expect(readOriginPlan).not.toHaveBeenCalled();
   });
 
@@ -91,12 +91,23 @@ describe('GET /api/workspaces/:issueId/plan', () => {
 
     expect(await call('PAN-1/plan?source=file')).toEqual({
       status: 200,
-      body: { source: TEXT, statuses: { x: 'completed', 'x.ac1': 'pending', y: 'pending' }, criticalPath: expect.any(Array), originOnly: true },
+      body: { source: TEXT, statuses: { x: 'completed', 'x.ac1': 'pending', y: 'pending' }, criticalPath: expect.any(Array), readFrom: 'origin' },
     });
     const full = await call('PAN-1/plan');
-    expect(full.body).toMatchObject({ originOnly: true, plan: { title: 'Plan', items: [{ id: 'x', status: 'completed' }, { id: 'y' }] } });
+    expect(full.body).toMatchObject({ readFrom: 'origin', plan: { title: 'Plan', items: [{ id: 'x', status: 'completed' }, { id: 'y' }] } });
 
     expect(await setPolicy('never')).toEqual({ status: 404, body: { error: 'No xBRIEF plan found for this workspace' } });
+  });
+
+  it('reads the workspace before the local folder, and saves the policy to the plan it shows (PAN-7324)', async () => {
+    const spec = '.pan/specs/2026-12-23-PAN-1-plan.xbrief.json';
+    write(spec, TEXT);
+    write(`workspaces/feature-pan-1/${spec}`, TEXT.replace('"Plan"', '"Workspace plan"'));
+
+    expect((await call('PAN-1/plan')).body).toMatchObject({ readFrom: 'workspace', plan: { title: 'Workspace plan' } });
+    expect((await setPolicy('never')).status).toBe(200);
+    expect(readFileSync(join(project.path, spec), 'utf8')).toBe(TEXT);
+    expect((await call('PAN-1/plan')).body).toMatchObject({ xBRIEFInfo: { inspectionPolicy: 'never' } });
   });
 
   it('saves the inspection policy without writing live statuses into the spec', async () => {

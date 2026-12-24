@@ -2,6 +2,7 @@ import { forwardRef } from 'react'
 import type { NeedsYouItem, NeedsYouKind } from '../../../lib/selectors/needsYou'
 import { targetHostLabel } from '../../../lib/needsYouTarget'
 import { AcceptRecommendations, AgentQuestionCard } from '../../needsYou/AgentQuestionCard'
+import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions'
 import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
@@ -66,6 +67,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
             </span>
             <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask === item.title ? '' : item.ask}</span>
             <span className={styles.needsAct}>
+              <NeedsYouRowActions item={item} />
               {item.target && (
                 <a
                   href={item.target}

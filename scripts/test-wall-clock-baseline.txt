@@ -190,7 +190,6 @@
 3 tests/lib/memory/injection.test.ts
 1 tests/lib/memory/pending.test.ts
 5 tests/lib/memory/worker-pool.test.ts
-18 tests/playwright/conversation-supervisor-uat.test.ts
 2 tests/scripts/pan-hook-lib-guards.test.ts
 1 tests/unit/cli/commands/swarm-wait.test.ts
 4 tests/unit/cli/mcp.test.ts

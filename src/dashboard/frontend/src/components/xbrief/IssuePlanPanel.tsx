@@ -10,6 +10,7 @@ import { IssueViewFullscreenButton } from '../issue-view/IssueView';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 import { IssueNoPlan } from './IssueNoPlan';
 import { issueDraftKey, usePlanDrafts } from './planDrafts';
+import { ReadFromLine } from './ReadFromLine';
 
 const IssuePlanDocument = lazy(() => import('./IssuePlanDocument'));
 
@@ -42,7 +43,7 @@ export function IssuePlanPanel({ issueId, initialPage }: { issueId: string; init
             <span className="text-[12px] text-warning-foreground">This plan has edits that are not saved to its file.</span>
             <button type="button" className={BUTTON} onClick={() => usePlanDrafts.getState().drop(draftKey)}>Discard edits</button>
           </>
-        ) : null}
+        ) : <ReadFromLine readFrom={plan.readFrom} />}
         <IssueViewFullscreenButton
           ariaLabel="Expand xBRIEF full screen"
           onClick={() => openXbriefViewer(issueId)}

@@ -347,6 +347,7 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
     case 'dirty-workspace':
     case 'external-worktree':
     case 'awaiting-push':
+    case 'not-converging':
       return { requested: false, reason: outcome.error };
     case 'no-workspace':
       return { requested: false, reason: 'the workspace does not exist' };
