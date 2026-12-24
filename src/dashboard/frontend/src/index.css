@@ -904,6 +904,8 @@
   --chrome-ring: var(--ring);
   --chrome-mark: var(--primary);
   --chrome-live: var(--state-live);
+  --chrome-live-foreground: var(--state-live-foreground);
+  --chrome-waiting-foreground: var(--state-waiting-foreground);
   --chrome-needs-you: var(--state-needs-you);
   --chrome-success: var(--success);
   --chrome-warning: var(--warning);
@@ -949,6 +951,8 @@
   --chrome-ring: var(--ring);
   --chrome-mark: var(--primary);
   --chrome-live: var(--state-live);
+  --chrome-live-foreground: var(--state-live-foreground);
+  --chrome-waiting-foreground: var(--state-waiting-foreground);
   --chrome-needs-you: var(--state-needs-you);
   --chrome-success: var(--success);
   --chrome-warning: var(--warning);
@@ -1430,6 +1434,8 @@ body::after {
     --ring: var(--chrome-ring);
     --primary: var(--chrome-mark);
     --state-live: var(--chrome-live);
+    --state-live-foreground: var(--chrome-live-foreground);
+    --state-waiting-foreground: var(--chrome-waiting-foreground);
     --state-needs-you: var(--chrome-needs-you);
     --success: var(--chrome-success);
     --warning: var(--chrome-warning);

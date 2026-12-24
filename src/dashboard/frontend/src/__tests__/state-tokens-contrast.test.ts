@@ -197,7 +197,7 @@ describe('blueprint.css — text contrast on every surface (PAN-7134 NFR-3)', ()
   it.each([['light', '[data-theme="blueprint"]'], ['dark', '.dark[data-theme="blueprint"]']])('header text reaches 4.5:1 on the header, its field and its hover in %s', (_mode, scope) => {
     const value = (prop: string) => parseColor(declsBySelector.get(scope)?.get(prop) ?? tokenValue('[data-theme="blueprint"]', prop));
     for (const surface of ['--chrome', '--chrome-phone', '--chrome-field', '--chrome-hover']) {
-      for (const text of ['--chrome-foreground', '--chrome-muted-foreground', '--chrome-warning-foreground']) {
+      for (const text of ['--chrome-foreground', '--chrome-muted-foreground', '--chrome-warning-foreground', '--chrome-live-foreground', '--chrome-waiting-foreground']) {
         expect(contrast(value(text), value(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrast(value('--chrome-ring'), value(surface)), `--chrome-ring on ${surface}`).toBeGreaterThanOrEqual(3);

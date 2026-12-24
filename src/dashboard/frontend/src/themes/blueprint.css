@@ -73,6 +73,8 @@
   --chrome-lockup-mark: #97edd3;
   --chrome-lockup: #ffffff;
   --chrome-live: #7ab3ff;
+  --chrome-live-foreground: #7ab3ff;
+  --chrome-waiting-foreground: #a9bccb;
   --chrome-needs-you: #fbbf24;
   --chrome-success: #8fcf4c;
   --chrome-destructive: #f87171;
