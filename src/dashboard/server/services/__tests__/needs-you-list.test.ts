@@ -1,7 +1,7 @@
 /** PAN-7283: the server gathers every source of the one Needs you list, and builds it for one caller. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeFeed, type FeedIssueRow } from '@overdeck/contracts';
-import { needsYouReader } from '../../routes/needs-you.js';
+import { needsYouReader } from '../needs-you-access.js';
 import { createNeedsYouList, type NeedsYouInputName, type NeedsYouInputs, type NeedsYouReader } from '../needs-you-list.js';
 import { NEEDS_YOU_FEEDS, type NeedsYouFeeds } from '../needs-you-state.js';
 import { CHECK_INTERVAL_MS, EMIT_DELAY_MS } from '../watched-reads.js';

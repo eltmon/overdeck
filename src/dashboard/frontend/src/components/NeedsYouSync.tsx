@@ -4,9 +4,13 @@
  *
  * `useWatchedAnswers` reads `GET /api/needs-you/feeds` when something changed.
  * Each answer goes into the feed's own query key, where its readers already look.
+ *
+ * PAN-7283: a page that a person can see also asks for the one list, which the server
+ * builds only then. An older server sends none; the page then builds it from its feeds.
  */
 import { useEffect } from 'react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import type { NeedsYouListItem } from '@overdeck/contracts';
 import { AGENT_QUESTIONS_QUERY_KEY } from '../lib/agentQuestions';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
 import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
@@ -36,7 +40,9 @@ const FEEDS: Record<string, { queryKey: readonly string[]; pick: (body: unknown)
   fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
 };
 
-function applyFeeds(client: QueryClient, { feeds, issueStateGaps }: WatchedBody & { issueStateGaps?: Partial<IssueStateGaps> }): void {
+type NeedsYouBody = WatchedBody & { issueStateGaps?: Partial<IssueStateGaps>; list?: NeedsYouListItem[] };
+
+function applyFeeds(client: QueryClient, { feeds, issueStateGaps, list }: NeedsYouBody): void {
   for (const [name, feed] of Object.entries(FEEDS)) {
     if (!(name in feeds)) continue;
     const data = feed.pick(feeds[name]);
@@ -46,13 +52,19 @@ function applyFeeds(client: QueryClient, { feeds, issueStateGaps }: WatchedBody 
     client.setQueryData(feed.queryKey, data);
   }
   // PAN-7255: the projects whose issue states the server does not know yet; none when it names none.
-  useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, ...issueStateGaps } });
+  useNeedsYouPush.setState({
+    gaps: { ...NO_ISSUE_STATE_GAPS, ...issueStateGaps },
+    list: Array.isArray(list) ? { items: list, at: Date.now() } : null,
+  });
 }
+
+const listWhenVisible = (): Record<string, string> => (document.visibilityState === 'hidden' ? {} : { list: '1' });
 
 export function NeedsYouSync() {
   const client = useQueryClient();
   const answer = useWatchedAnswers({
     path: '/api/needs-you/feeds',
+    params: listWhenVisible,
     queryKey: NEEDS_YOU_FEEDS_QUERY_KEY,
     revision: useDashboardStore((state) => state.needsYouRevision),
     apply: (body) => applyFeeds(client, body),

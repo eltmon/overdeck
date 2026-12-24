@@ -54,8 +54,9 @@ export function simpleNeedsYouCards(
 ): SimpleNeedsYouCard[] {
   return items.map((item) => {
     const issueId = issueIdOfItem(item);
-    // A decision (a budget hold, a push that waits) has its own text, which the issue's state must not replace.
-    const derivation = issueId && standsForIssue(item) && item.kind !== 'decision' ? byIdentifier.get(issueId.toLowerCase()) : undefined;
+    // A decision (a budget hold, a push that waits) and an Activity row have their own text and buttons,
+    // which the issue's state must not replace.
+    const derivation = issueId && standsForIssue(item) && item.kind !== 'decision' && !(item.kind === 'issue' && item.row) ? byIdentifier.get(issueId.toLowerCase()) : undefined;
 
     let card: SimpleNeedsYouCardKind;
     if (derivation && derivation.display.state === 'needs-you') {

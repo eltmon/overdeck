@@ -86,5 +86,6 @@ const state = createNeedsYouState(defaultSources, (revision) => {
 export const readNeedsYouFeeds = state.read;
 export const retainNeedsYouWatch = state.retain;
 export const wakeNeedsYouWatch = state.wake;
+export const needsYouRevision = state.revision;
 /** PAN-7283: the combined list changed through something that is not one of the feeds. */
 export const bumpNeedsYouRevision = state.bump;

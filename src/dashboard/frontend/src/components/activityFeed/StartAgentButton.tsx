@@ -27,7 +27,7 @@ async function workspacePathOf(issueId: string, known: string | undefined): Prom
  * project's own checkout the agent would commit to the main branch.
  * An issue that nobody began starts its work agent, or its planning when it has no plan yet.
  */
-export function StartAgentButton({ row }: { row: FeedIssueRow }) {
+export function StartAgentButton({ row, role }: { row: FeedIssueRow; role?: 'menuitem' }) {
   const { all, state } = useIssueActions(row.issueId);
   if (rowNeedsAgentFor(row) === 'feedback') {
     const open = async () => {
@@ -38,12 +38,12 @@ export function StartAgentButton({ row }: { row: FeedIssueRow }) {
       }
       openNewConversationDialog({ projectKey: row.projectKey, cwd, issueId: row.issueId, message: firstMessage(row.issueId) });
     };
-    return <FeedButton onClick={() => void open()}>Start agent</FeedButton>;
+    return <FeedButton role={role} onClick={() => void open()}>Start agent</FeedButton>;
   }
   const start = all.find((view) => view.action.key === 'startAgent' && view.enabled) ?? all.find((view) => view.action.key === 'plan' && view.enabled);
   if (!start) return null;
   return (
-    <FeedButton disabled={start.isPending} onClick={start.invoke}>
+    <FeedButton role={role} disabled={start.isPending} onClick={start.invoke}>
       {start.isPending ? 'Starting…' : start.action.key === 'plan' ? start.action.label : 'Start agent'}
     </FeedButton>
   );

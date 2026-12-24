@@ -36,6 +36,7 @@ import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
 import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
 import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
+import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
@@ -195,7 +196,8 @@ function NeedsYouItemRow({ item, onOpen }: { item: NeedsYouItem; onOpen: () => v
     <div className="flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm border-warning/40" data-needs-you-item={item.key}>
       <div className="text-xs font-medium">{item.title}</div>
       <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2">{item.ask}</div>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <NeedsYouRowActions item={item} />
         <button
           onClick={onOpen}
           className="ml-auto h-7 flex-none rounded-md border border-input px-2.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"

@@ -6,6 +6,7 @@
  * stream is down, after a failed read, and against an older server without
  * `GET /api/needs-you/feeds`; each reader then polls its own route as before.
  */
+import type { NeedsYouListItem } from '@overdeck/contracts';
 import type { ProjectScanGap } from '../components/CommandDeck/projectScan';
 import { create } from 'zustand';
 
@@ -13,7 +14,13 @@ import { create } from 'zustand';
 export interface IssueStateGaps { waiting: ReadonlyArray<{ key: string; name: string }>; failed: ReadonlyArray<{ key: string; name: string }> }
 export const NO_ISSUE_STATE_GAPS: IssueStateGaps = { waiting: [], failed: [] };
 
-export const useNeedsYouPush = create<{ pushed: boolean; gaps: IssueStateGaps }>(() => ({ pushed: false, gaps: NO_ISSUE_STATE_GAPS }));
+/** PAN-7283: the list as the server built it, and when this page got it. */
+export interface PushedNeedsYouList { items: readonly NeedsYouListItem[]; at: number }
+
+export const useNeedsYouPush = create<{ pushed: boolean; gaps: IssueStateGaps; list: PushedNeedsYouList | null }>(() => ({ pushed: false, gaps: NO_ISSUE_STATE_GAPS, list: null }));
+
+/** The server's list while it is current; null while the page has to build it from its own feeds. */
+export const usePushedNeedsYouList = (): PushedNeedsYouList | null => useNeedsYouPush((state) => (state.pushed ? state.list : null));
 
 export const useNeedsYouGaps = (): IssueStateGaps => useNeedsYouPush((state) => state.gaps);
 

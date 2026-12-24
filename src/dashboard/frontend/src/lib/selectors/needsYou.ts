@@ -2,17 +2,22 @@
 //
 // Every surface that counts or lists needs-you items must use this selector, so they agree. What
 // is in the list, and what stands for what, is decided in packages/contracts/src/needs-you-list.ts,
-// which the server runs too (PAN-7283). This file only gathers the page's own feeds, takes out what
-// this tab answered or dismissed, and says how each item opens.
+// which the server runs too (PAN-7283). This file takes the server's list, or runs the same rules on
+// the page's own feeds when there is none, takes out what this tab answered or dismissed, and says
+// how each item opens.
 
 import { useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   buildNeedsYouList,
+  dismissedNeedsYouItems,
+  type FeedRow,
   needsYouTick,
   type NeedsYouListItem,
   type NeedsYouResolution,
   openNeedsYouItems,
   subjectsBesideHold,
+  usageLimitHoldLabel,
   type DerivedIssueState,
 } from '@overdeck/contracts'
 import { useDashboardStore, selectIssues, type PendingInputSubject } from '../store'
@@ -24,6 +29,9 @@ import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
 import { namedQuestionIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
+import { usePushedNeedsYouList } from '../needsYouPush'
+import { useDismissedPlanUsageAlerts } from '../planUsageAlerts'
+import { withNewerAnswers } from '../needsYouNewerAnswers'
 import { requestRevealNeedsYou } from '../flywheelReveal'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
@@ -48,6 +56,9 @@ export interface NeedsYouSources {
   decisions: readonly Decision[]
   issueTitles: ReadonlyMap<string, string>
   projectOf: ProjectResolver
+  /** The Activity rows; only those that need a person are listed. */
+  feedRows?: readonly FeedRow[]
+  permissions?: ReadonlyArray<{ requestId: string; agentId: string }>
 }
 
 /** Issue id (upper-cased) → title, from the store's `{ id, title }` issue rows. */
@@ -95,26 +106,32 @@ function openItem(item: NeedsYouListItem): void {
   else if (item.issueId) navigateToIssue(item.issueId)
 }
 
+/** The reset time in the hold's label is in the reader's own time zone, not the server's. */
+function inLocalTime(item: NeedsYouListItem): NeedsYouListItem {
+  const hold = item.decision?.usageLimitHold
+  if (!item.decision || !hold) return item
+  const label = usageLimitHoldLabel(hold)
+  return { ...item, title: label, decision: { ...item.decision, label } }
+}
+
+function openable(item: NeedsYouListItem): NeedsYouItem {
+  return { ...item, ...(item.subjects ? { subject: item.subjects[0] } : {}), open: () => openItem(item) }
+}
+
 /** The shared list as this tab shows it: without what it answered or dismissed, and each item openable. */
 export function shownNeedsYouItems(list: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouItem[] {
-  return openNeedsYouItems(list, resolution).map((item) => ({
-    ...item,
-    ...(item.subjects ? { subject: item.subjects[0] } : {}),
-    open: () => openItem(item),
-  }))
+  return openNeedsYouItems(list, resolution).map((item) => openable(inLocalTime(item)))
+}
+
+/** The list from this page's own feeds, by the same rules as the server's. */
+function ownNeedsYouList(sources: Omit<NeedsYouSources, 'resolution'>): NeedsYouListItem[] {
+  const { issueTitles, ...rest } = sources
+  const hold = sources.decisions.find((decision) => decision.usageLimitHold)?.usageLimitHold
+  return buildNeedsYouList({ ...rest, subjects: subjectsBesideHold(sources.subjects, hold), titles: issueTitles })
 }
 
 export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey?: string }): NeedsYouItem[] {
-  const hold = sources.decisions.find((decision) => decision.usageLimitHold)?.usageLimitHold
-  const list = buildNeedsYouList({
-    subjects: subjectsBesideHold(sources.subjects, hold),
-    decisions: sources.decisions,
-    derived: sources.derived,
-    flywheelRows: sources.flywheelRows,
-    titles: sources.issueTitles,
-    projectOf: sources.projectOf,
-  })
-  const items = shownNeedsYouItems(list, sources.resolution)
+  const items = shownNeedsYouItems(ownNeedsYouList(sources), sources.resolution)
   return opts?.projectKey ? items.filter((item) => item.projectKey === opts.projectKey) : items
 }
 
@@ -141,50 +158,53 @@ function openPlanUsageDetails(provider: string): void {
   window.dispatchEvent(new CustomEvent('overdeck:open-plan-usage', { detail: { provider } }))
 }
 
-/** The needs-you items from the shared pending-input, store, flywheel and decision sources. */
-export function useNeedsYouItems(opts?: { projectKey?: string }): NeedsYouItem[] {
+export interface NeedsYou {
+  /** What needs the operator now. Its length is the number on every surface. */
+  items: NeedsYouItem[]
+  /** What this tab closed without an answer and still waits. Never counted; Activity shows it, so that it can be found again. */
+  dismissed: NeedsYouItem[]
+}
+
+/** The one list, as this tab shows it: the server's while it is current, else built from the page's own feeds. */
+export function useNeedsYou(): NeedsYou {
+  const pushed = usePushedNeedsYouList()
+  const client = useQueryClient()
   const subjects = usePendingInputSubjects()
   const decisions = useDecisions()
   const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds)
   const dismissedSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedSubjectIds)
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds)
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds)
+  const dismissedAlerts = useDismissedPlanUsageAlerts()
   const derived = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const issues = useDashboardStore(selectIssues)
+  const agents = useDashboardStore((s) => s.agentsById)
+  const feedRows = useDashboardStore((s) => s.activityFeedByKey)
+  const permissions = useDashboardStore((s) => s.channelPermissionRequestsById)
   const projectOf = useProjectResolver()
-  const projectKey = opts?.projectKey
-
   const issueTitles = useMemo(() => issueTitleMap(issues), [issues])
   const flywheelRows = useFlywheelNeedsYouRows()
 
-  return useMemo(
-    () =>
-      buildNeedsYouItems(
-        {
+  return useMemo(() => {
+    const list = pushed
+      ? withNewerAnswers(pushed.items, {
           subjects,
-          resolution: { answeredToolUseIds, dismissedSubjectIds, resolvedPlanToolUseIds, dismissedPlanSubjectIds },
-          derived,
-          flywheelRows,
           decisions,
-          issueTitles,
-          projectOf,
-        },
-        { projectKey },
-      ),
-    [
-      subjects,
-      answeredToolUseIds,
-      dismissedSubjectIds,
-      resolvedPlanToolUseIds,
-      dismissedPlanSubjectIds,
-      derived,
-      flywheelRows,
-      decisions,
-      issueTitles,
-      projectOf,
-      projectKey,
-    ],
-  )
+          isNewer: (queryKey) => (client.getQueryState(queryKey)?.dataUpdatedAt ?? 0) > pushed.at,
+          knowsAgent: (id) => agents[id] !== undefined,
+          dismissedDecisionIds: dismissedAlerts,
+        })
+      : ownNeedsYouList({ subjects, decisions, derived, flywheelRows, issueTitles, projectOf, feedRows: Object.values(feedRows), permissions: Object.values(permissions ?? {}) })
+    const resolution = { answeredToolUseIds, dismissedSubjectIds, resolvedPlanToolUseIds, dismissedPlanSubjectIds }
+    return { items: shownNeedsYouItems(list, resolution), dismissed: dismissedNeedsYouItems(list, resolution).map(openable) }
+  }, [
+    pushed, client, subjects, decisions, agents, dismissedAlerts, derived, flywheelRows, issueTitles, projectOf, feedRows, permissions,
+    answeredToolUseIds, dismissedSubjectIds, resolvedPlanToolUseIds, dismissedPlanSubjectIds,
+  ])
+}
+
+export function useNeedsYouItems(): NeedsYouItem[] {
+  return useNeedsYou().items
 }
 
 export interface ProjectNeedsYou {
