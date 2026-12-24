@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7334",
   "created": "2026-12-24T15:52:10.706Z",
-  "updated": "2026-12-24T15:53:20.163Z",
+  "updated": "2026-12-24T15:53:53.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,18 @@
       "doneAt": "2026-12-24T15:53:10.859Z"
     },
     "work-prompt-prd-path": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7334",
-      "claimedAt": "2026-12-24T15:53:20.163Z"
+      "claimedAt": "2026-12-24T15:53:20.163Z",
+      "doneAt": "2026-12-24T15:53:53.016Z"
+    },
+    "work-prompt-prd-path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:53:53.016Z"
+    },
+    "work-prompt-prd-path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:53:53.016Z"
     }
   }
 }
