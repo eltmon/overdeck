@@ -106,8 +106,8 @@ export interface RedMainTickDeps {
   state?: (project: WatchedProject) => Promise<MainCiState>;
   failedTests?: (repo: string, runId: number, attempt: number) => Promise<FailedTest[]>;
   merges?: (repo: string, red: RedMain, tests: readonly FailedTest[]) => Promise<MainMerge[]>;
-  /** True when this id was not said before. */
-  announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<boolean>;
+  /** `new` when this id was not said before, `known` when it was, `failed` when nothing was written. */
+  announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<'new' | 'known' | 'failed'>;
   /** Messages the live author of a merge, or who started it. */
   tell?: (project: WatchedProject, merge: MainMerge, message: string) => Promise<void>;
   rerunFailedJobs?: (repo: string, runId: number) => Promise<void>;
@@ -119,20 +119,23 @@ async function readLog(path: string): Promise<string> {
   return (await runGh(['api', path], { caller: 'ci-repair', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
 }
 
-async function defaultAnnounce(id: string, message: string, options: { needsYou: boolean; link?: string }): Promise<boolean> {
+async function defaultAnnounce(id: string, message: string, options: { needsYou: boolean; link?: string }): Promise<'new' | 'known' | 'failed'> {
   const outcome = await emitActivityEntryOncePortable({
     id, message, source: 'cloister', level: options.needsYou ? 'warn' : 'success', audience: 'feed',
     ...(options.needsYou ? { needsYou: true } : {}), ...(options.link ? { details: JSON.stringify({ url: options.link }) } : {}),
   });
-  return outcome === 'appended';
+  return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
+
+/** Loaded on the first message: it pulls in the agent runtime. */
+let messaging: Promise<typeof import('../../../lib/agents/messaging.js')> | undefined;
 
 async function defaultTell(project: WatchedProject, merge: MainMerge, message: string): Promise<void> {
   const issueId = /^[A-Z][A-Z0-9]*-\d+/.exec(merge.title)?.[0] ?? `${project.key}-0`;
   const session = await findCommitAuthorConversation(issueId, { readTrailers: async () => merge.conversations, projectKey: project.key });
   if (!session) return;
-  const { messageAgent } = await import('../../../lib/agents/messaging.js');
-  await messageAgent(session, message, 'red-main');
+  messaging ??= import('../../../lib/agents/messaging.js');
+  await (await messaging).messageAgent(session, message, 'red-main');
 }
 
 async function defaultRerunFailedJobs(repo: string, runId: number): Promise<void> {
@@ -209,10 +212,12 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
       const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
       const merges = await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests);
       const message = redMessage(project, verdict, tests, merges, first);
-      const fresh = await announce(id, message, { needsYou: true, link: verdict.url });
-      recorded.add(id);
-      if (fresh) {
-        await Promise.all(merges.map((merge) => (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
+      const said = await announce(id, message, { needsYou: true, link: verdict.url });
+      // Not written: the next look says it again. The re-run below does not wait for that.
+      if (said !== 'failed') recorded.add(id);
+      if (said === 'new') {
+        // Not awaited: a conversation that does not answer must not hold up the re-run, or the next look.
+        void Promise.all(merges.map((merge) => (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
           .catch((err: unknown) => console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`))));
       }
     }

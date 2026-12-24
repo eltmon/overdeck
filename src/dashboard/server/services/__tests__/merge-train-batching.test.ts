@@ -249,6 +249,18 @@ describe('runBatchAutoPromoteTick', () => {
     expect(promote).toHaveBeenCalledWith('uat/pan-train-otter-1114');
   });
 
+  it('promotes no batch while main is red (PAN-7272)', async () => {
+    const promote = vi.fn();
+    const outcomes = await runBatchAutoPromoteTick(vi.fn(), {
+      env: {}, listProjects: () => [{ key: 'overdeck', config: PROJECT }], isTrainOn: () => true, forgeOf: () => 'github', isRequireUatBeforeMerge: () => false,
+      humanMerge: async () => null, lacksBatchCi: () => false, listReady: () => [generation([1, 2, 3])], branchHead: async () => 'headsha',
+      workflowRuns: async () => [{ name: 'CI', status: 'completed', conclusion: 'success' }], releaseHold: async () => null,
+      redMainHold: async () => 'waits because main is red', promote, log: () => {},
+    });
+    expect(outcomes).toEqual([{ projectKey: 'overdeck', generation: 'uat/pan-train-otter-1114', action: 'held', detail: 'red-main' }]);
+    expect(promote).not.toHaveBeenCalled();
+  });
+
   it('never auto-merges a batch with a member held for UAT', async () => {
     const { run, promote } = tick({ labels: { 'PAN-2': ['hold-for-uat'] } });
     await expect(run).resolves.toEqual([{ projectKey: 'overdeck', generation: 'uat/pan-train-otter-1114', action: 'held', detail: 'PAN-2' }]);

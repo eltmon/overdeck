@@ -26,7 +26,7 @@ function deps(state: MainCiState, overrides: Partial<RedMainTickDeps> = {}) {
   return {
     projects: () => [project], state: async () => state,
     failedTests: vi.fn(async () => [test]), merges: vi.fn(async () => merges),
-    announce: vi.fn(async (id: string) => !said.has(id) && Boolean(said.add(id))),
+    announce: vi.fn(async (id: string): Promise<'new' | 'known' | 'failed'> => (said.has(id) ? 'known' : said.add(id) && 'new')),
     tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async () => undefined),
     now: () => Date.parse('2026-12-24T06:00:00Z'), ...overrides,
   } satisfies RedMainTickDeps;
@@ -67,6 +67,23 @@ describe('runRedMainTick (PAN-7272)', () => {
     expect(d.failedTests).toHaveBeenCalledTimes(1);
     _resetRedMainForTests();
     await runRedMainTick(d);
+    expect(d.tell).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs the failed jobs again although a conversation never answers', async () => {
+    const d = deps(state(red), { tell: vi.fn(() => new Promise<void>(() => undefined)) });
+    await runRedMainTick(d);
+    expect(d.rerunFailedJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it('says it on the next look when the entry could not be written', async () => {
+    const d = deps(state({ ...red, rechecking: true }));
+    d.announce.mockResolvedValueOnce('failed');
+    await runRedMainTick(d);
+    expect(d.tell).not.toHaveBeenCalled();
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.announce).toHaveBeenCalledTimes(2);
     expect(d.tell).toHaveBeenCalledTimes(2);
   });
 
