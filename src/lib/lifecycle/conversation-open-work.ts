@@ -78,10 +78,12 @@ function commandPaths(command: string, cwd: string): string[] {
 export async function readTranscriptWork(file: string): Promise<TranscriptWork> {
   const work: TranscriptWork = { background: new Map(), paths: new Set() };
   const descriptions = new Map<string, string>();
+  // Claude Code often writes the end of a short command before the record of its launch. Ids are never reused.
+  const ended = new Set<string>();
   for await (const line of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) {
     const note = parseBackgroundTaskNotification(line);
     if (note) {
-      if (note.taskId) work.background.delete(note.taskId);
+      if (note.taskId) ended.add(note.taskId);
       continue;
     }
     if (!line.includes('"tool_use"') && !line.includes('"toolUseResult"')) continue;
@@ -100,7 +102,7 @@ export async function readTranscriptWork(file: string): Promise<TranscriptWork> 
       const command = block['name'] === 'Bash' ? text(input['command']) : null;
       for (const path of command ? commandPaths(command, text(record['cwd']) ?? '/') : []) work.paths.add(path);
       const stopped = ['TaskStop', 'KillShell'].includes(String(block['name'])) ? text(input['task_id']) ?? text(input['shell_id']) : null;
-      if (stopped) work.background.delete(stopped);
+      if (stopped) ended.add(stopped);
     }
 
     const result = record['toolUseResult'];
@@ -117,6 +119,7 @@ export async function readTranscriptWork(file: string): Promise<TranscriptWork> 
       endsAt: limited ? at + (result['timeoutMs'] as number) : null,
     });
   }
+  for (const id of ended) work.background.delete(id);
   return work;
 }
 

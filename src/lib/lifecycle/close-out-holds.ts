@@ -12,7 +12,7 @@
  *   An issue with registered member projects, or adopted from an existing pull
  *   request, is exempt: its member set says when it is complete, and the merge
  *   read already waits for every member (PAN-7123).
- * - `open-pr`: another pull request of the issue is open.
+ * - `open-pr`: another pull request of the issue is open, or one that closes it.
  * - `open-branch`: a pushed branch of the issue has commits that no merged pull
  *   request holds. Squash merges leave a merged branch ahead of main for good,
  *   so "ahead of main" alone says nothing (PAN-7130).
@@ -121,12 +121,12 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
   return ahead === '0';
 }
 
-async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
+async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], closing: ClosingPullRequestRef[], deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
   const { github, issueId } = ctx;
   if (!github || deps.hasMemberSet(issueId)) return [];
   const closedOutAt = await deps.readClosedOutAt(github);
   const counts = (pr: { mergedAt?: string | null }) => closedOutAt === null || Date.parse(pr.mergedAt ?? '') > closedOutAt;
-  if ((await deps.listClosingPullRequests(github)).some((ref) => ref.state === 'MERGED' && counts(ref))) return [];
+  if (closing.some((ref) => ref.state === 'MERGED' && counts(ref))) return [];
   const own: PullRequestText[] = [];
   for (const { slug } of repositories) {
     own.push(...await listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
@@ -153,6 +153,13 @@ async function openPullRequests(ctx: LifecycleContext, repositories: IssueReposi
     open.push(...(await listPullRequests(slug, ['--state', 'open'], deps)).filter((pr) => belongsTo(pr, ctx.issueId)));
   }
   return open;
+}
+
+/** The closing references GitHub lists from the issue's own repositories; a stranger's repository can name it too. */
+async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<ClosingPullRequestRef[]> {
+  if (!ctx.github) return [];
+  const own = new Set([`${ctx.github.owner}/${ctx.github.repo}`, ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
+  return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
 
 async function openBranchHolds(ctx: LifecycleContext, repositories: IssueRepository[], openBranches: ReadonlySet<string>, deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
@@ -188,9 +195,11 @@ export async function readCloseOutHolds(ctx: LifecycleContext, overrides: Partia
 
   const repositories = await read('the repositories of the issue', () => deps.repositories(ctx));
   if (!repositories) return holds;
-  holds.push(...await read('which pull requests close the issue', () => partialHold(ctx, repositories, deps)) ?? []);
+  const closing = await read('which pull requests close the issue', () => closingPullRequests(ctx, repositories, deps));
+  if (closing) holds.push(...await read('the merged pull requests', () => partialHold(ctx, repositories, closing, deps)) ?? []);
   const open = await read('the open pull requests', () => openPullRequests(ctx, repositories, deps)) ?? [];
-  holds.push(...open.map((pr): CloseOutHold => ({ kind: 'open-pr', text: `pull request #${pr.number} of the issue is still open` })));
+  const openNumbers = new Set([...open.map((pr) => pr.number), ...(closing ?? []).filter((ref) => ref.state === 'OPEN').map((ref) => ref.number)]);
+  holds.push(...[...openNumbers].map((number): CloseOutHold => ({ kind: 'open-pr', text: `pull request #${number} of the issue is still open` })));
   const openBranches = new Set(open.map((pr) => pr.headRefName));
   holds.push(...await read('the pushed branches of the issue', () => openBranchHolds(ctx, repositories, openBranches, deps)) ?? []);
   return holds;

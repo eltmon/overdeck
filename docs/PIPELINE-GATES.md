@@ -4891,7 +4891,8 @@ running is skipped and logged, never stacked.
         existing pull request, is exempt: its member set says when it is
         complete.
       - Another pull request of the issue is open: its branch or title names
-        the issue, or its body says "Part of #n".
+        the issue, its body says "Part of #n", or it closes the issue by
+        reference.
       - A pushed branch that names the issue has commits that neither a
         merged pull request nor the default branch holds. A squash-merged
         branch that was kept does not count.
@@ -4904,7 +4905,10 @@ running is skipped and logged, never stacked.
 
       The issue gets one `timeline` entry with the reasons and what to do, and
       the issue page's status line shows it instead of "Wrapping up"
-      (`StatusNarrative.tsx`); other reasons post again. A failed read is only logged. The routine
+      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      after 5 days, because the event store keeps an entry for 7. When a later
+      pull request finishes the issue, the delay and the deploy check count
+      from that merge. A failed read is only logged. The routine
       looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so

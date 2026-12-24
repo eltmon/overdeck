@@ -26,7 +26,7 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; openClosing?: number[]; foreignClosing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; closedOutAt?: string } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
@@ -37,7 +37,11 @@ function github(prs: Pr[], options: { closing?: number[]; branches?: Record<stri
         && (head === null || pr.headRefName === head)
         && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, mergedAt: at('06:28:00.000'), ...pr })));
     },
-    listClosingPullRequests: async () => (options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
+    listClosingPullRequests: async () => [
+      ...(options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
+      ...(options.openClosing ?? []).map((number) => ({ number, state: 'OPEN', mergedAt: null, repository: { nameWithOwner: 'eltmon/overdeck' } })),
+      ...(options.foreignClosing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'stranger/overdeck' } })),
+    ],
     readClosedOutAt: async () => (options.closedOutAt ? Date.parse(options.closedOutAt) : null),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
@@ -225,6 +229,10 @@ describe('which merged pull request finishes an issue', () => {
     expect(await holds([PR_7227], { ...options, closedOutAt: at('05:00:00.000') })).toEqual([]);
   });
 
+  it("does not count a pull request of a stranger's repository", async () => {
+    expect(await holds([PR_7227], { foreignClosing: [9], branches })).toEqual([expect.stringMatching(/^partial: /)]);
+  });
+
   it('leaves an issue with a recorded set of pull requests to that set', async () => {
     expect(await holds([PR_7227], { spanning: true, branches })).toEqual([]);
   });
@@ -250,6 +258,12 @@ describe('other open work of an issue', () => {
     ];
     // The open pull request names its branch already, so the branch is not a second reason.
     expect(await holds(prs, { closing: [7300], branches: { 'fix/pan-7176-next': 'ffff' } })).toEqual([1, 2, 3].map((n) => `open-pr: pull request #${n} of the issue is still open`));
+  });
+
+  it('waits for an open pull request that closes the issue from another branch, named once', async () => {
+    const own: Pr = { number: 7224, title: 'PAN-7201: x', body: 'Closes #7176.', headRefName: 'feature/pan-7201', state: 'open' };
+    expect(await holds([own], { closing: [7300], openClosing: [7224] })).toEqual(['open-pr: pull request #7224 of the issue is still open']);
+    expect(await holds([{ ...own, title: 'PAN-7176: x' }], { closing: [7300], openClosing: [7224] })).toHaveLength(1);
   });
 
   it('accepts a squash-merged branch that stays, a second branch at the same commit, and a commit on main', async () => {
@@ -344,6 +358,16 @@ describe('a conversation whose turn ended', () => {
     expect((await closeOutConversation(quiet, hoursLater, { ...conversation(), status: 'ended' })).archive).toHaveBeenCalledOnce();
     expect((await closeOutConversation(transcript(...watch(true)), workDeps(project))).details).toEqual(['Kept 20261224-e393: a background command is still running: CI run']);
     expect((await closeOutConversation(transcript(...watch(false)), workDeps(project))).archive).toHaveBeenCalledOnce();
+  });
+
+  it('reads a command as ended when its end is recorded before its launch, or it was stopped', async () => {
+    const { project } = repository();
+    // hoff-pan-5863: record 102 is the notification for bmwackq00, record 109 its launch result.
+    const [call, launch] = launchedCheck();
+    const early = transcript(...started(), call!, notification('07:48:27.900', 'bzew67bp9', LAUNCH, 'completed'), launch!, endTurn('07:48:34.100'));
+    expect((await closeOutConversation(early, workDeps(project))).archive).toHaveBeenCalledOnce();
+    const stopped = transcript(...launchedCheck(), toolUse('07:48:30.000', 'toolu_s', { task_id: 'bzew67bp9' }, 'TaskStop'), toolResult('07:48:30.500', 'toolu_s', { message: 'stopped' }), endTurn('07:48:34.100'));
+    expect((await closeOutConversation(stopped, workDeps(project))).archive).toHaveBeenCalledOnce();
   });
 
   it('ignores the background work a fork copied from its parent', async () => {
