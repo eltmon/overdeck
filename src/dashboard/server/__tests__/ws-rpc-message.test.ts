@@ -45,7 +45,7 @@ let port: number;
 const sockets: WsClient[] = [];
 
 async function boot(): Promise<number> {
-  const group = PanRpcGroup.omit(...[...PanRpcGroup.requests.keys()].filter((tag) => tag !== WS_METHODS.sendConversationMessage) as never[]);
+  const group = PanRpcGroup.omit(...[...PanRpcGroup.requests.keys()].filter((tag) => tag !== WS_METHODS.deliverConversationMessage) as never[]);
   const routes = Layer.unwrap(Effect.gen(function* () {
     const context = yield* Layer.build(Layer.mergeAll(group.toLayer(messageRpcHandlers as never), RpcSerialization.layerJson));
     const rpcHttp = yield* RpcServer.toHttpEffectWebsocket(group).pipe(Effect.provide(context as never));
@@ -75,21 +75,35 @@ function connect(headers: Record<string, string>): Promise<WsClient> {
 }
 
 let nextId = 0;
-function send(ws: WsClient, body: Record<string, unknown>, name = 'conv-a', headers: Array<[string, string]> = []): Promise<unknown> {
+interface Sent { received: Promise<void>; answer: Promise<unknown> }
+/** One request on the raw socket. Like the page's client, it confirms every chunk. */
+function begin(ws: WsClient, body: Record<string, unknown>, name = 'conv-a', headers: Array<[string, string]> = []): Sent {
   const id = String(++nextId);
-  return new Promise((resolve) => {
+  let gotReceived!: () => void;
+  const received = new Promise<void>((resolve) => { gotReceived = resolve; });
+  const answer = new Promise((resolve) => {
+    let last: unknown;
     const read = (raw: unknown) => {
-      for (const message of [JSON.parse(String(raw))].flat() as Array<{ _tag: string; requestId?: string; exit?: { value?: unknown } }>) {
-        if (message._tag === 'Exit' && message.requestId === id) {
+      for (const message of [JSON.parse(String(raw))].flat() as Array<{ _tag: string; requestId?: string; values?: Array<{ kind: string }> }>) {
+        if (message.requestId !== id) continue;
+        if (message._tag === 'Chunk') {
+          for (const update of message.values!) {
+            if (update.kind === 'received') gotReceived();
+            last = update;
+          }
+          ws.send(JSON.stringify({ _tag: 'Ack', requestId: id }));
+        } else if (message._tag === 'Exit') {
           ws.off('message', read);
-          resolve(message.exit?.value);
+          resolve(last);
         }
       }
     };
     ws.on('message', read);
-    ws.send(JSON.stringify({ _tag: 'Request', id, tag: WS_METHODS.sendConversationMessage, payload: { name, body }, headers }));
+    ws.send(JSON.stringify({ _tag: 'Request', id, tag: WS_METHODS.deliverConversationMessage, payload: { name, body }, headers }));
   });
+  return { received, answer };
 }
+const send = (...args: Parameters<typeof begin>): Promise<unknown> => begin(...args).answer;
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pan-7164-rpc-'));
@@ -118,12 +132,12 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-describe('pan.sendConversationMessage', () => {
+describe('pan.deliverConversationMessage', () => {
   it('delivers as the operator and gives the answer of the route', async () => {
     deliver.mockImplementation(async () => jsonResponse({ error: 'No session' }, { status: 409 }));
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
     await expect(send(ws, { message: 'hi', clientMessageId: 'm1' }, '7')).resolves.toEqual({
-      answered: true, status: 409, body: '{"error":"No session"}', boot: RECEIPTS_BOOT_ID,
+      kind: 'answered', status: 409, body: '{"error":"No session"}', boot: RECEIPTS_BOOT_ID,
     });
     const [name, body, deps] = deliver.mock.calls[0]!;
     expect([name, body]).toEqual(['by-id', { message: 'hi', clientMessageId: 'm1' }]);
@@ -131,6 +145,36 @@ describe('pan.sendConversationMessage', () => {
 
     await sendConversationMessageAs({ kind: 'root-session' }, '7', { message: 'by post', clientMessageId: 'm2' });
     expect(deliver.mock.calls[1]![2].sender).toEqual(deps.sender);
+  });
+
+  it('says at once that it has the message, long before the delivery is settled (PAN-7275)', async () => {
+    let finish!: () => void;
+    deliver.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(jsonResponse({ ok: true })); }));
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    const { received, answer } = begin(ws, { message: 'slow', clientMessageId: 'slow' });
+    await received;
+    let settled = false;
+    void answer.then(() => { settled = true; });
+    // A later request on the same socket is answered first, so the open delivery holds nothing up.
+    await expect(send(ws, { message: 'linked', clientMessageId: 'l2' }, '@studio/conv-a')).resolves.toMatchObject({ kind: 'refused' });
+    expect(settled).toBe(false);
+    finish();
+    await expect(answer).resolves.toMatchObject({ kind: 'answered', status: 200, body: '{"ok":true}' });
+  });
+
+  it('goes on with the delivery when the page goes away after it was received (PAN-7275)', async () => {
+    let finish!: () => void;
+    const delivered = vi.fn();
+    deliver.mockImplementation(() => new Promise((resolve) => { finish = () => { delivered(); resolve(jsonResponse({ ok: true })); }; }));
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    const body = { message: 'left', clientMessageId: 'left' };
+    await begin(ws, body).received;
+    ws.terminate();
+    finish();
+    const again = await sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', { ...body, retry: true, sentToBoot: RECEIPTS_BOOT_ID });
+    expect(again.status).toBe(200);
+    expect(delivered).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('delivers one id once, whichever way asks second', async () => {
@@ -142,7 +186,7 @@ describe('pan.sendConversationMessage', () => {
     await eventually(() => expect(deliver).toHaveBeenCalledTimes(1));
     const byPost = sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', body);
     finish();
-    await expect(bySocket).resolves.toMatchObject({ answered: true, status: 200 });
+    await expect(bySocket).resolves.toMatchObject({ kind: 'answered', status: 200 });
     expect((await byPost).status).toBe(200);
     expect((await sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', { ...body, retry: true })).status).toBe(200);
     expect(deliver).toHaveBeenCalledTimes(1);
@@ -150,7 +194,7 @@ describe('pan.sendConversationMessage', () => {
 
   it('leaves a linked machine\'s conversation to the route, which forwards it', async () => {
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
-    await expect(send(ws, { message: 'hi', clientMessageId: 'l' }, '@studio/conv-a')).resolves.toMatchObject({ answered: false });
+    await expect(send(ws, { message: 'hi', clientMessageId: 'l' }, '@studio/conv-a')).resolves.toMatchObject({ kind: 'refused' });
     expect(deliver).not.toHaveBeenCalled();
   });
 
@@ -164,11 +208,11 @@ describe('pan.sendConversationMessage', () => {
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
-  it('delivers a retry with no receipt only when it was sent to this very process', async () => {
-    const send_ = (sentToBoot: string) => sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', {
+  it('delivers a retry with no receipt only when it says which process it was sent to', async () => {
+    const send_ = (sentToBoot?: string) => sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', {
       message: 'lost', clientMessageId: `retry-${sentToBoot}`, retry: true, sentToBoot,
     });
-    expect((await send_('another-process')).status).toBe(409);
+    expect((await send_()).status).toBe(409);
     expect(deliver).not.toHaveBeenCalled();
     expect((await send_(RECEIPTS_BOOT_ID)).status).toBe(200);
     expect((await send_(RECEIPTS_BOOT_ID)).status).toBe(200);
@@ -178,17 +222,17 @@ describe('pan.sendConversationMessage', () => {
   it('keeps the socket and answers when the delivery breaks', async () => {
     deliver.mockRejectedValue(new Error('boom'));
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
-    await expect(send(ws, { message: 'hi', clientMessageId: 'x' })).resolves.toMatchObject({ answered: true, status: 500 });
+    await expect(send(ws, { message: 'hi', clientMessageId: 'x' })).resolves.toMatchObject({ kind: 'answered', status: 500 });
     expect(ws.readyState).toBe(WsClient.OPEN);
   });
 
   it('sends nothing once the session has ended, though the socket is still open', async () => {
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
-    await expect(send(ws, { message: 'before', clientMessageId: 'b' })).resolves.toMatchObject({ answered: true });
+    await expect(send(ws, { message: 'before', clientMessageId: 'b' })).resolves.toMatchObject({ kind: 'answered' });
 
     process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'second-session';
     _resetDashboardSessionTokenForTests();
-    await expect(send(ws, { message: 'after', clientMessageId: 'a' })).resolves.toMatchObject({ answered: false, status: 0, body: '' });
+    await expect(send(ws, { message: 'after', clientMessageId: 'a' })).resolves.toMatchObject({ kind: 'refused', status: 0, body: '' });
     expect(ws.readyState).toBe(WsClient.OPEN);
     expect(deliver).toHaveBeenCalledTimes(1);
   });
@@ -197,9 +241,9 @@ describe('pan.sendConversationMessage', () => {
     const admin = await createAccessToken({ name: 'ci', kind: 'token', scopes: ['admin'] });
     for (const headers of [{ authorization: `Bearer ${admin.token}` }, { authorization: 'Bearer message-internal-token' }]) {
       const ws = await connect({ origin: ORIGIN, ...headers });
-      await expect(send(ws, { message: 'no', clientMessageId: 'n' })).resolves.toMatchObject({ answered: false });
+      await expect(send(ws, { message: 'no', clientMessageId: 'n' })).resolves.toMatchObject({ kind: 'refused' });
       // Nor does a guessed session inside the message: it needs the secret of the cookie.
-      await expect(send(ws, { message: 'no', clientMessageId: 'n' }, 'conv-a', [['cookie', 'overdeck_session=guess']])).resolves.toMatchObject({ answered: false });
+      await expect(send(ws, { message: 'no', clientMessageId: 'n' }, 'conv-a', [['cookie', 'overdeck_session=guess']])).resolves.toMatchObject({ kind: 'refused' });
     }
     expect(deliver).not.toHaveBeenCalled();
   });

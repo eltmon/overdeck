@@ -128,8 +128,9 @@ export const dashboardSessionRouteLayer = HttpRouter.add(
     if (mintAuthError && sessionAuthError) return mintAuthError;
 
     // PAN-7164: only this session may send messages over /ws/rpc. Another page must not try: calling a
-    // method that its socket lacks ends every stream on it.
-    let response = jsonResponse({ ok: true, csrfToken: dashboardCsrfToken(), messageSocket: RECEIPTS_BOOT_ID });
+    // method that its socket lacks ends every stream on it. PAN-7275: the key says which method, so a page
+    // from before `pan.deliverConversationMessage` does not find its own key and uses the route.
+    let response = jsonResponse({ ok: true, csrfToken: dashboardCsrfToken(), messageDelivery: RECEIPTS_BOOT_ID });
     // Re-issue the durable session cookie on every successful mint — not only when
     // the one-time internal token is present. We only reach here if at least one of
     // mint/session auth passed, so the caller is already trusted; refreshing the

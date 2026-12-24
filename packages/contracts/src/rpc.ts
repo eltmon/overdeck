@@ -50,7 +50,7 @@ import {
   ExplorerWriteFileResult,
 } from "./explorer"
 import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
-import { SendConversationMessageInput, SendConversationMessageResult } from "./conversation-send"
+import { ConversationMessageUpdate, SendConversationMessageInput } from "./conversation-send"
 import { SubscribeTimelapseLiveInput, TimelapseLiveBatch } from "./timelapse"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ export const WS_METHODS = {
   terminalClose: "pan.terminalClose",
 
   // Commands (trigger mutations via RPC)
-  sendConversationMessage: "pan.sendConversationMessage",
+  deliverConversationMessage: "pan.deliverConversationMessage",
   startPlanning: "pan.startPlanning",
   startAgent: "pan.startAgent",
   deepWipe: "pan.deepWipe",
@@ -732,9 +732,10 @@ export const ResolveFilePathExistsRpc = Rpc.make(WS_METHODS.resolveFilePathExist
 })
 
 /** Send a message to a conversation (PAN-7164); the operator's own browser session only. */
-export const SendConversationMessageRpc = Rpc.make(WS_METHODS.sendConversationMessage, {
+export const DeliverConversationMessageRpc = Rpc.make(WS_METHODS.deliverConversationMessage, {
   payload: SendConversationMessageInput,
-  success: SendConversationMessageResult,
+  success: ConversationMessageUpdate,
+  stream: true,
   error: PanRpcError,
 })
 
@@ -1031,7 +1032,7 @@ export const PanRpcGroup = RpcGroup.make(
   TerminalWriteRpc,
   TerminalResizeRpc,
   TerminalCloseRpc,
-  SendConversationMessageRpc,
+  DeliverConversationMessageRpc,
   StartPlanningRpc,
   StartAgentRpc,
   DeepWipeRpc,

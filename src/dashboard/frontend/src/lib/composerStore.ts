@@ -227,6 +227,8 @@ interface ComposerStore {
     route?: 'conversation' | 'agent',
     restartClock?: boolean,
   ): void;
+  /** PAN-7275: the server has this message; its delivery is not settled yet. */
+  markReceived(conversationName: string, clientMessageId: string): void;
   /** An accepted bubble stayed unmatched too long while not streaming: move it
    * to the outbox as a 'Not found in transcript' entry (PAN-4247). */
   markNotFoundInTranscript(conversationName: string, id: string): void;
@@ -337,13 +339,15 @@ async function releaseHeldMessages(conversationName: string): Promise<void> {
         byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
           ...s,
           optimistic: s.optimistic.map((m) => m.id === message.id
-            ? { ...m, clientMessageId, deliveryState: 'pending' as const, heldAt: undefined, cancelState: undefined, createdAt: new Date().toISOString() }
+            ? { ...m, clientMessageId, deliveryState: 'pending' as const, heldAt: undefined, cancelState: undefined, received: undefined, createdAt: new Date().toISOString() }
             : m),
         })),
       }));
       try {
         const sent = await runCancellableSend(conversationName, clientMessageId, 'conversation', () =>
-          sendConversationMessage(conversationName, message.text, undefined, undefined, undefined, { clientMessageId }));
+          sendConversationMessage(conversationName, message.text, undefined, undefined, undefined, {
+            clientMessageId, onReceived: () => getState().markReceived(conversationName, clientMessageId),
+          }));
         if (sent.cancelled) return 'next';
         getState().acknowledgeOptimistic(conversationName, message.text, clientMessageId);
         return 'next';
@@ -548,6 +552,13 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
     })),
   })),
 
+  markReceived: (conversationName, clientMessageId) => set((state) => ({
+    byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
+      ...s,
+      optimistic: s.optimistic.map((message) => (message.clientMessageId === clientMessageId ? { ...message, received: true } : message)),
+    })),
+  })),
+
   markNotFoundInTranscript: (conversationName, id) => set((state) => ({
     byConversation: mutateSlice(state.byConversation, conversationName, (s) => {
       const entry = s.optimistic.find((message) => message.id === id);
@@ -572,7 +583,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
     byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
       ...s,
       optimistic: s.optimistic.map((message) => message.clientMessageId === clientMessageId
-        ? { ...message, deliveryState: 'held' as const, heldAt: Date.now(), cancelState: undefined } : message),
+        ? { ...message, deliveryState: 'held' as const, heldAt: Date.now(), cancelState: undefined, received: undefined } : message),
     })),
   })),
 
@@ -814,7 +825,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
     removeFailed(conversationName, failedId);
     try {
       const send = () => sendConversationMessage(conversationName, text, agentId, failed.deliverAs, undefined,
-        isFreshIdentity || neverSent ? { clientMessageId } : { clientMessageId, retry: true });
+        { clientMessageId, ...(isFreshIdentity || neverSent ? {} : { retry: true }), onReceived: () => get().markReceived(conversationName, clientMessageId) });
       // PAN-5184: a retry waits behind in-flight composer sends of this conversation.
       // PAN-5237: a prompt retry is cancellable like a composer send.
       let result: ComposerCommandResult | null;

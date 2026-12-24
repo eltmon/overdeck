@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { jsonResponse } from '../http-helpers.js';
+import { createMessageCommits, type MessageCommits } from './conversation-message-commits.js';
 
 type Response = ReturnType<typeof jsonResponse>;
 interface Receipt {
@@ -39,6 +40,8 @@ export function cancelledBeforeDeliveryResponse(): Response {
 /**
  * PAN-7164: names this process, which holds the receipts. A retry that says it was sent to this process
  * (`sentToBoot`) and has no receipt here never arrived, so it is delivered now.
+ * PAN-7275: one that was sent to an earlier process is delivered too, unless that
+ * process had begun the delivery (`conversation-message-commits.ts`).
  */
 export const RECEIPTS_BOOT_ID = randomUUID();
 
@@ -48,8 +51,9 @@ const CLIENT_MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
 /**
  * Coalesce HTTP retries without changing the harness delivery transport.
- * Receipts are transient: after restart/expiry an explicit retry is refused,
- * never treated as a fresh send. An ambiguous transport failure is retained
+ * Receipts are transient: after restart/expiry a retry that does not name its
+ * process, or whose process had begun to deliver, is refused, never treated as a
+ * fresh send. An ambiguous transport failure is retained
  * because it may have happened after injection. No exactly-once claim is made
  * about the harness itself.
  *
@@ -58,7 +62,7 @@ const CLIENT_MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/;
  * for an id never seen writes a tombstone so a late POST is refused, but the
  * answer stays `unknown` until a POST has actually hit the tombstone.
  */
-export function createConversationMessageReceipts() {
+export function createConversationMessageReceipts(boot: string = RECEIPTS_BOOT_ID, commits: MessageCommits = createMessageCommits()) {
   const receipts = new Map<string, Receipt>();
 
   const prune = (now: number): void => {
@@ -106,7 +110,10 @@ export function createConversationMessageReceipts() {
       }
       return previous.result;
     }
-    if (body['retry'] === true && body['sentToBoot'] !== RECEIPTS_BOOT_ID) {
+    const sentTo = body['sentToBoot'];
+    // Every process that has a boot id also notes its commits, so no note means that it had not begun.
+    const neverBegun = sentTo === boot || (typeof sentTo === 'string' && commits.mayHaveDelivered(key) === false);
+    if (body['retry'] === true && !neverBegun) {
       return jsonResponse({
         error: 'The previous delivery receipt is unavailable. Check the conversation before sending this text again.',
         deliveryUnknown: true,
@@ -128,6 +135,7 @@ export function createConversationMessageReceipts() {
       isCancelled: () => entry.phase === 'cancelled',
       commit: () => {
         if (entry.phase === 'cancelled') return false;
+        if (entry.phase === 'pending') commits.note(key);
         entry.phase = 'committed';
         return true;
       },

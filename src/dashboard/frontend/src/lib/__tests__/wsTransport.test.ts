@@ -49,7 +49,7 @@ describe('dashboard session bootstrap', () => {
   })
 
   it('learns at sign-in which process takes messages on the socket, and that an older server takes none', async () => {
-    const answers = [{ csrfToken: 'csrf', messageSocket: 'boot-1' }, { csrfToken: 'csrf' }]
+    const answers = [{ csrfToken: 'csrf', messageDelivery: 'boot-1' }, { csrfToken: 'csrf' }]
     for (const [answer, boot] of [[answers[0], 'boot-1'], [answers[1], null]] as const) {
       vi.resetModules()
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(answer)))
