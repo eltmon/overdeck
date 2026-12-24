@@ -233,7 +233,7 @@ export async function parseConversationMessages(
 
       // Content can be a string (plain text) or array of content blocks
       if (typeof rawContent === 'string' && rawContent.trim()) {
-        const text = renderableUserText(rawContent, { slashCommands: entry.scheduledTaskId === undefined });
+        const text = renderableUserText(rawContent, { slashCommands: entry.scheduledTaskId === undefined, isMeta: entry.isMeta });
         if (text !== null) {
           const ts = entry.timestamp ?? new Date().toISOString();
           const kind = provisionalKind(entry, rawContent);
@@ -301,7 +301,7 @@ export async function parseConversationMessages(
         let hasBuiltInSlashCommand = false;
         for (const block of rawContent as ContentBlock[]) {
           if (block.type === 'text' && block.text) {
-            const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined });
+            const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined, isMeta: entry.isMeta });
             if (text !== null) {
               textBlocks.push(text);
               rawTexts.push(block.text);

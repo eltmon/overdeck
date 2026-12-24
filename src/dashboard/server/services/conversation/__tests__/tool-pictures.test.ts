@@ -91,6 +91,19 @@ describe('the pictures of a tool row', () => {
     expect(workLog.map((row) => row.pictures)).toEqual([[{ mediaType: 'image/jpeg', bytes: 25, width: 1920, height: 2160 }]]);
   });
 
+  it('comes without a message for the note that Claude Code writes after it', async () => {
+    const note = (isMeta: boolean, uuid: string) => ({
+      type: 'user', uuid, timestamp: AT, ...(isMeta ? { isMeta } : {}),
+      message: { role: 'user', content: '[Image: original 1920x2160, displayed at 1817x2044. Multiply coordinates by 1.06 to map to original image.]' },
+    });
+    const file = await transcript(claudeCall(), claudeResult([claudePicture()], { file: { dimensions: DIMENSIONS } }), note(true, 'note'), note(false, 'typed'));
+
+    const { messages, workLog } = await parseConversationMessages(file);
+
+    expect(messages.map((message) => message.id)).toEqual(['typed']);
+    expect(workLog.map((row) => row.pictures)).toEqual([[{ mediaType: 'image/jpeg', bytes: 25, width: 1920, height: 2160 }]]);
+  });
+
   it('has two pictures in order, without the SVG between them and without a pixel size', async () => {
     const file = await transcript(claudeCall(), claudeResult(
       [claudePicture('image/png'), claudePicture('image/svg+xml'), claudePicture('image/webp', 'AAAA')],

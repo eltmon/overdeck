@@ -23,7 +23,7 @@ import { provisionalKind, renderableUserText } from './message-filters.js';
 import type { JsonlEntry } from './types.js';
 
 /** Raise it when the rows of a transcript change, so that every transcript is indexed again. */
-export const INDEX_VERSION = 2;
+export const INDEX_VERSION = 3;
 export const INDEX_STEP_BYTES = 64 * 1024 * 1024;
 
 type OriginFields = Pick<JsonlEntry, 'isMeta' | 'isSidechain' | 'scheduledTaskId' | 'origin' | 'promptSource'>;
@@ -69,7 +69,7 @@ export function outlineRowOf(line: string, position: number): OutlineRow | null 
   const slashCommands = queued || record.scheduledTaskId === undefined;
   const text = queued
     ? (raw.length > 0 ? renderableUserText(raw.join('\n')) : null)
-    : raw.map((part) => renderableUserText(part, { slashCommands })).filter((part) => part !== null).join('\n') || null;
+    : raw.map((part) => renderableUserText(part, { slashCommands, isMeta: record.isMeta })).filter((part) => part !== null).join('\n') || null;
   if (text === null) return null;
 
   // The live stream judges a message by the same rules, so it has one kind in both. A stored sender

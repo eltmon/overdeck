@@ -24,13 +24,19 @@ export function unwrapChannelMessage(text: string): string | null {
   return match ? match[1] : null;
 }
 
+/** The size note that Claude Code writes itself after a tool result with a scaled picture (PAN-7375). */
+const IMAGE_NOTE = /^(?:\[Image: original \d+x\d+[^\]]*\]\s*)+$/;
+
 /**
  * Claude Code wraps a long composer paste in <pasted_content> (PAN-4305), so the
  * operator's own text can start with '<' or hide a real injection inside a quote.
  * Unwrap before the plain isSystemInjection() check; the stripped text itself is
  * never re-checked, since an operator paste may legitimately start with '<'.
+ *
+ * `isMeta` is the record's own flag: the same image note typed by a person stays a message.
  */
-export function renderableUserText(text: string, options: { slashCommands?: boolean } = {}): string | null {
+export function renderableUserText(text: string, options: { slashCommands?: boolean; isMeta?: boolean } = {}): string | null {
+  if (options.isMeta === true && IMAGE_NOTE.test(text)) return null;
   const channelText = unwrapChannelMessage(text);
   if (channelText !== null) return channelText;
   if (options.slashCommands !== false) {
