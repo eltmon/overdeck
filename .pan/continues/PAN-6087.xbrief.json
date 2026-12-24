@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6087",
   "created": "2026-12-24T04:15:44.645Z",
-  "updated": "2026-12-24T05:52:17.589Z",
+  "updated": "2026-12-24T05:52:18.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "print-conversation-id.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "docs-origin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:52:18.557Z"
     }
   },
   "agentModel": "claude-sonnet-5-6"
