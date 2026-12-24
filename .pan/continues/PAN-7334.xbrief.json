@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7334",
   "created": "2026-12-24T15:52:10.706Z",
-  "updated": "2026-12-24T15:53:10.860Z",
+  "updated": "2026-12-24T15:53:20.163Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "plan-length.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T15:53:10.859Z"
+    },
+    "work-prompt-prd-path": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7334",
+      "claimedAt": "2026-12-24T15:53:20.163Z"
     }
   }
 }
