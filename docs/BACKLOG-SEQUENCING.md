@@ -1,17 +1,17 @@
 # Backlog Sequencing
 
-The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes; PAN-6395 made pickup respect the model, with wait reasons; PAN-6398 builds an order book from an epic in build order. The correction UI is still ahead.
+The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes; PAN-6395 made pickup respect the model, with wait reasons; PAN-6398 builds an order book from an epic in build order. PAN-6396 put the model on the Backlog page: why each issue waits, the focus map and the corrections.
 
 ## Status
 
 | Part | Status |
 | --- | --- |
 | Schema v2 (zones, one stored edge form, no `informs`), the write door's canonical form, cycle refusal, the result file, the sequencer prompt and role file | **Live** (PAN-6394) |
-| `GET /api/backlog/sequence` returns edges and zones; the graph does not draw a dismissed edge | **Live** (PAN-6394) |
+| `GET /api/backlog/sequence` returns edges and zones; the map does not draw a dismissed edge | **Live** (PAN-6394) |
 | Three correction routes: `POST /api/backlog/sequence/dependency`, `/zone-membership`, `/zones` | **Live** (PAN-6394) |
 | Pickup enforcement, wait reasons (`blocked-by` / `zone-busy` / `no-slot`), effective zones from a plan's `files_scope` | **Live** (PAN-6395) |
-| Correction UI (confirm/dismiss/add a dependency, add/remove a zone) and the one-issue focus graph | **Not live** — [#6396](https://github.com/eltmon/overdeck/issues/6396) |
-| The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); the sequence route now sends each node's `verdict`, which its Waiting rows can read |
+| The Backlog page: the shared list at full size, wait reasons in words, the focus map, the corrections and the code-area editor | **Live** (PAN-6396), see "The Backlog page" |
+| The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); its Waiting rows read each node's `wait` (PAN-6396) |
 | A book from an epic's sub-tree (pickup-order ordering, reduced prereqs, zone serialization, preview) and the prereq reasons on the Orders page | **Live** (PAN-6398) |
 | One sequencer per project (`sequencer-<projectKey>`), issue body files, the backlog `.gitignore`, per-project auto-trigger, the `project` route parameter and the Backlog page project picker | **Live** (PAN-1999) |
 
@@ -106,7 +106,7 @@ The pickup facts (closed, landed, work started, plan scope) come from `buildClas
   - **It starts nothing today.** The gate runs only in the Deacon process, which does not load the tracker's issues, so it refuses every issue with `labels-unavailable`, whatever released it. The Flywheel loop is what starts order-book items.
 - **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`; the issue header chip shows them as "Waiting for PAN-A" or "Waiting: same area".
 - **`pan start`** never refuses for a dependency or a zone. It prints one warning line: a planned issue starts anyway; an unplanned one is planned, and its work agent then waits, so the line says to run `pan start` again after planning.
-- **`GET /api/backlog/sequence`** adds `effectiveZones`, `suggestedZones` and `verdict` to each node, and `GET /api/backlog/forecast` builds its waves and lanes from the same constraints.
+- **`GET /api/backlog/sequence`** adds `effectiveZones`, `suggestedZones`, `verdict` and the PAN-6396 fields (see "The Backlog page") to each node, and `GET /api/backlog/forecast` builds its waves and lanes from the same constraints.
 
 ### An epic's sub-tree becomes an order book
 
@@ -133,6 +133,26 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 **Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label (`Waiting for PAN-P`) is unchanged.
 
 **Parallel limit.** A new book keeps `createBook`'s parallel limit of 1. Every item has its prereqs, so the order is safe at any limit, but raising it is the operator's cost decision: `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
+
+## The Backlog page
+
+**Live** (PAN-6396). `src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx` composes the shared table of Project Home (`components/backlog/list/`, `PipelineSection`) with the parts in `components/backlog/page/`. The approved mockup is `docs/design/mockups/backlog-page` (page A, Lines). The browser decides nothing about pickup: `nodePickupDetails()` in `pickup.ts` sends these fields per node, from one index and one pickup order.
+
+| Field | Meaning |
+| --- | --- |
+| `place` | 1-based place in pickup order among the issues that are neither epics nor in flight. It is the `#` a person sees; the stored rank is not shown. |
+| `line` | 1-based place among the issues that only a free agent slot holds back, else null. |
+| `wait` | The `blocked-by` or `zone-busy` reason, judged as if every issue had a slot, so never `no-slot`. An issue that only waits for a slot stays in **Starts next** with its number in line (operator decision with the mockup). `verdict` still says `no-slot`, as `pan backlog next` does. |
+| `blockers` | The open enforced blockers, an epic's included, also for an issue that is not pickable yet. |
+| `heldZones` | Its effective zones that another issue holds or takes first, with that holder. |
+| `frees` | The waiting issues that nothing but a slot would hold back once this issue lands. |
+
+The answer also has `slots: { inUse, free }`.
+
+- **Words.** `list/rowStatus.ts` words a row, `page/whyNotRunning.ts` the panel's sentences. Both take "where the other issue stands" from the lane or the group that issue shows in.
+- **Map.** `page/focusGraph.ts` picks the boxes: one issue with its blockers, dependents and zone-mates, or one epic with its children. `DagRenderer` draws them through its `rows` prop (`xbrief/dagRows.ts`): top to bottom, wrapped to the width, with a lane of its own for each line that passes a row, so no line crosses a box. A zone is a band and an epic a frame, never lines.
+- **Corrections.** `page/useSequenceEdits.ts` calls the three correction routes. A dependency from the sequencer or an issue body is dismissed, so no pass brings it back; one the operator added is removed. Undo shows only where it restores exactly what was there.
+- **Reads.** The page adds no polling. Its lanes read the entries that the sidebar keeps fresh (`useDeckProjects({ poll: false })`).
 
 ## The version 2 schema
 

@@ -1,4 +1,4 @@
-import type { SequenceNode } from './BacklogDAG';
+import type { SequenceNode } from './sequence';
 
 /** One entry of GET /api/backlog/sequence `unranked` (PAN-6981 FR-1). */
 export interface UnrankedIssue {

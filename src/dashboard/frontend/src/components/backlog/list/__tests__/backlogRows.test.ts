@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PipelineState, SequenceNode } from '../../BacklogDAG';
+import type { PipelineState, SequenceNode } from '../../sequence';
 import type { PickupStage } from '../../pickupStatus';
 import {
   PICKUP_ORDER,
@@ -202,5 +202,33 @@ describe('openedAge', () => {
 
   it('says – when the date is unknown', () => {
     expect(openedAge(undefined, NOW)).toEqual({ label: '–', title: 'Opening date unknown' });
+  });
+});
+
+describe('rows from the server\'s pickup answer (PAN-6396)', () => {
+  const waiting = (issueId: string, rank: number, wait: SequenceNode['wait'], place: number) => ({ ...node(issueId, rank), wait, place });
+  const rows = build([
+    { ...node('PAN-1', 9), place: 1 },
+    waiting('PAN-2', 1, { kind: 'blocked-by', blockers: ['PAN-1'] }, 2),
+    waiting('PAN-3', 2, { kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone', holder: 'PAN-1' }, 3),
+    { ...node('PAN-4', 3), place: 4 },
+  ]);
+
+  it('shows the place in pickup order, not the stored rank, and counts only the line', () => {
+    expect(rows.filter((r) => r.group === 'next').map((r) => [r.issueId, r.rank, r.status.rest])).toEqual([
+      ['PAN-1', 1, ': first in line'], ['PAN-4', 4, ': number 2 in line'],
+    ]);
+  });
+
+  it('says where the issue that a row waits for stands', () => {
+    expect(rows.filter((r) => r.group === 'waiting').map((r) => `${r.status.headline}${r.status.rest}`)).toEqual([
+      'Waiting for PAN-1: next in line', 'Waiting: PAN-1 goes first in Zone',
+    ]);
+  });
+
+  it('splits Waiting by reason, with chip all and with chip waiting', () => {
+    const labels = (chip: 'all' | 'waiting') => regionItems(rows, { sort: PICKUP_ORDER, chip }).flatMap((i) => (i.kind === 'group' ? [i.label] : []));
+    expect(labels('waiting')).toEqual(['Waiting for another issue', 'Waiting for a code area']);
+    expect(labels('all')).toEqual(['Starts next', 'Waiting for another issue', 'Waiting for a code area']);
   });
 });

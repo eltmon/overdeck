@@ -184,6 +184,12 @@ const getBacklogSequenceRoute = HttpRouter.add(
             effectiveZones: details.get(r.issue)?.effectiveZones ?? [],
             suggestedZones: details.get(r.issue)?.suggestedZones ?? [],
             verdict: details.get(r.issue)?.verdict ?? { kind: 'not-ready' },
+            place: details.get(r.issue)?.place ?? null,
+            line: details.get(r.issue)?.line ?? null,
+            wait: details.get(r.issue)?.wait ?? null,
+            frees: details.get(r.issue)?.frees ?? [],
+            blockers: details.get(r.issue)?.blockers ?? [],
+            heldZones: details.get(r.issue)?.heldZones ?? [],
           };
         });
 
@@ -206,7 +212,10 @@ const getBacklogSequenceRoute = HttpRouter.add(
           })
           .sort((a, b) => issueNumber(b.issueId) - issueNumber(a.issueId));
 
-        return jsonResponse({ nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
+        return jsonResponse({
+          nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key,
+          slots: { inUse: pickup.inFlight, free: pickup.slots },
+        });
       },
       catch: (err) => new Error(String(err)),
     });

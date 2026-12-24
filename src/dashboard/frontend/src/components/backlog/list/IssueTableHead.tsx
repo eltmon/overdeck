@@ -3,6 +3,7 @@
  * box, "Back to pickup order" while a column sort is on, a Sort select for
  * narrow panes, and the sortable column header row. Props only.
  */
+import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import { isPickupOrder, type IssueSort, type IssueSortKey } from './backlogRows';
 import styles from './issueTable.module.css';
@@ -14,6 +15,8 @@ export interface IssueTableHeadProps {
   sort: IssueSort;
   onSort: (key: IssueSortKey) => void;
   onResetSort: () => void;
+  /** Extra controls after the filter box. */
+  children?: ReactNode;
 }
 
 const COLUMNS: ReadonlyArray<{ key: IssueSortKey; label: string; right?: boolean }> = [
@@ -34,7 +37,7 @@ const SELECT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'age', label: 'Age' },
 ];
 
-export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, onResetSort }: IssueTableHeadProps) {
+export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, onResetSort, children }: IssueTableHeadProps) {
   const custom = !isPickupOrder(sort);
   return (
     <div className={styles.stick} data-testid="issue-table-head">
@@ -49,6 +52,7 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
             onChange={(event) => onFilter(event.target.value)}
           />
         </label>
+        {children}
         {custom && (
           <button type="button" className={styles.lnk} data-testid="issue-sort-reset" onClick={onResetSort}>
             Back to pickup order
@@ -76,7 +80,7 @@ export function IssueTableHead({ filter, onFilter, placeholder, sort, onSort, on
           const ariaSort = active ? (sort.desc ? 'descending' : 'ascending') : 'none';
           return (
             <span key={column.key} role="columnheader" aria-sort={ariaSort} className={column.right ? styles.right : undefined}>
-              <button type="button" data-testid={`issue-sort-${column.key}`} onClick={() => onSort(column.key)}>
+              <button type="button" title={column.key === 'rank' ? 'Place in pickup order, waiting issues included' : undefined} data-testid={`issue-sort-${column.key}`} onClick={() => onSort(column.key)}>
                 {column.label}
                 {active && (sort.desc ? <ArrowDown aria-hidden className="h-[11px] w-[11px]" /> : <ArrowUp aria-hidden className="h-[11px] w-[11px]" />)}
               </button>

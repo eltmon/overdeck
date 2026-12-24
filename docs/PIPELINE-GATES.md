@@ -4689,8 +4689,8 @@ running is skipped and logged, never stacked.
       sequencer has no issue and its next pass is the retry. Until a pass
       runs or submits, `GET /api/backlog/sequencer-status` returns the
       recorded reason as `failure: { reason, at }`
-      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
-      failed to start: <reason>". A work agent's
+      (`getSequencerStartFailure`), and the Backlog page shows "The last
+      pass did not start: <reason>". A work agent's
       live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
       resubmits the kickoff instead. `spawnRun` now holds the start claim
       for the whole role-run launch, as `spawnAgent` does, and writes a

@@ -598,20 +598,30 @@ function orderOf(ix: PickupIndex): string[] {
 
   const order: string[] = [];
   const remaining = new Set(nodes.keys());
-  const ready = [...remaining].filter((id) => indegree.get(id) === 0);
+  const ready = [...remaining].filter((id) => indegree.get(id) === 0).sort(compare);
+  // `ready` stays sorted: a re-sort per placed issue took most of the time on an 800-issue backlog.
+  const insertReady = (id: string) => {
+    let low = 0;
+    let high = ready.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (compare(ready[mid]!, id) <= 0) low = mid + 1;
+      else high = mid;
+    }
+    ready.splice(low, 0, id);
+  };
   while (remaining.size > 0) {
     if (ready.length === 0) {
       order.push(...[...remaining].sort(compare));
       break;
     }
-    ready.sort(compare);
     const next = ready.shift()!;
     remaining.delete(next);
     order.push(next);
     for (const dependent of dependents.get(next) ?? []) {
       const left = (indegree.get(dependent) ?? 0) - 1;
       indegree.set(dependent, left);
-      if (left === 0 && remaining.has(dependent)) ready.push(dependent);
+      if (left === 0 && remaining.has(dependent)) insertReady(dependent);
     }
   }
   return order;
@@ -706,7 +716,10 @@ function zoneTitle(ix: PickupIndex, zone: string): string {
 /** M-7: what may start now, and why the rest waits. */
 export function selectStartable(input: SelectStartableInput): StartSelection {
   const ix = buildIndex(input.doc, input.lk);
-  const order = orderOf(ix);
+  return selectFrom(ix, orderOf(ix), input);
+}
+
+function selectFrom(ix: PickupIndex, order: readonly string[], input: SelectStartableInput): StartSelection {
   const held = holdersOf(ix, order);
   const candidates: Array<{ issue: string; source: 'book' | 'backlog' }> = [];
   const seen = new Set<string>();
@@ -796,17 +809,82 @@ export interface NodePickupDetails {
   effectiveZones: EffectiveZone[];
   suggestedZones: Array<{ zone: string; confidence: number }>;
   verdict: PickupVerdict;
+  /** PAN-6396: 1-based place in pickup order among the issues that are neither epics nor in flight; null for those. */
+  place: number | null;
+  /** PAN-6396: 1-based place among the issues only a free agent slot holds back; null when something else does. */
+  line: number | null;
+  /** PAN-6396: the dependency or zone wait, judged as if every issue had a slot, so it is never `no-slot`. */
+  wait: WaitReason | null;
+  /** PAN-6396: waiting issues that nothing but a free slot would hold back once this issue lands. */
+  frees: string[];
+  /** PAN-6396: the open enforced blockers, an epic's included, also for an issue that is not pickable yet. */
+  blockers: string[];
+  /** PAN-6396: its effective zones that another issue holds or takes first. */
+  heldZones: Array<{ zone: string; holder: string }>;
 }
 
-/** PAN-6395: effective zones, suggested zones and the verdict of every node, from one index. */
+/**
+ * PAN-6395, PAN-6396: zones, verdict, place, line, wait and what a landing
+ * frees, for every node, from one index and one pickup order.
+ */
 export function nodePickupDetails(input: SelectStartableInput, selection: StartSelection): Map<string, NodePickupDetails> {
   const ix = buildIndex(input.doc, input.lk);
+  const order = orderOf(ix);
   const sel = selectionIndex(input, selection);
+  // Without slot competition: who is in line, and why each other candidate waits.
+  const line = selectFrom(ix, order, { ...input, slots: Number.POSITIVE_INFINITY });
+  const lineOf = new Map(line.start.map((entry, i) => [entry.issue, i + 1]));
+  const waitOf = new Map(line.waiting.map((entry) => [entry.issue, entry.reason]));
+  const placeOf = new Map(order
+    .filter((id) => !stateOf(ix, ix.nodes.get(id)!).epic && !isInFlightForPickup(id, ix.lk))
+    .map((id, i) => [id, i + 1]));
+  // Who has each zone: the in-flight holder, else the first in line.
+  const holders = holdersOf(ix, order);
+  for (const { issue } of line.start) {
+    const node = ix.nodes.get(issue);
+    if (node) for (const { zone } of zonesOf(ix, node)) if (!holders.has(zone)) holders.set(zone, issue);
+  }
+  const freesOf = freedByLanding(ix, line, holders);
   return new Map(input.doc.nodes.map((node) => [node.issue, {
     effectiveZones: zonesOf(ix, node),
     suggestedZones: suggestedOf(ix, node),
     verdict: verdictOf(node, input, sel),
+    place: placeOf.get(node.issue) ?? null,
+    line: lineOf.get(node.issue) ?? null,
+    wait: waitOf.get(node.issue) ?? null,
+    frees: freesOf.get(node.issue) ?? [],
+    blockers: blockersOf(ix, node.issue).blockers,
+    heldZones: zonesOf(ix, node).flatMap(({ zone }) => {
+      const holder = holders.get(zone);
+      return holder !== undefined && holder !== node.issue ? [{ zone, holder }] : [];
+    }),
   }]));
+}
+
+/** For each issue something waits for: the waiting issues that are free to start once it lands. */
+function freedByLanding(ix: PickupIndex, line: StartSelection, holders: ReadonlyMap<string, string>): Map<string, string[]> {
+  const waiting = line.waiting.filter((entry) => ix.nodes.has(entry.issue)).map(({ issue }) => ({
+    issue,
+    blockers: blockersOf(ix, issue).blockers,
+    zones: zonesOf(ix, ix.nodes.get(issue)!).map((entry) => entry.zone),
+  }));
+  const causes = new Set(waiting.flatMap(({ blockers, zones }) => [
+    ...(blockers.length === 1 ? blockers : []),
+    ...(blockers.length === 0 ? zones.flatMap((zone) => holders.get(zone) ?? []) : []),
+  ]));
+  const result = new Map<string, string[]>();
+  for (const cause of causes) {
+    const taken = new Set([...holders].filter(([, holder]) => holder !== cause).map(([zone]) => zone));
+    const freed: string[] = [];
+    for (const entry of waiting) {
+      if (entry.issue === cause || entry.blockers.some((blocker) => blocker !== cause)) continue;
+      if (entry.zones.some((zone) => taken.has(zone))) continue;
+      freed.push(entry.issue);
+      entry.zones.forEach((zone) => taken.add(zone));
+    }
+    if (freed.length > 0) result.set(cause, freed);
+  }
+  return result;
 }
 
 /**

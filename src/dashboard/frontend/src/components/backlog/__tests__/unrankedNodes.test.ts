@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SequenceNode } from '../BacklogDAG';
+import type { SequenceNode } from '../sequence';
 import { mergeUnrankedNodes, type UnrankedIssue } from '../unrankedNodes';
 
 function rankedNode(issueId: string): SequenceNode {

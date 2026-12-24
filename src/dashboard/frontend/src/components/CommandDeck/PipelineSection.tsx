@@ -12,7 +12,7 @@
  */
 import { useState, type Ref } from 'react';
 import { BacklogRowContextMenu } from '../backlog/BacklogRowContextMenu';
-import type { SequenceNode } from '../backlog/BacklogDAG';
+import type { SequenceNode } from '../backlog/sequence';
 import { IssueRow } from '../backlog/list/IssueRow';
 import {
   compareSortable,
@@ -57,6 +57,8 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
+  /** The issue the page's side panel shows (the Backlog page). */
+  selectedIssueId?: string | null;
 }
 
 interface LaneRow {
@@ -79,6 +81,7 @@ export function PipelineSection({
   nodeById,
   onOpenIssue,
   onStartIssue,
+  selectedIssueId = null,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
@@ -102,7 +105,8 @@ export function PipelineSection({
             entry,
             needsYou,
             status: pipelineRowStatus(entry, needsYou, options),
-            rank: node && Number.isFinite(node.rank) ? node.rank : null,
+            // An issue in flight has left the line, so it has no number (PAN-6396).
+            rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
             last: lastActivityAt(entry),
           };
@@ -182,6 +186,7 @@ export function PipelineSection({
                     status={status}
                     filter={text}
                     testId="pipeline-row"
+                    selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,

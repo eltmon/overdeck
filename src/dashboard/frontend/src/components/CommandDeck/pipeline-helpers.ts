@@ -432,6 +432,11 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[], option
   return order.map(key => ({ key, title: LANE_TITLES[key], entries: sortByLastActivity(byLane[key]) }));
 }
 
+/** PAN-6396: upper-cased issue id to the lane it shows in. */
+export function laneByIssue(groups: readonly PipelineGroup[]): Map<string, PipelineLaneKey> {
+  return new Map(groups.flatMap((group) => group.entries.map((entry) => [entry.feature.issueId.toUpperCase(), group.key] as const)));
+}
+
 export interface HomeStageTag {
   key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;

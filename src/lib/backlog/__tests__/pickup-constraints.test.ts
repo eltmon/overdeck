@@ -370,11 +370,66 @@ describe('review fixes (PAN-6395)', () => {
     const selection = selectStartable(input);
     const details = nodePickupDetails(input, selection);
     for (const n of d.nodes) {
-      expect(details.get(n.issue)).toEqual({
+      expect(details.get(n.issue)).toMatchObject({
         effectiveZones: effectiveZones(n, d, input.lk),
         suggestedZones: suggestedZones(n, d, input.lk),
         verdict: explainPickup(n.issue, input, selection),
       });
     }
+  });
+});
+
+describe('nodePickupDetails: the line and what waits (PAN-6396)', () => {
+  const zones = [zone('map', ['map/**']), zone('nav', ['nav/**'])];
+  const details = (doc: PickupDoc, facts: Facts = {}, slots = 0) => {
+    const input = { doc, lk: lookups(facts), slots };
+    return nodePickupDetails(input, selectStartable(input));
+  };
+
+  it('keeps the line while every slot is busy, and never waits for a slot', () => {
+    const found = details({ nodes: [node('A-1', 1), node('A-2', 2)], edges: [], zones });
+    expect(found.get('A-1')).toMatchObject({ line: 1, wait: null, place: 1, verdict: { kind: 'waiting', reason: { kind: 'no-slot' } } });
+    expect(found.get('A-2')).toMatchObject({ line: 2, wait: null, place: 2 });
+  });
+
+  it('counts waiting issues in place but not in line', () => {
+    const doc = { nodes: [node('A-1', 1), node('A-2', 2), node('A-3', 3)], edges: [edge('A-1', 'A-2')], zones };
+    const found = details(doc);
+    expect(found.get('A-2')).toMatchObject({ line: null, place: 2, wait: { kind: 'blocked-by', blockers: ['A-1'] }, blockers: ['A-1'] });
+    expect(found.get('A-3')).toMatchObject({ line: 2, place: 3 });
+  });
+
+  it('names the zone-mate that is ahead in line as the holder', () => {
+    const doc = { nodes: [node('A-1', 1, { zones: [ai('nav', 0.9)] }), node('A-2', 2, { zones: [ai('nav', 0.9)] })], edges: [], zones };
+    const found = details(doc);
+    expect(found.get('A-2')).toMatchObject({ line: null, wait: { kind: 'zone-busy', holder: 'A-1' }, heldZones: [{ zone: 'nav', holder: 'A-1' }] });
+    expect(found.get('A-1')!.heldZones).toEqual([]);
+  });
+
+  it('gives an epic and an in-flight issue no place', () => {
+    const doc = { nodes: [node('A-1', 1, { isEpic: true }), node('A-2', 2), node('A-3', 3)], edges: [], zones };
+    const found = details(doc, { started: ['A-2'] });
+    expect([found.get('A-1')!.place, found.get('A-2')!.place, found.get('A-3')!.place]).toEqual([null, null, 1]);
+  });
+
+  it('lists what a landing frees: not an issue with a second blocker, and one issue per zone', () => {
+    const map = { zones: [ai('map', 0.9)] };
+    const doc = {
+      nodes: [node('A-1', 1, map), node('A-2', 2), node('A-3', 3, map), node('A-4', 4, map), node('A-5', 5)],
+      edges: [edge('A-1', 'A-5'), edge('A-2', 'A-5')],
+      zones,
+    };
+    const found = details(doc, { started: ['A-1', 'A-2'] });
+    expect(found.get('A-1')!.frees).toEqual(['A-3']);
+    expect(found.get('A-2')!.frees).toEqual([]);
+  });
+
+  it('frees a dependent whose zone is open, and holds one whose zone another issue has', () => {
+    const doc = {
+      nodes: [node('A-1', 1), node('A-2', 2, { zones: [ai('map', 0.9)] }), node('A-3', 3), node('A-4', 4, { zones: [ai('map', 0.9)] })],
+      edges: [edge('A-1', 'A-3'), edge('A-1', 'A-4')],
+      zones,
+    };
+    expect(details(doc, { started: ['A-1', 'A-2'] }).get('A-1')!.frees).toEqual(['A-3']);
   });
 });

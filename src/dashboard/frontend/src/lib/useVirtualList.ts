@@ -111,10 +111,16 @@ function listOrigin(instance: ListVirtualizer): number {
   return list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 }
 
+// The instances inside `_willUpdate`, which attaches the scroll element.
+const attaching = new WeakSet<ListVirtualizer>();
+
 // Writes (scrollToIndex, and virtual-core's measurement corrections, which
 // add `adjustments` to the offset it read) go back in the scroll element's
 // coordinates, so they agree with observeOffset's list-relative reads.
 function scrollTo(offset: number, options: { adjustments?: number; behavior?: ScrollBehavior }, instance: ListVirtualizer) {
+  // Attaching writes the list-relative offset back. It is 0 for a list that starts
+  // below other content, so the write would scroll that content away (PAN-6396).
+  if (attaching.has(instance) && (instance.options as { getListElement?: unknown }).getListElement) return;
   instance.scrollElement?.scrollTo?.({ top: listOrigin(instance) + offset + (options.adjustments ?? 0), behavior: options.behavior });
 }
 
@@ -157,7 +163,9 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
   instance.setOptions(fullOptions);
   useLayoutEffect(() => instance._didMount(), [instance]);
   useLayoutEffect(() => {
+    attaching.add(instance);
     instance._willUpdate();
+    attaching.delete(instance);
   });
   const virtualItems = readItems(instance, fullOptions, tick);
   return {

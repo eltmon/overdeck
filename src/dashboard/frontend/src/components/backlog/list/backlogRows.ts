@@ -3,9 +3,9 @@
 // sorts them by a column and lays them out as group headers and rows for the
 // virtualized region. Pure: no React, no fetch.
 
-import type { SequenceNode } from '../BacklogDAG';
+import type { SequenceNode } from '../sequence';
 import type { PickupFacts, PickupStage } from '../pickupStatus';
-import { BACKLOG_GROUPS, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
+import { BACKLOG_GROUPS, type BacklogStatusInput, NEXT_IN_LINE, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
 
 export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age';
 export interface IssueSort { key: IssueSortKey; desc: boolean }
@@ -24,6 +24,7 @@ export function nextIssueSort(current: IssueSort, clicked: IssueSortKey): IssueS
 export interface SortableRow {
   number: number;
   title: string;
+  /** The number the row shows: its place in pickup order (PAN-6396), or the stored rank on an older answer. */
   rank: number | null;
   statusOrder: number;
   headline: string;
@@ -92,6 +93,8 @@ export interface BacklogRow extends SortableRow {
   ageTitle: string;
   facts: PickupFacts;
   why: string;
+  /** What a Waiting row waits for: another issue, or a code area another issue has. */
+  waitKind: 'issue' | 'area' | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -139,12 +142,14 @@ export interface BuildBacklogRowsInput {
   /** The issue's title in the dashboard's issue list, used when the node has none. */
   titleOf?: (issueId: string) => string | undefined;
   autoPickupBacklog: boolean;
+  /** Where an issue in flight stands, in words ("being built now"); null when it is not in flight. */
+  flightWordsOf?: (issueId: string) => string | null;
   /** The active order book; `issues` holds upper-cased issue ids. */
   activeBook: { name: string; issues: ReadonlySet<string> } | null;
   now: number;
 }
 
-interface Draft { row: BacklogRow; promote: boolean; activeBookName: string | null }
+interface Draft { row: BacklogRow; promote: boolean; input: BacklogStatusInput }
 
 /** The backlog rows in pickup order. Starts next rows carry their position in line. */
 export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
@@ -160,19 +165,27 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
 
     const pickupFacts: PickupFacts = { ...facts, epic: facts.epic ?? node.isEpic ?? false };
     const activeBookName = input.activeBook?.issues.has(issueId.toUpperCase()) ? input.activeBook.name : null;
-    const { group, status } = backlogRowStatus({ facts: pickupFacts, autoPickupBacklog: input.autoPickupBacklog, activeBookName });
+    const statusInput: BacklogStatusInput = {
+      facts: pickupFacts,
+      autoPickupBacklog: input.autoPickupBacklog,
+      activeBookName,
+      wait: node.wait ?? null,
+      bookHeld: node.verdict?.kind === 'book-held',
+    };
+    const { group, status } = backlogRowStatus(statusInput);
+    const shown = node.place === undefined ? node.rank : node.place;
     const createdAt = input.createdAtOf(issueId);
     const created = createdAt ? Date.parse(createdAt) : Number.NaN;
     const age = openedAge(createdAt, input.now);
     const size = node.size ? node.size : null;
     drafts.push({
       promote: pickupFacts.gate === 'promote',
-      activeBookName,
+      input: statusInput,
       row: {
         issueId,
         number: issueNumberOf(issueId),
         title: node.title || input.titleOf?.(issueId) || issueId,
-        rank: Number.isFinite(node.rank) ? node.rank : null,
+        rank: !node.unranked && Number.isFinite(shown) ? shown : null,
         statusOrder: GROUP_INDEX[group],
         headline: status.headline,
         sizeOrder: sizeOrderOf(size),
@@ -184,6 +197,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
         ageTitle: age.title,
         facts: pickupFacts,
         why: node.why ?? '',
+        waitKind: group === 'waiting' ? (node.wait?.kind === 'zone-busy' ? 'area' : 'issue') : null,
       },
     });
   }
@@ -195,17 +209,37 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     return tieBreak(a.row, b.row);
   });
 
+  // Second pass, once every issue has its group: the place in line, and where
+  // the issue that a row waits for stands.
+  const groupOf = new Map(drafts.map(({ row }) => [row.issueId.toUpperCase(), row] as const));
+  const wordsFor = (issueId: string): string | null => {
+    const row = groupOf.get(issueId.toUpperCase());
+    return row ? wordsForRow(row) : input.flightWordsOf?.(issueId) ?? null;
+  };
   let position = 0;
-  for (const draft of drafts) {
-    if (draft.row.group !== 'next') continue;
-    position += 1;
-    const { status } = backlogRowStatus(
-      { facts: draft.row.facts, autoPickupBacklog: input.autoPickupBacklog, activeBookName: draft.activeBookName },
-      position,
-    );
-    draft.row.status = status;
+  for (const { row, input: statusInput } of drafts) {
+    if (row.group === 'next') position += 1;
+    else if (row.group !== 'waiting') continue;
+    row.status = backlogRowStatus({ ...statusInput, wordsFor }, Math.max(1, position)).status;
   }
   return drafts.map((d) => d.row);
+}
+
+const GROUP_WORDS: Record<BacklogGroupKey, string> = {
+  next: NEXT_IN_LINE,
+  waiting: 'not started yet',
+  queued: 'not planned yet',
+  notReleased: 'not released',
+  needsPlan: 'not planned yet',
+  held: 'on hold',
+};
+
+/** Where a backlog issue stands, as another row names it. */
+export function wordsForRow(row: BacklogRow): string {
+  if (row.facts.vetoed) return 'ruled out';
+  if (row.facts.parked) return 'parked';
+  if (row.facts.objection) return 'waiting for your decision';
+  return GROUP_WORDS[row.group];
 }
 
 export function groupCounts(rows: readonly BacklogRow[]): Record<BacklogGroupKey, number> {
@@ -214,13 +248,26 @@ export function groupCounts(rows: readonly BacklogRow[]): Record<BacklogGroupKey
   return counts;
 }
 
+/** A header's own key: Waiting shows as two sections, by what the rows wait for (PAN-6396). */
+export type BacklogSectionKey = Exclude<BacklogGroupKey, 'waiting'> | 'waitingIssue' | 'waitingArea';
+
+interface Section { key: BacklogSectionKey; label: string; holds: (row: BacklogRow) => boolean }
+const SECTIONS: readonly Section[] = BACKLOG_GROUPS.flatMap(
+  (group): Section[] => group.key === 'waiting'
+    ? [
+        { key: 'waitingIssue', label: 'Waiting for another issue', holds: (row) => row.group === 'waiting' && row.waitKind !== 'area' },
+        { key: 'waitingArea', label: 'Waiting for a code area', holds: (row) => row.group === 'waiting' && row.waitKind === 'area' },
+      ]
+    : [{ key: group.key, label: group.label, holds: (row) => row.group === group.key }],
+);
+
 export type RegionItem =
-  | { kind: 'group'; key: BacklogGroupKey; label: string; count: number }
+  | { kind: 'group'; key: BacklogSectionKey; label: string; count: number }
   | { kind: 'row'; row: BacklogRow };
 
 /**
- * What the backlog region lists. In pickup order with chip `all`: a header
- * before each non-empty group. Otherwise: a flat list of the chip's rows, in
+ * What the backlog region lists. In pickup order with chip `all` or `waiting`: a
+ * header before each non-empty section. Otherwise: a flat list of the chip's rows, in
  * pickup order or sorted by the column.
  */
 export function regionItems(
@@ -228,10 +275,10 @@ export function regionItems(
   options: { sort: IssueSort; chip: BacklogGroupKey | 'all' },
 ): RegionItem[] {
   const pickup = isPickupOrder(options.sort);
-  if (pickup && options.chip === 'all') {
+  if (pickup && (options.chip === 'all' || options.chip === 'waiting')) {
     const items: RegionItem[] = [];
-    for (const group of BACKLOG_GROUPS) {
-      const inGroup = rows.filter((r) => r.group === group.key);
+    for (const group of SECTIONS) {
+      const inGroup = rows.filter((r) => (options.chip === 'all' || r.group === options.chip) && group.holds(r));
       if (inGroup.length === 0) continue;
       items.push({ kind: 'group', key: group.key, label: group.label, count: inGroup.length });
       for (const row of inGroup) items.push({ kind: 'row', row });
