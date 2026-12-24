@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import { senderFromEnv } from '../../lib/terminal-backends/prompt-guard.js';
 import { callDashboard, isConnectionRefused, isDashboardUnreachable } from './dashboard-call.js';
 
 function dashboardBaseUrl(): string {
@@ -30,6 +31,8 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
       method: 'DELETE',
       headers: {
         [INTERNAL_TOKEN_HEADER]: ensureInternalToken(),
+        // PAN-7352: names who cancelled on the merge train; it grants nothing.
+        'x-overdeck-sender': senderFromEnv().id,
       },
     });
 

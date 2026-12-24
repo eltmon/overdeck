@@ -95,15 +95,16 @@ checks, in order:
    counts. A GitLab MR needs a named approver in `approved_by` (what
    `glab mr approve` records); a green, conflict-free MR nobody approved is not
    approved, even where the project requires zero approvals;
-3. the issue's latest auto-merge entry allows a new one.
+3. the pull request's latest auto-merge entry allows a new one.
 
 It schedules through the same door as `POST /api/merge-train/auto-merge/schedule`.
 GitLab projects are skipped, with one log line. `OVERDECK_DISABLE_AUTO_MERGE=1`
 stops the scheduler as well as the executor.
 
 Each entry records the PR head it was scheduled for. A pending or merging entry
-is left alone. A cancelled entry stops the issue for good, whatever it is
-pushed next: only re-scheduling it through the endpoint starts it again. A
+is left alone. A cancelled entry stops the pull request it was given for,
+whatever is pushed to it next, until someone schedules it again. A later pull
+request of the same issue is scheduled as usual. A
 failed entry (the merge was attempted, including the retry circuit breaker)
 holds for that PR head only: a new push re-arms the issue. A blocked entry (the
 executor refused it before merging, for example because checks went red or the
@@ -193,7 +194,7 @@ merge never also joins a batch.
 
 A ready feature is also batched when it is held for UAT (its label, else the
 project default, else the global setting), its Deft policy requires a human
-merge, its auto-merge was cancelled by the operator, or its last auto-merge
+merge, the auto-merge of its open pull request was cancelled, or its last auto-merge
 failed at the PR head it still has. These features get their own batch, which
 waits for you to test and promote it; they never join an automatic batch and
 never hold back the other PRs' batch. A GitLab project, a project spanning several repos, and any host
@@ -305,6 +306,13 @@ checks, before the executor
 has transitioned the row to `merging`. Once the executor has started running
 the merge there is nothing to cancel: at that point it's the same code path
 as clicking MERGE.
+
+A cancellation holds for that pull request until someone schedules it again.
+While it holds, the car or strike in the **Merge train** section says who
+cancelled it: the operator, or the conversation or agent that ran
+`pan merge cancel`. Click **Schedule again** there to start a new cooldown. The
+button shows when the server would accept it: the PR is ready, or its last merge
+failed, and it merges on its own rather than in a batch.
 
 ## Queue interaction
 

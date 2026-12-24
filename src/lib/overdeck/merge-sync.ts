@@ -270,14 +270,25 @@ export function getActionableAutoMerge(issueId: string): PendingAutoMerge | null
 
 /**
  * #3983: the issue's newest auto-merge row in any status, cancelled and merged
- * included. The scheduler reads it so an operator's cancel, or a row the
- * executor blocked or failed, is not silently replaced by a fresh schedule.
+ * included. The scheduler reads it so a cancel, or a row the executor blocked
+ * or failed, is not silently replaced by a fresh schedule.
+ *
+ * PAN-7352: with `prUrl`, the row that decides for that PR: the issue's
+ * pending or merging row whatever its PR (an issue has one merge at a time),
+ * else the newest row of that PR. A newer row of another PR of the issue (a
+ * strike beside a feature) then never hides a cancel.
  */
-export function getLatestAutoMerge(issueId: string): PendingAutoMerge | null {
+export function getLatestAutoMerge(issueId: string, prUrl?: string | null): PendingAutoMerge | null {
   const db = getOverdeckDatabase();
-  const row = db.prepare(
-    'SELECT * FROM pending_auto_merges WHERE issue_id = ? ORDER BY id DESC LIMIT 1',
-  ).get(issueId) as OverdeckPendingAutoMergeRow | undefined;
+  const row = (prUrl
+    ? db.prepare(`
+        SELECT * FROM pending_auto_merges
+        WHERE issue_id = ? AND (status IN ('pending','merging') OR rtrim(lower(pr_url), '/') = ?)
+        ORDER BY status IN ('pending','merging') DESC, id DESC LIMIT 1
+      `).get(issueId, prUrl.replace(/\/+$/, '').toLowerCase())
+    : db.prepare(
+        'SELECT * FROM pending_auto_merges WHERE issue_id = ? ORDER BY id DESC LIMIT 1',
+      ).get(issueId)) as OverdeckPendingAutoMergeRow | undefined;
   return row ? rowToPendingAutoMerge(row) : null;
 }
 
@@ -320,7 +331,7 @@ export interface ScheduleAutoMergeInput {
   /** PAN-4753: what is scheduled; `feature` by default. */
   kind?: 'feature' | 'strike';
   /**
-   * #3983: asked with the issue's latest row inside the insert transaction.
+   * #3983: asked with the PR's latest row (`getLatestAutoMerge`) inside the insert transaction.
    * `false` inserts nothing, so a cancel that lands while the scheduler reads
    * the forge is never overwritten by a fresh row.
    */
@@ -343,10 +354,7 @@ export function scheduleAutoMergeWithResult(input: ScheduleAutoMergeInput): Sche
 
   const insert = db.transaction((): ScheduleAutoMergeResult => {
     if (input.canSchedule) {
-      const latest = db.prepare(
-        'SELECT * FROM pending_auto_merges WHERE issue_id = ? ORDER BY id DESC LIMIT 1',
-      ).get(input.issueId) as OverdeckPendingAutoMergeRow | undefined;
-      const latestEntry = latest ? rowToPendingAutoMerge(latest) : null;
+      const latestEntry = getLatestAutoMerge(input.issueId, input.prUrl);
       if (latestEntry && !input.canSchedule(latestEntry)) return { entry: latestEntry, created: false };
     }
     const existing = activeRow();
