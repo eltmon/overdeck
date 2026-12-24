@@ -223,7 +223,6 @@
 4 src/dashboard/frontend/src/components/workspace/new/useWorkspaceCreateIntent.ts
 1 src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts
 2 src/dashboard/frontend/src/components/xbrief/DagRenderer.tsx
-1 src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx
 4 src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts
 7 src/dashboard/frontend/src/hooks/useBulkSelection.ts
 2 src/dashboard/frontend/src/hooks/useConversationUiState.ts
