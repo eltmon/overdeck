@@ -175,6 +175,7 @@ src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
 src/components/backlog/page/__tests__/focusGraph.test.ts
+src/components/backlog/page/__tests__/runningIssues.test.ts
 src/components/backlog/page/__tests__/useStoredIssueSort.test.tsx
 src/components/backlog/page/__tests__/whyNotRunning.test.ts
 src/components/xbrief/__tests__/dagRows.test.ts
