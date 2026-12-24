@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T13:49:23.592Z",
+  "updated": "2026-12-24T13:49:24.354Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,9 +70,30 @@
       }
     },
     "file-analytics-issue": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7326",
-      "claimedAt": "2026-12-24T13:49:23.592Z"
+      "claimedAt": "2026-12-24T13:49:23.592Z",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
+    },
+    "file-analytics-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
+    },
+    "file-analytics-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
     }
   }
 }
