@@ -1,5 +1,5 @@
 /**
- * PAN-5812 WI-6: tmuxSessionNameSnapshot runs one `list-sessions` per 2 s
+ * PAN-5812 WI-6: tmuxSessionNameSnapshot runs one `list-sessions` per 5 s
  * window for every caller, stores "no server running" as an empty list, and
  * never stores any other failure.
  */
@@ -16,7 +16,9 @@ vi.mock('../host-tools.js', () => ({
   noteHostToolSpawnFailed: mocks.noteHostToolSpawnFailed,
 }));
 
+import { BOUNDED_TMUX_CHILD } from '../tmux-managed-server.js';
 import { __resetTmuxSessionSnapshotForTests, tmuxSessionNameSnapshot } from '../tmux-session-snapshot.js';
+import { readTmuxSessions } from '../tmux-sessions.js';
 
 function failure(stderr: string): Error {
   return Object.assign(new Error('Command failed: tmux list-sessions'), { stderr });
@@ -37,13 +39,13 @@ afterEach(() => {
 });
 
 describe('tmuxSessionNameSnapshot (PAN-5812)', () => {
-  it('shares one list-sessions between five concurrent callers and reads again after 2 s (ac1)', async () => {
+  it('shares one list-sessions between five concurrent callers and reads again after 5 s (ac1)', async () => {
     const snapshots = await Promise.all(Array.from({ length: 5 }, () => tmuxSessionNameSnapshot()));
     expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
-    expect(mocks.tmuxExecAsync).toHaveBeenCalledWith(['list-sessions', '-F', '#{session_name}'], { encoding: 'utf-8' });
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledWith(['list-sessions', '-F', '#{session_name}'], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
     for (const names of snapshots) expect([...names].sort()).toEqual(['agent-pan-1', 'conv-legacy']);
 
-    await vi.advanceTimersByTimeAsync(1_999);
+    await vi.advanceTimersByTimeAsync(4_999);
     await tmuxSessionNameSnapshot();
     expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
 
@@ -82,5 +84,18 @@ describe('tmuxSessionNameSnapshot (PAN-5812)', () => {
     mocks.resolveHostTool.mockReturnValue(null);
     expect((await tmuxSessionNameSnapshot()).size).toBe(0);
     expect(mocks.tmuxExecAsync).not.toHaveBeenCalled();
+  });
+
+  it('tells "no answer" from "no session" (PAN-5972)', async () => {
+    mocks.resolveHostTool.mockReturnValueOnce(null);
+    expect((await readTmuxSessions()).available).toBe(false);
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('protocol version mismatch'));
+    expect((await readTmuxSessions()).available).toBe(false);
+    mocks.tmuxExecAsync.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    expect(await readTmuxSessions()).toEqual({ available: true, names: new Set() });
+
+    __resetTmuxSessionSnapshotForTests();
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('no server running on /tmp/tmux-1000/overdeck\n'));
+    expect((await readTmuxSessions()).available).toBe(false);
   });
 });
