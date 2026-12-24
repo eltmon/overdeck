@@ -245,6 +245,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     0: (
       <LoopIssuesColumn
         groups={issueGroups}
+        gaps={queueGaps}
         focused={focusedCol === 0}
         selectedKey={effectiveKey(0)}
         onSelect={(key) => select(0, key)}

@@ -48,7 +48,7 @@ export function LoopColumn({
 }
 
 /** A sticky group header: the label, its count and a quiet sub-label. */
-export function LoopGroupBar({ label, count, sub }: { label: string; count: number; sub?: string }) {
+export function LoopGroupBar({ label, count, sub }: { label: string; count: number | string; sub?: string }) {
   return (
     <div
       role="heading"

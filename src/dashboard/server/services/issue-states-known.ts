@@ -31,7 +31,11 @@ export interface FullRead {
 export function beginFullRead(projectKeys: Iterable<string>): FullRead {
   for (const key of projectKeys) if (!states.has(key)) states.set(key, { kind: 'waiting', sinceMs: null });
   return {
-    started: (key) => { if (states.get(key)?.kind === 'waiting') states.set(key, { kind: 'waiting', sinceMs: Date.now() }); },
+    // The first start counts: a later read of the same project does not begin the 60 s again.
+    started: (key) => {
+      const state = states.get(key);
+      if (state?.kind === 'waiting' && state.sinceMs === null) states.set(key, { kind: 'waiting', sinceMs: Date.now() });
+    },
     known: (key) => { states.set(key, { kind: 'known' }); },
     failed: (key) => { if (states.get(key)?.kind !== 'known') states.set(key, { kind: 'failed' }); },
   };

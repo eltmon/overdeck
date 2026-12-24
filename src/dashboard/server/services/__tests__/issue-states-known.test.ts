@@ -40,6 +40,8 @@ describe('issueStateGaps', () => {
     read.started('a');
     vi.advanceTimersByTime(ISSUE_STATES_WAIT_MS - 1);
     expect(keys()).toEqual({ waiting: ['a', 'b'], failed: [] });
+    // Another full read that starts meanwhile does not begin the 60 s again.
+    beginFullRead(['a', 'b']).started('a');
     vi.advanceTimersByTime(1);
     expect(keys()).toEqual({ waiting: ['b'], failed: ['a'] });
     read.known('a');
