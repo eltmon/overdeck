@@ -12,6 +12,7 @@ import path from 'node:path';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { connectionSign, type ConnectionSignal } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { openSeededHome } from './fixtures/project-home.js';
 
 test.setTimeout(240_000);
 
@@ -82,7 +83,8 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 for (const [name, viewport, words] of [
-  ['desktop', { width: 1440, height: 900 }, true],
+  ['desktop', { width: 1600, height: 900 }, true],
+  ['laptop', { width: 1440, height: 900 }, false],
   ['narrow', { width: 1000, height: 800 }, false],
   ['phone', { width: 375, height: 780 }, false],
 ] as const) {
@@ -182,5 +184,31 @@ for (const [name, viewport, words] of [
     } finally {
       await context.close();
     }
+  });
+}
+
+// PAN-7263: 1280 px is where the token graph first shows, 1500 px where the words do.
+for (const width of [1280, 1500]) {
+  test(`the breadcrumb of a project stays whole at ${width} px beside the token rate while the server is offline`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });
+    // The seeded Home has no stream, so put in the widest rate the bar shows.
+    await page.getByTestId('token-rate-value').first().evaluate((el) => { el.textContent = '999k/min'; });
+    await page.evaluate(() => document.fonts.ready);
+    const crumb = () => page.evaluate(() => ({
+      left: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().left,
+      width: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().width,
+      cut: [...document.querySelectorAll<HTMLElement>('[data-testid="topbar-crumb"] span:not([aria-hidden])')]
+        .filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent),
+    }));
+    const before = await crumb();
+    expect(before.cut).toEqual([]);
+
+    await page.route('**/api/health', (route) => route.abort());
+    await page.route('**/api/version', (route) => route.abort());
+    await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('topbar-signal-slot')).toBeVisible({ visible: width >= 1500 });
+    expect(await crumb()).toEqual(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }

@@ -392,8 +392,9 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
   return (
     <div ref={wrapperRef} className="relative flex items-center max-sm:static">
       {/* PAN-7212: this room is always kept, so no word moves its neighbours. The
-          button beside it says the same to a screen reader. */}
-      <div data-testid="topbar-signal-slot" className="flex w-24 justify-end max-xl:hidden">
+          button beside it says the same to a screen reader. Not below 1500 px: there the
+          breadcrumb needs this room beside the token rate (pan-7208-token-rate.spec.ts). */}
+      <div data-testid="topbar-signal-slot" className="flex w-24 justify-end max-[1499px]:hidden">
         {signal && (
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={toggle} title={signal.sentence}
             className={`truncate text-[11px] font-medium ${SIGNAL_TEXT[signal.phase]}`}>
