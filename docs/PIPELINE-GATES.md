@@ -56,6 +56,10 @@ runs these steps in order. Each step that fails returns early with the named
 4. Non-polyrepo only: run the package manager's install (60 s timeout) and
    each `workspace_packages[].build_command` (30 s timeout). Warn-only — a
    failure here is logged, not a `failedCheck`, and does not block the run.
+   When the install succeeds, a declared gate named `install` runs without
+   queueing for an admission slot in step 7 (PAN-6115). It usually has nothing
+   left to install; a command that always installs again, such as `npm ci`,
+   costs the same as this step, which does not queue either.
 5. Run the test-skip diff check (`evaluateTestSkipGate`) — `failedCheck:
    test-skip`. See [Test-skip gate](#test-skip-gate-pan-3847-pan-3906).
 6. If step 5 passed, run the plan-integrity check (`evaluatePlanIntegrityGate`)
@@ -335,6 +339,15 @@ relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
 verification failure; unlike a red test job, it is not counted against the
 verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
+
+Every agent runs these guards for every item, so a guard must not start a program for
+each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
+starts about 290 now; the target is under 200). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+file contents at a commit with one `git cat-file --batch`.
+`tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
+starts more programs for 40 files than for 5; add a new per-file guard to that list.
+`lint:changed` runs each step's command from `package.json` directly, without `npm run`,
+unless the step has a `pre` or `post` script.
 
 The verification pass status (the `overdeck/test` commit status) names the quality
 gates that actually ran, instead of always naming the same two fixed gates — see
