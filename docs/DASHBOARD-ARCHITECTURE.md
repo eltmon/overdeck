@@ -5393,6 +5393,10 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     of a checkpoint use it. An option it does not take starts directly. A
     wrapper that also writes picks by the exact command (`DOCKER_READS`,
     `PR_HEAD_READS`), never by a guess.
+  - `input` in its options is text for the program's standard input, for
+    example a list of commits for `git diff-tree --stdin`. The input then ends.
+  - `isGhRead` takes a GraphQL text for a read only when it begins with the
+    query, so put fragments after it (PAN-7380).
   - Each request carries the whole environment as the caller gave it, so a
     pinned git environment (PAN-6895) arrives unchanged. The helper logs
     nothing. It ends its programs and itself when the server goes away.

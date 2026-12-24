@@ -17,9 +17,12 @@
  */
 
 import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import { hostGitEnv } from '../git/folder-git.js';
 import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { redactSensitiveText } from '../secret-redaction.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
 export interface ReleaseChange {
   sha: string;
@@ -40,22 +43,24 @@ const MAX_SUBJECT_CHARS = 200;
 const ISSUE_PATTERN = /^([A-Z]+-\d+)[:\s]/;
 const PR_PATTERN = /\(#(\d+)\)\s*$/;
 
+const execFileAsync = promisify(execFile);
+/** Only these start in the spawn helper (PAN-7253); the fetch writes. */
+const GIT_READS = new Set(['log', 'merge-base', 'rev-parse']);
+
 export const defaultGit: GitRunner = async (args, cwd, timeoutMs) => {
   const base = await hostGitEnv(cwd).then((pinned) => pinned ?? process.env, () => null);
   if (base === null) return { stdout: '', code: -1 }; // git is refused in this folder
   const env: NodeJS.ProcessEnv = { ...base };
   applyGitRepoExecGuard(env);
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
-      if (!error) {
-        resolve({ stdout: String(stdout), code: 0 });
-        return;
-      }
-      const code = (error as NodeJS.ErrnoException & { code?: unknown }).code;
-      const killed = (error as { killed?: boolean }).killed === true;
-      resolve({ stdout: String(stdout ?? ''), code: typeof code === 'number' && !killed ? code : -1 });
+  try {
+    const { stdout } = await (GIT_READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, {
+      cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, encoding: 'utf-8',
     });
-  });
+    return { stdout, code: 0 };
+  } catch (error) {
+    const { code, killed, stdout } = error as { code?: unknown; killed?: boolean; stdout?: string };
+    return { stdout: stdout ?? '', code: typeof code === 'number' && killed !== true ? code : -1 };
+  }
 };
 
 function unsafe(...values: string[]): boolean {
