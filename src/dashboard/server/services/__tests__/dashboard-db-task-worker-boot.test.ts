@@ -1,5 +1,9 @@
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { __testInternals, runDashboardDbJob } from '../dashboard-db-task.js';
+import { getEventsFilePath } from '../../../../lib/costs/events.js';
+import { __testInternals, runDashboardDbJob, type DashboardDbOperation } from '../dashboard-db-task.js';
+import { usageLedgerKeptFile } from '../usage-ledger.js';
 
 describe('dashboard DB worker entry', () => {
   const { workerScriptUrl } = __testInternals;
@@ -25,6 +29,7 @@ describe('dashboard DB worker entry', () => {
 // its first relative import. OVERDECK_HOME is a per-fork temp dir (tests/setup).
 describe('dashboard DB worker under a source run', () => {
   afterEach(async () => {
+    __testInternals.forceWorkerPath(false);
     await __testInternals.terminateWorkers();
   });
 
@@ -34,5 +39,28 @@ describe('dashboard DB worker under a source run', () => {
       nowMs: Date.now(),
     });
     expect(Array.isArray(result)).toBe(true);
+  }, 30_000);
+
+  // PAN-7176: these two go through the worker's own switch, not the Vitest inline path.
+  it('reads the cost archive in the real worker and leaves the rows in the kept file', async () => {
+    const file = getEventsFilePath();
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ ts: new Date().toISOString(), type: 'cost', issueId: 'PAN-1', cost: 0.5 })}\n`);
+    rmSync(usageLedgerKeptFile(), { force: true });
+    __testInternals.forceWorkerPath(true);
+    try {
+      await runDashboardDbJob('rebuildUsageLedger');
+      const kept = JSON.parse(readFileSync(usageLedgerKeptFile(), 'utf8')) as { offset: number; rows: Array<[string, { issueId: string; cost: number }]> };
+      expect(kept.offset).toBe(statSync(file).size);
+      expect(kept.rows.map(([, row]) => [row.issueId, row.cost])).toEqual([['PAN-1', 0.5]]);
+    } finally {
+      rmSync(usageLedgerKeptFile(), { force: true });
+      rmSync(file, { force: true });
+    }
+  }, 30_000);
+
+  it('fails a job the worker does not know instead of answering that it is done', async () => {
+    __testInternals.forceWorkerPath(true);
+    await expect(runDashboardDbJob('noSuchJob' as DashboardDbOperation)).rejects.toThrow('Unknown dashboard database job: noSuchJob');
   }, 30_000);
 });

@@ -81,6 +81,19 @@ describe('work prompt test wording', () => {
     expect(text).toContain('Once, on the final code, before you signal completion:');
   });
 
+  it('tells a local agent that pan done runs the related tests, and a remote one to run them itself (PAN-7337)', async () => {
+    findProjectByPath.mockReturnValue(null);
+
+    const local = await prompt();
+    const remote = await prompt('REMOTE');
+
+    expect(local).toContain('Then run by hand only what it cannot find');
+    expect(local).toContain('Before `pan review request`, which has no preflight, run that command yourself too');
+    expect(remote).toContain('Where the project has a related-tests command (Overdeck: `npm run test:related`), run that');
+    expect(remote).not.toContain('Then run by hand only what it cannot find');
+    expect(remote).not.toContain("`pan done` runs the project's related tests");
+  });
+
   it('detects vitest from package.json', async () => {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ devDependencies: { vitest: '^4.0.0' } }));
     findProjectByPath.mockReturnValue(null);

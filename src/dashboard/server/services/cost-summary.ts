@@ -13,7 +13,8 @@ import { priceRows, processedTokens, type PricedRow } from '../../../lib/costs/u
 import { listArchivedConversations, listConversations } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { conversationSessionsForProject, inProjectSpend, projectKeysForPrefix } from './project-spend.js';
-import { getUsageLedger, type UsageLedger } from './usage-ledger.js';
+import { getUsageLedger } from './shared-usage-ledger.js';
+import type { UsageLedger } from './usage-ledger.js';
 
 export interface CostSummaryWindow {
   totalCost: number;

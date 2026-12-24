@@ -44,7 +44,7 @@ const DASHBOARD_ORDER_BOOK_TIMEOUT_MS = 20_000;
  * such book exists.
  */
 export async function readActiveOrderBookView(panDir: string, opts: { bookId?: string } = {}): Promise<ActiveOrderBookView | null> {
-  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, orderIssueLanding, readBookSpanningLandings } = await import('../orders/resolver.js');
+  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, orderIssueLanding, readBookSpanningLandings, releasesDependents } = await import('../orders/resolver.js');
   const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books: OrderBook[];
   try {
@@ -80,7 +80,7 @@ export async function readActiveOrderBookView(panDir: string, opts: { bookId?: s
     progress: progressOf(book),
     prerequisiteTerminal: new Map(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
-      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false] as const;
+      return [issue, state ? releasesDependents(orderIssueLanding(issue, state, landings)) : false] as const;
     })),
   };
 }

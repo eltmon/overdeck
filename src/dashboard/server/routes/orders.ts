@@ -11,7 +11,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, releasesDependents, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
 import type { OrderIssueLookup, OrderIssueState, SpanningLandings } from '../../../lib/orders/types.js';
@@ -415,7 +415,7 @@ function enrichBook(
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
       // PAN-6944: the book-progress landing rule, so an early-closed spanning prerequisite stays unmet.
-      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false];
+      return [issue, state ? releasesDependents(orderIssueLanding(issue, state, landings)) : false];
     })),
     ...(Object.keys(releaseStates).length > 0 ? { releaseStates } : {}),
   };

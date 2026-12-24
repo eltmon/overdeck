@@ -75,6 +75,13 @@ describe('teardownWorkspace Docker volumes (PAN-5956)', () => {
     expect(mocks.stopWorkspaceDocker).toHaveBeenCalledWith(mocks.workspacePath.current, 'pan-9999', { wipeVolumes: 'caches', closeOut: true });
   });
 
+  it('says why it can name no volume when Docker cannot be read (PAN-7349)', async () => {
+    const volumesUnread = 'Kept the volumes of demo-feature-pan-9999: Docker could not say what is in them';
+    mocks.stopWorkspaceDocker.mockResolvedValueOnce({ containersFound: true, steps: [volumesUnread], volumesUnread } as never);
+    const steps = await teardown({});
+    expect(steps.find((step) => step.step === 'teardown:docker')?.details).toEqual(['Stopped Docker containers', volumesUnread]);
+  });
+
   it('a teardown that keeps the workspace never stops its Docker stack', async () => {
     await teardown({ deleteWorkspace: false });
 

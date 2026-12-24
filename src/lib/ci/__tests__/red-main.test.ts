@@ -11,7 +11,7 @@ const read = (runs: MainRun[], attempts: Record<string, string> = {}) => readMai
 describe('readMainCiState (PAN-7272)', () => {
   it('is red at the first failure, and names the last green commit', async () => {
     expect((await read([run(3, null), run(2, 'failure'), run(1, 'success')])).verdict)
-      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, again: false, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1', since: null, quiet: false });
+      .toEqual({ kind: 'red', sha: 'sha2', runId: 2, url: 'u/2', attempt: 1, again: false, runAttempt: 1, newerRun: true, rechecking: false, lastGreenSha: 'sha1', first: { sha: 'sha2', url: 'u/2', since: null }, quiet: false });
   });
 
   it.each([['cancelled', false], [null, true]])('tells a newer run that ended (%s) from one that will give a verdict', async (conclusion, newerRun) => {
@@ -56,7 +56,7 @@ describe('readMainCiState (PAN-7272)', () => {
   it('is red since the first failure after the last green commit', async () => {
     const at = (day: number) => ({ created_at: `2026-12-0${day}T08:00:00Z` });
     expect((await read([run(4, 'failure', at(4)), run(3, 'cancelled', at(3)), run(2, 'failure', at(2)), run(1, 'success', at(1)), run(0, 'failure', at(1))])).verdict)
-      .toMatchObject({ runId: 4, since: '2026-12-02T08:00:00Z' });
+      .toMatchObject({ runId: 4, sha: 'sha4', first: { sha: 'sha2', url: 'u/2', since: '2026-12-02T08:00:00Z' } });
   });
 
   it('names the older red runs, so that their entries can go', async () => {
@@ -68,7 +68,7 @@ describe('readMainCiState (PAN-7272)', () => {
     const quiet = async (pushed: string | undefined, prs: () => unknown, extra: MainRun[] = []) => {
       const api = vi.fn(async (path: string) => (path.includes('/pulls?') ? prs() : { workflow_runs: [...extra, run(2, 'failure', { created_at: pushed, updated_at: '2026-12-24T11:00:00Z' }), run(1, 'success')] }));
       const { verdict } = await readMainCiState('o/r', 'main', api, now);
-      return { quiet: verdict.kind === 'red' && verdict.quiet, since: verdict.kind === 'red' && verdict.since, reads: api.mock.calls.length };
+      return { quiet: verdict.kind === 'red' && verdict.quiet, since: verdict.kind === 'red' && verdict.first.since, reads: api.mock.calls.length };
     };
 
     it('is quiet a week after the last push and the last new pull request, although a re-run is recent', async () => {

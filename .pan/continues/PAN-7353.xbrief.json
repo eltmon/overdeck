@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-7353",
+  "created": "2026-12-24T16:04:19.062Z",
+  "updated": "2026-12-24T16:11:52.608Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7353",
+      "claimedAt": "2026-12-24T16:04:19.062Z",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "merge-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:07:00.926Z"
+    },
+    "start-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7353",
+      "claimedAt": "2026-12-24T16:07:01.928Z",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "start-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "start-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "start-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "start-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "start-door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "book-reads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7353",
+      "claimedAt": "2026-12-24T16:09:55.315Z",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    },
+    "book-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    },
+    "book-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    },
+    "book-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    },
+    "book-reads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    },
+    "book-reads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:11:52.607Z"
+    }
+  }
+}

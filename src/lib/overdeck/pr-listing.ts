@@ -392,6 +392,23 @@ export async function readRepoPullRequests(projectPath: string): Promise<readonl
   return rows;
 }
 
+/** PAN-7353: the rows of the last settled listing, or null when none has settled. No I/O. */
+export function peekRepoPullRequests(projectPath: string): readonly GhPrRow[] | null {
+  return lastRepoPullRequests.get(projectPath)?.rows ?? null;
+}
+
+const EVERY_OPEN_LIMIT = 1000;
+
+/** PAN-7353: every open pull request of the repository, read now. Throws when the read fails or is not complete. */
+export async function readEveryOpenPullRequest(projectPath: string): Promise<readonly GhPrRow[]> {
+  const rows = await listRows(projectPath, [
+    '--state', 'open', '--limit', String(EVERY_OPEN_LIMIT),
+    '--json', 'number,title,state,mergedAt,headRefName,baseRefName,isCrossRepository',
+  ]);
+  if (rows.length >= EVERY_OPEN_LIMIT) throw new Error(`more than ${EVERY_OPEN_LIMIT - 1} pull requests are open`);
+  return ownRepositoryRows(rows);
+}
+
 /**
  * PAN-6395 D-2, D-19: from the last settled listing, the issue ids whose `feature/<id>`
  * branch has an open PR (`open`), and those with a merged PR and no open PR (`merged`).
