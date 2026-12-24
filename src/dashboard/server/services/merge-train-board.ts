@@ -32,7 +32,7 @@
 import { resolve } from 'node:path';
 
 import type { ProjectConfig } from '../../../lib/projects.js';
-import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { forgeUnfinished, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksPass } from '../../../lib/cloister/member-ci.js';
 import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 import type { PipelineJournalEntry } from '../../../lib/cloister/pipeline-journal.js';
@@ -58,6 +58,7 @@ import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js'
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
+import { checksWaitNote } from './merge-check-wait.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
@@ -429,6 +430,8 @@ async function boardProject(
       notes = row?.status === 'blocked' ? (row.failureReason ?? null) : null;
     } else if (row?.status === 'pending') {
       state = 'cooldown';
+      // PAN-7368: the window runs from the approval on, so it can be over before CI is.
+      notes = facts && forgeUnfinished(facts) ? checksWaitNote(facts.number, facts) : null;
     } else if (routing.route === 'batch' && inReadySet && !(live && LIVE_IN_BATCH.has(live.status))) {
       state = 'held';
     } else {
@@ -545,10 +548,11 @@ async function strikeOf(
     reviewSummary = stringField(lastVerdict(journal, 'CHANGES_REQUESTED'), 'summary');
   } else if (blockers.length > 0) {
     state = 'blocked';
-  } else if (!facts || !checksPass(facts)) {
-    state = 'checks-pending';
   } else if (row?.status === 'pending') {
     state = 'queued';
+    notes = facts && forgeUnfinished(facts) ? checksWaitNote(facts.number, facts) : null;
+  } else if (!facts || !checksPass(facts)) {
+    state = 'checks-pending';
   } else if (!facts || !approvalProvenAtHead(facts)) {
     state = 'reviewing';
   } else {
@@ -565,6 +569,7 @@ async function strikeOf(
     route: routing.route,
     reviewSummary,
     notes,
+    mergeAt: state === 'queued' ? row?.scheduledMergeAt ?? null : null,
     autoMergeCancelled: state === 'merging' ? null : cancelledFor(row, [pr.url]),
     step: state === 'merging' || state === 'failed' ? stepOf(run) : null,
     blockers,

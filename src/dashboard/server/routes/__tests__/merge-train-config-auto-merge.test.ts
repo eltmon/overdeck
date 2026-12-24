@@ -140,6 +140,23 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
     }));
   });
 
+  it('schedules an approved PR while its checks run and announces it as such, but not one that no check has started on (PAN-7368)', async () => {
+    const { emitActivityTts } = await import('../../../../lib/activity-logger.js');
+    vi.mocked(emitActivityTts).mockClear();
+    const { announce: _silent, ...speaking } = baseDeps;
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1, issueId: 'PAN-3917', status: 'pending' } }));
+    const post = (checks: PrFacts['checks']) => postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, {
+      ...speaking, schedule: schedule as never,
+      mergeGate: async () => ({ ...gate({ checks }, { ready: false, reason: 'CI checks still pending' }), waiting: true as const }),
+    });
+    expect((await post('none')).status).toBe(422);
+    expect(schedule).not.toHaveBeenCalled();
+    expect((await post('pending')).status).toBe(200);
+    expect(emitActivityTts).toHaveBeenCalledWith(expect.objectContaining({
+      utterance: 'PAN-3917 auto-merging once its checks are green, in 5 minutes at the earliest; pan merge cancel PAN-3917 to abort',
+    }));
+  });
+
   it('defaults to the automatic-merge dispatchers (PAN-6070)', async () => {
     const { automaticMergeEligibility, automaticMergeGate } = await import('../../services/merge-set-gate.js');
     vi.mocked(automaticMergeGate).mockResolvedValueOnce(gate());
@@ -148,8 +165,8 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
     const { isEligible: _injected, ...withoutEligibility } = baseDeps;
     const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, { ...withoutEligibility, schedule: schedule as never });
     expect(result.status).toBe(200);
-    expect(automaticMergeGate).toHaveBeenCalledWith('PAN-3917', {});
-    expect(automaticMergeEligibility).toHaveBeenCalledWith('PAN-3917', {});
+    expect(automaticMergeGate).toHaveBeenCalledWith('PAN-3917', { whileChecksRun: true });
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('PAN-3917', { whileChecksRun: true });
     expect(schedule).toHaveBeenCalledTimes(1);
   });
 
@@ -301,8 +318,8 @@ describe('POST /api/merge-train/auto-merge/schedule with kind strike (PAN-4753 W
       schedule: schedule as never,
     });
     expect(result.status).toBe(200);
-    expect(mergeGate).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917' });
-    expect(isEligible).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917' });
+    expect(mergeGate).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917', whileChecksRun: true });
+    expect(isEligible).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917', whileChecksRun: true });
     expect(schedule).toHaveBeenCalledWith(expect.objectContaining({
       issueId: 'PAN-3917',
       kind: 'strike',

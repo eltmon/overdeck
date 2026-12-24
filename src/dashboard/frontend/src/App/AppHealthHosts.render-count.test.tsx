@@ -18,6 +18,7 @@ const { BackendHealthPoller, TopBarHealth } = await import('./AppHealthHosts');
 const { useConnectionState } = await import('../lib/connectionState');
 const { useDashboardStore } = await import('../lib/store');
 const { useBuildDrift } = await import('../lib/buildDrift');
+const { useShownConnection } = await import('../components/ConnectionStatus');
 const { createRenderCounter } = await import('../test-utils/renderCounter');
 
 let healthy = true;
@@ -107,8 +108,10 @@ describe('AppHealthHosts (PAN-6445)', () => {
     render(withClient(<TopBarHealth />));
     expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'unreachable');
     expect(screen.getByRole('button', { name: 'Force Restart' })).toBeInTheDocument();
+    expect(useShownConnection.getState().phase).toBe('unreachable');
 
     setShutdown('complete');
+    expect(useShownConnection.getState().phase).toBeNull();
     expect(screen.getByTestId('pill')).toHaveAttribute('data-signal', 'none');
     expect(screen.queryByTestId('connection-notice')).toBeNull();
   });

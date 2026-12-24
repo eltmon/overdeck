@@ -2561,7 +2561,9 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
 or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
 is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1500 px, stand one or
 two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
-room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
+room is always kept. From 1280 to 1499 px the bar has no room for that slot beside the breadcrumb, so
+the words cover the token rate in the agents button, which says nothing about now while the connection is
+gone; it keeps its size. Narrower, the sign stands alone. The sentence is the button's name, its tooltip, a live region, and the first thing in
 the health popover, with the actions. There is no toast: it would lie over the message box for ten
 seconds. The message box itself says it where the user writes, in the empty space
 under the box (`chat/ComposerOutageLine.tsx`) or in place of Home's hint: in a conversation the message
