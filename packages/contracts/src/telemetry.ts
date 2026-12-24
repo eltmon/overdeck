@@ -360,6 +360,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/preview-ports",
   "/api/conversations/:name/pull-requests",
   "/api/conversations/:name/pull-requests/sync",
+  "/api/conversations/:name/read-state",
   "/api/conversations/:name/release",
   "/api/conversations/:name/release/complete",
   "/api/conversations/:name/release/transfer/:transferId",

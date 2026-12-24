@@ -1,93 +1,66 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BacklogForecast, forecastReason, type ForecastResponse } from '../BacklogForecast';
 
-import { BacklogForecast, type ForecastNode, type ForecastResponse } from '../BacklogForecast';
-import { pickupStatus, type PickupStatus } from '../pickupStatus';
+const zoneWait = { kind: 'zone-busy' as const, zone: 'map', zoneTitle: 'Map drawing', holder: 'A-1' };
+const FORECAST: ForecastResponse = {
+  n: 2,
+  inFlight: [{ issue: 'A-1', title: 'Running one', size: 'M' }],
+  waves: [[{ issue: 'A-2', title: 'Free one', size: 'S' }], [{ issue: 'A-3', title: 'Late one', size: 'S', waitReason: { kind: 'blocked-by', blockers: ['A-2'] } }]],
+  lanes: {
+    makespan: 5,
+    blocks: [
+      { issue: 'A-2', title: 'Free one', size: 'S', lane: 0, start: 0, end: 2 },
+      { issue: 'A-4', title: 'Area one', size: 'M', lane: 1, start: 2, end: 5, waitReason: zoneWait },
+    ],
+  },
+};
 
-// PAN-6327 WI-10: the forecast cards show the issue view's pickup status.
-
-const STATE = { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto' as const };
-
-function card(issue: string, overrides: Partial<ForecastNode> = {}): ForecastNode {
-  return { issue, rank: 1, size: 'S', state: STATE, title: `Title ${issue}`, importance: 'high', score: 50, why: 'why', ...overrides };
-}
-
-function forecast(overrides: Partial<ForecastResponse> = {}): ForecastResponse {
-  return {
-    n: 5,
-    stats: { total: 3, inFlight: 0, ready: 2, planned: 2, released: 1, objection: 0, pickable: 1, needsPlanning: 1, needsRelease: 1, parked: 0, vetoed: 0, blocksMain: 0 },
-    inFlight: [],
-    waves: [[card('PAN-1')]],
-    lanes: { blocks: [], makespan: 0 },
-    cohort: [],
-    ...overrides,
-  };
-}
-
-function renderForecast(data: ForecastResponse, props: Partial<Parameters<typeof BacklogForecast>[0]> = {}) {
+function show(data: unknown, notReleased = 0) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(data)));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BacklogForecast {...props} />
+  const onSelectIssue = vi.fn();
+  const onShowNotReleased = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <BacklogForecast onSelectIssue={onSelectIssue} statusOf={() => ({ tone: 'live', headline: 'Building', rest: ': tests' })} notReleased={notReleased} onShowNotReleased={onShowNotReleased} />
     </QueryClientProvider>,
   );
+  return { onSelectIssue, onShowNotReleased };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
-describe('BacklogForecast', () => {
-  it('shows the pickup status badge on a card', async () => {
-    const pickable = pickupStatus(STATE, { rank: 1 });
-    renderForecast(forecast({ waves: [[card('PAN-1'), card('PAN-2', { state: { ...STATE, blocksMain: true } })]] }), {
-      statusOf: (id): PickupStatus | undefined => (id === 'PAN-1' ? pickable : undefined),
-    });
-    const badge = await screen.findByTestId('backlog-pickup-badge');
-    expect(badge).toHaveTextContent('Pickable');
-    expect(badge).toHaveAttribute('data-status', 'pickable');
-    // No status: only the Blocks main badge.
-    expect(screen.getAllByTestId('backlog-pickup-badge')).toHaveLength(1);
-    expect(screen.getByTestId('backlog-blocks-main-badge')).toHaveTextContent('Blocks main');
+describe('BacklogForecast (PAN-6396)', () => {
+  it('Waves: shows what runs now, then each wave, and why a delayed issue waits', async () => {
+    const { onSelectIssue } = show(FORECAST);
+    expect(await screen.findByRole('region', { name: 'Running now' })).toHaveTextContent('Building: tests');
+    expect(screen.getByRole('region', { name: 'Wave 1' })).toHaveTextContent('Nothing holds it back');
+    const second = screen.getByRole('region', { name: 'Wave 2' });
+    expect(second).toHaveTextContent('After A-2 lands');
+    fireEvent.click(within(second).getByRole('button'));
+    expect(onSelectIssue).toHaveBeenCalledWith('A-3');
   });
 
-  it('uses the pickup status words in the stat bar', async () => {
-    renderForecast(forecast());
-    expect(await screen.findByText('Needs plan')).toBeInTheDocument();
-    expect(screen.queryByText('Needs planning')).toBeNull();
-    expect(screen.getByText('Running now')).toBeInTheDocument();
+  it('Lanes: a delayed block names the holder and the code area', async () => {
+    show(FORECAST);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lanes' }));
+    const lanes = screen.getByTestId('forecast-lanes');
+    expect(lanes).toHaveTextContent('After A-1, same area: Map drawing');
+    expect(lanes).toHaveTextContent('When a slot opens');
   });
-});
 
-describe('BacklogForecast empty state (PAN-6327)', () => {
-  it('says how many issues wait for release when nothing is pickable, and asks the page to show them', async () => {
-    const onShowStatus = vi.fn();
-    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 2, needsplan: 3 }, onShowStatus });
-    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 2 planned issues wait for your release.');
+  it('says how many issues wait for a release when nothing is due, and shows them on request', async () => {
+    const { onShowNotReleased } = show({ ...FORECAST, waves: [], lanes: { blocks: [], makespan: 0 } }, 2);
+    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is due to start. 2 planned issues wait for your release.');
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
-    expect(onShowStatus).toHaveBeenCalledWith('needsrelease');
+    expect(onShowNotReleased).toHaveBeenCalled();
   });
 
-  it('says how many ready issues have no plan, in the singular for one', async () => {
-    const onShowStatus = vi.fn();
-    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 0, needsplan: 1 }, onShowStatus });
-    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 1 ready issue has no plan.');
-    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
-    expect(onShowStatus).toHaveBeenCalledWith('needsplan');
-  });
-
-  it('uses the singular for one planned issue', async () => {
-    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 1, needsplan: 0 } });
-    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 1 planned issue waits for your release.');
-  });
-
-  it('says no issue is marked ready when nothing is ready', async () => {
-    const onShowStatus = vi.fn();
-    renderForecast(forecast({ waves: [] }), { onShowStatus });
-    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. No issue is marked ready.');
-    fireEvent.click(screen.getByRole('button', { name: 'Show the backlog' }));
-    expect(onShowStatus).toHaveBeenCalledWith('notready');
+  it('words each reason, and none for a missing slot', () => {
+    expect(forecastReason({ kind: 'blocked-by', blockers: ['A-9'] })).toBe('After A-9 lands');
+    expect(forecastReason(zoneWait)).toBe('After A-1, same area: Map drawing');
+    expect(forecastReason({ kind: 'no-slot' })).toBeNull();
+    expect(forecastReason(undefined)).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ import { ConversationProviderTag } from './ConversationProviderTag';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { LANE_REPORT_TONE, LANE_ROLE_WORD, verdictBadgeText, verdictBadgeTone } from './laneBadge';
 import { isOfflineLinked, LinkedMachineChip } from './LinkedConversationRow';
+import { UnreadMark } from './UnreadMark';
 import css from './styles/conversation-thread.module.css';
 
 /** D-12: one muted sentence for a handoff that fell back to a summary fork. */
@@ -255,17 +256,20 @@ export function ConversationRowContent({
     </>
   ));
   const stateClass = row.latest ? css.latest : row.inThread && row.kind === 'member' ? css.older : '';
+  // PAN-7135: a lane returned above; an archived row has no mark either. The rename input takes the mark's place too.
+  const unread = conv.unread === true && row.kind !== 'archived';
   const mutedClass = row.kind === 'archived' || isOfflineLinked(conv) ? css.muted : '';
 
   return (
     <span
-      className={`${css.main} ${stateClass} ${mutedClass}`}
+      className={`${css.main} ${stateClass} ${mutedClass} ${unread ? css.isUnread : ''}`}
       data-component="conversation-row-content"
       data-kind={row.kind}
       data-density={density}
     >
       <span className={css.line1}>
         {projectMark}
+        {(unread || row.unreadInside) && !titleSlot && <UnreadMark inside={!unread} />}
         {titleSlot ?? <span className={`${css.title} ${titleClassName ?? ''}`} data-testid="conversation-title" {...hover}>{title}</span>}
         {conv.isFavorited && <span className={css.fav} aria-label="Favorite" data-testid="favorite-star"><Star size={11} fill="currentColor" /></span>}
         {paneSlot}
