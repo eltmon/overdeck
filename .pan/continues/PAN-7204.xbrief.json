@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T05:04:09.150Z",
+  "updated": "2026-12-24T05:46:53.423Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-24T05:46:53.423Z"
+    }
+  ],
   "items": {
     "message-preview": {
       "status": "completed",
@@ -296,5 +302,6 @@
       "claimedBy": "agent-pan-7204",
       "claimedAt": "2026-12-24T04:58:40.775Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-6"
 }
