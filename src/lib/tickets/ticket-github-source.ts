@@ -30,15 +30,16 @@ const TICKET_PR_FRAGMENT = `fragment TicketPr on PullRequest {
   commits(first: 100) { totalCount nodes { commit { message } } }
 }`;
 
-const SEARCH_QUERY = `${TICKET_PR_FRAGMENT}
-
-query($q: String!) {
+/** The query before the fragment: `isGhRead` takes only a text that begins with a query for a read (PAN-7380). */
+const SEARCH_QUERY = `query($q: String!) {
   rateLimit { cost remaining resetAt limit }
   search(type: ISSUE, query: $q, first: 50) {
     issueCount
     nodes { ... on PullRequest { ...TicketPr } }
   }
-}`;
+}
+
+${TICKET_PR_FRAGMENT}`;
 
 export function buildBranchQuery(count: number): string {
   const vars = Array.from({ length: count }, (_, i) => `$b${i}: String!`).join(', ');
@@ -46,14 +47,14 @@ export function buildBranchQuery(count: number): string {
     { length: count },
     (_, i) => `    b${i}: pullRequests(headRefName: $b${i}, first: 5, states: [OPEN, MERGED, CLOSED]) { nodes { ...TicketPr } }`,
   ).join('\n');
-  return `${TICKET_PR_FRAGMENT}
-
-query($owner: String!, $name: String!, ${vars}) {
+  return `query($owner: String!, $name: String!, ${vars}) {
   rateLimit { cost remaining resetAt limit }
   repository(owner: $owner, name: $name) {
 ${fields}
   }
-}`;
+}
+
+${TICKET_PR_FRAGMENT}`;
 }
 
 const GH_STATE: Record<string, 'open' | 'merged' | 'closed'> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
