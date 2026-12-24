@@ -1,0 +1,246 @@
+/**
+ * PAN-7272: what Overdeck does while `main` is red.
+ *
+ * - {@link redMainHold} is asked by every automatic merge, and by a merge that
+ *   an agent asks for: nothing merges but a pull request that repairs `main`.
+ *   An unknown verdict holds nothing.
+ * - {@link runRedMainTick} says at the first red which merges came in since the
+ *   last green commit, and lets GitHub run only the failed jobs again, once.
+ *   Without that a flaky test would hold every merge for ever, because `main`
+ *   gets no new run while nothing merges. A test that failed first and then
+ *   passed gets an issue with a count.
+ *
+ * Only for a project whose merges Overdeck starts by itself. The state is read
+ * from GitHub; "said once" is the id of the activity entry, "run again once"
+ * the attempt number of the run, and "counted once" the run id in the issue.
+ */
+import { emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
+import {
+  readFailedTests, readMainCiState, readMergesSince, repairsMain,
+  type FailedTest, type MainCiState, type MainMerge, type MainRun, type RedMain,
+} from '../../../lib/ci/red-main.js';
+import { projectHoldsForUat } from '../../../lib/cloister/auto-merge-policy.js';
+import { findCommitAuthorConversation } from '../../../lib/cloister/feedback-commit-author.js';
+import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
+import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
+
+/** How old a verdict may be when a merge asks for it. */
+const STATE_TTL_MS = 30_000;
+/** Recovered runs older than this are history, not news. */
+const RECOVERED_WINDOW_MS = 24 * 60 * 60_000;
+/** More failed tests than this in one run is a broken run, not that many flaky tests. */
+const MAX_FLAKY_ISSUES = 5;
+
+interface WatchedProject { key: string; repo: string; branch: string }
+
+/** The project when Overdeck merges there by itself and its CI is on GitHub. */
+function watched(key: string, config: ProjectConfig | null | undefined): WatchedProject | null {
+  if (!config?.github_repo || config.workspace?.type === 'polyrepo' || projectHoldsForUat(config, isFlywheelRequireUatBeforeMerge())) return null;
+  return { key, repo: config.github_repo, branch: config.workspace?.default_branch ?? 'main' };
+}
+
+const states = new Map<string, { at: number; state: Promise<MainCiState> }>();
+
+/** One read per project and 30 s, shared by everyone who asks. A failed read is `unknown`. */
+function mainCiState(project: WatchedProject, read: typeof readMainCiState = readMainCiState): Promise<MainCiState> {
+  const cached = states.get(project.key);
+  if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.state;
+  const state = read(project.repo, project.branch, projectCiGhApi).catch((err: unknown): MainCiState => {
+    console.warn(`[red-main] ${project.key}: could not read CI of ${project.branch}: ${err instanceof Error ? err.message : String(err)}`);
+    return { verdict: { kind: 'unknown' }, recovered: [] };
+  });
+  states.set(project.key, { at: Date.now(), state });
+  return state;
+}
+
+export interface RedMainHoldDeps {
+  project?: (issueId: string) => WatchedProject | null;
+  state?: (project: WatchedProject) => Promise<MainCiState>;
+  /** Title and text of the pull request. */
+  prText?: (repo: string, number: number) => Promise<string>;
+}
+
+async function defaultPrText(repo: string, number: number): Promise<string> {
+  const pr = await projectCiGhApi(`repos/${repo}/pulls/${number}`) as { title?: string; body?: string | null };
+  return `${pr.title ?? ''}\n${pr.body ?? ''}`;
+}
+
+function projectOf(issueId: string): WatchedProject | null {
+  const key = resolveProjectFromIssueSync(issueId)?.projectKey;
+  return key ? watched(key, getProjectSync(key)) : null;
+}
+
+/** The one sentence that a held merge shows. */
+export function holdSentence(red: RedMain, branch: string): string {
+  return `waits because ${branch} is red since ${red.sha.slice(0, 9)}${red.rechecking ? ' and is being checked again' : ''}; only a pull request that repairs it merges now (${red.url})`;
+}
+
+/** Why a merge of this pull request waits, or null. Never throws: a failed read holds nothing. */
+export async function redMainHold(issueId: string, prNumber: number | null | undefined, deps: RedMainHoldDeps = {}): Promise<string | null> {
+  try {
+    const project = (deps.project ?? projectOf)(issueId);
+    if (!project) return null;
+    const { verdict } = await (deps.state ?? mainCiState)(project);
+    if (verdict.kind !== 'red') return null;
+    if (prNumber && repairsMain(await (deps.prText ?? defaultPrText)(project.repo, prNumber), verdict)) return null;
+    return holdSentence(verdict, project.branch);
+  } catch (err) {
+    console.warn(`[red-main] ${issueId}: could not tell whether to hold: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/** {@link redMainHold} for a whole project: a batch repairs nothing by itself. */
+export async function redMainProjectHold(projectKey: string): Promise<string | null> {
+  const project = watched(projectKey, getProjectSync(projectKey));
+  const verdict = project && (await mainCiState(project)).verdict;
+  return project && verdict?.kind === 'red' ? holdSentence(verdict, project.branch) : null;
+}
+
+export interface RedMainTickDeps {
+  projects?: () => WatchedProject[];
+  state?: (project: WatchedProject) => Promise<MainCiState>;
+  failedTests?: (repo: string, runId: number, attempt: number) => Promise<FailedTest[]>;
+  merges?: (repo: string, red: RedMain, tests: readonly FailedTest[]) => Promise<MainMerge[]>;
+  /** True when this id was not said before. */
+  announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<boolean>;
+  /** Messages the live author of a merge, or who started it. */
+  tell?: (project: WatchedProject, merge: MainMerge, message: string) => Promise<void>;
+  rerunFailedJobs?: (repo: string, runId: number) => Promise<void>;
+  recordFlaky?: (repo: string, run: MainRun, test: FailedTest) => Promise<void>;
+  now?: () => number;
+}
+
+async function readLog(path: string): Promise<string> {
+  return (await runGh(['api', path], { caller: 'ci-repair', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
+}
+
+async function defaultAnnounce(id: string, message: string, options: { needsYou: boolean; link?: string }): Promise<boolean> {
+  const outcome = await emitActivityEntryOncePortable({
+    id, message, source: 'cloister', level: options.needsYou ? 'warn' : 'success', audience: 'feed',
+    ...(options.needsYou ? { needsYou: true } : {}), ...(options.link ? { details: JSON.stringify({ url: options.link }) } : {}),
+  });
+  return outcome === 'appended';
+}
+
+async function defaultTell(project: WatchedProject, merge: MainMerge, message: string): Promise<void> {
+  const issueId = /^[A-Z][A-Z0-9]*-\d+/.exec(merge.title)?.[0] ?? `${project.key}-0`;
+  const session = await findCommitAuthorConversation(issueId, { readTrailers: async () => merge.conversations, projectKey: project.key });
+  if (!session) return;
+  const { messageAgent } = await import('../../../lib/agents/messaging.js');
+  await messageAgent(session, message, 'red-main');
+}
+
+async function defaultRerunFailedJobs(repo: string, runId: number): Promise<void> {
+  await runGh(['api', '--method', 'POST', `repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`], { caller: 'ci-repair', timeout: 20_000 });
+}
+
+const testLabel = (test: FailedTest): string => (test.file ? `${test.file}${test.name ? ` › ${test.name}` : ''}` : `job ${test.job}`);
+
+/** The issue text for a flaky test. The runs are the count, so a run is never counted twice. */
+export function flakyIssueBody(test: FailedTest, repo: string, runIds: readonly string[]): string {
+  return [
+    `<!-- overdeck-flaky-main runs=${runIds.join(',')} -->`,
+    `\`${testLabel(test)}\` failed on \`main\` and passed when only the failed jobs ran again.`,
+    '',
+    `**Count: ${runIds.length}**`,
+    ...runIds.map((id) => `- https://github.com/${repo}/actions/runs/${id}`),
+    '',
+    'Overdeck writes this list (PAN-7272). It opens the issue again when the test fails that way after it was closed.',
+  ].join('\n');
+}
+
+async function defaultRecordFlaky(repo: string, run: MainRun, test: FailedTest): Promise<void> {
+  const gh = async (args: string[]) => (await runGh(args, { caller: 'ci-repair', timeout: 20_000, maxBuffer: 8 * 1024 * 1024 })).stdout;
+  const title = `Flaky on main: ${testLabel(test)}`.slice(0, 240);
+  const known = (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state'])) as Array<{ number: number; title: string; body: string; state: string }>)
+    .find((issue) => issue.title === title);
+  if (!known) {
+    await gh(['issue', 'create', '--repo', repo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)])]);
+    return;
+  }
+  const runs = /<!-- overdeck-flaky-main runs=([\d,]*) -->/.exec(known.body)?.[1]?.split(',').filter(Boolean) ?? [];
+  if (runs.includes(String(run.id))) return;
+  await gh(['issue', 'edit', String(known.number), '--repo', repo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)])]);
+  if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', repo]);
+}
+
+function redMessage(project: WatchedProject, red: RedMain, tests: readonly FailedTest[], merges: readonly MainMerge[], first: boolean): string {
+  const failed = tests.length > 0 ? tests.slice(0, 5).map(testLabel).join('; ') : 'unknown';
+  const list = merges.map((merge) => `#${merge.number} ${merge.title}${merge.nearness === 2 ? ' (changed the failed test)' : merge.nearness === 1 ? ' (changed files near it)' : ''}`).join('; ');
+  return `${project.key}: ${project.branch} is red since ${red.sha.slice(0, 9)}${first ? ', being checked again' : ' and failed again, so it is no flaky test'}. Failed: ${failed}. `
+    + `Merges since the last green run: ${list || 'none found'}. Automatic merges wait for a pull request that names the run or says "Repairs main". ${red.url}`;
+}
+
+/** Recovered runs already written down by this process. */
+const recorded = new Set<string>();
+/** Projects seen red by this process, with the red commit. */
+const seenRed = new Map<string, string>();
+let ticking = false;
+
+/** Test seam. */
+export function _resetRedMainForTests(): void {
+  states.clear();
+  recorded.clear();
+  seenRed.clear();
+}
+
+async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
+  const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
+  const announce = deps.announce ?? defaultAnnounce;
+  const { verdict, recovered } = await (deps.state ?? mainCiState)(project);
+
+  if (verdict.kind === 'red') {
+    seenRed.set(project.key, verdict.sha);
+    const first = verdict.attempt === 1;
+    const id = `red-main:${project.repo}:${verdict.runId}:${first ? 'first' : 'again'}`;
+    if (!recorded.has(id)) {
+      const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
+      const merges = await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests);
+      const message = redMessage(project, verdict, tests, merges, first);
+      const fresh = await announce(id, message, { needsYou: true, link: verdict.url });
+      recorded.add(id);
+      if (fresh) {
+        await Promise.all(merges.map((merge) => (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
+          .catch((err: unknown) => console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`))));
+      }
+    }
+    // The second attempt is itself the record that this was done.
+    if (first && !verdict.rechecking) {
+      await (deps.rerunFailedJobs ?? defaultRerunFailedJobs)(project.repo, verdict.runId);
+      states.delete(project.key);
+    }
+  } else if (verdict.kind === 'green') {
+    const was = seenRed.get(project.key);
+    if (was) await announce(`red-main-ended:${project.repo}:${was}`, `${project.key}: ${project.branch} is green again at ${verdict.sha.slice(0, 9)}. Automatic merges go on.`, { needsYou: false });
+    seenRed.delete(project.key);
+  }
+
+  for (const run of recovered) {
+    const key = `recovered:${project.repo}:${run.id}`;
+    if (recorded.has(key) || (deps.now ?? Date.now)() - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS) continue;
+    const tests = await failedTests(project.repo, run.id, 1);
+    if (tests.length <= MAX_FLAKY_ISSUES) for (const test of tests) await (deps.recordFlaky ?? defaultRecordFlaky)(project.repo, run, test);
+    else await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: true, link: run.html_url });
+    recorded.add(key);
+  }
+}
+
+/** One look at every watched project. One project's failure never stops the others. */
+export async function runRedMainTick(deps: RedMainTickDeps = {}): Promise<void> {
+  if (ticking || process.env.OVERDECK_DISABLE_AUTO_MERGE === '1' || isPeerDashboardProcess() || isShutdownDrainingSync()) return;
+  ticking = true;
+  try {
+    const projects = (deps.projects ?? (() => listProjectsSync().flatMap(({ key, config }) => watched(key, config) ?? [])))();
+    for (const project of projects) {
+      await watchProject(project, deps).catch((err: unknown) =>
+        console.warn(`[red-main] ${project.key}: ${err instanceof Error ? err.message : String(err)}`));
+    }
+  } finally {
+    ticking = false;
+  }
+}

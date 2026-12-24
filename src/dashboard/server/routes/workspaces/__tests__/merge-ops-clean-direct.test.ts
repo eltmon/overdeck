@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   ciGreen: true,
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
   carryApproval: vi.fn(async (..._args: unknown[]) => true),
+  redMainHold: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
     green: mocks.ciGreen,
     total: 2,
@@ -105,6 +106,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
+vi.mock('../../../services/red-main.js', () => ({ redMainHold: (...args: unknown[]) => mocks.redMainHold(...args) }));
 vi.mock('../../../../../lib/cloister/merge-approval-carry.js', () => ({
   carryApprovalAcrossCatchUp: (...args: unknown[]) => mocks.carryApproval(...args),
 }));
@@ -1264,6 +1266,23 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     mocks.getCurrentMerge.mockReturnValue('PAN-9');
     await triggerMerge('PAN-3110');
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', step: 'queued', notes: 'waits for the merge of PAN-9' });
+  });
+
+  it('queues a merge that an agent asks for while main is red, and says why (PAN-7272)', async () => {
+    mocks.redMainHold.mockResolvedValueOnce('waits because main is red since 9a780ad2f');
+    await expect(triggerMerge('PAN-3110', { kind: 'normal', byAgent: true })).resolves.toMatchObject({
+      success: true, outcome: 'queued', message: 'Queued for merge: waits because main is red since 9a780ad2f',
+    });
+    expect(mocks.enqueueMerge).toHaveBeenCalledWith('pan', 'PAN-3110');
+    expect(mocks.markMergeProcessing).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('never holds the operator while main is red (PAN-7272)', async () => {
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.redMainHold.mockClear();
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ outcome: 'merged' });
+    expect(mocks.redMainHold).not.toHaveBeenCalled();
   });
 
   it('merges a clean pull request at once', async () => {

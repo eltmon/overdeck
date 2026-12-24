@@ -820,6 +820,38 @@ or a merge set, and when the next try could not simply land the pushed head:
 `pan merge cancel` cannot end a wait in place; it answers that the merge is in
 progress.
 
+## While main is red (PAN-7272)
+
+Two pull requests can each be green and red together. `main`'s own CI run is the
+check for that, so a red `main` stops the merges that Overdeck starts and names
+the ones that can be the cause. This applies to GitHub projects whose merges
+Overdeck starts by itself (not held for UAT, not polyrepo).
+
+1. **Red** is the newest push run of `ci.yml` that ended in failure
+   (`src/lib/ci/red-main.ts`). A cancelled run is no verdict. While the failed
+   jobs run again GitHub clears the conclusion of the run, so the attempt before
+   decides. A verdict that cannot be read holds nothing.
+2. **The names go out at the first red**, marked "being checked again": one
+   "Needs you" entry with the failed tests and the merges since the last green
+   commit. Merges that changed the failed test come first, then those that
+   changed files near it, then the newest. The author conversation of each merge
+   gets the same text.
+3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
+   lets GitHub run only the failed jobs again, once: the attempt number says that
+   it was done. When it fails again, a second entry says that it is no flaky test.
+4. **Flaky tests.** When the re-run is green, each test that failed first gets an
+   issue "Flaky on main: …" with a count and the runs. A closed one is opened
+   again. More than five failed tests in one run are reported as a broken run
+   instead.
+5. **The hold.** `redMainHold` is asked by the auto-merge executor, the batch
+   auto-promote and a merge that an agent asks for. An automatic merge keeps its
+   row and its head. `pan merge` from an agent's session queues the merge and says
+   why it waits. Both go on by themselves when `main` is green.
+6. **What still merges.** A pull request that names the run (its number or URL) or
+   says "Repairs main" in its title or text, and every merge the operator starts:
+   the Merge button, or `pan merge` from the operator's own shell. The entry names
+   the hold; it is a rule for the pipeline, not an access check.
+
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 
 The merge train card shows the same readiness per car; see

@@ -327,6 +327,14 @@ as soon as its checks are green, with no second cooldown. The merge train card
 says what it waits for, for example "Waits for 20 checks of #7227". After 60
 minutes without a result the entry is blocked with the reason.
 
+## While main is red
+
+When the CI run of `main` fails, automatic merges wait. **Needs you** names the
+failed tests and the merges since the last green run, and Overdeck runs the failed
+jobs again once. If they pass, merging goes on, and the test that failed first gets
+an issue with a count. A pull request that says "Repairs main", or names the failed
+run, merges meanwhile. You can always merge with the Merge button.
+
 ## Inspecting state
 
 ```bash

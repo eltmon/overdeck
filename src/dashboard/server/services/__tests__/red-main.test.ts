@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntryOncePortable: vi.fn() }));
+vi.mock('../../../../lib/boot-gates.js', () => ({ isPeerDashboardProcess: () => peer.on }));
+vi.mock('../../../../lib/shutdown/drain-record.js', () => ({ isShutdownDrainingSync: () => false }));
+vi.mock('../../../../lib/cloister/feedback-commit-author.js', () => ({ findCommitAuthorConversation: vi.fn() }));
+vi.mock('../../../../lib/overdeck/control-settings.js', () => ({ isFlywheelRequireUatBeforeMerge: () => false }));
+vi.mock('../../../../lib/projects.js', () => ({ getProjectSync: vi.fn(), listProjectsSync: () => [], resolveProjectFromIssueSync: vi.fn() }));
+vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
+const peer = vi.hoisted(() => ({ on: false }));
+
+import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
+import { _resetRedMainForTests, flakyIssueBody, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
+
+const project = { key: 'overdeck', repo: 'o/r', branch: 'main' };
+const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, rechecking: false, lastGreenSha: 'aaa' };
+const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
+const merges: MainMerge[] = [
+  { number: 7205, title: 'PAN-7160: upload', sha: '1', nearness: 1, conversations: ['conv-a'] },
+  { number: 7196, title: 'PAN-7178: other', sha: '2', nearness: 0, conversations: ['conv-b'] },
+];
+const recoveredRun = { id: 77, head_sha: 'x', status: 'completed', conclusion: 'success', run_attempt: 2, html_url: 'u', updated_at: '2026-12-24T05:00:00Z' } as MainRun;
+
+function deps(state: MainCiState, overrides: Partial<RedMainTickDeps> = {}) {
+  const said = new Set<string>();
+  return {
+    projects: () => [project], state: async () => state,
+    failedTests: vi.fn(async () => [test]), merges: vi.fn(async () => merges),
+    announce: vi.fn(async (id: string) => !said.has(id) && Boolean(said.add(id))),
+    tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async () => undefined),
+    now: () => Date.parse('2026-12-24T06:00:00Z'), ...overrides,
+  } satisfies RedMainTickDeps;
+}
+const state = (verdict: MainCiState['verdict'], recovered: MainRun[] = []): MainCiState => ({ verdict, recovered });
+
+beforeEach(() => { _resetRedMainForTests(); peer.on = false; });
+
+describe('runRedMainTick (PAN-7272)', () => {
+  it('names the merges at the first red, tells their conversations, and runs the failed jobs again', async () => {
+    const d = deps(state(red));
+    await runRedMainTick(d);
+
+    const message = d.announce.mock.calls[0]![1 as never] as unknown as string;
+    expect(message).toContain('main is red since 9a780ad2f, being checked again');
+    expect(message).toContain('tests/pan-7160-upload.spec.ts › Home: a failed upload');
+    expect(message.indexOf('#7205')).toBeLessThan(message.indexOf('#7196'));
+    expect(d.announce).toHaveBeenCalledWith(expect.any(String), expect.any(String), { needsYou: true, link: red.url });
+    expect(d.tell.mock.calls.map((call) => (call as unknown as [unknown, MainMerge])[1].number)).toEqual([7205, 7196]);
+    expect(d.rerunFailedJobs).toHaveBeenCalledWith('o/r', 77);
+  });
+
+  it('runs them again only once: not while they run, and not when they failed again', async () => {
+    const running = deps(state({ ...red, rechecking: true }));
+    await runRedMainTick(running);
+    const again = deps(state({ ...red, attempt: 2 }));
+    await runRedMainTick(again);
+
+    expect(running.rerunFailedJobs).not.toHaveBeenCalled();
+    expect(again.rerunFailedJobs).not.toHaveBeenCalled();
+    expect(again.announce.mock.calls[0]![1 as never]).toContain('failed again, so it is no flaky test');
+  });
+
+  it('says it once per red run, and after a restart tells nobody twice', async () => {
+    const d = deps(state({ ...red, rechecking: true }));
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledTimes(1);
+    _resetRedMainForTests();
+    await runRedMainTick(d);
+    expect(d.tell).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries the re-run again on the next look when GitHub refused it, without saying the red twice', async () => {
+    const d = deps(state(red), { rerunFailedJobs: vi.fn(async () => { throw new Error('502'); }) });
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.rerunFailedJobs).toHaveBeenCalledTimes(2);
+    expect(d.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes down the test that failed first when the second run is green, once per run', async () => {
+    const d = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]));
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.failedTests).toHaveBeenCalledWith('o/r', 77, 1);
+    expect(d.recordFlaky).toHaveBeenCalledTimes(1);
+    expect(d.recordFlaky).toHaveBeenCalledWith('o/r', recoveredRun, test);
+  });
+
+  it('files no issues for an old run, nor for a run in which many tests failed', async () => {
+    const old = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { now: () => Date.parse('2026-12-26T06:00:00Z') });
+    await runRedMainTick(old);
+    const broken = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { failedTests: vi.fn(async () => Array.from({ length: 6 }, () => test)) });
+    await runRedMainTick(broken);
+    expect(old.recordFlaky).not.toHaveBeenCalled();
+    expect(broken.recordFlaky).not.toHaveBeenCalled();
+    expect(broken.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when main is green again, and nothing while the verdict is unknown', async () => {
+    let now = state(red);
+    const d = deps(now, { state: async () => now });
+    await runRedMainTick(d);
+    now = state({ kind: 'unknown' });
+    await runRedMainTick(d);
+    expect(d.announce).toHaveBeenCalledTimes(1);
+    now = state({ kind: 'green', sha: 'bbbbbbbbbbbb' });
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    expect(d.announce).toHaveBeenCalledTimes(2);
+    expect(d.announce).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('green again'), { needsYou: false });
+  });
+
+  it('does nothing in a peer dashboard', async () => {
+    peer.on = true;
+    const d = deps(state(red));
+    await runRedMainTick(d);
+    expect(d.announce).not.toHaveBeenCalled();
+  });
+});
+
+describe('redMainHold (PAN-7272)', () => {
+  const hold = (verdict: MainCiState['verdict'], text = '') => redMainHold('PAN-1', 9, { project: () => project, state: async () => state(verdict), prText: async () => text });
+
+  it('says in one sentence why the merge waits', async () => {
+    await expect(hold(red)).resolves.toBe('waits because main is red since 9a780ad2f; only a pull request that repairs it merges now (https://github.com/o/r/actions/runs/77)');
+    await expect(hold({ ...red, rechecking: true })).resolves.toContain('is being checked again');
+  });
+
+  it.each(['PAN-1: x\n\nRepairs main', 'Fixes run 77'])('lets a repair through: %j', async (text) => {
+    await expect(hold(red, text)).resolves.toBeNull();
+  });
+
+  it('holds nothing when main is green or its state is unknown, or when a read fails', async () => {
+    await expect(hold({ kind: 'green', sha: 'x' })).resolves.toBeNull();
+    await expect(hold({ kind: 'unknown' })).resolves.toBeNull();
+    await expect(redMainHold('PAN-1', 9, { project: () => { throw new Error('no config'); } })).resolves.toBeNull();
+    await expect(redMainHold('PAN-1', 9, { project: () => null })).resolves.toBeNull();
+  });
+});
+
+describe('flakyIssueBody (PAN-7272)', () => {
+  it('counts the runs', () => {
+    const body = flakyIssueBody(test, 'o/r', ['70', '77']);
+    expect(body).toContain('<!-- overdeck-flaky-main runs=70,77 -->');
+    expect(body).toContain('**Count: 2**');
+    expect(body).toContain('actions/runs/77');
+  });
+});

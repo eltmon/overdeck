@@ -107,7 +107,7 @@ export async function readFailedTests(
   const { jobs = [] } = await ghApi(`repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`) as { jobs?: Array<{ id: number; name: string; conclusion: string | null }> };
   const failed = await Promise.all(jobs.filter((job) => FAILED.has(job.conclusion ?? '')).slice(0, MAX_JOB_LOGS)
     .map(async (job) => ({ name: job.name, log: await readLog(`repos/${repo}/actions/jobs/${job.id}/logs`).catch(() => '') })));
-  return withoutAggregateChecks(failed).flatMap(({ name: job, log }) => {
+  return withoutAggregateChecks(failed).flatMap(({ name: job, log }): FailedTest[] => {
     const tests = failedTestsInLog(log ?? '');
     return tests.length > 0 ? tests.map((test) => ({ job, ...test })) : [{ job, file: null, name: null }];
   });
