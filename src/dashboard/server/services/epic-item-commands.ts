@@ -169,7 +169,7 @@ function answerPairs(body: Body, project: ProjectConfig): AnswerPair[] | null {
 /** What the search knew of a pull request when the operator answered; the rest is neutral. */
 const snapshotOfFind = (find: EpicMention, syncedAt: string): PullRequestSnapshot => ({
   state: find.state, isDraft: false, title: find.title, headBranch: find.headRef, baseBranch: null, reviewState: 'none', checks: 'pending', mergeable: null,
-  additions: null, deletions: null, changedFiles: null, author: null, updatedAt: null, mergedAt: null, closedAt: null, syncedAt,
+  additions: null, deletions: null, changedFiles: null, author: find.author, updatedAt: null, mergedAt: null, closedAt: null, syncedAt,
 });
 
 export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> = {}) {

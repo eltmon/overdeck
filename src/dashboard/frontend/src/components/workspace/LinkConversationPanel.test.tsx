@@ -52,6 +52,20 @@ describe('LinkConversationPanel (PAN-6979)', () => {
     expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ issueId: 'ABC-123' });
   });
 
+  it('attaches to an epic only what has no ticket, after a second click (PAN-7139)', async () => {
+    cleanup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['conversations'], [...ROWS, conv('20261220-dddd', { title: 'On another ticket', issueId: 'ABC-9' })]);
+    render(<QueryClientProvider client={client}><LinkConversationPanel issueId="ABC-1" onClose={onClose} epic /></QueryClientProvider>);
+    expect(screen.getByRole('heading', { name: 'Attach a conversation' })).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^link-candidate-/).map((row) => row.dataset.testid)).toEqual(['link-candidate-20261220-aaaa']);
+    fireEvent.click(screen.getByRole('button', { name: 'Attach…' }));
+    expect(screen.getByText('Why does the sandbox reject our merchant ID?').parentElement).toHaveTextContent('Attach Why does the sandbox reject our merchant ID? to ABC-1?');
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
   it('says the conversation list could not be read instead of "no match"', async () => {
     cleanup();
     fetchMock.mockImplementation(async () => new Response('down', { status: 503 }));

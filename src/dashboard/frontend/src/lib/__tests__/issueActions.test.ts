@@ -63,6 +63,7 @@ const preservedActionKeys: readonly IssueActionKey[] = [
   'createWorkspace',
   'restartAgent',
   'addToOrderBook',
+  'openEpicPage',
 ];
 
 const baseState: IssueActionState = {
@@ -151,6 +152,11 @@ describe('ISSUE_ACTIONS', () => {
     for (const key of prdActionKeys) expect(registered.has(key), key).toBe(true);
     for (const key of preservedActionKeys) expect(registered.has(key), key).toBe(true);
     expect(registered.size).toBe(ISSUE_ACTIONS.length);
+  });
+
+  it('enables Open epic page only for an epic (PAN-7139)', () => {
+    expect(action('openEpicPage').enabledWhen({ ...baseState, isEpic: true })).toBe(true);
+    expect(action('openEpicPage').enabledWhen(baseState)).toBe(false);
   });
 
   it('offers Run on Deft for an unmerged Overdeck issue and Back to Overdeck only for a Deft issue (PAN-4849)', () => {

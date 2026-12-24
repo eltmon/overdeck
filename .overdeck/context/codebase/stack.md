@@ -15,8 +15,8 @@
   terminals stream through `herdr terminal session observe|control` NDJSON
   (`src/lib/terminal-backends/herdr-stream.ts`, base64 bytes decoded as UTF-8). SQLite for event store / deacon state.
 - **Frontend:** React 19 compiled by the oxc React Compiler (`reactCompiler.ts`), Zustand (shared reducers from `@overdeck/contracts`),
-  TanStack Query for settings mutations, CSS modules (`command-deck.module.css`,
-  `stage.module.css`) + Tailwind-style utility classes in Settings, lucide-react
+  TanStack Query for REST reads and mutations, Tailwind 3 utilities with the container-queries plugin,
+  CSS modules for the denser views (`command-deck.module.css`, `stage.module.css`), lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
 - **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
   preload bundled to CJS by tsdown, packaged by electron-builder

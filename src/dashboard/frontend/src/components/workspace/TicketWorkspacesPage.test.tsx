@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../lib/store';
+import { summary } from '../epics/__tests__/epicFixtures';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 import { TicketWorkspacesPage } from './TicketWorkspacesPage';
 
@@ -26,6 +27,7 @@ beforeEach(() => {
   useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['workspace-registry'], ROWS);
+  client.setQueryData(['epics'], []);
   render(
     <QueryClientProvider client={client}>
       <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={vi.fn()} />
@@ -55,6 +57,54 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1490')).toBeNull();
     fireEvent.keyDown(screen.getByTestId('ticket-workspaces-row-acme-1482'), { key: 'Enter' });
     expect(onSelectWorkspace).toHaveBeenCalledWith('acme-1482');
+  });
+
+  describe('epics (PAN-7139)', () => {
+    const shown = () => screen.queryAllByTestId(/^ticket-workspaces-epic-/).map((row) => row.dataset.testid!.replace('ticket-workspaces-epic-', ''));
+    function renderWithEpics(rows: WorkspaceRegistryRow[], keys: string[], finished: string[] = []) {
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      client.setQueryData(['workspace-registry'], rows);
+      client.setQueryData(['conversations'], []);
+      client.setQueryData(['epics'], [...keys, ...finished].map((key) => summary(key, { finished: finished.includes(key) })));
+      render(<QueryClientProvider client={client}><TicketWorkspacesPage onSelectWorkspace={vi.fn()} onNewWorkspace={vi.fn()} /></QueryClientProvider>);
+    }
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('lists every kept epic in the tab it belongs to, filters them, and opens one', () => {
+      renderWithEpics(ROWS, ['E-1', 'E-2', 'E-3', 'E-4', 'E-5'], ['E-6']);
+      expect(shown()).toEqual(['E-1', 'E-2', 'E-3', 'E-4', 'E-5']);
+      expect(screen.getByTestId('ticket-workspaces-epic-E-1')).toHaveTextContent('E-1Epic E-1EpicIn progress');
+      expect(screen.getByTestId('ticket-workspaces-row-acme-1482')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('ticket-workspaces-filter'), { target: { value: 'epic e-4' } });
+      expect(shown()).toEqual(['E-4']);
+      fireEvent.change(screen.getByTestId('ticket-workspaces-filter'), { target: { value: '' } });
+      fireEvent.click(screen.getByTestId('ticket-workspaces-tab-finished'));
+      expect(shown()).toEqual(['E-6']);
+      fireEvent.click(screen.getByTestId('ticket-workspaces-epic-E-6'));
+      expect(window.location.pathname).toBe('/epics/E-6');
+    });
+
+    it('says that a tab is empty only when it has neither an epic nor a ticket', () => {
+      renderWithEpics([], ['E-1']);
+      expect(screen.queryByTestId('ticket-workspaces-empty')).toBeNull();
+      fireEvent.click(screen.getByTestId('ticket-workspaces-tab-finished'));
+      expect(screen.getByTestId('ticket-workspaces-empty')).toHaveTextContent('No finished workspaces yet.');
+    });
+
+    it('opens any ticket key as an epic, and nothing for an empty field', () => {
+      const form = screen.getByTestId('ticket-workspaces-open-epic');
+      fireEvent.click(within(form).getByRole('button', { name: 'Open' }));
+      expect(window.location.pathname).toBe('/');
+      fireEvent.change(within(form).getByLabelText('Open a ticket as an epic'), { target: { value: ' ferry-200 ' } });
+      fireEvent.click(within(form).getByRole('button', { name: 'Open' }));
+      expect(window.location.pathname).toBe('/epics/FERRY-200');
+    });
   });
 
   it('says the list could not be read instead of showing no tickets', async () => {

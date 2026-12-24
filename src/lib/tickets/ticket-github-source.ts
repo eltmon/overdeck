@@ -26,7 +26,7 @@ const MAX_BUFFER = 16 * 1024 * 1024;
 export const GITHUB_MAX_KEYS_PER_SEARCH = 6;
 
 const TICKET_PR_FRAGMENT = `fragment TicketPr on PullRequest {
-  number url title body state headRefName headRefOid baseRefName isCrossRepository
+  number url title body state headRefName headRefOid baseRefName isCrossRepository author { login }
   commits(first: 100) { totalCount nodes { commit { message } } }
 }`;
 
@@ -68,6 +68,7 @@ interface RawTicketPrNode {
   headRefOid: string;
   baseRefName: string;
   isCrossRepository: boolean;
+  author: { login: string } | null;
   commits: { totalCount: number; nodes: Array<{ commit: { message: string } }> };
 }
 
@@ -82,6 +83,7 @@ function toCandidatePr(node: RawTicketPrNode): TicketCandidatePr {
     headSha: node.headRefOid,
     baseRef: node.baseRefName,
     isCrossRepository: node.isCrossRepository,
+    author: node.author?.login ?? null,
     commitMessages: node.commits.nodes.map((n) => n.commit.message),
     commitsTruncated: node.commits.totalCount > node.commits.nodes.length,
   };

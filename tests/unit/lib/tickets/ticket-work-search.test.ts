@@ -19,6 +19,7 @@ function pr(overrides: Partial<TicketCandidatePr> & { number: number }): TicketC
     headSha: `sha${overrides.number}`,
     baseRef: 'main',
     isCrossRepository: false,
+    author: null,
     commitMessages: [],
     commitsTruncated: false,
     ...overrides,
@@ -45,7 +46,7 @@ describe('findTicketWork', () => {
       forge: 'github',
       candidatePullRequests: async () => ({
         prs: [
-          pr({ number: 1, headRef: 'feature/ABC-123-fix', title: 'unrelated', commitMessages: ['noop'] }),
+          pr({ number: 1, headRef: 'feature/ABC-123-fix', title: 'unrelated', author: 'ada', commitMessages: ['noop'] }),
           pr({ number: 2, headRef: 'feature/other', title: 'Fix ABC-123 bug', commitMessages: ['noop'] }),
         ],
         truncated: false,
@@ -74,6 +75,8 @@ describe('findTicketWork', () => {
     expect(allPrs.find((p) => p.number === 2)?.matchedBy).toEqual(['title']);
     expect(allPrs.find((p) => p.number === 3)?.matchedBy).toEqual(['body']);
     expect(allPrs.find((p) => p.number === 4)?.matchedBy).toEqual(['commit']);
+    expect(allPrs.find((p) => p.number === 1)?.author).toBe('ada');
+    expect(allPrs.find((p) => p.number === 2)?.author).toBeNull();
   });
 
   it('ignores near-miss keys', async () => {

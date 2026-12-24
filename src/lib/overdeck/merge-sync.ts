@@ -174,13 +174,15 @@ export function requeueToPending(id: number, nextScheduledMergeAt: string): bool
  * PAN-7238: `requeueToPending` for a merge whose server pushed `headSha`, the
  * approved head brought up to date with its approval carried. The row is bound
  * to that head from now on, so the executor merges it when its checks are green.
+ * PAN-7368: `scheduled_at` moves too. The carried approval is posted anew, and an
+ * approval newer than its row starts the window to cancel again.
  */
 export function requeueAtHead(id: number, nextScheduledMergeAt: string, headSha: string): boolean {
   const nextMs = millisFromIso(nextScheduledMergeAt);
   if (nextMs == null) return false;
   return getOverdeckDatabase().prepare(
-    "UPDATE pending_auto_merges SET status = 'pending', scheduled_merge_at = ?, head_sha = ? WHERE id = ? AND status = 'merging'",
-  ).run(nextMs, headSha, id).changes === 1;
+    "UPDATE pending_auto_merges SET status = 'pending', scheduled_merge_at = ?, scheduled_at = ?, head_sha = ? WHERE id = ? AND status = 'merging'",
+  ).run(nextMs, Date.now(), headSha, id).changes === 1;
 }
 
 /**

@@ -258,7 +258,7 @@ describe('remove', () => {
 
 describe('answer', () => {
   const find = (number: number, over: Partial<EpicMention> = {}): EpicMention => ({
-    url: `https://github.com/acme/web/pull/${number}`, repository: 'acme/web', number, title: `PR ${number}`, state: 'open', headRef: `branch-${number}`, matchedBy: ['title'], ...over,
+    url: `https://github.com/acme/web/pull/${number}`, repository: 'acme/web', number, title: `PR ${number}`, state: 'open', headRef: `branch-${number}`, author: 'ada', matchedBy: ['title'], ...over,
   });
   /** What the reader found for ABC-2, and whether it still searches. */
   const finds = (searching: boolean, ...numbers: number[]) => ({ searching, pairs: new Map(numbers.map((number) => [`ABC-2 ${pr(number)}`, find(number)])) });
@@ -277,7 +277,7 @@ describe('answer', () => {
       ['ABC-1', 'not-this-ticket', 'ABC-2', pr(7)], ['ABC-1', 'not-this-ticket', 'ABC-2', pr(8)],
     ]);
     expect(listAnswers(['ABC-2'])).toHaveLength(4);
-    expect(listAnswers(['ABC-2'])[0]!.snapshot).toMatchObject({ title: 'PR 6', state: 'open', headBranch: 'branch-6', checks: 'pending', syncedAt: '2026-12-24T10:00:00.000Z' });
+    expect(listAnswers(['ABC-2'])[0]!.snapshot).toMatchObject({ title: 'PR 6', state: 'open', headBranch: 'branch-6', author: 'ada', checks: 'pending', syncedAt: '2026-12-24T10:00:00.000Z' });
     expect(deps.candidates).toHaveBeenCalledWith('ABC-1');
   });
 

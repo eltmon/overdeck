@@ -48,6 +48,7 @@ interface GitLabTicketMrRow {
   sha: string;
   source_project_id: number;
   target_project_id: number;
+  author?: { username?: string } | null;
 }
 
 interface GitLabCommitRow {
@@ -79,6 +80,7 @@ function toCandidatePr(row: GitLabTicketMrRow, commitMessages: string[] = [], co
     headSha: row.sha,
     baseRef: row.target_branch,
     isCrossRepository: row.source_project_id !== row.target_project_id,
+    author: row.author?.username ?? null,
     commitMessages,
     commitsTruncated,
   };

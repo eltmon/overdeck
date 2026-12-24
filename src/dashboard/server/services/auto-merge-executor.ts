@@ -3,6 +3,7 @@ import { BATCH_ROUTE_REASON } from '../../../lib/cloister/merge-route.js';
 import {
   getActionableAutoMerge,
   getLatestAutoMerge,
+  listActiveAutoMerges,
   listDuePendingAutoMerges,
   markBlocked,
   markFailed,
@@ -17,13 +18,14 @@ import {
 import type { AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
+import { CHECKS_WAIT_LIMIT_MS, CHECKS_WAIT_OVER, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-store.js';
-import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { forgeUnfinished, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { redMainHold, redMainRepairUnknown } from './red-main.js';
-import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
+import { automaticMergeEligibility, automaticMergeGate, routesToMergeSet, type AutomaticMergeOptions } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
 
@@ -87,7 +89,7 @@ interface MergeResult {
 }
 
 /** What the executor reads of the gate's facts; the checks tell a wait from a refusal. */
-type GateFacts = Pick<PrFacts, 'headSha'> & Partial<Pick<PrFacts, 'number' | 'open' | 'draft' | 'changesRequested' | 'checks' | 'pendingChecks' | 'mergeable' | 'error'>>;
+type GateFacts = Pick<PrFacts, 'headSha'> & Partial<Pick<PrFacts, 'number' | 'approvedAtHead' | 'approvedAt' | 'open' | 'draft' | 'changesRequested' | 'checks' | 'pendingChecks' | 'mergeable' | 'error'>>;
 
 export interface AutoMergeExecutorDeps {
   now?: () => Date;
@@ -95,13 +97,15 @@ export interface AutoMergeExecutorDeps {
   isDraining?: () => boolean;
   listEntries?: () => PendingAutoMerge[];
   /** A strike row passes `preferBranch: strike/<id>` (PAN-4753 WI-6). */
-  isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
+  isEligible?: (issueId: string, options?: AutomaticMergeOptions) => Promise<AutoMergeEligibility>;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
   /** PAN-6518: the release hold of the issue's project; `releaseAutoMergeHold` by default. */
   releaseHold?: (issueId: string) => Promise<string | null>;
   /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: GateFacts }>;
+  mergeGate?: (issueId: string, options?: AutomaticMergeOptions) => Promise<MergeReadiness & { facts: GateFacts }>;
+  /** PAN-7368: the issue merges as a merge set; `routesToMergeSet` by default. */
+  isMergeSet?: (issueId: string, options: AutomaticMergeOptions) => boolean;
   hasPendingDeploy?: () => Promise<boolean>;
   transition?: (id: number) => boolean;
   markBlocked?: (id: number, reason: string) => boolean;
@@ -141,21 +145,8 @@ export interface AutoMergeExecutorDeps {
 
 const REQUEUE_BACKOFF_MS = 60_000;
 
-/** PAN-7238: how long a due row may wait for the checks of its head: twice a slow CI run. */
-export const CHECKS_WAIT_LIMIT_MS = 60 * 60_000;
 /** Since when a due row waits for the checks of its head, by row id. In memory: a restart starts it again. */
 const checkWaits = new Map<number, { headSha: string; since: number }>();
-
-/**
- * PAN-7238: true when the gate refuses only because the forge has not finished
- * with this head: its checks run or have not started, or its mergeability is
- * not computed yet. The row then keeps waiting; blocking it would cost a new
- * cooldown on top of the CI run.
- */
-function waitsForForge(facts: GateFacts): boolean {
-  if (facts.error || facts.open !== true || facts.draft || facts.changesRequested || facts.mergeable === false) return false;
-  return facts.checks === 'pending' || facts.checks === 'none' || (facts.checks === 'green' && facts.mergeable === null);
-}
 
 /** Step `validating-pr`: `queued` is the manual queue's, and `endQueuedMergeRun` leaves it alone. */
 function defaultNoteHold(issueId: string, note: string): void {
@@ -307,11 +298,73 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
   }
 }
 
+/** PAN-4753 WI-6: a strike row is read, gated and judged on its own branch. */
+function gateOptions(entry: PendingAutoMerge): AutomaticMergeOptions {
+  return { ...(entry.kind === 'strike' ? { preferBranch: `strike/${entry.issueId.toLowerCase()}` } : {}), whileChecksRun: true };
+}
+
+function headMoved(entry: PendingAutoMerge, facts: GateFacts): boolean {
+  return Boolean(entry.headSha && facts.headSha && !sameCommit(entry.headSha, facts.headSha));
+}
+
+/**
+ * The gate's answer for a row. The cached facts may still name the head before
+ * the one the merge door has just pushed and bound the row to (PAN-7238), so
+ * another head than the row's is believed only from an uncached read.
+ */
+async function askGate(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, options: AutomaticMergeOptions) {
+  const gate = deps.mergeGate ?? automaticMergeGate;
+  const answer = await gate(entry.issueId, options);
+  return headMoved(entry, answer.facts) ? gate(entry.issueId, { ...options, fresh: true }) : answer;
+}
+
+/**
+ * Why the row's 5 minutes no longer count, or null. A new head (#3983) and an
+ * approval that was withdrawn and given again (PAN-7368) each get a window of
+ * their own: blocking the row lets the scheduler arm a new one.
+ */
+function windowRestart(entry: PendingAutoMerge, facts: GateFacts): string | null {
+  if (headMoved(entry, facts)) {
+    return `${entry.issueId} PR head moved from ${entry.headSha!.slice(0, 12)} to ${facts.headSha!.slice(0, 12)} since the auto-merge was scheduled`;
+  }
+  if (approvedAfterScheduling(facts.approvedAt, entry)) {
+    return `${entry.issueId} was approved again at ${facts.approvedAt}, after the auto-merge was scheduled`;
+  }
+  return null;
+}
+
+/**
+ * PAN-7368: a row inside its window is checked too, so that the dashboard shows
+ * at once when it will not merge. Only what the forge clearly says ends it: a
+ * failed read changes nothing before the row is due. A merge set is left to
+ * the due tick: its gate reads every member and git, and its window starts at green.
+ */
+async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly PendingAutoMerge[]): Promise<void> {
+  const log = deps.log ?? console.log;
+  for (const entry of entries) {
+    try {
+      const options = gateOptions(entry);
+      if ((deps.isMergeSet ?? routesToMergeSet)(entry.issueId, options)) continue;
+      const { ready, reason, facts } = await askGate(deps, entry, options);
+      const gateFacts: GateFacts = facts;
+      const refused = !ready && !gateFacts.error && (gateFacts.approvedAtHead === false || gateFacts.changesRequested || gateFacts.draft
+        || gateFacts.checks === 'red' || gateFacts.mergeable === false);
+      const ended = windowRestart(entry, gateFacts) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
+      if (ended) (deps.markBlocked ?? markBlocked)(entry.id, ended);
+    } catch (error) {
+      log(`[auto-merge] could not check ${entry.issueId} inside its window: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
 async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const nowDate = now();
-  const entries = deps.listEntries
-    ? deps.listEntries()
+  const injected = deps.listEntries?.();
+  await endBrokenWindows(deps, (injected ?? listActiveAutoMerges())
+    .filter((entry) => entry.status === 'pending' && entry.headSha && Date.parse(entry.scheduledMergeAt) > nowDate.getTime()));
+  const entries = injected
+    ? injected
       .filter((entry) => entry.status === 'pending' && Date.parse(entry.scheduledMergeAt) <= nowDate.getTime())
       .sort(dueOrder)
     : listDuePendingAutoMerges(nowDate.toISOString());
@@ -341,10 +394,9 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     }
 
     // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
-    const branch = entry.kind === 'strike' ? { preferBranch: `strike/${entry.issueId.toLowerCase()}` } : null;
-    const eligibility = branch
-      ? await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, branch)
-      : await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId);
+    // PAN-7368: `whileChecksRun`, or a row that waits for its checks is refused here before it can wait below.
+    const options = gateOptions(entry);
+    const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options);
     if (!eligibility.eligible) {
       // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
       if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
@@ -374,15 +426,11 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // trusted verdict marker), green checks, and mergeability (#4040, #3983).
     // Re-read on every tick, because a push or a failing check between
     // scheduling and the cooldown expiring must stop the merge.
-    const gate = branch
-      ? await (deps.mergeGate ?? automaticMergeGate)(entry.issueId, branch)
-      : await (deps.mergeGate ?? automaticMergeGate)(entry.issueId);
-    // #3983: the cooldown covered the head that was scheduled. A new head gets
-    // its own cooldown: blocking this row lets the scheduler re-arm it.
-    const liveHead = gate.facts.headSha;
-    const headMoved = Boolean(entry.headSha && liveHead && !sameCommit(entry.headSha, liveHead));
+    const gate = await askGate(deps, entry, options);
     const gateFacts: GateFacts = gate.facts;
-    if (!gate.ready && !headMoved && waitsForForge(gateFacts)) {
+    const restart = windowRestart(entry, gateFacts);
+    let waitedOut = false;
+    if (!gate.ready && !restart && gateFacts.approvedAtHead !== false && forgeUnfinished(gateFacts)) {
       const wait = checkWaits.get(entry.id);
       const since = wait?.headSha === entry.headSha ? wait.since : nowDate.getTime();
       if (nowDate.getTime() - since < CHECKS_WAIT_LIMIT_MS) {
@@ -390,12 +438,11 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
         (deps.noteWait ?? defaultNoteWait)(entry.issueId, checksWaitNote(gateFacts.number, gateFacts));
         continue;
       }
+      waitedOut = true;
     }
     checkWaits.delete(entry.id);
-    if (!gate.ready || headMoved) {
-      const reason = headMoved
-        ? `${entry.issueId} PR head moved from ${entry.headSha!.slice(0, 12)} to ${liveHead!.slice(0, 12)} since the auto-merge was scheduled`
-        : `${entry.issueId} is not ready to merge: ${gate.reason ?? 'the merge gate refused it'}`;
+    if (!gate.ready || restart) {
+      const reason = restart ?? `${entry.issueId} ${waitedOut ? CHECKS_WAIT_OVER : 'is not ready to merge'}: ${gate.reason ?? 'the merge gate refused it'}`;
       if (!(deps.markBlocked ?? markBlocked)(entry.id, reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
       }
