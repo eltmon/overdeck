@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7369",
   "created": "2026-12-24T17:32:11.744Z",
-  "updated": "2026-12-24T17:48:23.674Z",
+  "updated": "2026-12-24T17:51:47.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "start-request-record.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T17:47:53.494Z"
+    },
+    "rows-first": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7369",
+      "claimedAt": "2026-12-24T17:51:47.723Z"
     }
   }
 }
