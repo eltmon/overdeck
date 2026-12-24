@@ -163,6 +163,12 @@ vi.mock('../../../lib/tracker-utils.js', () => ({
   resolveGitHubIssue: trackerMocks.resolveGitHubIssue,
 }));
 
+// The file system is stubbed here, and an unreadable membership record counts as the tracker's own ticket (PAN-6979).
+vi.mock('../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: () => false,
+}));
+
 vi.mock('../../../lib/shadow-utils.js', () => ({
   getLinearApiKey: vi.fn(() => 'linear-key'),
 }));
