@@ -31,9 +31,14 @@ export function assigneeOf(item: MapItem): string | undefined {
 }
 
 /** What fits on a box's second line. */
-const LINE_LENGTH = 38;
+const LINE_LENGTH = 33;
 
-/** A box's second line: the ID, then `assigneeOf`. An ID that is long, or that would not fit, is left out. */
+/** A box's second line: the ID, then `assigneeOf`. For the map from top to bottom, which cuts a line that is too long. */
+export function fullMapLineOf(item: MapItem & { id?: string }): string | undefined {
+  return [item.id, assigneeOf(item)].filter(Boolean).join(' · ') || undefined;
+}
+
+/** The same line for a box of a fixed width. An ID that is long, or that would not fit, is left out. */
 export function mapLineOf(item: MapItem & { id?: string }): string | undefined {
   const assignee = assigneeOf(item);
   const line = [item.id && item.id.length < 20 ? item.id : undefined, assignee].filter(Boolean).join(' · ');

@@ -3302,7 +3302,8 @@ dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in
 through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
-`components/Stage/renderPane.tsx`.
+`components/Stage/renderPane.tsx`. With `plan=` in its address the window shows a
+plan that is no tab, and uses no deck, lock or link (see "Plan viewer").
 
 **Pane windows for deck tabs (PAN-6404).** Home, issue and pipeline agent tabs
 (`needsDeckData()` in `poppable.ts`) render in the pane window through
@@ -6682,13 +6683,36 @@ document and callbacks and does no file I/O. `packages/xbrief` bundles it for
 Its layout uses container queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
 
-- **Theme (PAN-7198):** in the dashboard the viewer follows the theme and mode in
-  use. `style.css` names its variables `--x-*`, because the dashboard's own
-  variables inherit into the shadow root, and each color literal is the fallback
-  of such a name. `dashboard-theme.css`, which only `PlanFrame` loads, maps the
-  names to dashboard variables. The fixed palette is for the standalone viewer
-  only. A new color needs both: a fallback in `style.css` and a row in
-  `dashboard-theme.css`.
+- **Colors (PAN-7198, PAN-7200):** `style.css` names its variables `--x-*`, because
+  the dashboard's own variables inherit into the shadow root, and has no color
+  literal. `dashboard-theme.css` sets every name from the variables of the page
+  around it. In the dashboard these are the theme's, so a theme or mode change
+  reaches the viewer without a render. The npx page has no theme: its `#app` carries
+  the light and dark palette of `src/themes/blueprint.css`, which
+  `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
+  class `dark` from the system's setting. A new color needs one row in
+  `dashboard-theme.css`, and a variable in the palette when it has none.
+- **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
+  the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout
+  of the Backlog page's focus map in `dagRows.ts`): the map always fits the width,
+  and a step with more boxes than fit continues on the next row. The module CSS of
+  that view does not reach the shadow root, so `document/style.css` styles it
+  through `data-component` and `data-tone`. Left to right is the plain
+  `DagRenderer`. `mapView.js` has the Fit zoom (the smallest text stays at 11 px
+  or more) and the stored direction, `overdeck.xbrief.mapDirection`.
+- **Its own window (PAN-7200):** the viewer takes a `place` (page, item, zoom)
+  and reports its own through `onOpenWindow(place, modified)`; the host opens the
+  window or refuses when there are unsaved edits. A file tab uses its pane window
+  with `&place=`. A plan with no tab opens
+  `/popout/pane?plan=<target>&place=<place>` (`planWindow.ts`, `PlanWindowPage.tsx`),
+  where the target is `{"file": <absolute path>}` or
+  `{"issue": <id>, "view": "live" | "copy"}`. The address holds everything, so a
+  reload works, and it is no pane type: that would need a deck, docking and
+  adoption for a plan that is no tab. The address is untrusted: `decodeTarget` and
+  `decodePlace` accept only a plan and a place, and the server still decides which
+  files it reads. `live` shows the issue's plan read only, with its live statuses, and
+  `copy` opens it for editing; both are `IssuePlanDocument`, like the Plan tab and
+  full screen, whose viewers open these windows.
 - **Props that only the dashboard passes:** `statuses`, `criticalPath`, `rich`
   (Markdown and links, `planRichText.tsx`), `inspection`, `follow` (show a new
   document in place) and `keepsDraft`. Each is optional and does nothing when it

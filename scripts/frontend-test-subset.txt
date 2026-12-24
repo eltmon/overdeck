@@ -1153,7 +1153,9 @@ src/components/xbrief/IssueNoPlan.test.tsx
 src/components/xbrief/IssuePlanDocument.test.tsx
 src/components/xbrief/IssuePlanPanel.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/__tests__/DagRenderer.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/planWindow.test.ts
 src/components/xbrief/document/readiness.test.ts
 src/components/xbrief/planRichText.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx

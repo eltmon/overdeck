@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixtureText from '../../../../../../../docs/design/mockups/xbrief/source/all.xbrief.json?raw';
 import overdeckText from '../../../../../../../packages/xbrief/test/overdeck.xbrief.json?raw';
 import { parse } from '../../../../../../../packages/xbrief/model.mjs';
+import { ROW_BOX_HEIGHT } from '../dagRows';
 import { DocumentViewer } from './DocumentViewer.jsx';
 import { human } from './fields.js';
+import { fitRows, fitScale } from './mapView.js';
 
 type Json = Record<string, any>;
 const plan = (over: Json = {}, info: Json = {}): Json => ({
@@ -333,8 +335,8 @@ describe('DocumentViewer', () => {
           item('an-id-with-twenty-characters', { metadata: { model: 'claude-opus' } }),
         ],
       }), { initialPage: 'map' });
-      const lines = boxes().map((box) => [...box.querySelectorAll('text')].at(-1)?.textContent);
-      expect(lines).toEqual(['a · medium · 3 checks', 'b · docs · 1 check', 'claude-opus']);
+      const lines = boxes().map((box) => box.querySelector('span')?.textContent);
+      expect(lines).toEqual(['a · medium · 3 checks', 'b · docs · 1 check', 'an-id-with-twenty-characters · claude-opus']);
       expect(boxes()[1]).toHaveTextContent('Title b (cancelled)');
     });
 
@@ -414,5 +416,203 @@ describe('DocumentViewer', () => {
       expect(screen.queryByRole('combobox', { name: 'Inspection policy' })).toBeNull();
       expect(page()).toContain('Inspection Policy');
     });
+  });
+});
+
+describe('the dependency map', () => {
+  const linked = plan({ items: [item('a'), item('b'), item('c')], edges: [{ from: 'a', to: 'b', type: 'blocks' }] });
+  const box = (id: string) => document.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
+  /** Left and top of a box: HTML from top to bottom, SVG from left to right. */
+  const corner = (id: string) => {
+    const rect = box(id).querySelector('rect');
+    const { left, top } = box(id).parentElement!.style;
+    return rect ? ['x', 'y'].map((name) => Number(rect.getAttribute(name))) : [parseFloat(left), parseFloat(top)];
+  };
+  const showMap = () => {
+    show(linked);
+    click(/^Dependency map/);
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it.each([
+    ['Top to bottom', '[data-edge][data-tone="strong"]'],
+    ['Left to right', 'path.lit'],
+  ])('%s: marks the links and neighbors of the box under the pointer or with focus, and opens its item', (direction, lit) => {
+    showMap();
+    click(direction);
+    const litLinks = () => document.querySelectorAll(lit).length;
+    expect(box('a')).toHaveClass('focus');
+    expect(litLinks()).toBe(1);
+    fireEvent.mouseEnter(box('c'));
+    expect(litLinks()).toBe(0);
+    fireEvent.mouseLeave(box('c'));
+    act(() => box('b').focus());
+    expect(litLinks()).toBe(1);
+    expect(box('b')).toHaveClass('focus');
+    expect(box('a')).toHaveClass('near');
+    expect(box('c')).not.toHaveClass('near');
+    // Enter clicks a real button by itself; the SVG box needs its own key handler.
+    if (direction === 'Top to bottom') expect(box('b').tagName).toBe('BUTTON');
+    if (direction === 'Top to bottom') fireEvent.click(box('b'));
+    else fireEvent.keyDown(box('b'), { key: 'Enter' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Title b');
+  });
+
+  it('runs from top to bottom by default', () => {
+    showMap();
+    expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Left to right' })).toHaveAttribute('aria-pressed', 'false');
+    expect(corner('b')[1]).toBeGreaterThan(corner('a')[1]! + ROW_BOX_HEIGHT);
+  });
+
+  it('remembers left to right for the next viewer', () => {
+    showMap();
+    click('Left to right');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+    expect(localStorage.getItem('overdeck.xbrief.mapDirection')).toBe('right');
+    cleanup();
+    showMap();
+    expect(screen.getByRole('button', { name: 'Left to right' })).toHaveAttribute('aria-pressed', 'true');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+  });
+
+  it('still turns the map when the browser refuses storage', () => {
+    const refuse = () => {
+      throw new Error('denied');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse);
+    showMap();
+    expect(screen.getByRole('button', { name: 'Top to bottom' })).toHaveAttribute('aria-pressed', 'true');
+    click('Left to right');
+    expect(corner('b')[0]).toBeGreaterThan(corner('a')[0]! + 176);
+  });
+
+  it('fits the whole map, but never below readable text or above 135%', () => {
+    const box = { width: 1100, height: 880 };
+    expect(fitScale({ width: 212, height: 90 }, box)).toBe(1.35);
+    expect(fitScale({ width: 1000, height: 100 }, box)).toBeCloseTo(1.1);
+    expect(fitScale({ width: 100, height: 800 }, box)).toBeCloseTo(1.1);
+    expect(fitScale({ width: 2434, height: 190 }, box)).toBe(1);
+    expect(fitScale({ width: 212, height: 1090 }, box)).toBe(1);
+  });
+
+  it('grows a map from top to bottom only while it stays whole and wraps no step more', () => {
+    const box = { width: 1100, height: 600 };
+    expect(fitRows(() => 200, 2, box)).toBe(1.35);
+    // 4 boxes need 1,018 px, so 105% (1,048 px) is the most.
+    expect(fitRows(() => 200, 4, box)).toBe(1.05);
+    // A step of 9 wraps at any zoom; it may keep its 4 a row.
+    expect(fitRows(() => 200, 9, box)).toBe(1.05);
+    expect(fitRows(() => 500, 1, box)).toBe(1.2);
+    expect(fitRows(() => 900, 1, box)).toBe(1);
+  });
+
+  it('starts at Fit, and the percentages follow it', () => {
+    showMap();
+    const zoom = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zoom' });
+    expect(zoom).toHaveValue('fit');
+    expect([...zoom.options].map((option) => option.textContent)).toEqual(['Fit', '22%', '40%', '72%', '100%', '135%']);
+    click('Left to right');
+    const width = () => document.querySelector<HTMLElement>('.diagram')!.style.width;
+    fireEvent.change(zoom, { target: { value: '0.4' } });
+    expect(parseFloat(width())).toBeCloseTo(480 * 0.4);
+    fireEvent.change(zoom, { target: { value: 'fit' } });
+    expect(width()).toBe('480px');
+  });
+
+  it('shows an id only where it fits its box', () => {
+    const long = 'an-id-with-twenty-characters';
+    show(plan({ items: [item('short-id'), item(long)] }));
+    click(/^Dependency map/);
+    expect(box(long).querySelector('span')).toHaveTextContent(long);
+    click('Left to right');
+    const line = (id: string) => [...box(id).querySelectorAll('text')].at(-1)!.textContent;
+    expect([line('short-id'), line(long)]).toEqual(['short-id', '']);
+  });
+
+  it('opens an item that has no id', () => {
+    show(plan({ items: [item('a'), { title: 'Nameless', status: 'running' }] }));
+    click(/^Dependency map/);
+    expect(box('@1').textContent).toBe('Nameless ●');
+    fireEvent.click(box('@1'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nameless');
+  });
+});
+
+describe('the place of the viewer', () => {
+  const two = (over: Json = {}) =>
+    plan({ items: [item('a'), item('b', { items: [item('b1')], ...over })], autoDecisions: [{ summary: 'Chosen' }] });
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const windowButton = () => screen.queryByRole('button', { name: 'Open in its own window' });
+  const second = ['plan', 'items', '1'];
+
+  it('opens at the given item, child item, page and zoom', () => {
+    show(two(), { place: { page: 'item', path: second, zoom: 'fit' } });
+    expect(heading()).toBe('Title b');
+    cleanup();
+    show(two(), { place: { page: 'item', path: [...second, 'items', '0'], zoom: 'fit' } });
+    expect(heading()).toBe('Title b1');
+    cleanup();
+    show(two(), { place: { page: 'decisions', path: second, zoom: 'fit' } });
+    expect(heading()).toBe('Decisions');
+    cleanup();
+    show(two(), { place: { page: 'map', path: second, zoom: 0.72 } });
+    expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('0.72');
+    expect(document.querySelector('[data-node-id="b"]')).toHaveClass('focus');
+  });
+
+  it('ignores an item that is not in the plan and a zoom it does not offer', () => {
+    const missing = ['plan', 'items', '9'];
+    show(two(), { place: { page: 'item', path: missing, zoom: 'fit' } });
+    expect(heading()).toBe('Title a');
+    cleanup();
+    show(two(), { place: { page: 'map', path: missing, zoom: 0.5 } });
+    expect(heading()).toBe('Dependency map');
+    expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('fit');
+  });
+
+  it('hands its place to the host, and says whether there are edits', () => {
+    const onOpenWindow = vi.fn();
+    show(two(), { onOpenWindow, place: { page: 'item', path: second, zoom: 'fit' } });
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'item', path: second, zoom: 'fit' }, false);
+    click(/^Dependency map/);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Zoom' }), { target: { value: '0.72' } });
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'map', path: second, zoom: 0.72 }, false);
+    fireEvent.click(document.querySelector('[data-node-id="b"]')!);
+    click('Edit item');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+    click('Apply changes');
+    fireEvent.click(windowButton()!);
+    expect(onOpenWindow).toHaveBeenLastCalledWith({ page: 'item', path: second, zoom: 0.72 }, true);
+  });
+
+  it('has no window button without a host for it, or over another opened file', () => {
+    show(two());
+    expect(windowButton()).toBeNull();
+    cleanup();
+    show(two(), { onOpenWindow: vi.fn(), copy: { name: 'other.json', base: two() } });
+    expect(windowButton()).toBeNull();
+  });
+
+  it('follows the document of a read-only host and stays on its item', () => {
+    const props = { filename: 'plan.json', modeLabel: 'Test', readOnly: true, follow: true, place: { page: 'item' as const, path: second, zoom: 'fit' as const } };
+    const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
+    expect(document.querySelector('.state')).toHaveTextContent('Pending');
+    rerender(<DocumentViewer {...props} initial={two({ status: 'running', title: 'Renamed' })} />);
+    expect(heading()).toBe('Renamed');
+    expect(document.querySelector('.state')).toHaveTextContent('Running');
+  });
+
+  it('does not replace the document of a viewer that can edit', () => {
+    const props = { filename: 'plan.json', modeLabel: 'Test' };
+    const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
+    rerender(<DocumentViewer {...props} initial={plan({ items: [item('z')] })} />);
+    expect(heading()).toBe('Title a');
   });
 });

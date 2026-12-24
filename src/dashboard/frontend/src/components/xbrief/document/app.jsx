@@ -28,6 +28,12 @@ async function start(host) {
   );
 }
 const host = document.getElementById('app');
+host.dataset.theme = 'blueprint';
+// The page follows the system's light or dark setting, also when it changes.
+const system = matchMedia('(prefers-color-scheme: dark)');
+const follow = () => host.classList.toggle('dark', system.matches);
+follow();
+system.addEventListener('change', follow);
 start(host).catch((error) => {
   host.textContent = error.message;
 });
