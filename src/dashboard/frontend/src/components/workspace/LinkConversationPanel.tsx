@@ -14,7 +14,8 @@ import { toast } from 'sonner';
 
 import { compactModelName } from '../../lib/model-names';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import type { Conversation } from '../CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import { canLinkConversationToIssue, linkConversationToIssue } from '../chat/LinkIssueDialog';
 import { HARNESS_BRANDS } from '../shared/branding';
 

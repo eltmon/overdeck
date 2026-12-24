@@ -18,7 +18,8 @@ import { ConversationPanel } from '../../chat/ConversationPanel';
 import { MessagesTimeline } from '../../chat/MessagesTimeline';
 import { SubagentTranscript } from '../../chat/SubagentTranscript';
 import type { SubagentSummary } from '../../chat/chat-types';
-import { fetchConversations, type Conversation } from '../../CommandDeck/ConversationList';
+import type { Conversation } from '../../CommandDeck/ConversationList';
+import { fetchConversations } from '../../../lib/conversationListFetch';
 import { isLiveState } from './directory-tree';
 
 export function sessionAgentFromEntry(entry: DirectoryEntry, agentId: string): SessionAgent {

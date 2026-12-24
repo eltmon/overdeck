@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { parseLinkedConversationName, type AgentSnapshot } from '@overdeck/contracts'
 import { useDashboardStore, selectAgents } from '../store'
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow'
-import { fetchConversations } from '../../components/CommandDeck/ConversationList'
+import { fetchConversations } from '../conversationListFetch'
 import { useProjectResolver, type ConversationLike, type ProjectResolver } from './projectOf'
 
 export type WorkingRole = 'planning' | 'building' | 'review' | 'test' | 'conversation' | 'other'
