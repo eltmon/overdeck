@@ -92,6 +92,7 @@ import { isBrowsableVaultId, vaultBrowseFilePath } from '../vault/browse.js';
 import { vaultIdFromBrowseName } from './conversation-vault-rows.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
 import { removedHandoffError } from './removed-handoffs.js';
+import { conversationWork, nameConversationWork } from '../conversation-work.js';
 export { toolBodyQuery } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
 
 export interface ConversationReadResult {
@@ -323,6 +324,8 @@ export async function getCachedMessages(
     parsed = withOpenToolCalls(claudeRead.result);
   }
 
+  nameConversationWork(parsed, sessionFile);
+  nameConversationWork(parsed.messages, sessionFile);
   messagesCache.set(cacheKey, { mtimeMs: fileStats.mtimeMs, size: fileStats.size, result: parsed, byteOffset: parsed.byteOffset, claudeRead });
   if (messagesCache.size > MESSAGES_CACHE_MAX) {
     const firstKey = messagesCache.keys().next().value;
@@ -582,6 +585,11 @@ async function resolveConversationTranscript(
   return { kind: 'found', conv, parentSessionFile, sessionFile };
 }
 
+async function firstWindow(sessionFile: string, parsed: ConversationMessagesParseResult) {
+  const transcript = transcriptIdOf(await stat(sessionFile));
+  return conversationWork('selectInitialWindow', sessionFile, () => selectInitialWindow(parsed, transcript));
+}
+
 const wholeClaudeTranscript = sharedTranscriptParser('claude-initial');
 
 /** `?window=all` exports every row. A bounded Claude conversation is read whole for it, in the parse worker. */
@@ -641,7 +649,7 @@ export async function getConversationMessagesRead(
         ? await allRows(sessionFile, parsed)
         : options.mode === 'latest'
           ? selectNewest(parsed, options.limit, transcriptIdOf(await stat(sessionFile)))
-          : selectInitialWindow(parsed, transcriptIdOf(await stat(sessionFile)));
+          : await firstWindow(sessionFile, parsed);
 
       return result({
         ...rows,

@@ -19,6 +19,7 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
 import type { ParseResult } from './conversation/types.js';
 import { boundToolResultText } from './conversation/tool-result-bounds.js';
@@ -70,6 +71,7 @@ function extractToolOutput(result: KimiLoopEvent['result']): string {
 export async function parseKimiConversationMessages(sessionFile: string): Promise<ParseResult> {
   const fileStats = await stat(sessionFile);
   const raw = await readFile(sessionFile, 'utf-8');
+  const endWork = startConversationWork('parseKimiConversationMessages', sessionFile);
   const lines = raw.split('\n').filter((line) => line.trim().length > 0);
 
   const messages: ChatMessage[] = [];
@@ -186,6 +188,7 @@ export async function parseKimiConversationMessages(sessionFile: string): Promis
     ? usage.usage.inputTokens + usage.usage.outputTokens + (usage.usage.cacheReadTokens ?? 0) + (usage.usage.cacheWriteTokens ?? 0)
     : 0;
 
+  endWork();
   return {
     messages,
     workLog,

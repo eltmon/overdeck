@@ -28,6 +28,7 @@ import { parseCompositeSnapshot, type HeadAnchor } from '../git-utils.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { requireMemberConfig } from '../workspace-manager/issue-members.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 
 const execAsync = promisify(exec);
 
@@ -48,11 +49,13 @@ export async function syncRootsToTargetBranch(
   let unmergedBase: string | undefined;
   const unmergedBases = new Map<string, string>();
   const syncResults: SyncResult[] = [...prHeadFailures];
+  // PAN-7128: an operator-push workspace is never merged locally: a merge commit would make the reviewed head differ from the PR head.
+  const operatorPush = issuePushPolicy(issueId) === 'operator';
   for (const root of repoRoots) {
     if (prHeadFailures.some(f => f.repoDir === root.dir)) continue;
     // PAN-6113: pushing a merge commit cancels the CI run already testing this PR merged with the target.
     // PAN-6944: a member uses its own project's limit.
-    const maxBehind = isPolyrepo ? null
+    const maxBehind = operatorPush ? Number.MAX_SAFE_INTEGER : isPolyrepo ? null
       : targetMergeSkipLimit(layoutOfRoot(root) === 'members' ? requireMemberConfig(root.repoKey, issueId) : projectConfig);
     const repoName = isKeyedRoot(root) ? root.repoKey : undefined;
     const displayName = repoName || basename(workspacePath);
@@ -71,6 +74,13 @@ export async function syncRootsToTargetBranch(
     const skipped = maxBehind === null ? null : await skipCleanTargetMerge(root.dir, root.targetBranch, maxBehind, rootEnv);
     unmergedBase = skipped?.mergeBase;
     if (skipped?.mergeBase) unmergedBases.set(root.repoKey, skipped.mergeBase);
+    if (!skipped && operatorPush) {
+      syncResults.push({
+        repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
+        errorOutput: `origin/${root.targetBranch} could not be shown to merge cleanly into the pushed branch (a conflict, or a git error checking it), and push_policy is operator: rebase it and push again.`,
+      });
+      continue;
+    }
     syncResults.push(skipped ?? await syncSingleRepo(root.dir, root.targetBranch, rootEnv));
   }
   return { syncResults, unmergedBase, unmergedBases };
