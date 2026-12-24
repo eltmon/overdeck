@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7371",
   "created": "2026-12-24T17:20:38.005Z",
-  "updated": "2026-12-24T17:20:38.006Z",
+  "updated": "2026-12-24T17:35:29.217Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "cost-day-rollup": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7371",
-      "claimedAt": "2026-12-24T17:20:38.005Z"
+      "claimedAt": "2026-12-24T17:20:38.005Z",
+      "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "cost-day-rollup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "cost-day-rollup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "cost-day-rollup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "cost-day-rollup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "cost-day-rollup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T17:35:29.216Z"
     }
   }
 }
