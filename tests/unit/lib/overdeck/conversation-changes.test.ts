@@ -9,7 +9,7 @@
  * commits carry only the trailers the fixture writes.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -454,6 +454,33 @@ describe('stampChangeTotals', () => {
     stampChangeTotals(rows, deps(), compute);
     await release();
     expect(state.calls).toEqual(expect.arrayContaining(['idle-dead', 'idle-ended', 'idle-child']));
+  });
+
+  it('computes no background totals until the conversation, HEAD or a remote ref changes (PAN-7159)', async () => {
+    const parse = vi.fn(getCachedMessages);
+    const counted = deps({ getCachedMessages: parse });
+    const conv = listConversations().find((c) => c.name === 'fixture-1')!;
+    const refresh = async (): Promise<number> => {
+      clock += 35_000;
+      const before = parse.mock.calls.length;
+      stampChangeTotals([{ name: 'fixture-1', lastActivityAt: iso(clock) }], counted);
+      await whenChangeTotalsIdle();
+      return parse.mock.calls.length - before;
+    };
+    await refresh();
+    const totals = getChangeTotals('fixture-1')!;
+
+    expect([await refresh(), await refresh()]).toEqual([0, 0]);
+    expect(getChangeTotals('fixture-1')).toEqual({ totals: totals.totals, at: clock });
+
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(transcriptPath(conv)!, later, later);
+    expect(await refresh()).toBe(1);
+    expect(await refresh()).toBe(0);
+
+    utimesSync(join(seed.repoPath, '.git', 'config'), later, later);
+    expect(await refresh()).toBe(1);
+    expect(await refresh()).toBe(0);
   });
 
   it('computes at most 20 rows per call with at most 2 running at once', async () => {

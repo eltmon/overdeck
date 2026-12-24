@@ -4534,6 +4534,15 @@ One full result per conversation is cached for 30 s while the transcript's
 size and mtime and `HEAD` are unchanged; scopes `turn` and
 `uncommitted` filter it. Scope `main` has its own 30 s entry keyed on `HEAD`.
 
+A background refresh of a list row's totals first checks the transcript's size and
+mtime, the snapshot generation, `HEAD` and the remote refs. It reads files and runs
+no git process, and when none of them changed, the last totals stand and nothing is
+computed (PAN-7159). An edit by hand that changes none of them shows when the
+conversation is opened. In the browser, only an open list or editor that shows the
+changes refetches every 5 s and on file changes. The header count and the turn cards
+(`live: false` in `useConversationChanges`) refetch every 30 s while the conversation
+works and when a turn ends.
+
 Below that cache, the git reads are shared and memoized (PAN-5812), because
 the list pump recomputes many conversations in the same few repositories:
 
