@@ -4008,6 +4008,9 @@ User docs: `features/usage.mdx`.
 - **Routes.** `GET /api/plan-usage` (`read:state`) and
   `POST /api/plan-usage/refresh` (`operate`, at most one read per source per
   60 s, never inside a `Retry-After` wait) return that email-free snapshot.
+  A page that opens posts it with `?opened=1`: then a source read in the last
+  5 minutes is not read again, so several tabs opened together do not each ask
+  the providers (PAN-7177).
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
