@@ -35,7 +35,7 @@ import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
 import { checkAgentTmp } from './doctor-agent-tmp.js';
 import { checkTraefikPortBinding } from './doctor-traefik.js';
-import { checkProjectTrackerConfig, checkStaleProjectTargets } from './doctor-project-config.js';
+import { checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from './doctor-project-config.js';
 import { checkJiraCredentials } from './doctor-jira.js';
 import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
@@ -866,7 +866,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(await checkClosedIssueOrphanAgentDirs(getCachedIssueRowsForDoctor()));
   checks.push(checkTrackerRateLimits());
-  checks.push(checkProjectTrackerConfig(), checkStaleProjectTargets());
+  checks.push(checkProjectTrackerConfig(), checkProjectTrackerConflict(), checkStaleProjectTargets());
   checks.push(...(await checkJiraCredentials()));
   checks.push(checkStoppedListClassification({
     dashboardAgents: await getDashboardAgentRowsForDoctor(),

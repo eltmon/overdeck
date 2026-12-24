@@ -17,6 +17,8 @@
  * workflow did not expect cannot be taken back.
  */
 
+import { namedWorkflowTracker } from '../project-tracker-type.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveTrackerType, type TrackerTypeResolution } from '../tracker-utils.js';
 import { adoptedMemberKeys } from '../workspace-manager/issue-members.js';
 
@@ -28,9 +30,25 @@ export interface TicketStatusOwnerDeps {
   adoptedKeys: (issueId: string) => string[];
 }
 
+/**
+ * The tracker a gathered ticket belongs to: the one its project names, also when
+ * a `github_repo` makes other issue ids resolve to GitHub (PAN-7293).
+ */
+export function ticketTracker(issueId: string): TrackerTypeResolution {
+  const resolved = resolveTrackerType(issueId);
+  if (resolved !== 'github') return resolved;
+  try {
+    const home = resolveProjectFromIssueSync(issueId);
+    const project = home ? getProjectSync(home.projectKey) : null;
+    return (project && namedWorkflowTracker(project)) ?? resolved;
+  } catch {
+    return resolved;
+  }
+}
+
 // Read at call time, not at import, so a module that mocks tracker-utils without these still loads.
 const defaultDeps: TicketStatusOwnerDeps = {
-  trackerType: (issueId) => resolveTrackerType(issueId),
+  trackerType: (issueId) => ticketTracker(issueId),
   adoptedKeys: (issueId) => adoptedMemberKeys(issueId),
 };
 

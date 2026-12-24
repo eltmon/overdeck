@@ -1,16 +1,22 @@
 /** PAN-7108: project settings control for who owns a project's ticket status. */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 
 type StatusOwner = 'overdeck' | 'tracker';
 type StatusOwnerTracker = 'jira' | 'linear' | 'rally' | null;
-interface StatusOwnerView { value: StatusOwner; tracker: StatusOwnerTracker }
+interface StatusOwnerView {
+  value: StatusOwner;
+  tracker: StatusOwnerTracker;
+  /** PAN-7293: the repository whose issues Overdeck reads while the project names Linear or Rally. */
+  issuesOnGitHub?: string;
+}
 
 const TRACKER_LABEL: Record<Exclude<StatusOwnerTracker, null>, string> = { jira: 'Jira', linear: 'Linear', rally: 'Rally' };
 
 export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string }) {
   const queryKey = ['project-status-owner', projectKey] as const;
+  const queryClient = useQueryClient();
   const { data, isError } = useQuery({
     queryKey,
     queryFn: async (): Promise<StatusOwnerView> => {
@@ -38,6 +44,11 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
       return payload as StatusOwnerView;
     },
     optimistic: (previous, next) => ({ value: next, tracker: previous?.tracker ?? null }),
+    onConfirmed: async (result) => {
+      queryClient.setQueryData(queryKey, result);
+      // The project page names an unclear tracker setting (PAN-7293), and this may have settled it.
+      await queryClient.invalidateQueries({ queryKey: ['registered-projects'] });
+    },
     errorLabel: 'Failed to save the ticket status setting',
   });
 
@@ -104,6 +115,11 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
           ? "Overdeck never changes the ticket's status. Pull request links are still added."
           : 'Overdeck moves the ticket as work progresses.'}
       </span>
+      {data?.value === 'overdeck' && data.issuesOnGitHub && trackerLabel && (
+        <span className="basis-full text-[11px] text-muted-foreground">
+          Overdeck reads this project&apos;s issues from GitHub ({data.issuesOnGitHub}). Choose {trackerLabel} only if the tickets are there: its issue numbers then no longer mean GitHub issues.
+        </span>
+      )}
     </div>
   );
 }
