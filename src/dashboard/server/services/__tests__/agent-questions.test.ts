@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import type { AskerFacts, QuestionDelivery } from '../agent-questions.js';
+// Loaded here, not in a test: the server modules behind it can take longer than one test's limit.
+import { answerLanded, type AskerFacts, makeAgentQuestionService, type QuestionDelivery } from '../agent-questions.js';
+import { claimAgentQuestion } from '../../../../lib/overdeck/agent-question-records.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 
 vi.mock('../../../../lib/overdeck/conversations.js', async (original) => ({
   ...(await original<typeof import('../../../../lib/overdeck/conversations.js')>()),
@@ -37,11 +40,11 @@ let landed: boolean;
 let now: number;
 let lookups: number;
 
-beforeEach(async () => {
+beforeEach(() => {
   oldHome = process.env.OVERDECK_HOME;
   home = mkdtempSync(join(tmpdir(), 'pan-7201-'));
   process.env.OVERDECK_HOME = home;
-  (await import('../../../../lib/overdeck/infra.js')).closeOverdeckDatabase();
+  closeOverdeckDatabase();
   facts = { issueId: 'PAN-1', label: 'Flywheel', ended: false };
   delivery = async () => ({ ok: true, receipt: RECEIPT });
   sent = [];
@@ -50,15 +53,14 @@ beforeEach(async () => {
   lookups = 0;
 });
 
-afterEach(async () => {
-  (await import('../../../../lib/overdeck/infra.js')).closeOverdeckDatabase();
+afterEach(() => {
+  closeOverdeckDatabase();
   if (oldHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = oldHome;
   rmSync(home, { recursive: true, force: true });
 });
 
 async function service() {
-  const { makeAgentQuestionService } = await import('../agent-questions.js');
   let n = 0;
   return makeAgentQuestionService({
     now: () => now,
@@ -189,7 +191,6 @@ describe('answering', () => {
 
   it('opens a question again whose delivery a restart cut off', async () => {
     await (await service()).ask(FLYWHEEL, QUESTION);
-    const { claimAgentQuestion } = await import('../../../../lib/overdeck/agent-question-records.js');
     claimAgentQuestion('q-00000001', 'Wait', T0);
     const restarted = await service();
     const status = async () => ((await restarted.list(ROOT)).body as unknown as Listed).questions[0];
@@ -228,7 +229,6 @@ describe('answerLanded', () => {
   const probe = (shownIn: string) => vi.fn(async (_workspace: string, sessionId: string) => ({ matchedUserRecord: sessionId === shownIn, realAssistantTurnCount: 0, compactBoundaryCount: 0 }));
 
   it('looks in the session the conversation moved to', async () => {
-    const { answerLanded } = await import('../agent-questions.js');
     const moved = probe('new');
     expect(await answerLanded(RECEIPT, 'm', asker, { probe: moved, currentSession: () => 'new' })).toBe(true);
     expect(moved).toHaveBeenLastCalledWith('/w', 'new', 0, 'm');
