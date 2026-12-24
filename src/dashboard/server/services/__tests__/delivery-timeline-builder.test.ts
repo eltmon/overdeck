@@ -1,0 +1,208 @@
+/** PAN-7338: one merge becomes one row: where it starts, who built it, whose gates count and what is unknown. */
+import { DELIVERY_STEPS } from '@overdeck/contracts';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { DeliveryTimelineRow } from '../../../../lib/cloister/delivery-timelines.js';
+import type { TranscriptActivity } from '../../../../lib/cloister/transcript-activity.js';
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import { buildDeliveryTimeline, type DeliveryTimelineDeps } from '../delivery-timeline-builder.js';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+/** The timeline of the base case: work from T0, opened after 1 h, merged after 2 h. */
+const T0 = Date.parse('2026-12-20T10:00:00.000Z');
+const OPENED = T0 + HOUR;
+const MERGED = T0 + 2 * HOUR;
+const JOURNALED = MERGED + 5_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+const merge = { issueId: 'PAN-1', at: JOURNALED, branch: null };
+const PRIMARY = '/p/overdeck';
+const WORKSPACE = `${PRIMARY}/workspaces/feature-pan-1`;
+
+type Agent = Awaited<ReturnType<DeliveryTimelineDeps['listAgents']>>[number];
+type Conversation = Awaited<ReturnType<DeliveryTimelineDeps['listConversations']>>[number];
+const agent = (role: Agent['role'], patch: Partial<Agent> = {}): Agent =>
+  ({ id: `agent-${role}`, role, workspace: WORKSPACE, startedAt: iso(T0), ...patch });
+const conversation = (patch: Partial<Conversation> = {}): Conversation =>
+  ({ name: 'chat', tmuxSession: 'conv-chat', cwd: '/w/x', createdAt: iso(T0), issueWork: { reasons: ['commits'] }, ...patch });
+const activity = (firstAt: number | null, patch: Partial<TranscriptActivity> = {}): TranscriptActivity =>
+  ({ firstAt, model: [], tool: [], gateCommand: [], queuedGate: false, folders: [], ...patch });
+const gate = (workspace: string, endedAt: number, patch = {}) =>
+  ({ releasedAt: endedAt, gate: 'vitest', workspace, waitedMs: 2 * MIN, ranMs: 3 * MIN, ...patch });
+
+/** `activities` answers by session id; a function sees the query. */
+async function build(
+  activities: Record<string, TranscriptActivity | null | ((sinceMs: number) => TranscriptActivity)>,
+  overrides: Partial<DeliveryTimelineDeps> = {},
+  ref = merge,
+) {
+  const rows: DeliveryTimelineRow[] = [];
+  const outcome = await buildDeliveryTimeline(ref, {
+    now: () => MERGED + HOUR,
+    projectOfIssue: () => ({ key: 'overdeck', config: { github_repo: 'eltmon/overdeck' } as ProjectConfig }),
+    hasTimeline: () => false,
+    findPullRequest: async () => ({ number: 10, openedAt: OPENED, mergedAt: MERGED, previousMergedAt: null }),
+    readCi: async () => ({ running: [], queued: [] }),
+    listJournalEvents: () => [],
+    readWorkspaceJournal: () => null,
+    listAgents: async () => [agent('work')],
+    listConversations: async () => [],
+    listTranscripts: async (id) => [{ kind: 'claude', path: `/t/${id}` }],
+    transcriptModifiedAt: async () => MERGED,
+    readActivity: async ({ path, sinceMs }) => {
+      const answer = activities[path.slice('/t/'.length)] ?? null;
+      return typeof answer === 'function' ? answer(sinceMs) : answer;
+    },
+    readGates: async () => ({ since: 1, entries: [] }),
+    record: (row) => { rows.push(row); return true; },
+    ...overrides,
+  });
+  return { outcome, row: rows[0] };
+}
+const working = { 'agent-work': activity(T0, { model: [[T0, T0 + 10 * MIN]] }) };
+const nullSteps = (row: DeliveryTimelineRow | undefined) => DELIVERY_STEPS.filter((step) => row!.steps[step] === null);
+
+describe('buildDeliveryTimeline', () => {
+  it('records the steps, the phases and the way of a merge', async () => {
+    const { outcome, row } = await build({
+      'agent-plan': activity(T0 - 30 * MIN, { model: [[T0 - 30 * MIN, T0 - 20 * MIN]] }),
+      'agent-work': activity(T0, { model: [[T0, T0 + 10 * MIN]], tool: [[T0 + 10 * MIN, T0 + 15 * MIN]] }),
+      'agent-review': activity(OPENED + 10 * MIN, { model: [[OPENED + 10 * MIN, OPENED + 20 * MIN]], gateCommand: [[OPENED + 20 * MIN, OPENED + 25 * MIN]] }),
+    }, {
+      listAgents: async () => [agent('plan'), agent('work'), agent('review')],
+      listJournalEvents: () => [
+        { at: iso(OPENED + 40 * MIN), type: 'review.verdict' }, { at: iso(OPENED), type: 'review.requested' }, { at: iso(JOURNALED), type: 'merge.completed' },
+      ],
+      readWorkspaceJournal: () => [{ at: iso(OPENED), type: 'review.requested' }],
+      readGates: async () => ({ since: 1, entries: [gate(WORKSPACE, T0 + 20 * MIN), gate('/elsewhere', T0 + 40 * MIN, { issueId: 'PAN-1' })] }),
+      readCi: async () => ({ running: [[OPENED + 30 * MIN, OPENED + 45 * MIN]], queued: [[OPENED + 28 * MIN, OPENED + 30 * MIN]] }),
+    });
+    expect(outcome).toBe('recorded');
+    expect(row).toEqual({
+      issueId: 'PAN-1', projectKey: 'overdeck', repository: 'eltmon/overdeck', journaledAt: JOURNALED, prNumber: 10,
+      way: 'pipeline', startedAt: T0 - 30 * MIN, workStartedAt: T0, openedAt: OPENED, mergedAt: MERGED,
+      gateMs: 10 * MIN,
+      steps: {
+        reviewer: 15 * MIN, model: 20 * MIN, tool: 5 * MIN, gateRunning: 6 * MIN, gateWaiting: 4 * MIN,
+        ciRunning: 15 * MIN, runnerWait: 2 * MIN, reviewWait: 13 * MIN, still: 70 * MIN,
+      },
+    });
+  });
+
+  it.each([
+    ['the merge before it on the branch', { findPullRequest: async () => ({ number: 11, openedAt: OPENED, mergedAt: MERGED, previousMergedAt: T0 - HOUR }) }],
+    ['the merge before it in the journal', { listJournalEvents: () => [{ at: iso(T0 - HOUR), type: 'merge.completed' }, { at: iso(JOURNALED), type: 'merge.completed' }] }],
+  ])('starts a second pull request after %s', async (_name, overrides) => {
+    const since: number[] = [];
+    const { row } = await build({ 'agent-work': (sinceMs) => { since.push(sinceMs); return activity(T0); } }, overrides);
+    expect(since).toEqual([T0 - HOUR]);
+    expect(row).toMatchObject({ startedAt: T0, workStartedAt: T0 });
+  });
+
+  it('calls a pull request that a conversation built a conversation, also when the issue has an older work agent', async () => {
+    const { row } = await build(
+      { 'agent-work': activity(null), 'conv-chat': activity(T0 + 5 * MIN) },
+      { listConversations: async () => [conversation(), conversation({ name: 'agent-work', tmuxSession: 'agent-work' })] },
+    );
+    expect(row).toMatchObject({ way: 'conversation', startedAt: T0 + 5 * MIN, workStartedAt: null });
+  });
+
+  it('asks for a conversation only the records on the branch of the pull request', async () => {
+    const readActivity = vi.fn(async () => activity(T0));
+    await build({}, { listAgents: async () => [agent('work')], listConversations: async () => [conversation()], readActivity }, { ...merge, branch: 'feature/pan-1-b' });
+    expect(readActivity).toHaveBeenCalledWith({ path: '/t/agent-work', kind: 'claude', branch: null, sinceMs: 0, untilMs: MERGED });
+    expect(readActivity).toHaveBeenCalledWith(expect.objectContaining({ path: '/t/conv-chat', branch: 'feature/pan-1-b' }));
+  });
+
+  it.each([
+    ['an author whose harness has no reader', { listTranscripts: async () => [{ kind: 'kimi' as const, path: '/t/agent-work' }] }],
+    ['an author whose transcript is gone', { transcriptModifiedAt: async () => null }],
+    ['conversations without a record on the branch', { listAgents: async () => [], listConversations: async () => [conversation({ issueWork: { reasons: ['pull-request'] } })] }],
+  ])('stores the reviewer and nothing after it for %s', async (_name, overrides) => {
+    const { outcome, row } = await build({ ...working, 'conv-chat': activity(null) }, overrides);
+    expect(outcome).toBe('recorded');
+    expect(row).toMatchObject({ startedAt: null, gateMs: null });
+    expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(1));
+  });
+
+  it('ignores an unreadable session from before the window and an unreadable conversation without commits', async () => {
+    const { row } = await build(working, {
+      listAgents: async () => [agent('work'), agent('strike')],
+      listConversations: async () => [conversation({ issueWork: { reasons: ['cost'] } })],
+      transcriptModifiedAt: async (path) => (path.endsWith('strike') ? T0 - 1 : MERGED),
+    });
+    expect(nullSteps(row)).toEqual([]);
+  });
+
+  it('makes everything unknown when a verdict has no reviewer record', async () => {
+    const { row } = await build(working, { listJournalEvents: () => [{ at: iso(OPENED + MIN), type: 'review.verdict' }] });
+    expect(nullSteps(row)).toEqual([...DELIVERY_STEPS]);
+  });
+
+  it('makes the gates and everything below unknown when the journal events are gone', async () => {
+    const late = { now: () => T0 + 7 * 24 * HOUR + MIN };
+    expect(nullSteps((await build(working, late)).row)).toEqual(DELIVERY_STEPS.slice(3));
+    const kept = await build(working, { ...late, readWorkspaceJournal: () => [{ at: iso(OPENED), type: 'review.requested' }] });
+    expect(nullSteps(kept.row)).toEqual([]);
+  });
+
+  it('tries again when the jobs cannot be read, and gives them up after 24 hours', async () => {
+    const readCi = async () => { throw new Error('quota pause'); };
+    expect(await build(working, { readCi })).toEqual({ outcome: 'retry', row: undefined });
+    const { outcome, row } = await build(working, { readCi, now: () => MERGED + 24 * HOUR + 1 });
+    expect(outcome).toBe('recorded');
+    expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(5));
+  });
+
+  it('tries again at any age when the pull requests cannot be read', async () => {
+    const findPullRequest = async () => { throw new Error('quota pause'); };
+    expect(await build(working, { findPullRequest, now: () => MERGED + 6 * 24 * HOUR })).toEqual({ outcome: 'retry', row: undefined });
+  });
+
+  it.each([
+    ['a project without GitHub', { projectOfIssue: () => ({ key: 'x', config: {} as ProjectConfig }) }],
+    ['a polyrepo project', { projectOfIssue: () => ({ key: 'x', config: { github_repo: 'a/b', workspace: { type: 'polyrepo' } } as ProjectConfig }) }],
+    ['an unknown project', { projectOfIssue: () => null }],
+    ['a merge that has a row', { hasTimeline: () => true }],
+    ['a merge without a pull request', { findPullRequest: async () => null }],
+    ['a pull request that has a row', { record: () => false }],
+  ])('skips %s', async (_name, overrides) => {
+    expect((await build(working, overrides)).outcome).toBe('skipped');
+  });
+
+  describe('the gate log', () => {
+    const during = T0 + 30 * MIN;
+    const entries = (...list: ReturnType<typeof gate>[]) => ({ readGates: async () => ({ since: 1, entries: list }) });
+
+    it("does not count another issue's workspace below the primary checkout", async () => {
+      const { row } = await build(working, {
+        listAgents: async () => [agent('work', { workspace: PRIMARY })],
+        ...entries(gate(`${PRIMARY}/workspaces/feature-pan-2`, during), gate(`${PRIMARY}-old`, during), gate(`${PRIMARY}/packages/x`, during + HOUR / 2)),
+      });
+      expect(row!.steps).toMatchObject({ gateRunning: 3 * MIN, gateWaiting: 2 * MIN });
+    });
+
+    it("counts a conversation's folder only while the conversation ran a gate there", async () => {
+      const chat = activity(T0, { folders: ['/w/x/src', '/w/x'], gateCommand: [[during - 5 * MIN, during]], queuedGate: true });
+      const { row } = await build({ 'conv-chat': chat }, {
+        listAgents: async () => [],
+        listConversations: async () => [conversation()],
+        ...entries(gate('/w/x', during), gate('/w/x', during + 20 * MIN)),
+      });
+      expect(row!.steps).toMatchObject({ gateRunning: 3 * MIN, gateWaiting: 2 * MIN });
+    });
+
+    it('leaves the split unknown when a queued gate left no line, or the capture started later', async () => {
+      const ran = { 'agent-work': activity(T0, { gateCommand: [[during, during + 5 * MIN]], queuedGate: true }) };
+      for (const readGates of [
+        async () => ({ since: 1, entries: [gate('/elsewhere', during)] }),
+        async () => ({ since: T0 + 1, entries: [gate(WORKSPACE, during + 5 * MIN)] }),
+        async () => ({ since: null, entries: [] }),
+      ]) {
+        const { row } = await build(ran, { readGates });
+        expect(row!.gateMs).toBe(5 * MIN);
+        expect(nullSteps(row)).toEqual(['gateRunning', 'gateWaiting']);
+      }
+    });
+  });
+});
