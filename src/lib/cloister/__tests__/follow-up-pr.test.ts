@@ -4,12 +4,13 @@ vi.mock('../../projects.js', () => ({ getProjectSync: vi.fn() }));
 vi.mock('../../ci/project-ci-observation.js', () => ({ resolveProjectForRepo: vi.fn() }));
 vi.mock('../../github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 vi.mock('../../workspace-manager/external-review-worktree.js', () => ({ checkExternalReviewWorktree: vi.fn(), recordExternalReviewWorktree: vi.fn(), forgetExternalReviewWorktree: vi.fn() }));
-vi.mock('../../workspace-manager/issue-members.js', () => ({ externalReviewCheckout: vi.fn(() => null) }));
+vi.mock('../../workspace-manager/issue-members.js', () => ({ externalReviewCheckout: vi.fn(() => null), listExternalReviewCheckouts: vi.fn(() => []), isPlainBranchName: (name: string) => /^\w[\w./-]*$/.test(name) }));
 vi.mock('../../overdeck/pr-outside-pipeline.js', async () => ({
+  pipelineWorkspacePath: () => null,
   findBranchWorktree: (porcelain: string, branch: string) => porcelain.split('\n').find((line) => line.endsWith(` ${branch}`))?.split(' ')[0] ?? null,
 }));
 
-import { _resetFollowUpPrsForTests, followUpIssue, handleOutsidePr, judgeOutsidePr, noReviewComing, startNextFollowUp } from '../follow-up-pr.js';
+import { _resetFollowUpPrsForTests, followUpIssue, handleOutsidePr, judgeOutsidePr, noReviewComing, ownPrWaits, startNextFollowUp } from '../follow-up-pr.js';
 
 const PART_2 = { repo: 'o/r', number: 7209, branch: 'feature/pan-7199-part-2', headSha: 'abc' };
 const ok = { ok: true, kind: 'external', checkout: { path: '/w/part-2', branch: PART_2.branch } } as const;
@@ -21,9 +22,12 @@ function deps(overrides: Record<string, unknown> = {}) {
     openPrs: vi.fn(async () => [{ number: 7209, branch: PART_2.branch, draft: false }]),
     issueOpen: async () => true,
     recordedBranch: () => null,
+    recordedIssue: () => null,
+    ownWorkUnfinished: async () => false,
     check: vi.fn(async () => ok),
     record: vi.fn(async () => ok),
-    forget: vi.fn(async () => undefined),
+    forget: vi.fn(async () => true),
+    startOwnPr: vi.fn(async () => undefined),
     startReview: vi.fn(async () => ({ started: true })),
     tellConversation: vi.fn(async () => 'conv-a'),
     comment: vi.fn(async () => undefined),
@@ -110,8 +114,12 @@ describe('handleOutsidePr (PAN-7222)', () => {
   });
 
   it('keeps reviewing the recorded follow-up although another pull request opened since', async () => {
-    const d = deps({ recordedBranch: () => PART_2.branch, openPrs: async () => [{ number: 7100, branch: 'feature/pan-7199', draft: false }] });
-    await expect(judgeOutsidePr(PART_2, d)).resolves.toMatchObject({ kind: 'review' });
+    const d = deps({ recordedIssue: () => 'PAN-7199', openPrs: async () => [{ number: 7100, branch: 'feature/pan-7199', draft: false }] });
+    await expect(judgeOutsidePr(PART_2, d)).resolves.toMatchObject({ kind: 'review', recorded: true });
+    // An event for it starts nothing twice and says nothing.
+    await expect(handleOutsidePr(PART_2, d)).resolves.toBe('review');
+    expect(d.startReview).not.toHaveBeenCalled();
+    expect(d.comment).not.toHaveBeenCalled();
   });
 
   it('passes on why the worktree cannot be reviewed', async () => {
@@ -120,7 +128,49 @@ describe('handleOutsidePr (PAN-7222)', () => {
   });
 });
 
+describe('what is said in public (PAN-7222)', () => {
+  it('keeps the paths of this machine out of the comment, and in the message to the conversation', async () => {
+    const d = deps({ issueOpen: async () => false });
+    await handleOutsidePr(PART_2, d);
+    expect(d.comment.mock.calls[0]![1]).toContain('--workspace <worktree>');
+    expect(d.comment.mock.calls[0]![1]).not.toContain('/w/');
+    expect(d.tellConversation.mock.calls[0]![1]).toContain('--workspace /w/part-2');
+    const none = deps({ listWorktrees: async () => '' });
+    await handleOutsidePr(PART_2, none);
+    expect(none.comment.mock.calls[0]![1]).not.toContain('/repos');
+  });
+
+  it('puts no branch name into a command that a shell would read as one', async () => {
+    const branch = 'feature/pan-7199-$(id)';
+    const judged = await judgeOutsidePr({ ...PART_2, branch }, deps({ listWorktrees: async () => '' }));
+    expect(judged).toMatchObject({ kind: 'refused', fix: expect.not.stringContaining('$(id)') });
+  });
+});
+
+describe('ownPrWaits (PAN-7222)', () => {
+  const own = { repo: 'o/r', number: 7300, branch: 'feature/pan-7199' };
+  it('waits only for a follow-up that is open and under review', async () => {
+    const d = deps({ recordedBranch: () => PART_2.branch });
+    await expect(ownPrWaits(own, 'PAN-7199', d)).resolves.toBe(true);
+    expect(d.comment.mock.calls[0]![1]).toContain('#7209, a follow-up of PAN-7199, is under review');
+    for (const free of [{ recordedBranch: () => null }, { recordedBranch: () => own.branch }, { recordedBranch: () => 'fix/x' }, { recordedBranch: () => PART_2.branch, openPrs: async () => [] }]) {
+      await expect(ownPrWaits(own, 'PAN-7199', deps(free))).resolves.toBe(false);
+    }
+  });
+});
+
 describe('startNextFollowUp (PAN-7222)', () => {
+  it('starts the own pull request first when the follow-up under review ended, and leaves it alone otherwise', async () => {
+    const openPrs = async () => [{ number: 7215, branch: 'feature/pan-7199-part-3', draft: false }, { number: 7300, branch: 'feature/pan-7199', draft: false }];
+    const d = deps({ openPrs });
+    await startNextFollowUp('o/r', 'PAN-7199', PART_2.branch, d);
+    expect(d.startOwnPr).toHaveBeenCalledWith(expect.objectContaining({ number: 7300 }));
+    expect(d.record).not.toHaveBeenCalled();
+    const waiting = deps({ openPrs, forget: vi.fn(async () => false) });
+    await startNextFollowUp('o/r', 'PAN-7199', PART_2.branch, waiting);
+    expect(waiting.startOwnPr).not.toHaveBeenCalled();
+  });
+
   it('frees the ended worktree and reviews the oldest waiting follow-up', async () => {
     const d = deps({ openPrs: async () => [
       { number: 7215, branch: 'feature/pan-7199-part-3', draft: false }, { number: 7209, branch: PART_2.branch, draft: false },

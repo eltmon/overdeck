@@ -4378,16 +4378,30 @@ the review, and tells the conversation there to keep the worktree on the branch.
 So everything above applies: the review reads that worktree,
 and the merge happens on the forge.
 
+- **After the first merge.** The merged-PR guard of every dispatch
+  (`shouldSkipDispatchAsMerged`) judges the branch under review
+  (`reviewBranchFor`), so a merged `feature/<issue>` does not stop the review of
+  its follow-up.
 - **Two open pull requests of one issue.** The record holds one worktree, so
-  they are reviewed one after the other: the one on `feature/<issue>` first,
-  then the follow-ups by number. The waiting one is told which one it waits for.
-  When a pull request of the issue is merged or closed, `startNextFollowUp`
-  removes its record and starts the next one.
+  they are reviewed one after the other: the one under review goes on, then
+  `feature/<issue>`, then the follow-ups by number. Each waiting one is told which
+  one it waits for (`ownPrWaits` for `feature/<issue>`). When a pull request of the
+  issue is merged or closed, `startNextFollowUp` removes its record and starts the
+  next one. After a merge that happens when the post-merge lifecycle has ended,
+  because it closes the agents of the issue.
+- **Unfinished work of the issue itself.** While a worktree is recorded, no agent
+  of Overdeck works on the issue. So a webhook never records one while the issue
+  has a workspace on `feature/<issue>` without a merged pull request; the
+  follow-up is refused and the message says what decides it.
+- **A recorded worktree counts first.** `pan review request --workspace` takes any
+  branch, so a pull request from a recorded worktree is under review, whatever its
+  branch is called.
 - **No review possible.** The issue is closed, the branch names no issue, no
-  worktree holds the branch, or the worktree fails a check above. The live
-  conversation in the worktree gets a message, the pull request a comment, and
-  the activity feed an entry, each with the reason and the commands. The entry is
-  a "Needs you" when no conversation was reached. It is said once per head.
+  worktree holds the branch, the branch name is not plain, the issue has unfinished
+  work, or the worktree fails a check above. The live conversation in the worktree
+  gets a message, the pull request a comment, and the activity feed an entry, each
+  with the reason and the commands. The comment names no local path. The entry is a
+  "Needs you" when no conversation was reached. It is said once per head.
 - **Whose pull request.** A branch without an issue counts only when a worktree
   of this machine holds it. Others, forks and drafts are left alone.
 - **`pan pr wait --until review`** and `wait_pull_request` ask `noReviewComing`,

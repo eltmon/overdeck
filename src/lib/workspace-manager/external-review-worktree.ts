@@ -269,12 +269,14 @@ async function dropReviewWorktree(issueId: string, branch?: string): Promise<voi
 /**
  * PAN-7222: the pull request on `branch` was merged or closed, so reviews of the
  * issue no longer read its worktree. The folder and the branch stay as they are.
+ * True when that worktree was the recorded one.
  */
-export async function forgetExternalReviewWorktree(issueId: string, branch: string): Promise<void> {
+export async function forgetExternalReviewWorktree(issueId: string, branch: string): Promise<boolean> {
   const id = issueId.toUpperCase();
-  if (externalReviewCheckout(id)?.branch !== branch) return;
+  if (externalReviewCheckout(id)?.branch !== branch) return false;
   await dropReviewWorktree(id, branch);
   retargetMergeSet(id);
+  return true;
 }
 
 /**

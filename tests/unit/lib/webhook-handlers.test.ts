@@ -39,6 +39,7 @@ const mockGetPrFacts = vi.fn();
 const mockAdopt = vi.fn(async (..._args: unknown[]) => ({ kind: 'started', workspacePath: '/tmp/test-project/workspaces/feature-pan-1' }));
 const mockRefreshIssuePullRequestStateNow = vi.fn();
 const mockHandleOutsidePr = vi.fn(async (..._args: unknown[]) => 'review');
+const mockOwnPrWaits = vi.fn(async (..._args: unknown[]) => false);
 const mockStartNextFollowUp = vi.fn(async (..._args: unknown[]) => undefined);
 const mockMaybeRelayCodeRabbitReview = vi.fn((..._args: unknown[]) => null);
 const mockNotePullRequestWebhook = vi.fn();
@@ -108,6 +109,7 @@ vi.mock('../../../src/lib/pipeline-membership-gather.js', () => ({
 vi.mock('../../../src/lib/cloister/follow-up-pr.js', () => ({
   followUpIssue: (branch: string) => /^feature\/(pan-\d+)-part/.exec(branch)?.[1]?.toUpperCase() ?? null,
   handleOutsidePr: (...args: unknown[]) => mockHandleOutsidePr(...args),
+  ownPrWaits: (...args: unknown[]) => mockOwnPrWaits(...args),
   startNextFollowUp: (...args: unknown[]) => mockStartNextFollowUp(...args),
 }));
 
@@ -687,7 +689,23 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
 
     it.each(['feature/pan-7199', 'feature/pan-7199-part-2'])('lets the next follow-up start when %s is closed', async (ref) => {
       await outside('closed', { state: 'closed' }, ref);
-      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledWith('test-owner/test-repo', 'PAN-7199', ref, { startReview }));
+      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledWith('test-owner/test-repo', 'PAN-7199', ref, { startReview, startOwnPr: expect.any(Function) }));
+    });
+
+    it('starts the next one only after the clean-up of a merge, which closes the agents of the issue', async () => {
+      let settle!: () => void;
+      mockPostMergeLifecycle.mockReturnValueOnce(new Promise<void>((resolve) => { settle = resolve; }));
+      await outside('closed', { state: 'closed', merged: true }, 'feature/pan-7199');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockStartNextFollowUp).not.toHaveBeenCalled();
+      settle();
+      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledTimes(1));
+    });
+
+    it('starts no review of the own pull request while a follow-up is under review', async () => {
+      mockOwnPrWaits.mockResolvedValueOnce(true);
+      await outside('opened', {}, 'feature/pan-7199');
+      expect(startReview).not.toHaveBeenCalled();
     });
   });
 

@@ -9,7 +9,8 @@
  *     it in the worktree that holds the branch, through the review-worktree
  *     record of PAN-7003 (`external-review-worktree.ts`). That record holds one
  *     worktree per issue, so two open pull requests of one issue are reviewed
- *     one after the other, the oldest first.
+ *     one after the other: the one under review goes on, then `feature/<issue>`,
+ *     then the follow-ups by number.
  *   - A pull request from a worktree of this machine that Overdeck does not
  *     review is said so at once: to the conversation in that worktree, on the
  *     pull request, and in the activity feed, with the commands that fix it.
@@ -18,17 +19,18 @@
  * {@link judgeOutsidePr} only reads, so `pan pr wait` asks it too.
  */
 import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { resolveProjectForRepo } from '../ci/project-ci-observation.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { findBranchWorktree } from '../overdeck/pr-outside-pipeline.js';
+import { findBranchWorktree, pipelineWorkspacePath } from '../overdeck/pr-outside-pipeline.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { getProjectSync } from '../projects.js';
 import { checkExternalReviewWorktree, forgetExternalReviewWorktree, recordExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
-import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
+import { externalReviewCheckout, isPlainBranchName, listExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { RequestReviewStarter } from './request-review-pipeline.js';
 
 const execFileAsync = promisify(execFile);
@@ -46,7 +48,8 @@ interface OpenPr { number: number; branch: string; draft: boolean; headSha?: str
 export type OutsidePrJudgement =
   /** On a pipeline branch, or from no worktree of this machine: another path, or a person's. */
   | { kind: 'not-ours' }
-  | { kind: 'review'; issueId: string; worktreePath: string }
+  /** `recorded`: reviews of the issue read this worktree already. */
+  | { kind: 'review'; issueId: string; worktreePath: string; recorded: boolean }
   /** Reviewed after `other`, another open pull request of the issue. */
   | { kind: 'waits'; issueId: string; worktreePath: string; other: number; reason: string; fix: string }
   | { kind: 'refused'; issueId: string | null; worktreePath: string | null; reason: string; fix: string };
@@ -69,6 +72,10 @@ export interface FollowUpDeps {
   /** False when the tracker says the issue is closed; null when it gave no answer. */
   issueOpen?: (issueId: string) => Promise<boolean | null>;
   recordedBranch?: (issueId: string) => string | null;
+  /** The issue whose reviews read this worktree on this branch, or null. */
+  recordedIssue?: (branch: string, worktreePath: string) => string | null;
+  /** True when the issue's own workspace holds work that no merged pull request landed. */
+  ownWorkUnfinished?: (issueId: string, projectPath: string) => Promise<boolean>;
   check?: typeof checkExternalReviewWorktree;
 }
 
@@ -104,6 +111,18 @@ async function defaultIssueOpen(issueId: string): Promise<boolean | null> {
   return (await readIssueFromTracker(issueId).catch(() => null))?.open ?? null;
 }
 
+function defaultRecordedIssue(branch: string, worktreePath: string): string | null {
+  const real = (path: string): string => { try { return realpathSync(path); } catch { return path; } };
+  return listExternalReviewCheckouts().find((checkout) => checkout.branch === branch && real(checkout.path) === real(worktreePath))?.issueId ?? null;
+}
+
+async function defaultOwnWorkUnfinished(issueId: string, projectPath: string): Promise<boolean> {
+  if (pipelineWorkspacePath(issueId, projectPath) === null) return false;
+  const { verifyMergedBeforeLifecycle } = await import('./merge-verification.js');
+  const own = await verifyMergedBeforeLifecycle(issueId, projectPath, `feature/${issueId.toLowerCase()}`);
+  return !own.merged;
+}
+
 const reviewThere = (issueId: string, path: string): string => `pan review request ${issueId} --workspace ${path}`;
 
 /** Whether and how Overdeck reviews this pull request. Reads only. */
@@ -113,6 +132,17 @@ export async function judgeOutsidePr(pr: OutsidePr, deps: FollowUpDeps = {}): Pr
   if (!projectPath) return { kind: 'not-ours' };
   const issueId = followUpIssue(pr.branch);
   const worktreePath = findBranchWorktree(await (deps.listWorktrees ?? defaultListWorktrees)(projectPath), pr.branch, '/');
+
+  // `pan review request --workspace` takes any branch, so a record answers before the name does.
+  const recordedFor = worktreePath ? (deps.recordedIssue ?? defaultRecordedIssue)(pr.branch, worktreePath) : null;
+  if (recordedFor && worktreePath) {
+    const check = await (deps.check ?? checkExternalReviewWorktree)(recordedFor, { path: worktreePath, branch: pr.branch });
+    if (check.ok) return { kind: 'review', issueId: recordedFor, worktreePath, recorded: true };
+    return { kind: 'refused', issueId: recordedFor, worktreePath, reason: check.error, fix: `${check.hint} Then run \`${reviewThere(recordedFor, worktreePath)}\`.` };
+  }
+  if ((issueId || worktreePath) && !isPlainBranchName(pr.branch)) {
+    return { kind: 'refused', issueId, worktreePath, reason: 'its branch name has characters that Overdeck does not pass to git', fix: 'Rename the branch to letters, digits, dots, dashes, underscores and slashes, and open the pull request again.' };
+  }
 
   if (!issueId) {
     if (!worktreePath || OWN_SUFFIX.test(FOLLOW_UP_BRANCH.exec(pr.branch)?.[2] ?? '')) return { kind: 'not-ours' };
@@ -140,8 +170,8 @@ export async function judgeOutsidePr(pr: OutsidePr, deps: FollowUpDeps = {}): Pr
   }
 
   const recorded = (deps.recordedBranch ?? ((id) => externalReviewCheckout(id)?.branch ?? null))(issueId);
-  if (recorded !== pr.branch) {
-    const own = `feature/${issueId.toLowerCase()}`;
+  const own = `feature/${issueId.toLowerCase()}`;
+  {
     const earlier = (await (deps.openPrs ?? defaultOpenPrs)(pr.repo)).filter((other) => other.number !== pr.number && !other.draft
       && (other.branch.toLowerCase() === own || other.branch === recorded || (followUpIssue(other.branch) === issueId && other.number < pr.number)));
     const other = earlier.sort((a, b) => a.number - b.number)[0];
@@ -153,9 +183,17 @@ export async function judgeOutsidePr(pr: OutsidePr, deps: FollowUpDeps = {}): Pr
       };
     }
   }
+  // While a worktree is recorded, no agent of Overdeck works on the issue. That is never decided by a webhook.
+  if (await (deps.ownWorkUnfinished ?? defaultOwnWorkUnfinished)(issueId, projectPath)) {
+    return {
+      kind: 'refused', issueId, worktreePath,
+      reason: `${issueId} has a workspace of its own on ${own}, and no pull request of it is merged`,
+      fix: `Finish and merge that first, or review this one instead with \`${reviewThere(issueId, worktreePath)}\`. Until it is merged, no Overdeck agent works on ${issueId}.`,
+    };
+  }
   const check = await (deps.check ?? checkExternalReviewWorktree)(issueId, { path: worktreePath, branch: pr.branch });
   if (!check.ok) return { kind: 'refused', issueId, worktreePath, reason: check.error, fix: `${check.hint} Then run \`${reviewThere(issueId, worktreePath)}\`.` };
-  return { kind: 'review', issueId, worktreePath };
+  return { kind: 'review', issueId, worktreePath, recorded: false };
 }
 
 /** Said once per pull request, head and reason in this process. */
@@ -176,6 +214,12 @@ async function defaultTellConversation(worktreePath: string, text: string): Prom
     if ((await messageAgent(session, text, 'pr-adoption')).delivered) return conversation.name;
   }
   return null;
+}
+
+/** A pull request can be public, and a path of this machine names its user. The conversation gets the real paths. */
+function withoutLocalPaths(text: string, worktreePath: string | null): string {
+  const named = worktreePath ? text.replaceAll(worktreePath, '<worktree>') : text;
+  return named.replace(/(^|[\s`'"(])\/[^\s`'"),;]+/g, '$1<path>');
 }
 
 async function defaultComment(pr: OutsidePr, body: string): Promise<void> {
@@ -210,7 +254,7 @@ async function tell(pr: OutsidePr, at: { issueId: string | null; worktreePath: s
   const { worktreePath } = at;
   const conversation = worktreePath ? await attempt('tell its conversation', () => (deps.tellConversation ?? defaultTellConversation)(worktreePath, text)) : null;
   await Promise.all([
-    attempt('comment', () => (deps.comment ?? defaultComment)(pr, `<!-- overdeck-outside-pr -->\n**${lead}:** ${at.reason}.\n\n${at.fix}`)),
+    attempt('comment', () => (deps.comment ?? defaultComment)(pr, withoutLocalPaths(`<!-- overdeck-outside-pr -->\n**${lead}:** ${at.reason}.\n\n${at.fix}`, worktreePath))),
     attempt('announce', () => (deps.announce ?? defaultAnnounce)(pr, at.issueId, text, conversation === null && at.waits !== true)),
   ]);
 }
@@ -225,6 +269,8 @@ export async function handleOutsidePr(pr: OutsidePr, deps: HandleOutsidePrDeps):
       return judged.kind;
     }
     const { issueId, worktreePath } = judged;
+    // Somebody asked for this review, or an earlier event started it.
+    if (judged.recorded) return 'review';
     const recorded = await (deps.record ?? recordExternalReviewWorktree)(issueId, { path: worktreePath, branch: pr.branch });
     if (!recorded.ok) {
       await tell(pr, { issueId, worktreePath, reason: recorded.error, fix: `${recorded.hint} Then run \`${reviewThere(issueId, worktreePath)}\`.` }, deps);
@@ -246,27 +292,74 @@ export async function handleOutsidePr(pr: OutsidePr, deps: HandleOutsidePrDeps):
 }
 
 /**
- * A pull request of the issue was merged or closed: its review worktree is free
- * again, and the oldest waiting follow-up is next. Never throws.
+ * The issue's own pull request opened while a follow-up is under review: it
+ * waits, and is told so. False when nothing is in its way. Never throws.
  */
-export async function startNextFollowUp(repo: string, issueId: string, endedBranch: string, deps: HandleOutsidePrDeps & { forget?: typeof forgetExternalReviewWorktree }): Promise<void> {
+export async function ownPrWaits(pr: OutsidePr, issueId: string, deps: HandleOutsidePrDeps): Promise<boolean> {
   try {
-    await (deps.forget ?? forgetExternalReviewWorktree)(issueId, endedBranch);
-    const next = (await (deps.openPrs ?? defaultOpenPrs)(repo))
-      .filter((pr) => !pr.draft && pr.branch !== endedBranch && followUpIssue(pr.branch) === issueId.toUpperCase())
-      .sort((a, b) => a.number - b.number)[0];
-    if (next) await handleOutsidePr({ repo, number: next.number, branch: next.branch, ...(next.headSha ? { headSha: next.headSha } : {}) }, deps);
+    const recorded = (deps.recordedBranch ?? ((id) => externalReviewCheckout(id)?.branch ?? null))(issueId);
+    // A worktree that a person chose for the issue without a follow-up name is their decision.
+    if (!recorded || recorded === pr.branch || followUpIssue(recorded) !== issueId.toUpperCase()) return false;
+    const other = (await (deps.openPrs ?? defaultOpenPrs)(pr.repo)).find((row) => row.branch === recorded);
+    if (!other) return false;
+    const projectPath = (deps.projectPath ?? defaultProjectPath)(pr.repo);
+    const worktreePath = projectPath ? findBranchWorktree(await (deps.listWorktrees ?? defaultListWorktrees)(projectPath), pr.branch, '/') : null;
+    await tell(pr, {
+      issueId, worktreePath, waits: true,
+      reason: `#${other.number}, a follow-up of ${issueId}, is under review`,
+      fix: `Nothing to do: the review of #${pr.number} starts by itself when #${other.number} is merged or closed.`,
+    }, deps);
+    return true;
+  } catch (err) {
+    console.warn(`[follow-up-pr] ${pr.repo}#${pr.number}: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
+export interface StartNextDeps extends HandleOutsidePrDeps {
+  forget?: typeof forgetExternalReviewWorktree;
+  /** Starts the review of the issue's own pull request, as its `opened` event does. */
+  startOwnPr: (pr: OutsidePr) => Promise<void>;
+}
+
+/**
+ * A pull request of the issue was merged or closed. When it was the one under
+ * review, the next one starts: the issue's own, else the oldest follow-up. Never throws.
+ */
+export async function startNextFollowUp(repo: string, issueId: string, endedBranch: string, deps: StartNextDeps): Promise<void> {
+  try {
+    const ended = await (deps.forget ?? forgetExternalReviewWorktree)(issueId, endedBranch);
+    const open = (await (deps.openPrs ?? defaultOpenPrs)(repo)).filter((pr) => !pr.draft && pr.branch !== endedBranch).sort((a, b) => a.number - b.number);
+    const toOutside = (pr: OpenPr): OutsidePr => ({ repo, number: pr.number, branch: pr.branch, ...(pr.headSha ? { headSha: pr.headSha } : {}) });
+    const own = open.find((pr) => pr.branch.toLowerCase() === `feature/${issueId.toLowerCase()}`);
+    if (own) {
+      // It waited only for the recorded follow-up. Otherwise its review is its own affair.
+      if (ended) await deps.startOwnPr(toOutside(own));
+      return;
+    }
+    const next = open.find((pr) => followUpIssue(pr.branch) === issueId.toUpperCase());
+    if (next) await handleOutsidePr(toOutside(next), deps);
   } catch (err) {
     console.warn(`[follow-up-pr] ${issueId}: could not start the next follow-up: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
+/** The project's cached listing, which webhooks keep current: a wait asks again every 50 s. */
+async function cachedOpenPrs(repo: string): Promise<OpenPr[]> {
+  const projectPath = defaultProjectPath(repo);
+  if (!projectPath) return [];
+  const { readOpenRepoPullRequests } = await import('../overdeck/pr-listing.js');
+  return ((await readOpenRepoPullRequests(projectPath)) ?? []).flatMap((row) => (row.headRefName && row.number !== undefined
+    ? [{ number: row.number, branch: row.headRefName, draft: row.isDraft === true, ...(row.headRefOid ? { headSha: row.headRefOid } : {}) }] : []));
+}
+
 /** Why no review of this pull request can come, for `pan pr wait --until review`; null when one can, or when unknown. */
 export async function noReviewComing(repo: string, number: number, deps: FollowUpDeps = {}): Promise<string | null> {
   try {
-    const pr = (await (deps.openPrs ?? defaultOpenPrs)(repo)).find((row) => row.number === number);
+    const openPrs = deps.openPrs ?? cachedOpenPrs;
+    const pr = (await openPrs(repo)).find((row) => row.number === number);
     if (!pr) return null;
-    const judged = await judgeOutsidePr({ repo, number, branch: pr.branch }, deps);
+    const judged = await judgeOutsidePr({ repo, number, branch: pr.branch }, { ...deps, openPrs });
     return judged.kind === 'refused' ? `${judged.reason}. ${judged.fix}` : null;
   } catch {
     return null;
