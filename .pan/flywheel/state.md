@@ -1343,10 +1343,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Merge queue: a pull request that waits for CI blocks ready ones, and after a restart the queue stands still until the next `pan merge` (PAN-7238).
 
 ## 2026-12-24, 02:42 local (night shift, continued)
-- **Crash at 01:59:18 (35 s down):** a client that drops its connection while it is being upgraded raised an error nobody listened to, and the process ended. PAN-7249, #7252. Its trigger was a headless browser an agent closed while it was connected to port 3011. Until the fix is live: **no test browser against port 3011**.
+- **Crash at 01:59:18 (35 s down):** PAN-7249, fixed by #7252. Until the fix is live: **no test browser against port 3011**. Details follow after the release.
 - The review of #7252 found that its safety net could loop on a broken output pipe and write 1 GB of log a minute. Learned: a net for unknown errors must never log through the thing that may be broken.
-- An unauthenticated client can use the crash. Keep the exact recipe out of issues, pull requests and the changelog until a release carries the fix.
 - After a restart `resource-allocated` answers an empty list for minutes (PAN-7251). Pages showed "nothing is running". #7250 repairs the Backlog page only.
 - Measured at 20 minutes of uptime: idle main thread 21 % of a core (was 49 %), longest stall 0.43 s (was 2.3 to 3.2 s), 60 % of the stall time is starting programs. PAN-7253 measures why a start is expensive before anything is built.
 - I wrote an assumption (fork copies page tables) and a division of two measurements (47 ms) into PAN-7253 as facts, and corrected both. Learned: mark derived numbers as derived in the issue itself.
 - Live since 02:29: build 504796ac4 (#7219, #7230, #7235, #7236). Merged and waiting for the next deploy: #7233, #7240, #7250, #7245.
+- 03:16: #7257 (PAN-7212, quieter restart notices) merged although I had promised the operator to wait for a yes. Overdeck's auto-merge scheduler merges every approved, green pull request by itself. Learned: a pull request that waits for the operator must be a **draft** from the start; not running `pan merge` is no hold.
+- 02:52: the automatic close-out closed PAN-7176 after a "Part of" pull request and archived its working conversation (PAN-7259). Learned: when a conversation is missing from the pane list, look at once; reopen, unarchive, resume.
+- 03:14: build 74dc8bcca is live (#7233, #7240, #7250, #7245, #7239, #7242).

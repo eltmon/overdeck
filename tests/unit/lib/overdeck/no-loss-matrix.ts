@@ -111,6 +111,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/agents',                                          kind: 'http', disposition: 'READ',       door: 'AgentsResolver.list(filter)' },
   { surface: 'GET /api/agents/:id/output',                               kind: 'http', disposition: 'RELOCATE',   door: 'Transcripts' },
   { surface: 'GET /api/agents/:id/conversation',                         kind: 'http', disposition: 'RELOCATE',   door: 'Transcripts' },
+  { surface: 'GET /api/agents/:id/conversation/outline',                kind: 'http', disposition: 'READ',       door: 'transcript-index.transcriptOutlineJob (PAN-7204)' },
   { surface: 'GET /api/agents/:id/conversation/tool-body/:toolUseId',   kind: 'http', disposition: 'READ',       door: 'TranscriptsResolver.parse' },
   { surface: 'GET /api/agents/:id/subagents',                            kind: 'http', disposition: 'RELOCATE',   door: 'Transcripts (agent subagents, PAN-3920)' },
   { surface: 'GET /api/agent-directory',                                  kind: 'http', disposition: 'AGGREGATE',  door: 'Agents Directory read model: agent states + backend panes + conversations + transcripts, derived on read (PAN-3920)' },
@@ -1299,6 +1300,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'pan.subscribeProjectSessionTree', kind: 'rpc', disposition: 'READ',       door: 'ConversationsResolver.sessionTree' },
   { surface: 'pan.subscribeFlywheelStatus',    kind: 'rpc', disposition: 'READ',        door: 'SettingsResolver.getFlywheelRuntime (live)' },
   { surface: 'pan.subscribeUiCommands',        kind: 'rpc', disposition: 'OUT_OF_SCOPE', door: 'UI command channel (PAN-5349): transient open-path commands, never stored' },
+  { surface: 'pan.subscribeTokenRate',         kind: 'rpc', disposition: 'READ',        door: 'token-rate service (PAN-7208): cost_events by minute, held in memory only' },
 
   // Snapshot / replay — ObservabilityRpcGroup
   { surface: 'pan.getSnapshot',                kind: 'rpc', disposition: 'READ',        door: 'Observability.getSnapshot' },

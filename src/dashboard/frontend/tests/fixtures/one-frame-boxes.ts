@@ -1,8 +1,7 @@
 /**
  * PAN-7031: the boxes of several elements, read in one animation frame. Separate `boundingBox()`
- * calls are separate frames, so a banner that mounts between two of them moves the second one. With
- * `/ws/rpc` closed, the app shell mounts the 35 px "Live updates are delayed" banner 3 s after load
- * (`DegradedModeBanner.tsx`). To compare a position across time, subtract a container's `y`.
+ * calls are separate frames, so a notice above the top bar that mounts between two of them moves the
+ * second one. To compare a position across time, subtract a container's `y`.
  */
 import type { Locator, Page } from '@playwright/test';
 export interface Box { x: number; y: number; width: number; height: number }

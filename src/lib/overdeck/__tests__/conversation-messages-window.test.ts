@@ -32,6 +32,7 @@ vi.mock('../../../dashboard/server/services/conversation-service.js', async (imp
 
 const { createConversation, getConversationByName } = await import('../conversations.js');
 const { closeOverdeckDatabase } = await import('../infra.js');
+const { recordMessageOrigin } = await import('../message-origins.js');
 const { getCachedMessages, getConversationMessagesRead } = await import('../conversation-reads.js');
 const { subagentTranscriptPath } = await import('../../../dashboard/server/services/conversation/subagents.js');
 
@@ -168,6 +169,23 @@ describe('getConversationMessagesRead windowing (PAN-4558)', () => {
     expect(all).toHaveLength(400);
     expect(new Set(all).size).toBe(400);
     expect(all).toContain('m0');
+  });
+
+  it('names the sender on the window and on an older page, but not on a subagent (PAN-7204)', async () => {
+    const { name, sessionFile } = fixture(400);
+    const deps = depsFor(sessionFile);
+    for (const i of [398, 200]) {
+      recordMessageOrigin({ session: `conv-${name}`, text: `message ${i}`, origin: 'agent', sender: 'agent-pan-9', now: Date.parse(at(i)) });
+    }
+    const body = (await getConversationMessagesRead(name, deps)).body as WindowBody;
+    expect(body.messages.find((m) => m.id === 'm398')).toMatchObject({ kind: 'agent', senderName: 'agent-pan-9' });
+    expect(body.messages.find((m) => m.id === 'm396')).toMatchObject({ kind: 'typed' });
+
+    const before = decodeTimelineCursor(JSON.stringify([at(201), 201, 1, 't201']))!;
+    const page = (await getConversationMessagesRead(name, deps, undefined, { mode: 'page', before, limit: 10 })).body as WindowBody;
+    expect(page.messages.find((m) => m.id === 'm200')).toMatchObject({ kind: 'agent', senderName: 'agent-pan-9' });
+    // The shared parse keeps its rows as they were.
+    expect((await getCachedMessages(sessionFile, false)).messages.some((m) => m.kind !== undefined)).toBe(false);
   });
 
   it('pages a subagent transcript when agentId is given', async () => {

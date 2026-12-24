@@ -43,6 +43,10 @@ import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
+import { useTimelineJump } from './useTimelineJump';
+import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
+import { MessageBars } from '../messageBars/MessageBars';
+import { useBarJump } from '../messageBars/useBarJump';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -101,6 +105,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   targetMessageNonce,
   onTargetMessageHandled,
   bookmarksEnabled = false,
+  messageBarsEnabled = false,
   citationsEnabled = false,
   editFromHereEnabled = false,
   forkFromHereEnabled = false,
@@ -139,7 +144,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const passageRevealCancelRef = useRef<(() => void) | null>(null);
   const bookmarksCtx = useConversationBookmarks();
   const jumpRequest = bookmarksEnabled ? bookmarksCtx?.jumpRequest ?? null : null;
-  const handledJumpNonceRef = useRef<number | null>(null);
   const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
   const flashRowId = flash?.rowId ?? null;
 
@@ -262,6 +266,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     overscan: 8,
   });
 
+  // PAN-7204: what is on screen, for the message bars. It sets no state here, so scrolling renders no row.
+  const [visibleRange] = useState(createVisibleRange);
+  useEffect(() => {
+    visibleRange.measureWith(() => measureVisibleRange(scrollContainerRef.current, rows, firstUnvirtIdx, rowVirtualizer.range));
+  }, [visibleRange, rows, firstUnvirtIdx, rowVirtualizer]);
+  useEffect(() => () => visibleRange.stop(), [visibleRange]);
+
   // Re-read mounted rows in this layout pass when the row width or the tool-call
   // toggle changes. Do not call measure() here: it drops every cached size, and
   // resizeItem() writes only a changed size, so unchanged rows would fall back to
@@ -294,11 +305,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       if (isPinnedToBottomRef.current && scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
+      visibleRange.refresh();
     });
     ro.observe(inner);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, []);
+  }, [visibleRange]);
 
   // PAN-4558: keep the visible content still when older rows are prepended.
   // The anchor records the first row and the scroll geometry after every
@@ -376,6 +388,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    visibleRange.refresh();
     if (prependAnchorRef.current) {
       prependAnchorRef.current.scrollTop = el.scrollTop;
       prependAnchorRef.current.scrollHeight = el.scrollHeight;
@@ -396,7 +409,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       isPinnedToBottomRef.current = false;
       setShowScrollToBottom(true);
     }
-  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder]);
+  }, [history?.hasOlder, history?.loadingOlder, onLoadOlder, visibleRange]);
 
   const searchMatches = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -506,35 +519,18 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useEffect(() => () => passageRevealCancelRef.current?.(), []);
 
-  const loadingJumpNonceRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!jumpRequest) return;
-    const { nonce, messageId } = jumpRequest;
-    if (handledJumpNonceRef.current === nonce) return;
-    const index = rows.findIndex((row) => row.kind === 'message' && row.message.id === messageId);
-    if (index >= 0) {
-      handledJumpNonceRef.current = nonce;
-      const row = rows[index]!;
-      scrollToRow(index, row.id);
-      setFlash({ rowId: row.id, durationMs: BOOKMARK_FLASH_MS });
-      bookmarksCtx?.resolveJump(nonce, true);
-      return;
-    }
-    // PAN-4558: a bookmark outside the loaded window pages older history in;
-    // this effect re-runs on the new rows and scrolls once the row is loaded.
-    if (history?.hasOlder && onLoadOlderUntil) {
-      if (loadingJumpNonceRef.current === nonce) return;
-      loadingJumpNonceRef.current = nonce;
-      void onLoadOlderUntil(messageId).then((found) => {
-        if (found || handledJumpNonceRef.current === nonce) return;
-        handledJumpNonceRef.current = nonce;
-        bookmarksCtx?.resolveJump(nonce, false);
-      });
-      return;
-    }
-    handledJumpNonceRef.current = nonce;
-    bookmarksCtx?.resolveJump(nonce, false);
-  }, [jumpRequest, rows, scrollToRow, bookmarksCtx, history?.hasOlder, onLoadOlderUntil]);
+  const landOnRow = (index: number, rowId: string) => {
+    scrollToRow(index, rowId);
+    setFlash({ rowId, durationMs: BOOKMARK_FLASH_MS });
+  };
+  const jumpThrough = { rows, hasOlder: history?.hasOlder === true, loadOlderUntil: onLoadOlderUntil, land: landOnRow };
+  const barJump = useBarJump();
+  useTimelineJump({ ...jumpThrough, request: barJump.request, settle: barJump.settle });
+  useTimelineJump({
+    ...jumpThrough,
+    request: jumpRequest,
+    settle: (nonce, state) => { if (state !== 'loading') bookmarksCtx?.resolveJump(nonce, state === 'found'); },
+  });
 
   useEffect(() => {
     if (!flash) return;
@@ -739,6 +735,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         })}
       </div>
     </div>
+
+    {messageBarsEnabled && conversationName && (
+      <MessageBars
+        conversationName={conversationName}
+        agentId={agentId}
+        scrollRef={scrollContainerRef}
+        visibleRange={visibleRange}
+        messages={messages}
+        compactBoundaries={compactBoundaries}
+        history={history}
+        jump={barJump}
+      />
+    )}
 
     {citationsEnabled && conversationName && (
       <CiteSelectionLayer conversationName={conversationName} rootRef={scrollContainerRef} />

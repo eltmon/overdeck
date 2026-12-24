@@ -38,7 +38,7 @@ async function installFixtures(page: Page) {
     { key: 'beta', name: 'Beta', path: '/fixture/beta' },
   ] }));
   await page.route('**/api/activity/feed', (route) => route.fulfill({ json: { rows: [] } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/pipeline/membership?project=*', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/session-trees?projects=*', (route) => route.fulfill({ json: { trees: [] } }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));

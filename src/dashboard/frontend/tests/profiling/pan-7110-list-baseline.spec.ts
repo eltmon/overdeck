@@ -135,7 +135,7 @@ async function routeReads(page: Page, rows: ConversationPayload[]) {
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [THREAD_PROJECT] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: rows }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));

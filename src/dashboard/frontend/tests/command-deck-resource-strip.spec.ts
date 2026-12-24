@@ -162,7 +162,7 @@ async function selectSidebarProject(page: Page, projectName: string) {
 
 test.describe('Command Deck resource strip', () => {
   test('renders concrete resource icons and hover details for resource-allocated issues', async ({ page }) => {
-    await page.route('**/api/issues/resource-allocated', async (route) => {
+    await page.route('**/api/issues/resource-allocated*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

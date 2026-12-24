@@ -56,6 +56,8 @@ import { resetTurnEvidenceCacheForTests } from '../../../../src/lib/overdeck/con
 import { turnIdAt } from '../../../../src/lib/overdeck/conversation-turn-index.js';
 import { createConversation, listConversations } from '../../../../src/lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../../src/lib/overdeck/infra.js';
+import { withMessageKinds, withOutlineSenders } from '../../../../src/lib/overdeck/message-kinds.js';
+import { transcriptOutlineJob } from '../../../../src/dashboard/server/services/conversation/transcript-index.js';
 
 const SHORT = 2_000;
 const LONG = 20_000;
@@ -224,6 +226,21 @@ async function readerVisits(messages: number): Promise<{ appended: number; uncha
   return { appended, unchanged, firstWindow, rows };
 }
 
+/** Reads by the outline and by the sender lookup after one more message (PAN-7204). */
+async function senderVisits(messages: number): Promise<{ outline: number; rows: number; live: number }> {
+  const file = join(root, `outline-${messages}.jsonl`);
+  writeFileSync(file, Array.from({ length: messages }, (_, i) => record(i)).join(''));
+  const first = await transcriptOutlineJob({ path: file });
+  expect(first.rows).toHaveLength(messages / 2);
+  appendFileSync(file, record(messages));
+  const next = await transcriptOutlineJob({ path: file, after: first.rows[first.rows.length - 1]!.position });
+  const outline = await visitsOf(() => withOutlineSenders('conv-outline', next.rows.map(counted)));
+  const live = await visitsOf(() => withMessageKinds('conv-outline', [
+    counted({ id: `new${messages}`, role: 'user' as const, text: 'one more', createdAt: iso(START_MS), sequence: 1 }),
+  ]));
+  return { outline, rows: next.rows.length, live };
+}
+
 /**
  * What one action may read today, in field reads for each row of the conversation. These actions still go
  * through every row after an append. Lower a number when its action improves; raising one makes long
@@ -253,5 +270,13 @@ describe('one action on a long conversation (PAN-7161)', () => {
       expect([read.unchanged, read.appended]).toEqual([0, 0]);
       expect(read.firstWindow / read.rows).toBeLessThanOrEqual(FIRST_WINDOW);
     }
+  }, 60_000);
+
+  it('reads the outline and the sender of one new message only, at any length (PAN-7204)', async () => {
+    const short = await senderVisits(SHORT);
+    const long = await senderVisits(LONG);
+    expect(short.rows).toBe(1);
+    expect(short.outline).toBeGreaterThan(0);
+    expect(long).toEqual(short);
   }, 60_000);
 });
