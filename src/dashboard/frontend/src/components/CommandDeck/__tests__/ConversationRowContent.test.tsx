@@ -39,7 +39,7 @@ function rowOf(c: Conversation, extra: Partial<ThreadRow<Conversation>> = {}): T
   return {
     key: `conv-${c.id}`, kind: 'member', conv: c, level: 1, indent: 0, expanded: null, inThread: false, latest: false,
     lineUp: false, lineDown: false, spine: false, barEnd: false, familyStart: true, familyEnd: true, lead: 'none',
-    parentId: null, parentName: null, parentTitle: null, summary: '', archivedCount: 0, ...extra,
+    parentId: null, parentName: null, parentTitle: null, summary: '', archivedCount: 0, unreadInside: false, ...extra,
   };
 }
 

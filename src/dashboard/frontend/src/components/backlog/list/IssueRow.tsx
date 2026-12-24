@@ -24,6 +24,8 @@ export interface IssueRowProps {
   dataAttrs?: Record<string, string>;
   /** The row's hover tooltip (lane rows: the subline and the spend). */
   tooltip?: string;
+  /** The page's side panel shows this issue. */
+  selected?: boolean;
   onOpen: (issueId: string) => void;
   onAction?: (action: RowAction) => void;
   onContextMenuOpen: (issueId: string) => void;
@@ -52,7 +54,7 @@ export function highlightMatch(text: string, filter: string): ReactNode {
 }
 
 export function IssueRow({
-  issueId, title, rank, size, age, ageTitle, status, filter, testId, dataAttrs, tooltip, onOpen, onAction, onContextMenuOpen,
+  issueId, title, rank, size, age, ageTitle, status, filter, testId, dataAttrs, tooltip, selected, onOpen, onAction, onContextMenuOpen,
 }: IssueRowProps) {
   const sentence = `${status.headline}${status.rest}`;
   const action = onAction ? status.action : undefined;
@@ -84,6 +86,7 @@ export function IssueRow({
       tabIndex={0}
       aria-label={`${issueId} ${title}: ${sentence}`}
       title={tooltip}
+      aria-current={selected ? 'true' : undefined}
       data-testid={testId}
       className={`${styles.cols} ${styles.row}`}
       {...dataAttrs}

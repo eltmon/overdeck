@@ -44,11 +44,15 @@ export interface DeckProjects {
   sessionTreesLoaded: boolean;
 }
 
-export function useDeckProjects(): DeckProjects {
+/**
+ * `poll: false` reads the shared entries without a refresh interval of its own:
+ * the sidebar's observer already refreshes them on every page (PAN-6396).
+ */
+export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckProjects {
   const { data: projects = [], isLoading, isFetched } = useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
-    refetchInterval: 30000,
+    refetchInterval: poll ? 30_000 : false,
   });
 
   // ── Session Tree (PAN-821) ───────────────────────────────────────────────────
@@ -60,7 +64,7 @@ export function useDeckProjects(): DeckProjects {
     queryKey: sessionTreesQueryKey(projectNamesKey),
     queryFn: () => fetchAllSessionTrees(projects.map(p => p.name)),
     enabled: projects.length > 0,
-    refetchInterval: 30_000,
+    refetchInterval: poll ? 30_000 : false,
     placeholderData: keepPreviousData,
   });
   const sessionTrees = sessionTreeData ?? EMPTY_TREES;

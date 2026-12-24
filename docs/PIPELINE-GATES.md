@@ -3341,6 +3341,16 @@ Auto-resume is intentionally suppressible:
   Ticket and owner files are published atomically (written to a temp file,
   then hard-linked into place), and a waiter whose ticket disappears
   recreates it in place with its original queue position (PAN-4610).
+  **What waiting costs (PAN-7218).** One waiter, the judge, lists the queue and
+  measures memory once a second, reading only the running gates' process trees.
+  It writes `queue-board.json` with a word for every waiter: a wait reason, or
+  `act` (`quality-gate-queue-board.ts`). The others read only that file, once a
+  second. The board never admits anyone: a waiter told to act runs the complete
+  poll with its own readings and all the rules above. A judge that leaves names
+  the next waiter; when its process is dead, or its board is older than 5 s,
+  another waiter takes over. A waiter in another PID namespace polls for itself
+  while records from its namespace exist that the judge cannot check. Older
+  checkouts ignore the board and are judged from their tickets as before.
 - **Runaway processes (PAN-4311):** the runaway patrol
   (`cloister/runaway-process-patrol.ts`, classifier `runaway-classify.ts`)
   runs every 30 s in the dashboard main process and is observe-only: it
@@ -4770,8 +4780,8 @@ running is skipped and logged, never stacked.
       sequencer has no issue and its next pass is the retry. Until a pass
       runs or submits, `GET /api/backlog/sequencer-status` returns the
       recorded reason as `failure: { reason, at }`
-      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
-      failed to start: <reason>". A work agent's
+      (`getSequencerStartFailure`), and the Backlog page shows "The last
+      pass did not start: <reason>". A work agent's
       live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
       resubmits the kickoff instead. `spawnRun` now holds the start claim
       for the whole role-run launch, as `spawnAgent` does, and writes a

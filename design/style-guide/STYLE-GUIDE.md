@@ -973,6 +973,12 @@ Broadsheet, through `--thread-title-weight` and `--thread-strong-weight`; Ledger
 cap through the `var()` fallback. Older members of a thread use `--body-foreground` for the title.
 No other weight goes above 600.
 
+**Unread mark.** A 6 × 6 px square dot (2 px radius, `var(--foreground)`, no signal colour) before the
+title, after the project mark (PAN-7135, `UnreadMark`). The title takes `--thread-strong-weight`: 600
+under Broadsheet, 500 under Ledger, where the dot alone carries the mark. A folded group, section or
+phone project shows the dot without the strong title. The hidden text (*Unread*, or *Unread
+conversation inside*) is required. Lanes and archived rows never show it.
+
 **Colour.** One coloured signal per row: the status mark. Notes are muted, except a permission
 wait (`--state-needs-you-foreground`) and a lost transcript (`--state-stuck-foreground`). A failed
 handoff is one muted sentence with its reason in the tooltip.
