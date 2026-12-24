@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T02:16:21.309Z",
+  "updated": "2026-12-24T02:16:22.414Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,11 @@
     "browser-spec.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T02:16:21.308Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T02:16:22.414Z"
     }
   }
 }
