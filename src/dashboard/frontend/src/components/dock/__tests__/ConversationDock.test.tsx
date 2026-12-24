@@ -4,6 +4,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 
 const usePendingInputSubjectsMock = vi.fn(() => [] as unknown[]);
 const usePendingAgentRequestDecisionsMock = vi.fn(() => ({ decisions: [] as unknown[], isFetched: true }));
@@ -16,6 +18,15 @@ vi.mock('../../../lib/useDecisions', async (importOriginal) => ({
 import { useLiveDockItems } from '../ConversationDock';
 import { useConvoDock } from '../../../lib/convoDock';
 import { useDashboardStore } from '../../../lib/store';
+
+/** The dock reads questions from the cache only, so nothing is fetched here. */
+function renderDockItems(questions: unknown[] = []) {
+  const client = new QueryClient();
+  client.setQueryData(['agent-questions'], { questions, endedIds: [] });
+  return renderHook(() => useLiveDockItems(), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
 
 function reset() {
   useConvoDock.setState({ items: [], expanded: false });
@@ -40,13 +51,19 @@ describe('useLiveDockItems needsYouIds (PAN-5541)', () => {
       isFetched: true,
     });
 
-    const { result } = renderHook(() => useLiveDockItems());
+    const { result } = renderDockItems();
     expect(result.current.needsYouIds.has('pan-7')).toBe(true);
   });
 
   it('is unchanged when no agent request is pending (AC2)', () => {
     reset();
-    const { result } = renderHook(() => useLiveDockItems());
+    const { result } = renderDockItems();
     expect(result.current.needsYouIds).toEqual(new Set());
+  });
+
+  it('contains the issue a question names (PAN-7201)', () => {
+    reset();
+    const { result } = renderDockItems([{ id: 'q-1', issueId: null, title: 'Close PAN-9?' }]);
+    expect(result.current.needsYouIds).toEqual(new Set(['pan-9']));
   });
 });

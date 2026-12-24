@@ -101,6 +101,17 @@ describe('the taxonomy holds no derivable pipeline state (PAN-3917)', () => {
   });
 });
 
+describe('classifyParked — operator-push wait (PAN-7128)', () => {
+  it('returns an operator-gate row with gate operator-push and no idle-running row (ac3)', () => {
+    const rows = classifyParked(signals({
+      issueClosed: false,
+      liveAgents: liveIdle(),
+      operatorPushWait: { status: 'push', at: new Date(NOW - HOUR).toISOString(), repos: [] },
+    }));
+    expect(rows.map((row) => [row.orbit, row.details?.gate])).toEqual([['operator-gate', 'operator-push']]);
+  });
+});
+
 describe('classifyParked — one orbit at a time', () => {
   it('operator-gate: manual pause parks; scheduler yield does NOT', () => {
     const paused = classifyParked(signals({

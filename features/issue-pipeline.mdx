@@ -51,6 +51,8 @@ When every item is done, the agent runs `pan done`, which refuses to proceed on 
 
 Once preflight passes, `pan done` rebases the branch onto the target branch and pushes, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review. A new pull request is titled `<issue id>: <issue title>` (for example `PAN-1: Fix the board`), falling back to the bare issue id when the plan carries no title.
 
+In a project with `push_policy: operator` the agent commits locally and never pushes; `pan task done` closes each item on its local commit. `pan done` runs the same preflight and then stops at "ready, waiting for your push": you push the branch (often as one squashed commit) and open the pull request, and Overdeck starts verification and review on what you pushed. See [When you do the pushing](/configuration/projects#when-you-do-the-pushing). An item whose kind is `research` or `decision` makes no commit; the agent closes it with `pan task done --evidence <path>` or `--result "<text>"`.
+
 ## Verification
 
 Once `pan done` pushes, the dashboard runs the project's quality gates against the PR head before review starts. Gates come from `quality_gates` in `projects.yaml` (see [Projects](/configuration/projects)), or default to typecheck, lint and test.
@@ -248,6 +250,8 @@ Needs you is the one list of things a person must act on, shown as the top bar's
 An agent asks you a blocking decision with `pan ask`: `--option <label>` offers 2 to 4 choices, `--context <text>` carries what it already tried or knows, and `--withdraw` closes a request that is no longer needed. The question appears in the dashboard as a Decision dialog; whatever you pick or type arrives back in the agent's own session as a message, and the agent resumes from there.
 
 An agent that can carry on without the answer asks with `pan ask --title` instead, and the Flywheel asks all its questions this way. The question is a card in every Needs you list, on the Flywheel page, in the dock, on the page of the issue it names and on the phone. Click it to see the choices, the recommended one first, and click a choice to send it. The card says **Sent** until the agent has read the answer. If sending fails, the card stays and says why. When more than one question is open and each has a recommendation, **Accept all recommendations** lists the answers and then sends them together. Questions about deleting, publishing or money are never part of that and need a second click. A question whose conversation has ended says so and can be dismissed.
+
+An operator-push issue whose work is done shows as **Waiting for your push**, with each repository's branch, its commits and a button that copies the push command. The row leaves once Overdeck sees the push and the pull request.
 
 Two related commands cover other kinds of pending input: `pan answer` shows a pending pane choice, or answers its numbered option; `pan parked` lists every issue parked in a stall orbit, oldest first, with why and how to release it.
 

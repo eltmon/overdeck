@@ -17,7 +17,8 @@
  * `pan task next` hides it (PAN-6944, `release-task-evidence.ts`).
  */
 
-import { join } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 import { Command } from 'commander';
 
@@ -26,7 +27,8 @@ import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.
 import { computeWorkspaceRepoRoots, resolveDefaultBranchForRepo, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
 import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
-import { repoForTaskId, type XBriefDocument } from '../../lib/xbrief/types.js';
+import { isCommitlessTask, repoForTaskId, type XBriefDocument, type XBriefPlan } from '../../lib/xbrief/types.js';
+import { ApprovedPlanUnavailableError, readApprovedPlan } from '../../lib/xbrief/approved-plan.js';
 import { getDispatchableItems } from '../../lib/xbrief/dag.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { workflowStageOfItem } from '../../lib/xbrief/factory-recipes.js';
@@ -35,6 +37,7 @@ import {
   markItemsDone,
   readContinueState,
   setItemStatus,
+  type ContinueItemEvidence,
   type ContinueItemState,
 } from '../../lib/xbrief/continue-state.js';
 import {
@@ -45,6 +48,9 @@ import {
 } from '../../lib/xbrief/claim-check.js';
 import { taskStateLockPath, withTaskStateLock } from '../../lib/xbrief/task-state-lock.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
+import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
+import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
@@ -96,6 +102,21 @@ function resolveTaskContext(issue: string): TaskContext & { doc: NonNullable<Tas
   return { issueId, workspacePath, planHome: resolvePlanHome(workspacePath), doc };
 }
 
+/**
+ * PAN-7128: an operator-push issue moves its plan and status into the local plan store before any
+ * task verb reads or writes state; an ordinary issue with no store returns at once.
+ */
+async function prepareTaskState(ctx: Pick<TaskContext, 'issueId' | 'workspacePath'>): Promise<void> {
+  await prepareLocalPlan({ issueId: ctx.issueId, workspacePath: ctx.workspacePath });
+}
+
+/** PAN-7128: each evidence root's issue branch, for an operator-push close that accepts a local commit. */
+function localBranchByRoot(issueId: string, workspacePath: string, roots: readonly string[]): Map<string, string> {
+  const sourceByDir = new Map(computeWorkspaceRepoRoots(resolveProjectReposForIssue(issueId), issueId, workspacePath)
+    .map((root) => [root.dir, root.sourceBranch]));
+  return new Map(roots.map((dir) => [dir, sourceByDir.get(dir) ?? `feature/${issueId.toLowerCase()}`]));
+}
+
 function print(value: unknown, json: boolean | undefined): void {
   if (json) console.log(JSON.stringify(value, null, 2));
   else if (Array.isArray(value)) {
@@ -114,6 +135,8 @@ function print(value: unknown, json: boolean | undefined): void {
  * uncommitted one is invisible to everyone but this checkout.
  */
 async function commitContinue(planHome: string, issueId: string): Promise<void> {
+  // PAN-7128: an operator-push issue keeps its status in the local plan store, outside every repository.
+  if (hasLocalPlan(issueId)) return;
   const result = await commitPlanArtifacts({
     cwd: planHome,
     paths: [join('.pan', 'continues')],
@@ -138,7 +161,7 @@ export async function runTaskRead(
     const item = doc.plan.items.find(({ id }) => id === itemId);
     if (!item) throw new Error(`Task ${itemId} does not exist in the immutable xBRIEF for ${issueId}. Return the issue to planning to change scope.`);
     const state = readContinueState(planHome, issueId)?.items?.[item.id];
-    print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt }, options.json);
+    print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt, ...(state?.evidence ? { evidence: state.evidence } : {}) }, options.json);
     return;
   }
   const releases = await resolveTaskReleaseEvidence(issueId, doc, { workspacePath });
@@ -168,6 +191,7 @@ export async function runTaskClaim(
   deps: TaskClaimDeps = {},
 ): Promise<{ itemId: string; state: ContinueItemState; checkout: string }> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const members = memberRoots(issueId, workspacePath);
   const checkout = members ? assignedRoot(issueId, doc, members, itemId) : workspacePath;
   const claimant = resolveClaimantId();
@@ -264,7 +288,8 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
       return `${itemId} is not done yet: ${reason}.\nNothing was written.`;
     }
     return `${itemId} is not done yet: ${reason}.\n`
-      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`;
+      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`
+      + (error.failures[0]?.kind === 'missing-trailer' ? ` ${NO_COMMIT_HINT}` : '');
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
   const others = error.failures.filter((failure) => failure.kind !== 'missing-trailer');
@@ -278,11 +303,84 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
     ...others.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
     ...(onlyNoBase ? [] : ['Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.']),
+    ...(missing.length > 0 ? [NO_COMMIT_HINT] : []),
   ].join('\n');
 }
 
-export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskOptions): Promise<void> {
+/** PAN-7128: the last sentence of a refusal for an id with no commit. */
+const NO_COMMIT_HINT = 'If this item makes no commit, its kind must be research or decision in the plan. If the operator does the pushing, they set push_policy: operator for this project.';
+
+export interface TaskDoneOptions extends TaskOptions {
+  /** PAN-7128: a document that closes the research or decision ids. */
+  evidence?: string;
+  /** PAN-7128: the written result that closes the research or decision ids. */
+  result?: string;
+}
+
+/** PAN-7128: the kind of a task id, a sub-item taking its parent's kind; 'backend' when unset. */
+function kindOfTask(plan: Pick<XBriefPlan, 'items'>, taskId: string): string {
+  const item = plan.items.find((candidate) => candidate.id === taskId)
+    ?? plan.items.find((candidate) => candidate.id === taskId.slice(0, Math.max(taskId.indexOf('.'), 0)));
+  return item?.metadata?.kind ?? 'backend';
+}
+
+/** PAN-7128: the evidence a --evidence or --result flag gives, validated; null when neither flag was passed. */
+async function flagEvidence(options: TaskDoneOptions, workspacePath: string): Promise<ContinueItemEvidence | null> {
+  if (options.evidence !== undefined && options.result !== undefined) {
+    throw new Error('Pass --evidence or --result, not both. Nothing was written.');
+  }
+  if (options.result !== undefined) {
+    const text = options.result.trim();
+    if (text.length < 1 || text.length > 4000) throw new Error(`--result must be 1 to 4000 characters after trimming (got ${text.length}). Nothing was written.`);
+    return { kind: 'result', text };
+  }
+  if (options.evidence === undefined) return null;
+  for (const path of [resolve(process.cwd(), options.evidence), resolve(workspacePath, options.evidence)]) {
+    const info = await stat(path).catch(() => null);
+    if (!info) continue;
+    if (!info.isFile() || info.size === 0) {
+      throw new Error(`--evidence ${options.evidence} must be a regular file larger than 0 bytes; ${path} is ${info.isFile() ? 'empty' : 'not a regular file'}. Nothing was written.`);
+    }
+    return { kind: 'file', path };
+  }
+  throw new Error(`--evidence ${options.evidence} does not exist in the current directory or in ${workspacePath}. Nothing was written.`);
+}
+
+/**
+ * PAN-7128: the ids that close without a commit, with their evidence. The kind comes from the
+ * approved plan (D-8), read only when a flag was passed or the workspace plan marks an id
+ * commitless, so an ordinary close starts no new git process.
+ */
+async function commitlessEvidence(
+  ctx: { issueId: string; planHome: string; workspacePath: string; doc: XBriefDocument },
+  ids: readonly string[],
+  options: TaskDoneOptions,
+  targetBranch: string,
+): Promise<Map<string, ContinueItemEvidence>> {
+  const flag = await flagEvidence(options, ctx.workspacePath);
+  if (!flag && !ids.some((id) => isCommitlessTask(ctx.doc.plan, id))) return new Map();
+  let approved: XBriefDocument;
+  try {
+    approved = await readApprovedPlan({ issueId: ctx.issueId, planHome: ctx.planHome, targetBranch });
+  } catch (error) {
+    if (error instanceof ApprovedPlanUnavailableError) throw new Error(`${error.message} Nothing was written.`);
+    throw error;
+  }
+  const commitless = ids.filter((id) => isCommitlessTask(approved.plan, id));
+  if (!flag && commitless.length > 0) {
+    const [id] = commitless;
+    throw new Error(`${id} is a ${kindOfTask(approved.plan, id!)} item and makes no commit. Close it with --evidence <path to the document> or --result "<what was decided>". Nothing was written.`);
+  }
+  if (flag && commitless.length === 0) {
+    const [id] = ids;
+    throw new Error(`${id} is a ${kindOfTask(approved.plan, id!)} item in the approved plan, so it needs a commit. --evidence and --result apply only to research and decision items; the kind is set in planning. Nothing was written.`);
+  }
+  return new Map(commitless.map((id) => [id, flag!]));
+}
+
+export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskDoneOptions): Promise<void> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const ids = [...new Set(itemIds)];
   const releaseItems = ids.flatMap((id) => releaseItemForTaskId(doc.plan, id)?.id ?? []);
   const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItems, workspacePath });
@@ -291,11 +389,16 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     if (wait) throw wait;
   }
   const evidence = issueRepoRoots(issueId, workspacePath, planHome, doc, ids);
+  const commitless = await commitlessEvidence({ issueId, planHome, workspacePath, doc }, ids, options,
+    evidence.targetBranchByRoot.get(planHome) ?? 'main');
+  const operatorPush = issuePushPolicy(issueId) === 'operator';
   const markOptions = {
     requirePushed: true,
     repoRoots: evidence.roots,
     targetBranchByRoot: evidence.targetBranchByRoot,
     ...(evidence.rootById ? { rootById: evidence.rootById } : {}),
+    ...(operatorPush ? { localBranchByRoot: localBranchByRoot(issueId, workspacePath, evidence.roots) } : {}),
+    ...(commitless.size > 0 ? { commitless } : {}),
   };
   const lockPath = await taskStateLockPath(planHome);
   let states: Record<string, ContinueItemState>;
@@ -310,8 +413,13 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     throw error;
   }
   const results = ids.map((itemId) => ({ itemId, ...states[itemId] }));
-  if (results.length === 1) print(results[0], options.json);
-  else if (options.json) console.log(JSON.stringify(results, null, 2));
+  if (options.json) console.log(JSON.stringify(results.length === 1 ? results[0] : results, null, 2));
+  else if (operatorPush || commitless.size > 0) {
+    for (const result of results) {
+      const note = result.evidence?.kind === 'commit' ? '\tdone, not pushed' : result.evidence ? `\tclosed with ${result.evidence.kind}` : '';
+      console.log(`${result.itemId}\t${result.status}${note}`);
+    }
+  } else if (results.length === 1) print(results[0], false);
   else for (const result of results) console.log(`${result.itemId}\t${result.status}`);
 }
 
@@ -321,7 +429,8 @@ export async function runTaskStatus(
   itemId: string,
   options: TaskOptions,
 ): Promise<void> {
-  const { issueId, planHome, doc } = resolveTaskContext(issue);
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const stage = status === 'cancelled' ? workflowStageOfItem(doc, itemId) : null; // PAN-6516: a workflow stage cannot be skipped
   if (stage) throw new Error(`${itemId} is the workflow's "${stage}" stage and cannot be cancelled. Complete it, or return the issue to planning to change the workflow.`);
   const lockPath = await taskStateLockPath(planHome);
@@ -345,6 +454,7 @@ export interface TaskBlockOptions extends TaskOptions {
 export async function runTaskBlock(issue: string, itemId: string, options: TaskBlockOptions): Promise<void> {
   if (!options.on) return runTaskStatus('blocked', issue, itemId, options);
   const { issueId, planHome, workspacePath } = resolveTaskContext(issue);
+  await prepareTaskState({ issueId, workspacePath });
   const refs = parseBlockerRefs(options.on, {
     blockedIssueId: issueId,
     isKnownIssue: (id) => resolveProjectFromIssueSync(id) !== null,
@@ -379,7 +489,9 @@ export function registerTaskCommands(program: Command): void {
     .option('--steal', 'Claim even when a running agent holds this item or an overlapping one (foreman/operator override)')
     .action(async (issue, item, options) => taskAction(async () => { await runTaskClaim(issue, item, options); }));
   task.command('done <issue> <items...>').option('--json', 'Print JSON')
-    .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch; if any id lacks one, nothing is written.')
+    .option('--evidence <path>', 'Close the research or decision ids with this document (a non-empty file)')
+    .option('--result <text>', 'Close the research or decision ids with this written result (1 to 4000 characters)')
+    .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch (a local one when push_policy is operator); a research or decision id closes with --evidence or --result instead. If any id fails, nothing is written.')
     .action(async (issue, items, options) => taskAction(() => runTaskDone(issue, items, options)));
   task.command('push <issue>').option('--json', 'Print JSON')
     .description('Push the issue branch of every repository in this workspace to origin (never main, never forced), so pan task done can verify it. An isolated agent runs it on the host, where ssh works.')

@@ -64,6 +64,33 @@ describe('run-playwright-ci.mjs', () => {
     expect(parsed.args.slice(0, -2)).toEqual(['test', 'tests/a.spec.ts']);
   });
 
+  it('shards the real specs into disjoint groups that together are the whole selection (PAN-7199)', () => {
+    const all = JSON.parse(run(['--dry-run']).stdout).specs as string[];
+    const shards = [1, 2, 3, 4].map((i) => JSON.parse(run(['--shard', `${i}/4`, '--dry-run']).stdout) as { specs: string[]; args: string[] });
+
+    expect(shards.flatMap((shard) => shard.specs).sort()).toEqual(all);
+    for (const shard of shards) expect(shard.args).toEqual(['test', ...shard.specs]);
+  });
+
+  it('gives specs without a measured duration to the lightest shard, and refuses an empty shard', () => {
+    const testsDir = makeFixtureDir();
+    for (const name of ['a', 'b', 'c', 'd']) writeSpec(testsDir, `${name}.spec.ts`, `test('${name}', () => {});\n`);
+
+    for (const shard of ['1/2', '2/2']) {
+      expect(JSON.parse(run(['--tests-dir', testsDir, `--shard=${shard}`, '--dry-run']).stdout).specs).toHaveLength(2);
+    }
+    const empty = run(['--tests-dir', testsDir, '--shard', '5/5', '--dry-run']);
+    expect(empty.status).toBe(1);
+    expect(empty.stderr).toContain('shard 5/5 has no specs');
+  });
+
+  it.each(['0/4', '5/4', 'x', ''])('exits 1 on the shard value %j', (value) => {
+    const { status, stderr } = run(['--shard', value, '--dry-run']);
+
+    expect(status).toBe(1);
+    expect(stderr).toContain('--shard needs <i>/<n>');
+  });
+
   it('exits 1 on a malformed marker (typo in "exclude") naming the file', () => {
     const testsDir = makeFixtureDir();
     writeSpec(testsDir, 'bad.spec.ts', "// playwright-ci: exlude typo\ntest('bad', () => {});\n");

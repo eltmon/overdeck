@@ -46,7 +46,7 @@ node scripts/anywhere/two-machine-smoke.mjs --live-claude   # real Claude Code, 
 **Expected.** The test prints `7 passed` (links both ways, lists within 15 s, opens within
 budget, remote-controls a fake-claude conversation, pulls it into A's own clone with an
 uncommitted file, B and the old `@<B>` name answer 409 `conversation-released`, nothing in
-plaintext). CI runs it in the `test-e2e` job. The smokes print `OK: …`.
+plaintext). CI runs it in the `test-e2e-anywhere` job. The smokes print `OK: …`.
 
 **Cleanup.** The test removes its `/tmp/odk-*` homes, tmux servers and harness processes; the
 smokes clean `.tmp/anywhere-a|b`.

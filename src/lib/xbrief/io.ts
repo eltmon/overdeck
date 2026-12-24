@@ -41,6 +41,7 @@ import { getLegacyWorkspacePanPaths, getWorkspacePanPaths } from '../pan-dir/con
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { parseXBriefFilename } from './lifecycle.js';
+import { hasLocalPlan, localPlanSpecPath } from './local-plan-store.js';
 import { FsError } from '../errors.js';
 import { subItemsOf, type XBriefDocument, type XBriefInfo, type XBriefItemStatus } from './types.js';
 import {
@@ -228,7 +229,16 @@ export function findPlanSync(workspacePath: string): string | null {
   const entry =
     findSpecByIssue(planCheckoutFromWorkspace(workspacePath), issueId)
     ?? findSpecByIssue(mainCheckoutFromWorkspace(workspacePath), issueId);
-  return entry ? entry.path : findWorkspaceDraftPlanSync(workspacePath);
+  if (entry) return entry.path;
+  const stored = localPlanSpecPathIfPresent(issueId);
+  return stored ?? findWorkspaceDraftPlanSync(workspacePath);
+}
+
+/** PAN-7128: the local plan store's approved spec, when the store holds one. */
+function localPlanSpecPathIfPresent(issueId: string): string | null {
+  if (!hasLocalPlan(issueId)) return null;
+  const path = localPlanSpecPath(issueId);
+  return existsSync(path) ? path : null;
 }
 
 
@@ -536,7 +546,9 @@ export const findPlan = (
     const entry =
       (yield* lookIn(planCheckoutFromWorkspace(workspacePath)))
       ?? (yield* lookIn(mainCheckoutFromWorkspace(workspacePath)));
-    return entry ? entry.path : yield* findWorkspaceDraftPlan(workspacePath);
+    if (entry) return entry.path;
+    const stored = localPlanSpecPathIfPresent(issueId);
+    return stored ?? (yield* findWorkspaceDraftPlan(workspacePath));
   });
 
 /**

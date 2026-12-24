@@ -12,6 +12,7 @@
 
 import type {
   BackendPane,
+  DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedWorkStart,
@@ -85,6 +86,8 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',
+  'operator.push-requested': 'waiting for your push',
+  'operator.push-observed': 'your push arrived',
   'stack.reclaimed': 'stack stopped to free memory',
   'stack.restored': 'stack started again',
   'stack.evicted': 'stack brought down to free a network',
@@ -240,6 +243,8 @@ export interface BoardFacts {
   pr?: DerivedPrState;
   workStart?: DerivedWorkStart;
   prOutsidePipeline?: DerivedPrOutsidePipeline;
+  /** PAN-7128: the open operator-push wait; the operator pushes next. */
+  operatorPush?: DerivedOperatorPush;
   /** The pipeline journal tail, oldest entry first. */
   journal: readonly PipelineJournalEntry[];
   /** The issue's live panes. */
@@ -456,6 +461,8 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
         return { kind: 'pr-outside-pipeline', severity: 'needs-you', text: firstSentence(facts.prOutsidePipeline.fix) };
       }
       break;
+    case 'awaiting-push':
+      return { kind: 'awaiting-push', severity: 'needs-you', text: firstSentence(facts.operatorPush?.fix ?? 'waiting for your push') };
     case 'stuck':
       return { kind: 'agent-stuck', severity: 'stuck', text: 'agent idle with unpushed commits' };
     default:

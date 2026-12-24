@@ -72,6 +72,8 @@ import type { Role } from './agents/role.js';
 import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
+import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
+import { resolveOperatorPushRepos } from './projects/push-policy.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -612,6 +614,8 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     '_OVERDECK_GIT_TRAILERS=0',
     ...trailerProbeLines(trailerOptOut),
     ...trailerOptOutLauncherLines(trailerOptOut),
+    // PAN-7128: the common git dirs of push_policy: operator repositories, whose pushes the shims refuse.
+    ...operatorPushLauncherLines(resolveOperatorPushRepos()),
     // Resolve the worktree once, at launch, so the shim compares canonical paths.
     `_OVERDECK_GUARD_ROOT="$(cd ${shellQuote(guardRoot)} 2>/dev/null && pwd -P)"`,
     `[ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT=${shellQuote(guardRoot)}`,
@@ -683,6 +687,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // PAN-5281: rewrite "$@" once, before every exit site, so each `exec` of a
     // commit carries the Overdeck-Agent trailer.
     ...trailerShimLines('Overdeck-Agent', agentId),
+    ...operatorPushShimLines(),
     ...(readOnly ? readOnlyShimLines(guardedRoots) : [
       ...pushGuardShimLines(),
       'case "\\$_overdeck_git_command" in',
@@ -752,7 +757,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines()),
     prependPathLine(guardDir),
   ];
 }
@@ -866,7 +871,7 @@ function heredocShellQuote(value: string): string {
  * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner, refusalLines: readonly string[] = []): string[] {
   const ghPath = join(guardDir, 'gh');
   const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
@@ -881,6 +886,7 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     '_OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"',
     ...ghSubcommandShimLines(),
     // Refuse before counting: a refused call never reached GitHub.
+    ...refusalLines,
     ...ghApiMethodShimLines(),
     ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),

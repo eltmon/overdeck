@@ -86,6 +86,11 @@ export function deriveNarrative(args: {
       ? `Slice merged (#${issue.mergedSlice.number}) — ${progress}`
       : `Slice merged (#${issue.mergedSlice.number}) — more slices to land`
     next = 'This epic ships in slices; the next slice starts when it’s picked up.'
+  } else if (issue?.operatorPush) {
+    // PAN-7128: push_policy is operator; the next move is the operator's push or pull request.
+    headline = { push: 'Ready, waiting for your push', 'pull-request': 'Pushed, waiting for the pull request', 'nothing-to-push': 'Finished, nothing to push' }[issue.operatorPush.status]
+    next = issue.operatorPush.fix
+    needsYou = true
   } else if (issue?.state === 'ready') {
     headline = 'Ready to ship — everything passed'
     next = 'Waiting on you: press Merge when you want it on main.'

@@ -17,6 +17,7 @@ import { McpSignInCard } from './McpSignInCard';
 import { BudgetHoldCard } from './BudgetHoldCard';
 import { AgentQuestionCard } from './needsYou/AgentQuestionCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
+import { OperatorPushCard } from './OperatorPushCard';
 import { selectAgents, useDashboardStore } from '../lib/store';
 import styles from './styles/decisions.module.css';
 
@@ -65,6 +66,8 @@ export function DecisionCard({ decision, renderRow }: { decision: Decision; rend
   if (decision.connectorRequest) return <ConnectorRequestCard decision={decision} />;
   // PAN-7201 — a question the agent asked without stopping, with its choices.
   if (decision.agentQuestion) return <AgentQuestionCard question={decision.agentQuestion} />;
+  // PAN-7128 — an operator-push wait: what to push, with the push command to copy.
+  if (decision.operatorPush) return <OperatorPushCard decision={decision} />;
   // PAN-6517 — a budget hold has its own card with the resume form.
   if (decision.budgetHold) return <BudgetHoldCard decision={decision} />;
   // PAN-4946 — an MCP sign-in has its own card, checked before agentRequest.
