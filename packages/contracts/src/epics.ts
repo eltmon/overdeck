@@ -3,7 +3,7 @@ import type { PrReviewState } from "./derived-issue-state"
 
 export type EpicTracker = "jira" | "linear" | "github" | "rally" | "gitlab"
 export type EpicTicketStateName =
-  | "unknown" | "finished" | "needs-you" | "in-progress" | "merged-not-finished" | "not-started"
+  | "unknown" | "finished" | "blocked" | "needs-you" | "in-progress" | "merged-not-finished" | "not-started"
 export type EpicMatchField = "branch" | "title" | "body" | "commit"
 
 /** Overdeck's own PR for the ticket, or one adopted for it. */
@@ -68,6 +68,9 @@ export interface EpicPrSearch {
 }
 
 export interface EpicCounts { total: number; byState: Record<EpicTicketStateName, number> }
+
+/** What an epic says first. `count` is 0 except for `needs-you` and `blocked`. */
+export interface EpicSignal { name: "finished" | "needs-you" | "work-finished" | "blocked" | "in-progress"; count: number }
 
 export interface EpicReadResponse {
   key: string
