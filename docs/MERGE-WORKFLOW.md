@@ -1540,6 +1540,12 @@ Three outcomes:
   `origin/main` — nothing is built, a failed reload is recorded, and it
   prints the reason. Exit 1. No message or rule falls back to plain
   `pan reload`: see the one-time update below instead.
+  The running build's version is read up to three times (8 s limit for each
+  try, a 5 s pause between tries), so at most 34 s for each of the two checks
+  (PAN-7173). A JSON answer without a version is not read again. The message
+  names the cause: connection refused, no answer in time, or an answer without
+  a version. The restart announcer also adds the activity feed row "No green
+  build was deployed", with the cause in its details.
 
 `--green` is refused, before anything is built or signalled, together with
 `--skip-build` (there is no commit to choose without a build) and while a

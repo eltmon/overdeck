@@ -555,7 +555,7 @@ pan reload --health-timeout 60s
 
 A hold from `pan restart hold` also blocks `pan reload` until released.
 
-`pan reload --green` reads CI state from the running dashboard (never `gh`) and picks the newest commit on `origin/main` that is both green and strictly newer than the running build, by git ancestry. Three outcomes: a newer green commit exists, so it is built (exit 0); none does, or the dashboard already runs the tip, so nothing is built and it says why (exit 0); or the answer is unknown — an older dashboard, the dashboard unreachable, or the running build off `origin/main` — so nothing is built and it exits 1.
+`pan reload --green` reads CI state from the running dashboard (never `gh`) and picks the newest commit on `origin/main` that is both green and strictly newer than the running build, by git ancestry. Three outcomes: a newer green commit exists, so it is built (exit 0); none does, or the dashboard already runs the tip, so nothing is built and it says why (exit 0); or the answer is unknown — an older dashboard, the dashboard unreachable, or the running build off `origin/main` — so nothing is built and it exits 1. It reads the running dashboard's version up to three times before it gives up, and the activity feed then shows that no green build was deployed.
 
 ## pan shutdown
 
