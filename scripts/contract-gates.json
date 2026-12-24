@@ -10,10 +10,11 @@
         "docs.json",
         "configuration/telemetry.mdx",
         "reference/posthog-agents.mdx",
-        "tests/unit/telemetry-docs.test.ts"
+        "tests/unit/telemetry-docs.test.ts",
+        "scripts/generate-telemetry-docs.ts"
       ],
       "command": "npx vitest run tests/unit/telemetry-docs.test.ts",
-      "hint": "Document every event, property and allowed value in packages/contracts/src/telemetry.ts in the tables of docs/TELEMETRY.md, then commit."
+      "hint": "Run npx tsx scripts/generate-telemetry-docs.ts, which rewrites the allowed values in docs/TELEMETRY.md from packages/contracts/src/telemetry.ts. A new or changed event also needs its row in the event table of docs/TELEMETRY.md, by hand. Then commit."
     },
     {
       "id": "github-app-docs",
@@ -69,7 +70,7 @@
         "tests/unit/contracts/telemetry-client-route.test.ts"
       ],
       "command": "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
-      "hint": "A new route in any src/dashboard/server/routes/ source file (nested modules such as routes/agents/*.ts included), or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. Add each new telemetry value to the client_route or client_route_area row of docs/TELEMETRY.md as well, or the telemetry-docs gate fails next. A new subdirectory of src/dashboard/server/routes/ needs its own src/dashboard/server/routes/<dir>/*.ts pattern in this row's paths. Then commit."
+      "hint": "A new route in any src/dashboard/server/routes/ source file (nested modules such as routes/agents/*.ts included), or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. After a change to either telemetry list, run npx tsx scripts/generate-telemetry-docs.ts to update docs/TELEMETRY.md, or the telemetry-docs gate fails next. A new subdirectory of src/dashboard/server/routes/ needs its own src/dashboard/server/routes/<dir>/*.ts pattern in this row's paths. Then commit."
     },
     {
       "id": "delivery-no-loss-audit",
