@@ -145,6 +145,14 @@ describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
     expect(car).toMatchObject({ state: 'cooldown', mergeAt: '2026-11-14T12:03:00.000Z', autoMergeRowId: 7, route: 'auto-merge' });
   });
 
+  it('cooldown: names what the row waits for while CI runs (PAN-7368)', async () => {
+    const at = async (overrides: object) => (await onlyCar({
+      trainOn: false, open: [open('PAN-1')], facts: { 'PAN-1': { ...facts('PAN-1'), number: 1, ...overrides } }, rows: { 'PAN-1': row('PAN-1', 'pending') },
+    }));
+    expect(await at({ checks: 'pending', pendingChecks: 20 })).toMatchObject({ state: 'cooldown', autoMergeRowId: 7, notes: 'waits for 20 checks of #1' });
+    expect(await at({ checks: 'green' })).toMatchObject({ state: 'cooldown', notes: null });
+  });
+
   it('a pending row re-armed after a journaled failure shows the cooldown, not the old failure (review of #5300)', async () => {
     const d = deps({
       trainOn: false, open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') }, rows: { 'PAN-1': row('PAN-1', 'pending') },
@@ -328,6 +336,15 @@ describe('getMergeTrainBoard strikes', () => {
   it('an approved strike in an auto project is ready on the auto-merge route', async () => {
     const board = await getMergeTrainBoard({}, deps({ open: [strike('PAN-9')], facts: { 'PAN-9': facts('PAN-9') } }));
     expect(board.projects[0]!.strikes[0]).toMatchObject({ state: 'ready', route: 'auto-merge' });
+  });
+
+  it('a scheduled strike keeps its time and says what it waits for while CI runs (PAN-7368)', async () => {
+    const d = deps({
+      projects: [{ key: 'overdeck', config: AUTO }], open: [strike('PAN-6')],
+      facts: { 'PAN-6': facts('PAN-6', { number: 6, checks: 'pending', pendingChecks: 3 }) }, rows: { 'PAN-6': row('PAN-6', 'pending') },
+    });
+    const board = await getMergeTrainBoard({}, d);
+    expect(board.projects[0]!.strikes[0]).toMatchObject({ state: 'queued', mergeAt: '2026-11-14T12:03:00.000Z', notes: 'waits for 3 checks of #6' });
   });
 
   it('a ci: none member strike with no checks is not checks-pending; the same without ciNone is (PAN-5637)', async () => {

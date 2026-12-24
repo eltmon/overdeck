@@ -48,8 +48,9 @@ and Require UAT) writes `merge_train.enabled` through
 `merge_train: disabled` in `projects.yaml` turns the train off for that
 project only, and `enabled` cannot turn it on while the switch is off.
 
-- **Off:** every ready feature merges on its own as soon as it is green,
-  through the per-PR auto-merge path and its 5-minute cooldown. No project
+- **Off:** every approved feature merges on its own as soon as it is green,
+  through the per-PR auto-merge path and its 5-minute window to cancel, which
+  starts at the approval (see "The window to cancel" below). No project
   batches, and the merge-train roll does not run. Off no longer stops
   automatic merging; `OVERDECK_DISABLE_AUTO_MERGE=1` is the switch that stops
   every automatic merge, per-PR and batch.
@@ -778,6 +779,37 @@ an entry's `strike/<issue>` branch instead whenever one existed, without that
 gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
 
+### The window to cancel (PAN-7368)
+
+An automatic merge gives the operator a full 5 minutes to cancel
+(`AUTO_MERGE_COOLDOWN_MS`). For one PR they start at the approval, while CI
+runs, so an approved PR usually merges at the first tick after its last check.
+
+- **One answer.** `evaluateMergeReadiness` marks a refusal as `waiting` when the
+  approval is proven at the head, nothing speaks against the PR, and only the
+  forge has not finished (`forgeUnfinished`). The scheduler, the schedule door
+  and the executor ask with `whileChecksRun` and accept `waiting`. Only the
+  whole gate merges. A PR that reports no check at all is not scheduled.
+- **What starts the 5 minutes again.** A new push, and an approval that is
+  withdrawn and given again. The reviews say since when the head is approved
+  without a gap (`approvedAt`, the oldest approval that stands); a row older
+  than that is blocked, and the scheduler arms a new one. A second reviewer's
+  approval changes nothing. An approval by a marker comment carries no time.
+- **Rows inside their window are checked on every executor tick** too: a new
+  head, a missing approval, red checks, a draft or a conflict ends the row at
+  once. A failed read changes nothing before the row is due.
+- **A row blocked after 60 minutes of waiting** gets a successor at the same head
+  while CI runs only for a newer approval. Otherwise it waits for green, or it
+  would start over again and again. A row blocked for another reason, such as
+  a forge outage, is armed again as soon as the approval stands and nothing
+  speaks against the PR.
+- **Forge reads.** An unapproved PR with running checks is read again only when
+  its `updatedAt` or head changed, and for 90 seconds after that, because the
+  60 s cache of the PR facts may be older than the change. While a row waits, one read of the reviews
+  answers for one read of the PR (60 s).
+- **Not for changes that span several repositories:** a merge set is judged once
+  all its members are green, and its window starts then.
+
 ### Waiting for CI (PAN-7238)
 
 A CI run takes longer than a merge, so a merge that waits for one never holds
@@ -796,7 +828,8 @@ the project's slot.
 3. **An automatic merge** has no queue entry. Its `pending_auto_merges` row
    goes back to `pending`, bound to the pushed head, and the executor goes on
    with the other due rows. It merges as soon as the gate passes, with no
-   second cooldown.
+   second cooldown: `scheduled_at` moves too, so the carried approval is not
+   taken for a new one.
 4. **The wait ends** with a failing check (the entry is dropped, the row
    blocked) or after 60 minutes at one head. A queue entry also ends after 10
    minutes in which the checks do not start, the forge does not compute

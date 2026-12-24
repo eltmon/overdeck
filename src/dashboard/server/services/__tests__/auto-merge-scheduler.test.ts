@@ -162,7 +162,7 @@ function world(options: WorldOptions = {}) {
   // GitHub's reviews are read only when no marker proves it; none approve here
   // unless a test says so.
   const readReviews = vi.fn(options.readReviews ?? (async () => ({ headRefOid: null, reviews: [] })));
-  const mergeGate = (issueId: string, options?: { preferBranch?: string }) => evaluateIssueMergeGate(
+  const mergeGate = (issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }) => evaluateIssueMergeGate(
     issueId,
     { getFacts: factsReads, ciTestsRequired: () => false, readReviews },
     options,
@@ -679,11 +679,16 @@ describe('listScheduleCandidates (#3983)', () => {
     ];
     await expect(listScheduleCandidates('/repos/overdeck', { listPullRequests: async () => rows }))
       .resolves.toEqual({
-        candidates: [feature('PAN-42'), strikeCandidate('PAN-43'), feature('PAN-52')].map((candidate) => ({ ...candidate, url: PR_URL })),
+        candidates: [
+          { ...feature('PAN-42'), url: PR_URL },
+          { ...strikeCandidate('PAN-43'), url: PR_URL },
+          // PAN-7368: checks that run do not rule a PR out; the gate says whether it is approved.
+          { ...feature('PAN-48'), url: PR_URL, running: { head: 'abc123', reason: 'checks pending in the PR listing at abc123', state: `${PR_URL} abc123 ` } },
+          { ...feature('PAN-52'), url: PR_URL },
+        ],
         // PAN-5036: open gate-linked PRs the listing rules out, with the head it judged.
         dropped: [
           { ...feature('PAN-47'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
-          { ...feature('PAN-48'), url: PR_URL, head: 'abc123', reason: 'checks pending in the PR listing at abc123' },
           { ...feature('PAN-53'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
           { ...feature('PAN-49'), url: PR_URL, head: 'abc123', reason: 'PR conflicts with its base in the PR listing at abc123' },
         ],
@@ -1043,30 +1048,14 @@ describe('a failed or stale PR listing is never silent (PAN-5036)', () => {
     }
   });
 
-  it('names the head when an approved PR is ruled out by pending checks in the cached listing, with no forge read', async () => {
-    vi.useFakeTimers();
-    resetSchedulerOutcomes();
-    try {
-      vi.setSystemTime(new Date('2026-11-04T15:00:00.000Z'));
-      const { deps, insert, factsReads } = world({ labels: ['auto-merge'] });
-      const pending = listed({ headRefOid: HEAD, statusCheckRollup: [{ status: 'IN_PROGRESS', conclusion: null }] });
-      deps.listCandidates = vi.fn((projectPath: string) => listScheduleCandidates(projectPath, { listPullRequests: async () => [pending] }));
-
-      await expect(runAutoMergeSchedulerTick(deps, 1_000)).resolves.toEqual([{
-        projectKey: 'overdeck', issueId: 'PAN-42', scheduled: false, head: HEAD,
-        reason: 'checks pending in the PR listing at 697a05f8',
-      }]);
-      expect(listNotScheduledAutoMerges()).toEqual([{
-        issueId: 'PAN-42', projectKey: 'overdeck', head: HEAD,
-        reason: 'checks pending in the PR listing at 697a05f8', at: '2026-11-04T15:00:00.000Z',
-      }]);
-      expect(deps.log).toHaveBeenCalledWith('[auto-merge-scheduler] PAN-42 not scheduled: checks pending in the PR listing at 697a05f8');
-      expect(factsReads).not.toHaveBeenCalled();
-      expect(insert).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-      resetSchedulerOutcomes();
-    }
+  it('names the head of a PR that no check has started on, with no forge read', async () => {
+    const { deps, insert, factsReads } = world({ labels: ['auto-merge'] });
+    deps.listCandidates = vi.fn((projectPath: string) => listScheduleCandidates(projectPath, { listPullRequests: async () => [listed({ headRefOid: HEAD, statusCheckRollup: [] })] }));
+    await expect(scheduleReadyAutoMerges(deps)).resolves.toEqual([{
+      projectKey: 'overdeck', issueId: 'PAN-42', scheduled: false, head: HEAD, reason: 'checks pending in the PR listing at 697a05f8',
+    }]);
+    expect(factsReads).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it('runs a ruled-out PR through the free checks first, so policy and pending rows keep their meaning', async () => {

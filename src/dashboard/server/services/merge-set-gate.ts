@@ -108,8 +108,10 @@ export interface MergeSetGateDeps {
   acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[]) => Promise<AcceptanceMergeDecision>;
 }
 
-type SinglePrGate = (issueId: string, deps?: object, options?: { preferBranch?: string }) => Promise<MergeGateResult>;
-type SinglePrEligibility = (issueId: string, deps?: { readiness?: (issueId: string) => Promise<MergeReadiness> }, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
+/** `whileChecksRun` (PAN-7368) reaches the one-PR gate only: a merge set is judged once its members are green. */
+export interface AutomaticMergeOptions { preferBranch?: string; whileChecksRun?: boolean }
+type SinglePrGate = (issueId: string, deps?: object, options?: AutomaticMergeOptions) => Promise<MergeGateResult>;
+type SinglePrEligibility = (issueId: string, deps?: { readiness?: (issueId: string) => Promise<MergeReadiness> }, options?: AutomaticMergeOptions) => Promise<AutoMergeEligibility>;
 
 export interface AutomaticMergeDeps {
   isPolyrepo?: (issueId: string) => boolean;
@@ -366,25 +368,25 @@ function routesToMergeSet(issueId: string, options: { preferBranch?: string } | 
 /** The scheduler / schedule door / executor merge gate: the merge-set gate for a polyrepo issue, else the one-PR gate unchanged. */
 export async function automaticMergeGate(
   issueId: string,
-  options?: { preferBranch?: string },
+  options?: AutomaticMergeOptions,
   deps: AutomaticMergeDeps = {},
 ): Promise<MergeGateResult | MergeSetGateResult> {
   if (routesToMergeSet(issueId, options, deps)) return (deps.mergeSetGate ?? evaluateMergeSetGate)(issueId);
   const gate: SinglePrGate = deps.singlePrGate ?? evaluateIssueMergeGate;
-  return options?.preferBranch ? gate(issueId, {}, options) : gate(issueId);
+  return options?.preferBranch || options?.whileChecksRun ? gate(issueId, {}, options) : gate(issueId);
 }
 
 /** Auto-merge eligibility with the same split: a polyrepo issue's readiness is its merge-set gate. */
 export async function automaticMergeEligibility(
   issueId: string,
-  options?: { preferBranch?: string },
+  options?: AutomaticMergeOptions,
   deps: AutomaticMergeDeps = {},
 ): Promise<AutoMergeEligibility> {
   const eligibility: SinglePrEligibility = deps.eligibility ?? isAutoMergeEligible;
   if (routesToMergeSet(issueId, options, deps)) {
     return eligibility(issueId, { readiness: deps.mergeSetGate ?? ((id: string) => evaluateMergeSetGate(id)) });
   }
-  return options?.preferBranch ? eligibility(issueId, {}, options) : eligibility(issueId);
+  return options?.preferBranch || options?.whileChecksRun ? eligibility(issueId, {}, options) : eligibility(issueId);
 }
 
 /**

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // the record plane W3/W5 are deleting. This suite drives the executor entirely
 // through injected deps, so the module graph is stubbed at those boundaries.
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
+  listActiveAutoMerges: vi.fn(() => []),
   listDuePendingAutoMerges: vi.fn(() => []),
   markBlocked: vi.fn(() => true),
   markFailed: vi.fn(() => true),
@@ -608,8 +609,8 @@ describe('auto-merge executor', () => {
       mergeIssue,
     });
 
-    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1');
-    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1');
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1', { whileChecksRun: true });
+    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1', { whileChecksRun: true });
     expect(markBlocked).toHaveBeenCalledWith(1, expect.stringContaining('PR head moved'));
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
@@ -1084,8 +1085,8 @@ describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
   it('reads, gates and judges a strike row on its strike branch', async () => {
     const d = deps({ listEntries: () => [strikeRow()], mergeIssue: vi.fn(async () => ({ success: true, outcome: 'merged' })) });
     await tickAutoMergeExecutor(d);
-    expect(d.isEligible).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2' });
-    expect(d.mergeGate).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2' });
+    expect(d.isEligible).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2', whileChecksRun: true });
+    expect(d.mergeGate).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2', whileChecksRun: true });
   });
 
   it('merges a strike row through triggerMerge with a strike request pinned to the scheduled head', async () => {

@@ -134,7 +134,8 @@ function latestTrustedVerdicts(
  * a caller must not read it as "not approved".
  */
 export type ForgeApprovalRead =
-  | { readonly kind: 'approved' }
+  /** `at`: since when the head is approved without a gap, or null when no approving review carries its time (PAN-7368). */
+  | { readonly kind: 'approved'; readonly at: string | null }
   | { readonly kind: 'not-approved' }
   | { readonly kind: 'unproven' }
   | { readonly kind: 'unavailable'; readonly error: string };
@@ -205,9 +206,11 @@ export async function readForgeApprovalAtHead(
     }
     const standing = latestTrustedVerdicts(reviews, trusted, head);
     if (standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')) return { kind: 'not-approved' };
-    return standing.some((review) => (
-      normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head
-    )) ? { kind: 'approved' } : { kind: 'not-approved' };
+    const approvals = standing.filter((review) => normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head);
+    if (approvals.length === 0) return { kind: 'not-approved' };
+    // The oldest one that stands: a second reviewer's approval changes nothing, one given again after a withdrawal does.
+    const times = approvals.flatMap((review) => (review.submittedAt ? [review.submittedAt] : [])).sort();
+    return { kind: 'approved', at: times[0] ?? null };
   } catch (cause) {
     // Never throws: anything unexpected is an outage, not a verdict.
     return { kind: 'unavailable', error: `GitHub approval read failed for ${slug}: ${errorText(cause)}` };
