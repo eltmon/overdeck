@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:24:55.419Z",
+  "updated": "2026-12-24T12:24:57.060Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "epic-sweep.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T12:24:55.418Z"
+    },
+    "epic-wait-status": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7138",
+      "claimedAt": "2026-12-24T12:24:57.060Z"
     }
   }
 }
