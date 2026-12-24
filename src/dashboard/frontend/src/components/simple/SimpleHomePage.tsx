@@ -17,6 +17,7 @@ import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
+import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { fetchProjects } from '../CommandDeck/projectsData';
 import { HomeComposer } from '../home/HomeComposer';
 import { GetSetUpCard, useGetSetUpReport } from '../home/GetSetUpCard';
@@ -37,6 +38,7 @@ export function SimpleHomePage() {
   const openSimpleIssue = useUiMode((s) => s.openSimpleIssue);
   const { buckets, byIdentifier, needsItems, cards, secondary, working: unpausedWorking, filed } = useHomeDerivations();
   const setup = useGetSetUpReport();
+  const needsYouGaps = useNeedsYouGaps();
   const projectsQuery = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: 30_000, retry: false });
 
   // D-6: an issue with an active pause renders only as its paused row (never also as working or trouble).
@@ -73,7 +75,7 @@ export function SimpleHomePage() {
           ) : (
             <StatusLine
               items={[
-                { id: 'needs-you', count: needsItems.length, label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
+                { id: 'needs-you', count: needsYouCount(needsItems.length, needsYouGaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
                 { id: 'working', count: working.length, label: S.statusWorking, target: 'home-working', tone: 'live' },
                 { id: 'ready', count: buckets.ready.length, label: S.statusReady, target: 'home-ready' },
                 { id: 'finished', count: buckets.finished.length, label: S.statusFinished, target: 'home-finished' },

@@ -60,11 +60,7 @@ import { LinearClient } from '../services/linear-client.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
-import {
-  getCachedResourceAllocatedIssues,
-  groupResourceAllocatedIssuesByProject,
-  sanitizeResourceAllocatedIssues,
-} from '../services/resource-discovery.js';
+import { readProjectTree } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
 import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
@@ -1299,18 +1295,15 @@ const getMissionControlProjectsRoute = HttpRouter.add(
   'GET',
   '/api/command-deck/projects',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const withScan = new URL(request.url, 'http://localhost').searchParams.get('scan') === '1';
     const result = yield* Effect.tryPromise({
-      try: () => fetchProjectTree(),
+      try: () => readProjectTree(withScan),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
     return jsonResponse(result);
   })),
 );
-
-async function fetchProjectTree(): Promise<unknown[]> {
-  const discovered = await getCachedResourceAllocatedIssues();
-  return groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(discovered));
-}
 
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 

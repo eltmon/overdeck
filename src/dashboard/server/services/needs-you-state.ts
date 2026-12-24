@@ -18,7 +18,9 @@
  * `unanswered`, so that a page polls the feeds' own routes until it is back.
  */
 import { settleWithin } from '../../../lib/time-limit.js';
+import { listProjectsSync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
+import { type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from './issue-states-known.js';
 
 export const NEEDS_YOU_FEEDS = [
   'pendingInput', 'agentRequests', 'questions', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
@@ -34,6 +36,8 @@ export interface NeedsYouFeeds {
   feeds: Partial<Record<NeedsYouFeedName, unknown>>;
   /** Feeds without a current answer: the last read failed, or none has finished yet. */
   unanswered: NeedsYouFeedName[];
+  /** PAN-7255: projects whose issue states are not known since the start; absent when all are. */
+  issueStateGaps?: IssueStateGaps;
 }
 
 export const CHECK_INTERVAL_MS = 5_000;
@@ -58,7 +62,11 @@ function changeKey(name: NeedsYouFeedName, data: unknown): string {
   return JSON.stringify({ ...rest, band: pressure?.band ?? null });
 }
 
-export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: number) => void) {
+export function createNeedsYouState(
+  sources: NeedsYouSources,
+  emit: (revision: number) => void,
+  readGaps: () => IssueStateGaps = () => NO_ISSUE_STATE_GAPS,
+) {
   const slots = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, {}])) as Record<NeedsYouFeedName, Slot>;
   // Revisions of one server run start at its start time, so a page that outlives a restart never
   // meets the number it already holds. A number from before this run says nothing about it.
@@ -69,6 +77,7 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
   let checkTimer: ReturnType<typeof setInterval> | null = null;
   let watchers = 0;
   const woken = new Set<NeedsYouFeedName>();
+  let gapsKey = JSON.stringify(NO_ISSUE_STATE_GAPS);
 
   const changed = (): void => {
     revision += 1;
@@ -111,10 +120,19 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
 
   /** The periodic check: a source still being read is left alone. */
   const check = (): void => {
+    const key = JSON.stringify(readGaps());
+    if (key !== gapsKey) changed();
+    gapsKey = key;
     for (const name of NEEDS_YOU_FEEDS) if (!slots[name].running) void refresh(name);
   };
 
+  const gaps = (): Pick<NeedsYouFeeds, 'issueStateGaps'> => {
+    const issueStateGaps = readGaps();
+    return issueStateGaps.waiting.length + issueStateGaps.failed.length > 0 ? { issueStateGaps } : {};
+  };
+
   const snapshot = (): NeedsYouFeeds => ({
+    ...gaps(),
     revision,
     feeds: Object.fromEntries(NEEDS_YOU_FEEDS.flatMap((name) => {
       const answer = slots[name].answer;
@@ -188,7 +206,7 @@ const state = createNeedsYouState(defaultSources, (revision) => {
   } catch (error) {
     console.warn('[needs-you] change event not sent:', error instanceof Error ? error.message : error);
   }
-});
+}, () => issueStateGaps(listProjectsSync()));
 
 export const readNeedsYouFeeds = state.read;
 export const retainNeedsYouWatch = state.retain;
