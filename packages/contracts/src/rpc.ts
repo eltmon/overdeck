@@ -400,6 +400,8 @@ export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvent
   payload: Schema.Struct({
     /** PAN-7177: send `needs_you.changed`. An older page does not ask: it cannot decode the event, and its stream would fail. */
     needsYou: Schema.optional(Schema.Boolean),
+    /** PAN-7177: send `page_status.changed`, for the same reason only to a page that asks. */
+    pageStatus: Schema.optional(Schema.Boolean),
   }),
   success: DomainEvent,
   stream: true,

@@ -294,6 +294,31 @@ const readJsonBody = Effect.gen(function* () {
 
 // ─── GET /api/workspace-registry ───────────────────────────────────────────
 
+/** The body of `GET /api/workspace-registry`; `page-status.ts` watches the unfiltered one (PAN-7177). */
+export async function workspaceRegistryList(filter: Parameters<typeof listWorkspaces>[0] = {}) {
+  const workspaces = listWorkspaces(filter);
+  // Server-side so the rail needs no per-row fetch; each read is one small
+  // local JSON file, and issue rows are skipped entirely.
+  const memoryPhases = await Promise.all(workspaces.map(readMemoryPhase));
+  const [{ badges, staleIssues }, storedTitles] = await Promise.all([
+    pipelineBadges(workspaces),
+    issueRowStoredTitles(workspaces),
+  ]);
+  const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
+  return {
+    workspaces: workspaces.map((workspace, index) => ({
+      ...toListRow(
+        workspace,
+        memoryPhases[index] ?? null,
+        workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
+        projectNames.get(workspace.projectId) ?? workspace.projectId,
+        issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
+      ),
+      ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
+    })),
+  };
+}
+
 const listWorkspaceRegistryRoute = HttpRouter.add(
   'GET',
   '/api/workspace-registry',
@@ -304,27 +329,7 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
     const kindParam = searchParams.get('kind');
     const kind = kindParam === 'main' || kindParam === 'issue' || kindParam === 'scratch' ? kindParam : undefined;
     const includeArchived = searchParams.get('includeArchived') === 'true';
-    const workspaces = listWorkspaces({ projectId, kind, includeArchived });
-    // Server-side so the rail needs no per-row fetch; each read is one small
-    // local JSON file, and issue rows are skipped entirely.
-    const memoryPhases = yield* Effect.promise(() => Promise.all(workspaces.map(readMemoryPhase)));
-    const [{ badges, staleIssues }, storedTitles] = yield* Effect.promise(() => Promise.all([
-      pipelineBadges(workspaces),
-      issueRowStoredTitles(workspaces),
-    ]));
-    const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
-    return jsonResponse({
-      workspaces: workspaces.map((workspace, index) => ({
-        ...toListRow(
-          workspace,
-          memoryPhases[index] ?? null,
-          workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
-          projectNames.get(workspace.projectId) ?? workspace.projectId,
-          issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
-        ),
-        ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
-      })),
-    });
+    return jsonResponse(yield* Effect.promise(() => workspaceRegistryList({ projectId, kind, includeArchived })));
   })),
 );
 

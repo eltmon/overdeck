@@ -7,6 +7,7 @@ import { useAddProjectDialog } from '../components/project/new/addProjectDialogS
 import { useWorkspaceCreateIntent } from '../components/workspace/new/useWorkspaceCreateIntent.js';
 import { SmartWorkspaceField } from '../components/workspace/new/SmartWorkspaceField.js';
 import { fetchWithTimeout } from '../lib/apiFetch.js';
+import { usePageStatusPolling } from '../lib/pageStatusPush.js';
 
 interface ProjectTargets {
   primaryPath: string;
@@ -77,7 +78,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
       return Array.isArray(data.workspaces) ? data.workspaces : [];
     },
     staleTime: 10_000,
-    refetchInterval: 10_000,
+    ...usePageStatusPolling('workspaceRegistry', 10_000),
   });
   const registeredProjects = registeredProjectsQuery.data ?? EMPTY_REGISTERED_PROJECTS;
   const workspaceRecency = workspaceRecencyQuery.data ?? EMPTY_WORKSPACE_RECENCY;

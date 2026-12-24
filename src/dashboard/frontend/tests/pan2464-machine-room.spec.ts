@@ -1,5 +1,6 @@
 // playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { expect, test, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const DASHBOARD_URL = process.env['DASHBOARD_URL'] ?? 'http://127.0.0.1:3013';
 const SCREENSHOT_PATH = 'test-results/pan2464-machine-room-1440.png';
@@ -92,6 +93,7 @@ async function mockResourcesApi(page: Page) {
   await page.route('**/api/conversations/pending-input', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
   });
+  await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: [] }) });
   });

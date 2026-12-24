@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 
 export interface CodexAuthStatus {
   status: 'valid' | 'expired' | 'burned' | 'missing' | 'unknown';
@@ -31,7 +32,7 @@ export function useCodexAuthStatus() {
   return useQuery<CodexAuthStatus>({
     queryKey: ['codex-auth-status'],
     queryFn: fetchCodexAuthStatus,
-    refetchInterval: CODEX_AUTH_REFETCH_MS,
+    ...usePageStatusPolling('codexAuth', CODEX_AUTH_REFETCH_MS),
     staleTime: CODEX_AUTH_STALE_MS,
   });
 }

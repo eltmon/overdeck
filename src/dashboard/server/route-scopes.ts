@@ -203,8 +203,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/fleet/needs-you', scope: 'read:conversations' },
   // PAN-4944 (PAN-4927 W-APPR1): this machine's Needs-You for list_pending_input.
   { method: 'GET', path: '/api/needs-you', scope: 'read:conversations' },
-  // PAN-7177: the nine feeds behind Needs you in one read; the route leaves out what the caller may not read.
+  // PAN-7177: the feeds behind Needs you in one read; the route leaves out what the caller may not read.
   { method: 'GET', path: '/api/needs-you/feeds', scope: 'read:conversations' },
+  // PAN-7177: the small status answers in one read; each follows its own route's row here.
+  { method: 'GET', path: '/api/page-status', scope: 'read:state' },
   // PAN-5111: the last 50 pushes sent, for Settings and paired phones.
   { method: 'GET', path: '/api/push/history', scope: 'read:conversations' },
   // PAN-4651 WI-21: palette search across linked machines.

@@ -1,8 +1,7 @@
 /** PAN-7177: one check for all tabs, and an event whenever any of the nine feeds changes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  CHECK_INTERVAL_MS, createNeedsYouState, EMIT_DELAY_MS, NEEDS_YOU_FEEDS, type NeedsYouFeedName, READ_WAIT_MS, SOURCE_LIMIT_MS, WAKE_DELAY_MS,
-} from '../needs-you-state.js';
+import { createNeedsYouState, NEEDS_YOU_FEEDS, type NeedsYouFeedName } from '../needs-you-state.js';
+import { CHECK_INTERVAL_MS, EMIT_DELAY_MS, READ_WAIT_MS, SOURCE_LIMIT_MS, WAKE_DELAY_MS } from '../watched-reads.js';
 
 function setup() {
   const answers = Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, { rows: [] as unknown[] }])) as Record<NeedsYouFeedName, unknown>;

@@ -153,7 +153,7 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
 
 /**
- * One of the nine feeds behind "Needs you" changed (PAN-7177). The page reads
+ * One of the feeds behind "Needs you" changed (PAN-7177). The page reads
  * `GET /api/needs-you/feeds?revision=N` for the answers. Emitted in memory only.
  * The server's internal event feed carries it too; nothing there uses it.
  */
@@ -164,6 +164,18 @@ export const NeedsYouChangedEvent = Schema.Struct({
   payload: Schema.Struct({ revision: Schema.Number }),
 })
 export type NeedsYouChangedEvent = typeof NeedsYouChangedEvent.Type
+
+/**
+ * One of the small status answers that every page shows changed (PAN-7177). The
+ * page reads `GET /api/page-status?revision=N` for them. Emitted in memory only.
+ */
+export const PageStatusChangedEvent = Schema.Struct({
+  type: Schema.Literal("page_status.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ revision: Schema.Number }),
+})
+export type PageStatusChangedEvent = typeof PageStatusChangedEvent.Type
 
 /**
  * One pull request or one branch's CI changed in the GitHub state store
@@ -1715,6 +1727,7 @@ export const DomainEvent = Schema.Union([
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
   NeedsYouChangedEvent,
+  PageStatusChangedEvent,
   GitHubPrStateChangedEvent,
   GitHubCiStateChangedEvent,
   PlanUsageChangedEvent,

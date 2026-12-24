@@ -5,6 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { fetchRegisteredProjects, findRegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { groupTicketWorkspaces, isTicketWorkspace, spansOrGathered, type TicketWorkspaceGroups } from './ticketWorkspaces';
 import { isRailWorkspace, isUserFacingWorkspace, sortWorkspaces, type WorkspaceRegistryRow } from './workspaceRows';
@@ -38,7 +39,7 @@ export function useWorkspacesSectionRows(selectedProject: string | null): Worksp
   const { data } = useQuery({
     queryKey: ['workspace-registry'],
     queryFn: fetchWorkspaceRegistry,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('workspaceRegistry', 10_000),
   });
   const scoped = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
   const project = scoped ? findRegisteredProject(registeredProjects, selectedProject) : undefined;

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Snowflake, Play } from 'lucide-react';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 
 /**
  * Global Deacon freeze toggle. Persisted server-side via `/api/deacon/pause`.
@@ -10,7 +11,7 @@ import { Snowflake, Play } from 'lucide-react';
  * The banner at the top of the app reads the same query.
  */
 
-const DEACON_PAUSE_QUERY_KEY = ['deacon', 'pause'] as const;
+export const DEACON_PAUSE_QUERY_KEY = ['deacon', 'pause'] as const;
 
 export function useDeaconPause() {
   return useQuery({
@@ -21,8 +22,7 @@ export function useDeaconPause() {
       return res.json();
     },
     staleTime: 5_000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
+    ...usePageStatusPolling('deaconPause', 30_000),
   });
 }
 

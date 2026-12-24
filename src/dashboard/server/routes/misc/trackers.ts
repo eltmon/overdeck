@@ -107,84 +107,87 @@ function jiraStateOf(credentials: JiraCredentials | null): JiraSiteStatus['state
   return outcome === 'ok' ? 'connected' : outcome;
 }
 
+/** The body of `GET /api/tracker-status`; `page-status.ts` watches it too (PAN-7177). */
+export function trackerStatus() {
+  const panConfig = loadPanConfig();
+  const yamlConfig = loadYamlConfig();
+  const primary = panConfig.trackers?.primary;
+  const secondary = panConfig.trackers?.secondary;
+
+  const trackerEnvVars: Record<string, string> = {
+    linear: 'LINEAR_API_KEY',
+    github: 'GITHUB_TOKEN',
+    gitlab: 'GITLAB_TOKEN',
+    rally: 'RALLY_API_KEY',
+    jira: 'JIRA_API_TOKEN',
+  };
+
+  const trackerNames: Record<string, string> = {
+    linear: 'Linear',
+    github: 'GitHub',
+    gitlab: 'GitLab',
+    rally: 'Rally',
+    jira: 'Jira',
+  };
+
+  const configured: Array<{
+    type: string;
+    name: string;
+    hasKey: boolean;
+    envVar: string;
+    isPrimary: boolean;
+    jiraSites?: JiraSiteStatus[];
+  }> = [];
+
+  // Only report trackers that have at least one project using them
+  const projects = listProjectsSync();
+  const cfgs = projects.map(p => p.config as unknown as Record<string, unknown>);
+  const trackerHasProjects: Record<string, boolean> = {
+    linear: cfgs.some(c => !!c.linear_project),
+    github: cfgs.some(c => !!c.github_repo),
+    rally: cfgs.some(c => !!c.rally_project),
+    gitlab: cfgs.some(c => !!c.gitlab_repo),
+    jira: cfgs.some(c => c.tracker === 'jira'),
+  };
+
+  const trackersToCheck = [primary, secondary].filter(Boolean) as string[];
+  // PAN-5152: Jira is configured per project, never as the global primary.
+  if (trackerHasProjects.jira && !trackersToCheck.includes('jira')) trackersToCheck.push('jira');
+  const jiraKeys = yamlConfig.config?.trackerKeys;
+  const jiraSites = jiraSiteRows(cfgs.filter(c => c.tracker === 'jira') as Array<{ jira?: JiraProjectConfig }>, jiraKeys);
+  const jiraHasKey = jiraSites.length > 0 && jiraSites.every((row) => usableJiraState(row.state));
+  for (const trackerType of trackersToCheck) {
+    // Skip trackers that no project uses
+    if (trackerHasProjects[trackerType] === false) continue;
+
+    const envVar = trackerEnvVars[trackerType] || `${trackerType.toUpperCase()}_API_KEY`;
+    const hasEnvKey = !!process.env[envVar];
+    // PAN-5695: the keys live on the merged config (`yamlConfig.config`), as jiraKeys above reads them.
+    const hasConfigKey = !!(jiraKeys as Record<string, string | undefined> | undefined)?.[trackerType];
+
+    let hasEnvFileKey = false;
+    if (trackerType === 'linear') hasEnvFileKey = !!getLinearApiKey();
+    else if (trackerType === 'github') hasEnvFileKey = !!getGitHubConfig();
+    else if (trackerType === 'rally') hasEnvFileKey = !!getRallyConfig();
+
+    configured.push({
+      type: trackerType,
+      name: trackerNames[trackerType] || trackerType,
+      hasKey: trackerType === 'jira' ? jiraHasKey : hasEnvKey || hasConfigKey || hasEnvFileKey,
+      envVar,
+      isPrimary: trackerType === primary,
+      ...(trackerType === 'jira' ? { jiraSites } : {}),
+    });
+  }
+
+  return { primary, secondary, configured };
+}
+
 const getTrackerStatusRoute = HttpRouter.add(
   'GET',
   '/api/tracker-status',
   Effect.try({
-    try: () => {
-      const panConfig = loadPanConfig();
-      const yamlConfig = loadYamlConfig();
-      const primary = panConfig.trackers?.primary;
-      const secondary = panConfig.trackers?.secondary;
-
-      const trackerEnvVars: Record<string, string> = {
-        linear: 'LINEAR_API_KEY',
-        github: 'GITHUB_TOKEN',
-        gitlab: 'GITLAB_TOKEN',
-        rally: 'RALLY_API_KEY',
-        jira: 'JIRA_API_TOKEN',
-      };
-
-      const trackerNames: Record<string, string> = {
-        linear: 'Linear',
-        github: 'GitHub',
-        gitlab: 'GitLab',
-        rally: 'Rally',
-        jira: 'Jira',
-      };
-
-      const configured: Array<{
-        type: string;
-        name: string;
-        hasKey: boolean;
-        envVar: string;
-        isPrimary: boolean;
-        jiraSites?: JiraSiteStatus[];
-      }> = [];
-
-      // Only report trackers that have at least one project using them
-      const projects = listProjectsSync();
-      const cfgs = projects.map(p => p.config as unknown as Record<string, unknown>);
-      const trackerHasProjects: Record<string, boolean> = {
-        linear: cfgs.some(c => !!c.linear_project),
-        github: cfgs.some(c => !!c.github_repo),
-        rally: cfgs.some(c => !!c.rally_project),
-        gitlab: cfgs.some(c => !!c.gitlab_repo),
-        jira: cfgs.some(c => c.tracker === 'jira'),
-      };
-
-      const trackersToCheck = [primary, secondary].filter(Boolean) as string[];
-      // PAN-5152: Jira is configured per project, never as the global primary.
-      if (trackerHasProjects.jira && !trackersToCheck.includes('jira')) trackersToCheck.push('jira');
-      const jiraKeys = yamlConfig.config?.trackerKeys;
-      const jiraSites = jiraSiteRows(cfgs.filter(c => c.tracker === 'jira') as Array<{ jira?: JiraProjectConfig }>, jiraKeys);
-      const jiraHasKey = jiraSites.length > 0 && jiraSites.every((row) => usableJiraState(row.state));
-      for (const trackerType of trackersToCheck) {
-        // Skip trackers that no project uses
-        if (trackerHasProjects[trackerType] === false) continue;
-
-        const envVar = trackerEnvVars[trackerType] || `${trackerType.toUpperCase()}_API_KEY`;
-        const hasEnvKey = !!process.env[envVar];
-        // PAN-5695: the keys live on the merged config (`yamlConfig.config`), as jiraKeys above reads them.
-        const hasConfigKey = !!(jiraKeys as Record<string, string | undefined> | undefined)?.[trackerType];
-
-        let hasEnvFileKey = false;
-        if (trackerType === 'linear') hasEnvFileKey = !!getLinearApiKey();
-        else if (trackerType === 'github') hasEnvFileKey = !!getGitHubConfig();
-        else if (trackerType === 'rally') hasEnvFileKey = !!getRallyConfig();
-
-        configured.push({
-          type: trackerType,
-          name: trackerNames[trackerType] || trackerType,
-          hasKey: trackerType === 'jira' ? jiraHasKey : hasEnvKey || hasConfigKey || hasEnvFileKey,
-          envVar,
-          isPrimary: trackerType === primary,
-          ...(trackerType === 'jira' ? { jiraSites } : {}),
-        });
-      }
-
-      return jsonResponse({ primary, secondary, configured });
-    },
+    try: () => jsonResponse(trackerStatus()),
     catch: (error: unknown) => {
       const msg = error instanceof Error ? error.message : String(error);
       console.error('Error checking tracker status:', error);

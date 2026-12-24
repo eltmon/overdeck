@@ -19,6 +19,7 @@ import { create } from 'zustand';
 import { notificationPauseUntil, type NotificationPauseChoice, type NotificationPauseStatus } from '@overdeck/contracts';
 
 import { fetchWithTimeout } from './apiFetch';
+import { isPageStatusPushed } from './pageStatusPush';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export const NOTIFICATION_PAUSE_POLL_MS = 15_000;
@@ -76,6 +77,7 @@ async function postNotificationPause(body: { paused: false } | { paused: true; u
     });
     if (res.ok) {
       useNotificationPauseStore.getState().setStatus(await res.json() as NotificationPauseStatus);
+      statusReadAt = Date.now();
       return null;
     }
     const payload = await res.json().catch(() => null) as { error?: string } | null;
@@ -85,12 +87,23 @@ async function postNotificationPause(body: { paused: false } | { paused: true; u
   }
 }
 
+/** When the held status was read, or was answered to this page's own change. */
+let statusReadAt = 0;
+
+/** PAN-7177: the pause that the server pushed, unless this page read or set it later than `readAt`. */
+export function applyWatchedNotificationPause(body: unknown, readAt: number): void {
+  if (readAt <= statusReadAt || typeof (body as NotificationPauseStatus | null)?.paused !== 'boolean') return;
+  statusReadAt = readAt;
+  useNotificationPauseStore.getState().setStatus(body as NotificationPauseStatus);
+}
+
 /** GET /api/notifications/pause; on success writes the store. Swallows errors (the store keeps its last value). */
 export async function refreshNotificationPause(): Promise<void> {
   try {
     const res = await fetchWithTimeout('/api/notifications/pause');
     if (!res.ok) return;
     useNotificationPauseStore.getState().setStatus(await res.json() as NotificationPauseStatus);
+    statusReadAt = Date.now();
   } catch {
     // The store keeps its last (or cached) value.
   }
@@ -166,13 +179,18 @@ export function formatPausedUntil(until: string, now: Date = new Date()): string
     : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
-/** Mount once per app shell (D-11): reads now, every 15 s (every 60 s while hidden), on window focus and on visibilitychange to visible. Never subscribes to the store. */
+/**
+ * Mount once per app shell (D-11): reads now, on window focus and on visibilitychange to visible, and,
+ * while the server does not push the pause (PAN-7177), every 15 s (every 60 s while hidden). Never
+ * subscribes to the store.
+ */
 export function useNotificationPauseSync(): void {
   useEffect(() => {
     void refreshNotificationPause();
     // The clock, not a count of ticks: Chrome runs the timers of a hidden tab only once a minute.
     let lastReadAt = Date.now();
     const interval = setInterval(() => {
+      if (isPageStatusPushed('notificationPause')) return;
       const elapsed = Date.now() - lastReadAt;
       if (document.visibilityState === 'hidden' && elapsed < NOTIFICATION_PAUSE_HIDDEN_POLL_MS - NOTIFICATION_PAUSE_POLL_MS / 2) return;
       lastReadAt = Date.now();

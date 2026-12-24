@@ -64,6 +64,7 @@ import { listCodexSubagents, resolveCodexSubagentTranscript } from './services/c
 import { subagentTranscriptPath } from './services/conversation/subagents.js';
 
 import { retainNeedsYouWatch } from './services/needs-you-state.js';
+import { retainPageStatusWatch } from './services/page-status.js';
 import { sharedTranscriptParser } from './services/shared-transcript-parser.js';
 import { streamClaudeTranscript } from './services/claude-transcript-stream.js';
 import { followConversationSession, resolveConversationTranscriptFile } from './services/conversation-session-follow.js';
@@ -663,14 +664,19 @@ const PanRpcLayer = PanRpcGroup.toLayer(
           Stream.map(createSystemHeartbeatEvent),
         );
         const needsYou = input.needsYou === true;
+        const pageStatus = input.pageStatus === true;
         const events = eventStore.streamEvents.pipe(
           Stream.map((stored) => validateBroadcastDomainEvent(stored)),
-          Stream.filter((event): event is DomainEvent => event !== null && (needsYou || event.type !== 'needs_you.changed')),
+          Stream.filter((event): event is DomainEvent => event !== null
+            && (needsYou || event.type !== 'needs_you.changed') && (pageStatus || event.type !== 'page_status.changed')),
           Stream.merge(heartbeats),
         );
-        if (!needsYou) return events;
-        // PAN-7177: the nine needs-you feeds are checked while such a page listens.
-        return Stream.suspend(() => events.pipe(Stream.ensuring(Effect.sync(retainNeedsYouWatch()))));
+        if (!needsYou && !pageStatus) return events;
+        // PAN-7177: the needs-you feeds and the status answers are checked while a page that wants them listens.
+        return Stream.suspend(() => {
+          const releases = [...(needsYou ? [retainNeedsYouWatch()] : []), ...(pageStatus ? [retainPageStatusWatch()] : [])];
+          return events.pipe(Stream.ensuring(Effect.sync(() => { for (const release of releases) release(); })));
+        });
       },
 
       // ── subscribeUiCommands (PAN-5349) ───────────────────────────────────────

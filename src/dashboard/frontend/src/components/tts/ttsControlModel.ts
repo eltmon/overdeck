@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { formatPausedUntil, useNotificationPauseView } from '../../lib/notificationPause';
+import { usePageStatusPush } from '../../lib/pageStatusPush';
 import { useDashboardStore } from '../../lib/store';
 
 export const TTS_CONTROL_QUERY_KEY = ['tts-control'] as const;
@@ -214,16 +215,19 @@ export interface UseTtsControlResult {
   setVolume: (volume: number) => void;
 }
 
-export function useTtsControl(): UseTtsControlResult {
+/** `menuOpen`: the menu shows the daemon's queue and video memory, which the server does not push (PAN-7177). */
+export function useTtsControl(menuOpen = false): UseTtsControlResult {
   const queryClient = useQueryClient();
   const burstUntilRef = useRef(0);
+  const pushed = usePageStatusPush((state) => state.pushed.has('ttsControl'));
   const query = useQuery({
     queryKey: TTS_CONTROL_QUERY_KEY,
     queryFn: fetchTtsControl,
     retry: false,
     refetchInterval: (current) => {
       if (isForbidden(current.state.error)) return false;
-      return current.state.data?.speaking || Date.now() < burstUntilRef.current ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+      if (current.state.data?.speaking || Date.now() < burstUntilRef.current) return ACTIVE_POLL_MS;
+      return pushed && !menuOpen ? false : IDLE_POLL_MS;
     },
   });
 

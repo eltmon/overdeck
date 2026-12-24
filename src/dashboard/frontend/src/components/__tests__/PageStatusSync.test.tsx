@@ -1,0 +1,201 @@
+/** PAN-7177: the small status answers are pushed, and an older shared answer never undoes what the page knows. */
+import { act, cleanup, render } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
+import { useLinearMcpAuthStatus } from '../../hooks/useLinearMcpAuthStatus';
+import { useConnectionState } from '../../lib/connectionState';
+import { useNeedsYouPush } from '../../lib/needsYouPush';
+import { isNotificationsPausedNow, refreshNotificationPause, useNotificationPauseStore, useNotificationPauseSync } from '../../lib/notificationPause';
+import { usePageStatusPush } from '../../lib/pageStatusPush';
+import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../lib/queryClientOptions';
+import { useDashboardStore } from '../../lib/store';
+import { setTabHidden } from '../../test-utils/tabVisibility';
+import { DEACON_PAUSE_QUERY_KEY, useDeaconPause } from '../DeaconPauseToggle';
+import { useWorkspacesSectionRows } from '../frame/useWorkspacesSectionRows';
+import { NeedsYouSync } from '../NeedsYouSync';
+import { PageStatusSync } from '../PageStatusSync';
+import { useTtsControl } from '../tts/ttsControlModel';
+
+const COMBINED = '/api/page-status';
+const TTS = { enabled: true, muted: false, volume: 1, mutedIssueCount: 0, speaking: false, daemon: { phase: 'healthy', pid: 7 } };
+const OWN: Record<string, unknown> = {
+  '/api/deacon/pause': { paused: false },
+  '/api/linear-mcp-auth': { status: 'none', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: null, blockedAgents: [] },
+  '/api/settings/codex-auth': { status: 'valid' },
+  '/api/notifications/pause': { paused: false, until: null },
+  '/api/tts/control': TTS,
+  '/api/workspace-registry': { workspaces: [] },
+};
+const NAMES: Record<string, string> = {
+  '/api/deacon/pause': 'deaconPause', '/api/linear-mcp-auth': 'linearMcpAuth', '/api/settings/codex-auth': 'codexAuth',
+  '/api/notifications/pause': 'notificationPause', '/api/tts/control': 'ttsControl',
+};
+
+let shared: Record<string, unknown> = {};
+let ages: Record<string, number> = {};
+let supported = true;
+const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const path = String(input).split('?')[0]!;
+  if (path === COMBINED) return supported ? Response.json({ revision: 1, feeds: shared, ages, unanswered: [] }) : new Response('{}', { status: 404 });
+  if (path === '/api/needs-you/feeds') return Response.json({ revision: 1, feeds: {}, unanswered: [] });
+  return path in OWN ? Response.json(OWN[path]) : Response.json([]);
+});
+
+let client: QueryClient;
+let menuOpen = false;
+function Page() {
+  useDeaconPause();
+  useLinearMcpAuthStatus();
+  useCodexAuthStatus();
+  useNotificationPauseSync();
+  useTtsControl(menuOpen);
+  useWorkspacesSectionRows(null);
+  return null;
+}
+
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).split('?')[0] === path).length;
+const toOwnRoutes = () => Object.keys(OWN).filter((path) => sent(path) > 0);
+const changed = (revision: number) => act(() => { useDashboardStore.setState({ pageStatusRevision: revision }); });
+/** The server has just read every answer again. */
+const readNow = () => { ages = Object.fromEntries([...Object.keys(shared).map((name) => [name, 0]), ['workspaceRegistry', ages.workspaceRegistry ?? 3_600_000]]); };
+
+async function open(live = true) {
+  useConnectionState.setState({ serverReachable: true, restarting: false, sessionAuthFailed: false, streamLive: live });
+  client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+  render(<QueryClientProvider client={client}><NeedsYouSync /><PageStatusSync /><Page /></QueryClientProvider>);
+  await wait(1_000);
+  fetchMock.mockClear();
+}
+
+describe('PageStatusSync (PAN-7177)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', fetchMock);
+    supported = true;
+    menuOpen = false;
+    ages = {};
+    shared = Object.fromEntries(Object.entries(NAMES).map(([path, name]) => [name, OWN[path]]));
+    readNow();
+    useDashboardStore.setState({ pageStatusRevision: null, needsYouRevision: null });
+    useNotificationPauseStore.setState({ status: null });
+  });
+  afterEach(() => {
+    cleanup();
+    setTabHidden(false);
+    useConnectionState.setState({ streamLive: false });
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('sends one read a minute for all of them, and none in a hidden tab', async () => {
+    await open();
+    await wait(120_000);
+    expect(sent(COMBINED)).toBe(2);
+    expect(toOwnRoutes()).toEqual([]);
+    act(() => setTabHidden(true));
+    fetchMock.mockClear();
+    await wait(300_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows a change as soon as the server announces it, a pause in a hidden tab too', async () => {
+    await open();
+    act(() => setTabHidden(true));
+    shared = { ...shared, deaconPause: { paused: true }, notificationPause: { paused: true, until: null } };
+    await wait(5_000);
+    changed(7);
+    await wait(100);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: true });
+    expect(isNotificationsPausedNow()).toBe(true);
+    expect(toOwnRoutes()).toEqual([]);
+  });
+
+  it('keeps what the page set or read itself over an older shared answer', async () => {
+    await open();
+    await wait(5_000);
+    client.setQueryData(DEACON_PAUSE_QUERY_KEY, { paused: true });
+    OWN['/api/notifications/pause'] = { paused: true, until: null };
+    await act(() => refreshNotificationPause());
+    OWN['/api/notifications/pause'] = { paused: false, until: null };
+    ages = Object.fromEntries(Object.keys(shared).map((name) => [name, 4_000]));
+    changed(7);
+    await wait(100);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: true });
+    expect(isNotificationsPausedNow()).toBe(true);
+    readNow();
+    await wait(61_000);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: false });
+    expect(isNotificationsPausedNow()).toBe(false);
+  });
+
+  it('does not replace an answer that the page is just reading itself', async () => {
+    await open();
+    await wait(5_000);
+    let finish: (response: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    act(() => { void client.invalidateQueries({ queryKey: DEACON_PAUSE_QUERY_KEY }); });
+    ages.deaconPause = 1_000;
+    changed(7);
+    await wait(100);
+    finish(Response.json({ paused: true }));
+    await wait(100);
+    expect(client.getQueryData(DEACON_PAUSE_QUERY_KEY)).toEqual({ paused: true });
+  });
+
+  it('polls a blocked Linear sign-in every 5 s itself, although its status is pushed', async () => {
+    shared.linearMcpAuth = { ...(OWN['/api/linear-mcp-auth'] as object), status: 'active' };
+    OWN['/api/linear-mcp-auth'] = shared.linearMcpAuth;
+    await open();
+    await wait(30_000);
+    OWN['/api/linear-mcp-auth'] = { ...(shared.linearMcpAuth as object), status: 'none' };
+    expect(sent('/api/linear-mcp-auth')).toBe(6);
+  });
+
+  it('reads the workspace list from its own route, once, when that list changed', async () => {
+    await open();
+    await wait(60_000);
+    expect(sent('/api/workspace-registry')).toBe(0);
+    ages.workspaceRegistry = 100;
+    changed(7);
+    await wait(100);
+    expect(sent('/api/workspace-registry')).toBe(1);
+    // The next safety read comes 60 s later, and nothing changed in between.
+    ages.workspaceRegistry = 60_200;
+    await wait(61_000);
+    expect(sent('/api/workspace-registry')).toBe(1);
+  });
+
+  it('polls only the status that the server leaves out, and never the needs-you feeds for it', async () => {
+    delete shared.codexAuth;
+    readNow();
+    await open();
+    await wait(61_000);
+    expect(toOwnRoutes()).toEqual(['/api/settings/codex-auth']);
+    expect(useNeedsYouPush.getState().pushed).toBe(true);
+  });
+
+  it('polls the sound control while its menu shows live numbers, or while it speaks', async () => {
+    menuOpen = true;
+    await open();
+    await wait(30_000);
+    expect(sent('/api/tts/control')).toBe(3);
+    cleanup();
+    menuOpen = false;
+    shared.ttsControl = { ...TTS, speaking: true };
+    OWN['/api/tts/control'] = shared.ttsControl;
+    await open();
+    await wait(5_000);
+    OWN['/api/tts/control'] = TTS;
+    expect(sent('/api/tts/control')).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([['the stream is down', false, true], ['the server is older', true, false]])('polls each route as before when %s', async (_case, live, hasRoute) => {
+    supported = hasRoute;
+    await open(live);
+    expect(usePageStatusPush.getState().pushed.size).toBe(0);
+    await wait(61_000);
+    expect(toOwnRoutes()).toEqual(Object.keys(OWN));
+  });
+});

@@ -121,6 +121,8 @@ export interface ReadModelState {
   conversationsListRevision: number
   /** PAN-7177: the revision of the last `needs_you.changed`; null before one. */
   needsYouRevision: number | null
+  /** PAN-7177: the revision of the last `page_status.changed`; null before one. */
+  pageStatusRevision: number | null
   observationsByIssueId: Record<string, MemoryObservation[]>
   statusByIssueId: Record<string, MemoryStatus>
   rollupsByIssueId: Record<string, MemoryRollupTriggerSnapshot[]>
@@ -189,6 +191,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   conversationsAwaitingPermissionByName: {},
   conversationsListRevision: 0,
   needsYouRevision: null,
+  pageStatusRevision: null,
   observationsByIssueId: {},
   statusByIssueId: {},
   rollupsByIssueId: {},
@@ -853,6 +856,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ...state,
         sequence: Math.max(state.sequence, event.sequence),
         needsYouRevision: event.payload.revision,
+      }
+
+    // PAN-7177: a signal to read the status answers again.
+    case 'page_status.changed':
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        pageStatusRevision: event.payload.revision,
       }
 
     // PAN-6698: one PR's complete view; a finished PR leaves the record.
