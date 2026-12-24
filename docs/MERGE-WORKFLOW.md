@@ -1347,10 +1347,12 @@ repository, must not come from a fork, must have merged into the target branch, 
 on `origin/<target>`: the proof the closed-issue reaper demands (PAN-5979). The newest PR that passes stands
 in for the missing one in rows 1, 2 and 4, and its merge commit feeds rows 6 and 8. The observed text says
 `PR #<n> (<branch>) closes <issue> by reference`; a refused PR is named with its reason in row 4. Unmerged
-work on the issue's own branch still makes row 4 miss, and row 5 does not read the closing PR. An issue with
+work on the issue's own branch still makes row 4 miss. Row 5 passes with a proven closing PR, because the
+post-merge step runs once, for the issue of the PR's own branch (PAN-7265). An issue with
 more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
 lookup that fails twice, or fails on an unexpected error (PAN-6841), is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
-(the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
+(the merge gate, the PR tab, the reaper) uses the closing PR. Automatic close-out reads it too, to find such
+issues and to count its delay (PAN-7265).
 
 **Gathered tickets (PAN-7123, `src/lib/lifecycle/dod-gathered.ts`).** Adoption runs no Overdeck review, tests
 or verification, so an issue whose every member was adopted from an existing PR settles rows 1, 2 and 3 on
