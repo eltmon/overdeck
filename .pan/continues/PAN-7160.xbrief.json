@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T02:13:22.742Z",
+  "updated": "2026-12-24T02:13:24.195Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "home-send-waits.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T02:13:22.741Z"
+    },
+    "browser-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T02:13:24.195Z"
     }
   }
 }
