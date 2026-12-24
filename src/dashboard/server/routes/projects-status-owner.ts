@@ -59,9 +59,11 @@ const postProjectStatusOwnerRoute = HttpRouter.add(
         }
         throw error;
       }
+      const saved = getProjectSync(key) ?? project;
       return jsonResponse({
         value: v,
-        tracker: projectStatusOwnerTracker(key, project),
+        tracker: projectStatusOwnerTracker(key, saved),
+        ...(trackerConflict(saved) ? { issuesOnGitHub: saved.github_repo } : {}),
       });
     });
   })),

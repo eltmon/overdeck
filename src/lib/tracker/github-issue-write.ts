@@ -27,6 +27,7 @@ import { findWorkspacePath } from '../lifecycle/workspace-lookup.js';
 import { trackerConflict, trackerConflictSentence } from '../project-tracker-type.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { _resetForeignGitHubIssuesForTests, setForeignGitHubIssue } from './foreign-github-issues.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from './status-owner.js';
 
 export interface IssuePlanOrigin { title: string; links: string[] }
@@ -70,8 +71,9 @@ async function readTicketTitle(tracker: 'linear' | 'rally', issueId: string): Pr
     if (!apiKey) throw new Error('Linear is not connected');
     const { LinearClient } = await import('@linear/sdk');
     const [team, number] = issueId.toUpperCase().split('-');
-    // A filter answers an empty list for a missing ticket and throws for a failed read; `getIssue` says "not found" for both.
-    const { nodes } = await new LinearClient({ apiKey }).issues({ filter: { number: { eq: Number(number) }, team: { key: { eq: team } } }, first: 1 });
+    // A filter answers an empty list for a missing ticket (also for a team this key cannot see) and throws for a failed
+    // read; `getIssue` says "not found" for both. An archived ticket is a ticket too, and is left out unless asked for.
+    const { nodes } = await new LinearClient({ apiKey }).issues({ filter: { number: { eq: Number(number) }, team: { key: { eq: team } } }, first: 1, includeArchived: true });
     return nodes[0]?.title ?? null;
   }
   const [{ loadConfigSync }, { createTrackerFromConfig }] = await Promise.all([import('../config.js'), import('./factory.js')]);
@@ -109,15 +111,35 @@ const checked = new Map<string, Promise<string | null>>();
 
 export function _resetGitHubIssueWriteForTests(): void {
   checked.clear();
+  _resetForeignGitHubIssuesForTests();
 }
 
 /**
+ * - `kept`: the tracker owns the ticket's status.
+ * - `other`: GitHub `#<n>` is something else.
+ * - `unknown`: it could not be checked now; the next write checks again.
+ */
+export type GitHubIssueWrite = { may: true } | { may: false; kind: 'kept' | 'other' | 'unknown'; reason: string };
+
+/**
  * Why Overdeck must not write to the GitHub issue behind this id, or null when
- * it may. Never rejects. Callers skip the write and go on with their other work.
+ * it may. Never rejects. For callers that skip the write and go on with their
+ * other work; one that ends the issue's life asks {@link githubIssueWrite}.
  */
 export async function githubIssueWriteRefusal(issueId: string, overrides: Partial<GitHubIssueWriteDeps> = {}): Promise<string | null> {
+  const write = await githubIssueWrite(issueId, overrides);
+  return write.may ? null : write.reason;
+}
+
+/** Also after the operator settled the project's tracker: the rows of the issue may change again. */
+function allowed(issueId: string): GitHubIssueWrite {
+  setForeignGitHubIssue(issueId, false);
+  return { may: true };
+}
+
+/** May Overdeck write to the GitHub issue behind this id? Never rejects. */
+export async function githubIssueWrite(issueId: string, overrides: Partial<GitHubIssueWriteDeps> = {}): Promise<GitHubIssueWrite> {
   const deps = { ...defaultDeps, ...overrides };
-  if (trackerOwnsStatus(issueId)) return ticketStatusKeptReason(issueId);
   let home: ReturnType<typeof resolveProjectFromIssueSync> = null;
   let conflict: ReturnType<typeof trackerConflict> = null;
   try {
@@ -127,9 +149,15 @@ export async function githubIssueWriteRefusal(issueId: string, overrides: Partia
   } catch {
     // An issue of no readable project is judged as before.
   }
-  if (!home || !conflict) return null;
+  if (trackerOwnsStatus(issueId)) {
+    const reason = ticketStatusKeptReason(issueId);
+    // A gathered ticket. Its project may still have its issues on GitHub, and then nobody would know why they stay as they are.
+    if (home && conflict) await deps.announce(`github-issue-write-kept:${issueId.toUpperCase()}`, `${reason}. ${trackerConflictSentence(home.projectKey, conflict)}`, issueId.toUpperCase()).catch(() => undefined);
+    return { may: false, kind: 'kept', reason };
+  }
+  if (!home || !conflict) return allowed(issueId);
   const gh = resolveGitHubIssue(issueId);
-  if (!gh.isGitHub) return null;
+  if (!gh.isGitHub) return allowed(issueId);
 
   const repo = `${gh.owner}/${gh.repo}`;
   const target = `${repo}#${gh.number}`;
@@ -139,14 +167,17 @@ export async function githubIssueWriteRefusal(issueId: string, overrides: Partia
     checked.set(target, answer);
   }
   let why: string | null;
+  let kind: 'other' | 'unknown' = 'other';
   try {
     why = await answer;
   } catch (error) {
     checked.delete(target);
+    kind = 'unknown';
     why = `it could not check that ${target} is this issue (${error instanceof Error ? error.message : String(error)})`;
   }
-  if (why === null) return null;
+  if (why === null) return allowed(issueId);
+  if (kind === 'other') setForeignGitHubIssue(issueId, true);
   const refusal = `Overdeck wrote nothing to GitHub for ${issueId.toUpperCase()}: ${why}. ${trackerConflictSentence(home.projectKey, conflict)}`;
   await deps.announce(`github-issue-write:${target}`, refusal, issueId.toUpperCase()).catch(() => undefined);
-  return refusal;
+  return { may: false, kind, reason: refusal };
 }

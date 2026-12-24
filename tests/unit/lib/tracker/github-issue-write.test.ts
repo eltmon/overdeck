@@ -16,7 +16,7 @@ const fake = vi.hoisted(() => ({
   issue: { title: 'Uploads fail', pull_request: undefined as unknown },
   githubDown: false,
   linear: { nodes: [] as Array<{ title: string }>, down: false },
-  reads: [] as string[], writes: [] as string[], feed: [] as Array<{ id: string; message: string }>, adopted: [] as string[],
+  prs: [] as object[], reads: [] as string[], writes: [] as string[], feed: [] as Array<{ id: string; message: string }>, adopted: [] as string[],
 }));
 
 vi.mock('../../../../src/lib/github-quota/run-gh.js', async (original) => ({
@@ -27,7 +27,7 @@ vi.mock('../../../../src/lib/github-quota/run-gh.js', async (original) => ({
       if (fake.githubDown) throw new Error('HTTP 502');
       return { stdout: JSON.stringify(fake.issue) };
     }
-    if (args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ number: 40, mergedAt: null, isCrossRepository: false }]) };
+    if (args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify(fake.prs) };
     if (['close', 'reopen', 'edit', 'comment'].includes(args[1] ?? '')) fake.writes.push(args.slice(0, 3).join(' '));
     return { stdout: '[]' };
   },
@@ -41,15 +41,20 @@ vi.mock('../../../../src/lib/activity-logger.js', async (original) => ({
   ...(await original<object>()),
   emitActivityEntryOncePortable: async (entry: { id: string; message: string }) => { if (!fake.feed.some(({ id }) => id === entry.id)) fake.feed.push(entry); return 'appended'; },
 }));
+vi.mock('../../../../src/lib/lifecycle/teardown-workspace.js', async (original) => ({
+  ...(await original<object>()), teardownWorkspace: () => Effect.sync(() => { fake.writes.push('teardown'); return []; }),
+}));
 vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (original) => ({ ...(await original<object>()), adoptedMemberKeys: () => fake.adopted }));
 
 import { applyIssueParkedLabel } from '../../../../src/lib/backlog/label-ops.js';
 import { closeIssue } from '../../../../src/lib/lifecycle/close-issue.js';
 import { cleanupMergedLabels } from '../../../../src/lib/lifecycle/label-cleanup.js';
+import { closeOut } from '../../../../src/lib/lifecycle/index.js';
 import { __testInternals } from '../../../../src/lib/lifecycle/workflows.js';
 import { closeIssuePullRequest, reopenIssuePullRequest } from '../../../../src/lib/overdeck/issue-transitions.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
 import { saveProjectsConfig, type ProjectConfig } from '../../../../src/lib/projects.js';
+import { isForeignGitHubIssue } from '../../../../src/lib/tracker/foreign-github-issues.js';
 import { _resetGitHubIssueWriteForTests, githubIssueWriteRefusal } from '../../../../src/lib/tracker/github-issue-write.js';
 import { trackerOwnsStatus } from '../../../../src/lib/tracker/status-owner.js';
 
@@ -69,7 +74,7 @@ beforeEach(() => {
   mkdirSync(OVERDECK_HOME, { recursive: true });
   repo = realpathSync(mkdtempSync(join(tmpdir(), 'issue-write-')));
   git('init', '-q', '-b', 'main');
-  Object.assign(fake, { issue: { title: 'Uploads fail', pull_request: undefined }, githubDown: false, linear: { nodes: [], down: false }, reads: [], writes: [], feed: [], adopted: [] });
+  Object.assign(fake, { issue: { title: 'Uploads fail', pull_request: undefined }, githubDown: false, linear: { nodes: [], down: false }, prs: [], reads: [], writes: [], feed: [], adopted: [] });
   _resetGitHubIssueWriteForTests();
   vi.stubEnv('LINEAR_API_KEY', 'test');
   register();
@@ -171,6 +176,45 @@ describe('githubIssueWriteRefusal (PAN-7293)', () => {
   });
 });
 
+describe('close-out of an issue whose GitHub number is not known to be it (PAN-7293)', () => {
+  const run = async () => {
+    const result = await Effect.runPromise(closeOut(context(), { abandonDisposition: { reason: 'test', by: 'operator' } }));
+    return { ...result, text: result.steps.map((step) => `${step.step}: ${step.error ?? step.details?.join(' ') ?? ''}`).join('\n') };
+  };
+
+  it('stops before any cleanup while it cannot be checked, and runs through later', async () => {
+    fake.linear.down = true;
+    const stopped = await run();
+    expect(stopped.success).toBe(false);
+    expect(stopped.text).toContain('close-out:github-issue: Stopped before any cleanup.');
+    expect(fake.writes).toEqual([]);
+
+    fake.linear.down = false;
+    const closed = await run();
+    expect(closed.success).toBe(true);
+    expect(fake.writes).toEqual(['teardown', 'issue close 1', 'issue edit 1']);
+    expect(closed.text).toContain('Tracker issue closed and labelled');
+  });
+
+  it('finishes in Overdeck and says that it left the GitHub issue alone when that is something else', async () => {
+    fake.linear.nodes = [{ title: 'Billing page' }];
+    const result = await run();
+    expect(result.success).toBe(true);
+    expect(fake.writes).toEqual(['teardown']);
+    expect(result.text).toContain('mark-pipeline-terminal: Closed out in Overdeck only. Overdeck wrote nothing to GitHub for LIN-1');
+    expect(result.text).not.toContain('Tracker issue closed');
+  });
+
+  it('keeps the rows of the unrelated issue unchanged until the project says where its issues are', async () => {
+    fake.linear.nodes = [{ title: 'Billing page' }];
+    await githubIssueWriteRefusal('LIN-1');
+    expect(isForeignGitHubIssue('lin-1')).toBe(true);
+    register({ tracker: 'github' });
+    expect(await githubIssueWriteRefusal('LIN-1')).toBeNull();
+    expect(isForeignGitHubIssue('LIN-1')).toBe(false);
+  });
+});
+
 describe('a gathered ticket belongs to its tracker without the setting (PAN-7293)', () => {
   it.each([['linear', {}], ['rally', { rally_project: '/project/1' }]] as const)('%s with its code on GitHub', async (tracker, more) => {
     register({ tracker, ...more });
@@ -182,9 +226,11 @@ describe('a gathered ticket belongs to its tracker without the setting (PAN-7293
     await applyIssueParkedLabel('LIN-1');
     expect(fake.writes).toEqual([]);
     expect(fake.reads).toEqual([]);
+    expect(fake.feed.map(({ message }) => message)).toEqual([expect.stringMatching(/^LIN-1 was gathered from existing PRs .*`tracker: github`/)]);
   });
 
   it.each(['jira', 'linear', 'rally'] as const)('cancel and reopen still find the pull request when the tickets are in %s', async (tracker) => {
+    fake.prs = [{ number: 40, mergedAt: null, isCrossRepository: false }];
     register({ tracker, status_owner: 'tracker' });
     await closeIssuePullRequest('LIN-1');
     await reopenIssuePullRequest('LIN-1');

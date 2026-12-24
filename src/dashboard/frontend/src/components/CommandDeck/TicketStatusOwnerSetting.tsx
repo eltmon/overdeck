@@ -1,5 +1,5 @@
 /** PAN-7108: project settings control for who owns a project's ticket status. */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 
@@ -16,6 +16,7 @@ const TRACKER_LABEL: Record<Exclude<StatusOwnerTracker, null>, string> = { jira:
 
 export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string }) {
   const queryKey = ['project-status-owner', projectKey] as const;
+  const queryClient = useQueryClient();
   const { data, isError } = useQuery({
     queryKey,
     queryFn: async (): Promise<StatusOwnerView> => {
@@ -43,6 +44,11 @@ export function TicketStatusOwnerSetting({ projectKey }: { projectKey: string })
       return payload as StatusOwnerView;
     },
     optimistic: (previous, next) => ({ value: next, tracker: previous?.tracker ?? null }),
+    onConfirmed: async (result) => {
+      queryClient.setQueryData(queryKey, result);
+      // The project page names an unclear tracker setting (PAN-7293), and this may have settled it.
+      await queryClient.invalidateQueries({ queryKey: ['registered-projects'] });
+    },
     errorLabel: 'Failed to save the ticket status setting',
   });
 

@@ -21,7 +21,7 @@ import { formatBackfilledIssue } from './issue-backfill-row.js';
 import { resolveMissingIssue } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
-import { trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
+import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
@@ -558,7 +558,7 @@ export class IssueDataService {
    */
   patchIssue(identifier: string, patch: Record<string, any>): void {
     const id = identifier.toLowerCase();
-    if (trackerOwnsStatus(identifier)) {
+    if (keepsIssueRow(identifier)) {
       // PAN-7108: the tracker owns this ticket's status — never cache a status Overdeck meant to write.
       const { status, state: _state, stateType, canonicalStatus, targetCanonicalState, completedAt, labels, ...rest } = patch;
       patch = rest;

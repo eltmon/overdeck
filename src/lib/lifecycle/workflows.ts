@@ -32,7 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
+import { githubIssueWrite, githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { overdeckClosedOut } from './ticket-close-out.js';
 import { readForgeMergeVerdict, readRepoLandingEvidence } from './dod-forge-merge.js';
@@ -189,14 +189,23 @@ export function closeOut(
       return buildResult('close-out', ctx.issueId, allSteps, start);
     }
 
+    // PAN-7293: asked before anything is cleaned up. An issue that cannot be checked now keeps its workspace, and
+    // close-out can run again; one whose GitHub number is something else is closed out in Overdeck only.
+    const write = ctx.github ? yield* Effect.promise(() => githubIssueWrite(ctx.issueId)) : null;
+    if (write && !write.may && write.kind === 'unknown') {
+      allSteps.push(stepFailed('close-out:github-issue', `Stopped before any cleanup. ${write.reason}`));
+      return buildResult('close-out', ctx.issueId, allSteps, start);
+    }
+    const leftOpen = write && !write.may && write.kind === 'other' ? write.reason : null;
+
     // PAN-7108: a kept ticket's close-out artifact (the workspace) went with it on a
     // prior run. Without this, a second run fails the gate instead of repeating success.
     // A missing or unreadable merge falls through to the gate below, which refuses as
     // it does today.
-    if (!abandon && !residue && trackerOwnsStatus(ctx.issueId) && overdeckClosedOut(ctx.projectPath, ctx.issueId)) {
+    if (!abandon && !residue && (leftOpen !== null || trackerOwnsStatus(ctx.issueId)) && overdeckClosedOut(ctx.projectPath, ctx.issueId)) {
       const verdict = yield* Effect.promise(() => readForgeMergeVerdict(() => readRepoLandingEvidence(ctx.issueId)));
       if (verdict.kind === 'complete') {
-        allSteps.push(stepSkipped('close-out:idempotent', ['No workspace left to clean up. The tracker owns this ticket\'s status.']));
+        allSteps.push(stepSkipped('close-out:idempotent', [`No workspace left to clean up. ${leftOpen ?? 'The tracker owns this ticket\'s status.'}`]));
         allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
         return buildResult('close-out', ctx.issueId, allSteps, start);
       }
@@ -417,7 +426,7 @@ export function closeOut(
 
     // PAN-7108: close_out.remove_workspace: false keeps the workspace, so the
     // journal entry — not its absence — is what the next run (and overdeckClosedOut) read.
-    const kept = trackerOwnsStatus(ctx.issueId);
+    const kept = leftOpen !== null || trackerOwnsStatus(ctx.issueId);
     // CodeRabbit (thread 5039870502): appendPipelineEntry never throws and
     // never reports its own write failure, so a kept close-out must read the
     // journal back and fail the step rather than claim a completion that was
@@ -440,7 +449,7 @@ export function closeOut(
       ? stepFailed('close-out:mark-pipeline-terminal', 'The close-out.completed journal entry did not persist; run close-out again')
       : stepOk('close-out:mark-pipeline-terminal', [
           kept
-            ? 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
+            ? leftOpen ? `Closed out in Overdeck only. ${leftOpen}` : 'Closed out in Overdeck; the ticket stays open until the tracker closes it'
             : 'Tracker issue closed and labelled — the tracker owns terminal state',
         ]);
     allSteps.push(markTerminal);

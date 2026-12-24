@@ -799,7 +799,7 @@ Add one more line that says where the tickets are:
 | Linear or Rally | `status_owner: tracker` | The ticket. Overdeck never changes its status and never writes to GitHub issue 12. |
 | GitHub Issues | `tracker: github` | GitHub issue 12 of `github_repo` |
 
-Without that line Overdeck reads `APP-12` as GitHub issue 12, because there are projects like this whose issues are on GitHub. Before the first label, reopen, close or comment it checks once per issue that number 12 is an issue, not a pull request, and that it is the one the work was started with: the plan links it or has its title, or, without a plan, Linear has no other ticket with that id. If that is not so, or cannot be checked, Overdeck writes nothing to GitHub and says why in the activity feed. The project page and `pan doctor` name such a project.
+Without that line Overdeck reads `APP-12` as GitHub issue 12, because there are projects like this whose issues are on GitHub. Before the first label, reopen, close or comment it checks once per issue that number 12 is an issue, not a pull request, and that it is the one the work was started with: the plan links it or has its title, or, without a plan, Linear has no other ticket with that id. If that is not so, or cannot be checked, Overdeck writes nothing to GitHub and says why in the activity feed. Close-out then finishes in Overdeck only and leaves GitHub issue 12 as it is; if the check itself was not possible, it stops before any cleanup, and you can run it again. The project page and `pan doctor` name such a project.
 
 This setup requires both Linear credentials and authenticated GitHub access. Keep `github_repo`; removing it would hide GitHub pull requests from pipeline membership.
 
