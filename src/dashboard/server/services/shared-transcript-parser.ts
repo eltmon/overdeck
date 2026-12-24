@@ -18,6 +18,25 @@ interface CachedParse {
 }
 const MAX_SNAPSHOTS = 8;
 const snapshots = new Map<string, CachedParse>();
+/**
+ * PAN-7155: results over the per-entry cap, kept for viewers who reconnect. Without them, every
+ * reconnect to a very large conversation read its whole unchanged transcript again. They have their
+ * own budget, so one of them never evicts the ordinary snapshots.
+ */
+export const OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS = 64 * 1024 * 1024;
+const oversized = new Map<string, CachedParse>();
+
+function keepOversized(key: string, entry: CachedParse): void {
+  if (entry.retainedChars > OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS) return;
+  oversized.set(key, entry);
+  let retained = 0;
+  for (const item of oversized.values()) retained += item.retainedChars;
+  for (const [oldKey, old] of oversized) {
+    if (retained <= OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS) break;
+    retained -= old.retainedChars;
+    oversized.delete(oldKey);
+  }
+}
 
 /** A cached snapshot is shared; the incremental parser mutates priorState containers in place. */
 export function parseStateFromSnapshot(initial: ParseResult): ParseState {
@@ -60,6 +79,12 @@ export function sharedTranscriptParser(parser: Parser) {
       snapshots.set(key, cached);
       return cached.result;
     }
+    const kept = oversized.get(key);
+    oversized.delete(key);
+    if (kept?.signature === signature) {
+      oversized.set(key, kept);
+      return kept.result;
+    }
     // PAN-6558: the signature is part of the job's coalescing key, so a request made after an
     // append never joins a parse that started before it (and never caches that older result).
     const result = runDashboardDbJob<ParseResult>('parseTranscriptSnapshot', { sessionFile, parser, signature });
@@ -72,10 +97,13 @@ export function sharedTranscriptParser(parser: Parser) {
       if (snapshots.get(key) === entry) snapshots.delete(key);
       throw error;
     }
-    // PAN-5211: budgets count retained characters. A result over the hard cap is returned but
-    // not kept, so concurrent subscribers share it only while its job is pending.
+    // PAN-5211: budgets count retained characters. A result over the hard cap leaves this cache;
+    // PAN-7155: it stays available to the next viewer in the oversized cache.
     entry.retainedChars = estimateParseResultChars(parsed) + estimateUnresolvedResultsChars(parsed.unresolvedResults);
-    if (entry.retainedChars > TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS && snapshots.get(key) === entry) snapshots.delete(key);
+    if (entry.retainedChars > TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS && snapshots.get(key) === entry) {
+      snapshots.delete(key);
+      keepOversized(key, entry);
+    }
     let retained = 0;
     for (const item of snapshots.values()) retained += item.retainedChars;
     for (const [oldKey, old] of snapshots) {

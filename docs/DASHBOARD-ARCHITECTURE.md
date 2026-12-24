@@ -691,12 +691,19 @@ door that does not exist; a real record read door would be a separate change.
       pi, prime-agent, ohmypi and kimi. ACP keeps its 500-character cap.
     - The reader cache and the main-thread snapshot cache (`shared-transcript-parser.ts`)
       budget retained characters, not file bytes: 32 Mi characters in total and a 16 Mi
-      hard cap per entry (an entry over it is returned and then dropped). The reader cache
+      hard cap per entry. The reader cache returns an entry over the cap and drops it. The
+      snapshot cache moves it to a separate cache of over-cap results with its own budget of
+      64 Mi characters (`OVERSIZED_SNAPSHOTS_MAX_RETAINED_CHARS`, PAN-7155), so a viewer who
+      reconnects while the file's device, inode, size and mtime are unchanged causes no read,
+      and a very large conversation never evicts the ordinary snapshots. A result larger than
+      that budget is not kept. After an append, the next open still reads a Claude transcript
+      whole, in the parse lane. The reader cache
       keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
       `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
       `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
-      four caches: the reader cache on the main thread, the reader cache in the worker
-      parse lane, the snapshot cache, and `messagesCache` in `conversation-reads.ts`,
+      five caches: the reader cache on the main thread, the reader cache in the worker
+      parse lane, the snapshot cache, its over-cap cache, and `messagesCache` in
+      `conversation-reads.ts`,
       which evicts by count (100 entries) and has no character budget. There is no
       dashboard-wide limit.
     - List enrichment's activity summary (`services/conversation/activity-summary.ts`,
@@ -4637,7 +4644,9 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   the pane. "No server running" is stored as an empty list; any other tmux
   failure is not stored.
 - **Context usage** reads only the transcript bytes appended since the last
-  call; see the conversation-read notes above.
+  call; see the conversation-read notes above. A cold `findLastCompactBoundary`
+  searches back from the end of the file and decodes only lines that hold the
+  marker (PAN-7155), so it reads the whole file only when there is no boundary.
 - **Session index.** `readSessionIndexFile(path)` (`src/lib/session-history.ts`)
   returns what `parseSessionIndex` and `latestSessionResetTime` give for the
   whole `sessions.json`, but parses only the bytes appended since its last
@@ -5023,7 +5032,11 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
 - **Conversation pollers**: every stream for one parent transcript shares one
   subagent poller and one background-task poller, keyed by `sessionFile`
   (see `docs/CONVERSATION-SUBAGENTS.md` and
-  `docs/CONVERSATION-BACKGROUND-TASKS.md`).
+  `docs/CONVERSATION-BACKGROUND-TASKS.md`). The subagent poller's
+  task-notification scan runs on the main thread, so it reads only the end of
+  the transcript and keeps its position between viewers (PAN-7155). A main
+  thread busy past the RPC client's 5 s ping interval makes every client
+  reconnect, and each reconnect used to scan the whole transcript again.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
