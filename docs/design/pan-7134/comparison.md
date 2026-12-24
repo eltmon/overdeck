@@ -47,6 +47,7 @@ The bar is 48 px high, the mockup 52 px, and it has the controls the product has
 - The plan viewer reads its header, export button, marks and tints from `--viewer-*`, which only Blueprint sets. So it looks the same in the dashboard, in its own window and on the npx page, and it keeps its colors in Ledger and Broadsheet.
 - A finished step of a conversation fork was teal, the action color. It is now green.
 - The token graph in the top bar (PAN-7208) drew its line in the page's blue, dark on navy. The bar now has its own colors for the line and for the dashed line of an unknown rate.
+- The words beside the health dot ("Updates delayed", "Restarting…", "Offline", PAN-7212) take the top bar's colors. `tests/pan-7212-notices-in-place.spec.ts` checks them in Blueprint, light and dark, while a server stops and starts.
 - Three text colors of the mockup changed, because they were too faint on a selected row or a tint: "stuck" and "waiting" in dark mode, and warning text in light mode.
 
 ### Accepted, the same in every theme
@@ -75,4 +76,4 @@ Differing pixels from `tests/profiling/pan-7134-look-pixels.spec.ts`. Before is 
 | narrow | 0 | 0 | 0 | 0 |
 | phone | 0 | 0 | 0 | 0 |
 
-`tests/pan-7134-theme-parity.spec.ts` compares computed colors, borders, shadows and type with `look-baseline.json` on every pull request. It passes on this branch with the baseline as first recorded, also after main was merged in.
+`tests/pan-7134-theme-parity.spec.ts` compares computed colors, borders, shadows and type with `look-baseline.json` on every pull request. The baseline was first recorded at commit `c5c987519f6`, before any style change of this issue, and again from main at `bed9ed35998`, because the connection sign (PAN-7212) now stands in the health dot's place on these pages. In the second recording all 2,804 entries that both have are the same; only the health dot is gone. This branch passes against both, each on its own version of main.

@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Browser, type Page } from '@playwright/test';
+import { connectionSign } from './connection-sign.js';
 import { threadRows, THREAD_PROJECT } from './conversation-thread-rows.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './isolated-dashboard.js';
 import { openSeededHome, PROJECT_KEY } from './project-home.js';
@@ -125,9 +126,9 @@ async function seedStore(page: Page, mode: Mode, snapshot: Record<string, unknow
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
-/** With `/ws/rpc` closed this banner mounts 3 s after load and pushes the page down. */
-async function delayedBanner(page: Page): Promise<void> {
-  await expect(page.locator('[data-component="degraded-mode-banner"][data-phase="delayed"]')).toBeVisible({ timeout: 30_000 });
+/** With `/ws/rpc` closed the top bar says "Updates delayed" 3 s after load, in the health dot's place. */
+async function delayedSign(page: Page): Promise<void> {
+  await expect(connectionSign(page, 'delayed')).toBeVisible({ timeout: 30_000 });
 }
 
 const CONVERSATION = {
@@ -195,7 +196,7 @@ async function openIssuePage(page: Page, baseUrl: string, mode: Mode, path: stri
   ] });
   await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('drawer-tabs')).toBeVisible({ timeout: 30_000 });
-  await delayedBanner(page);
+  await delayedSign(page);
 }
 
 /** Four issues: one with a running agent, one whose agent stopped, one in review, one in the backlog. */
@@ -242,20 +243,20 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
   // The resume offer opens its dialog once.
   await page.getByRole('button', { name: 'Later', exact: true }).click({ timeout: 30_000 });
   await expect(page.getByTestId('issue-card-PAN-201')).toBeVisible({ timeout: 30_000 });
-  await delayedBanner(page);
+  await delayedSign(page);
 }
 
 export const THEME_PAGES: readonly ThemePage[] = [
   { id: 'project-home', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
     await openSeededHome(page, baseUrl, { theme: mode, needsYou: true, leftColumn: 'open', activityFeed: 'open' });
-    await delayedBanner(page);
+    await delayedSign(page);
   } },
   { id: 'conversations', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
     await seedStore(page, mode, {}, { 'overdeck.ui.leftColumnConversationOrigin': 'all', 'overdeck:bots-hint-seen': '1' });
     await routeEmptyDeck(page, [THREAD_PROJECT]);
     await routeConversations(page, threadRows(), { ...MESSAGES, streaming: false, workLog: [], subagents: [] });
     await page.goto(`${baseUrl}/command-deck/__all-projects__`, { waitUntil: 'domcontentloaded' });
-    await delayedBanner(page);
+    await delayedSign(page);
     await page.locator('[data-conversation-name="exp3"]').getByTestId('conversation-title').click();
     await expect(page.locator('[class*="userMessageBubble"]').first()).toBeVisible({ timeout: 30_000 });
     // Off the row: a hovered row has another background and a card beside it.
@@ -268,7 +269,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await routeConversations(page, [CONVERSATION], MESSAGES);
     await page.goto(`${baseUrl}/conv/${CONVERSATION.id}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[class*="userMessageBubble"]').first()).toBeVisible({ timeout: 30_000 });
-    await delayedBanner(page);
+    await delayedSign(page);
   } },
   { id: 'issue-tab', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
     await openIssuePage(page, baseUrl, mode, `/command-deck/${PROJECT_KEY}/${ISSUE.id}?tab=overview`, 'open');
@@ -291,11 +292,11 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await page.goto(`${baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('nav[aria-label="Settings sections"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/^Loading (workhorse|role) models/)).toHaveCount(0, { timeout: 30_000 });
-    await delayedBanner(page);
+    await delayedSign(page);
   } },
   { id: 'narrow', viewport: PHONE, open: async (page, baseUrl, mode) => {
     await openSeededHome(page, baseUrl, { theme: mode, needsYou: true });
-    await delayedBanner(page);
+    await delayedSign(page);
   } },
   { id: 'phone', viewport: PHONE, open: async (page, baseUrl, mode) => {
     await seedStore(page, mode, {}, { 'overdeck.appearance': mode });
@@ -327,7 +328,7 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
   await answer(page, 'conversations', []);
   await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator(marker).first()).toBeVisible({ timeout: 30_000 });
-  await delayedBanner(page);
+  await delayedSign(page);
 }
 
 /** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the nine pages above. */
@@ -362,7 +363,8 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'needs-you dot': '[data-testid="needs-you-dot"]',
     'low-cost pill': '[data-testid="low-cost-mode-pill"]',
     'health trigger': '[data-testid="system-health-pill"]',
-    'health dot': '[data-testid="system-health-dot"]',
+    'connection sign': '[data-testid="system-health-pill"] svg',
+    'connection words': '[data-testid="topbar-signal-slot"] button',
     'speech menu trigger': '[data-testid="topbar-tts-menu"]',
     'theme toggle': '[data-testid="topbar-theme"]',
     'activity feed toggle, open': '[data-testid="topbar-activity-feed"][aria-pressed="true"]',

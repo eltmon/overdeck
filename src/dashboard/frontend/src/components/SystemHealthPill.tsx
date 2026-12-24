@@ -397,7 +397,7 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
       <div data-testid="topbar-signal-slot" className="flex w-24 justify-end max-[1499px]:hidden">
         {signal && (
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={toggle} title={signal.sentence}
-            className={`truncate text-[11px] font-medium ${SIGNAL_TEXT[signal.phase]}`}>
+            className={`chrome-control truncate text-[11px] font-medium ${SIGNAL_TEXT[signal.phase]}`}>
             {signal.words}
           </button>
         )}

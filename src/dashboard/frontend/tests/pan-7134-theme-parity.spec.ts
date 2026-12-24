@@ -6,8 +6,9 @@
  * required probe, with `docs/design/pan-7134/look-baseline.json`. Runs against its own isolated
  * dashboard; `npm run build` first.
  *
- * The baseline was recorded before any PAN-7134 style change. A later change that alters one of
- * these elements on purpose records it again and commits the JSON:
+ * The baseline is a recording of the code without the PAN-7134 style changes: first before the first
+ * of them, and again from main when PAN-7212 put the connection sign in the health dot's place. A later
+ * change that alters one of these elements on purpose records it again and commits the JSON:
  *
  *   PAN_7134_WRITE=1 npx playwright test tests/pan-7134-theme-parity.spec.ts
  */
