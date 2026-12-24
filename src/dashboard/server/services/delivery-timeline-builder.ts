@@ -190,7 +190,11 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     }
     return session;
   };
-  /** Whether a transcript that cannot be read belongs to the time from `fromMs` to the merge. */
+  /**
+   * Whether a transcript that cannot be read belongs to the time from `fromMs` to the merge. For an
+   * author that is the previous merge, never the first record that could be read: the unreadable one
+   * may have come before it, and then the timeline starts at a time nobody knows.
+   */
   const hides = (session: Session, fromMs: number): boolean => session.unreadable.some((modifiedAt) =>
     (modifiedAt === null ? session.startedAt > previousMergeAt && session.startedAt <= mergedAt : modifiedAt >= fromMs));
 
@@ -213,7 +217,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
   const reviewers = agentSessions.filter((session) => REVIEWER_ROLES.has(session.role));
   const authors = [...agentSessions.filter((session) => !REVIEWER_ROLES.has(session.role)), ...conversations];
   const firstAuthorAt = firstActivityAt(authors);
-  const authorKnown = firstAuthorAt !== null && !authors.some((session) => hides(session, firstAuthorAt));
+  const authorKnown = firstAuthorAt !== null && !authors.some((session) => hides(session, previousMergeAt));
   const startedAt = authorKnown ? firstAuthorAt : null;
   const windowStart = startedAt ?? openedAt;
   const inWindow = (entry: JournalEntry): boolean => Date.parse(entry.at) >= windowStart && Date.parse(entry.at) <= mergedAt;
@@ -223,10 +227,12 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
 
   const pipelineAgents = agentSessions.filter((session) => PIPELINE_ROLES.has(session.role));
   const builtByPipeline = pipelineAgents.some((session) => {
+    const firstAt = firstActivityAt([session]);
     // Without a reader, the start of the agent is all that is known.
-    const at = firstActivityAt([session]) ?? (hides(session, windowStart) ? session.startedAt : null);
-    return at !== null && at < openedAt;
+    return (firstAt !== null && firstAt < openedAt) || (hides(session, previousMergeAt) && session.startedAt < openedAt);
   });
+  const workAgents = pipelineAgents.filter((session) => session.role !== 'plan');
+  const workStartKnown = builtByPipeline && !workAgents.some((session) => hides(session, previousMergeAt));
 
   const gateLog = await deps.readGates(windowStart, mergedAt);
   const agentRoots = agents.flatMap((agent) => (agent.workspace ? [agent.workspace] : []));
@@ -272,7 +278,7 @@ export async function buildDeliveryTimeline(merge: MergeRef, overrides: Partial<
     prNumber: pull.number,
     way: builtByPipeline ? 'pipeline' : 'conversation',
     startedAt,
-    workStartedAt: builtByPipeline ? firstActivityAt(pipelineAgents.filter((session) => session.role !== 'plan')) : null,
+    workStartedAt: workStartKnown ? firstActivityAt(workAgents) : null,
     openedAt,
     mergedAt,
     gateMs,

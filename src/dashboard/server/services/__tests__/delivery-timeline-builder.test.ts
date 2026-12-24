@@ -143,13 +143,49 @@ describe('buildDeliveryTimeline', () => {
     expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(1));
   });
 
-  it('ignores an unreadable session from before the window and an unreadable conversation without commits', async () => {
+  it('ignores an unreadable session from before the previous merge and an unreadable conversation without commits', async () => {
     const { row } = await build(working, {
-      listAgents: async () => [agent('work'), agent('strike')],
+      findPullRequest: async () => ({ number: 11, openedAt: OPENED, mergedAt: MERGED, previousMergedAt: T0 - HOUR }),
+      listAgents: async () => [agent('work'), agent('strike', { startedAt: iso(T0 - 2 * HOUR) })],
       listConversations: async () => [conversation({ issueWork: { reasons: ['cost'] } })],
-      transcriptModifiedAt: async (path) => (path.endsWith('strike') ? T0 - 1 : MERGED),
+      transcriptModifiedAt: async (path) => (path.endsWith('strike') ? T0 - HOUR - 1 : MERGED),
     });
     expect(nullSteps(row)).toEqual([]);
+  });
+
+  describe('an author without a reader that finished before the first record that can be read', () => {
+    const PLANNED = T0 - HOUR;
+    /** The transcripts whose path ends in `-pi` have no reader and were last written at `endedAt`. */
+    const pi = (endedAt: number): Partial<DeliveryTimelineDeps> => ({
+      listTranscripts: async (id) => (id === 'agent-both'
+        ? [{ kind: 'claude', path: '/t/agent-both' }, { kind: 'pi', path: '/t/agent-both-pi' }]
+        : [{ kind: id.endsWith('-pi') ? 'pi' : 'claude', path: `/t/${id}` }]),
+      transcriptModifiedAt: async (path) => (path.endsWith('-pi') ? endedAt : MERGED),
+    });
+    const planner = agent('plan', { id: 'agent-plan-pi', startedAt: iso(PLANNED) });
+
+    it('makes the start and the author unknown for a planner, and keeps the start of the work', async () => {
+      const { row } = await build(working, { ...pi(T0 - MIN), listAgents: async () => [planner, agent('work')] });
+      expect(row).toMatchObject({ way: 'pipeline', startedAt: null, workStartedAt: T0 });
+      expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(1));
+    });
+
+    it('still calls it a pipeline when a conversation built what the planner planned', async () => {
+      const { row } = await build({ 'conv-chat': activity(T0) }, {
+        ...pi(T0 - MIN), listAgents: async () => [planner], listConversations: async () => [conversation()],
+      });
+      expect(row).toMatchObject({ way: 'pipeline', startedAt: null, workStartedAt: null });
+      expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(1));
+    });
+
+    it('makes the start of the work unknown when the work agent changed its harness', async () => {
+      const { row } = await build(
+        { 'agent-plan': activity(PLANNED), 'agent-both': activity(T0 + 31 * MIN) },
+        { ...pi(T0 + 30 * MIN), listAgents: async () => [agent('plan'), agent('work', { id: 'agent-both' })] },
+      );
+      expect(row).toMatchObject({ way: 'pipeline', startedAt: null, workStartedAt: null });
+      expect(nullSteps(row)).toEqual(DELIVERY_STEPS.slice(1));
+    });
   });
 
   it('makes everything unknown when a verdict has no reviewer record', async () => {
