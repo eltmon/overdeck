@@ -1,0 +1,1074 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T04:33:03.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7208: Top bar: a small live graph and tokens per minute next to \"N agents working\"",
+    "updated": "2026-12-24T04:33:05.295Z"
+  },
+  "plan": {
+    "id": "pan-7208",
+    "title": "Top bar: a small live graph and tokens per minute next to \"N agents working\"",
+    "status": "proposed",
+    "uid": "b3c21836-29c9-4433-b876-1466e756b892",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T04:33:03.000Z",
+    "updated": "2026-12-24T04:33:05.295Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7208",
+        "label": "PAN-7208",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7211",
+        "label": "PAN-7211",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "top-bar",
+      "costs",
+      "performance"
+    ],
+    "metadata": {
+      "sizeJustification": "The Expected list of the issue is one feature the operator sees at once: the number, its card, the menu, the phone and the switch all show the same payload, and shipping some of them leaves the issue open. Of the 47 files, 16 are tests, test lists or screenshots and 5 are documentation; most of the others gain a few lines. The one part that stands alone, the timing of the cost hook, is already split off as PAN-7211.",
+      "canonicalFilename": "2026-12-24-PAN-7208-top-bar-a-small-live-graph-and-tokens-per-minute-next-to-n-agents-working.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The top bar shows how many agents work, not how much they produce. A total would mislead, because 97 % of all tokens are read again from the cache.",
+      "Proposal": "The server keeps a ring of 60 minutes in memory, seeds it once through the ts index and then reads only new ledger rows by primary key, once a minute and only while someone watches. It streams the complete series over the open RPC socket. The top bar shows a 30-minute line of output and the average of the last 5 full minutes; a card, the agents menu and the phone show more. Unknown data is shown as missing, never as zero.",
+      "NonGoals": "- No change to the cost hook or to ledger time stamps (PAN-7211)\n- No faster sweep and no new live token reporting for any harness\n- No spreading of an end-of-turn total over the minutes of the turn\n- No new HTTP route, no polling request and no scan of cost_events\n- No new colour token, transition, animation or blink\n- No token rates of linked machines, no history beyond 60 minutes, no alerts and no limits on token use\n- No replacement of /api/costs/stream or other cost polls (PAN-4544)\n- No setting that hides costs\n- No change to the order of rows in the agents menu or to what a click on the button does"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Read new ledger rows by primary key once a minute instead of taking events from memory",
+        "rationale": "The issue forbids a query of the large table per update; its aim is no scan. Almost all rows are written by other processes, no event covers them, and the read of new rows alone took 0.1 to 0.5 ms."
+      },
+      {
+        "summary": "Send the figures on an RPC stream of their own over /ws/rpc, not as a domain event",
+        "rationale": "The issue wants nothing sent to hidden tabs. A domain event reaches every tab and adds state to the read model."
+      },
+      {
+        "summary": "Mark late harnesses instead of spreading their tokens over a turn",
+        "rationale": "The issue allows either. Codex and Pi rows carry exact times and are credited when they arrive; Antigravity reports one total for turns of 8 and 16 minutes, so any spread would be invented."
+      },
+      {
+        "summary": "Leave the Claude Code hook time as it is and file PAN-7211",
+        "rationale": "Measured: 2 % of output is recorded more than 5 minutes late. The fix changes every cost reader and breaks a cursor in /api/costs/stream, so it needs its own review."
+      },
+      {
+        "summary": "Always show the cost line on the card",
+        "rationale": "No setting that hides costs exists today; Home, Pipeline and Usage always show them."
+      },
+      {
+        "summary": "Read \"the phone shows it in the agents list\" as the Conversations tab of /m",
+        "rationale": "The phone has no other list of agents. A phone-width desktop window gets the same in the agents menu."
+      },
+      {
+        "summary": "Keep the setting in the browser, on by default",
+        "rationale": "The shimmer switch in the same section works that way, and the issue names no sync."
+      },
+      {
+        "summary": "Hide the graph below 1280 px and the number below 1024 px",
+        "rationale": "The issue gives the order only. These are existing breakpoints of the top bar; the PRD holds a fallback if the responsive spec fails."
+      },
+      {
+        "summary": "Count background work in the totals but not in the top three",
+        "rationale": "The table in the issue counts all use; background calls are no conversation one can open."
+      }
+    ],
+    "items": [
+      {
+        "id": "token-rate-ring",
+        "title": "Add the token rate snapshot shape and the 60-minute ring",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/token-rate.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/overdeck/token-rate-rows.ts",
+            "src/dashboard/server/services/token-rate-ring.ts",
+            "src/dashboard/server/services/__tests__/token-rate-ring.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/token-rate-ring.test.ts",
+            "npm run build:contracts"
+          ],
+          "expected_outputs": [
+            "token-rate-ring.test.ts reports all tests green",
+            "build:contracts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-12"
+          ],
+          "foundationFor": [
+            "token-rate-rows",
+            "token-rate-stream",
+            "token-rate-client"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-1. Create the TokenRateSnapshot schema and constants exactly as printed there, the TokenRateRow type, and the pure class TokenRateRing (add, clear, snapshot) with no I/O and no clock of its own. Buckets are keyed by the minute of the row ts; windows never include the running minute."
+        },
+        "items": [
+          {
+            "id": "token-rate-ring.ac1",
+            "title": "Given rows in the running minute and the five before it, when snapshot() runs, then it returns the average of the five full minutes only and an outputByMinute of 30 values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-ring.ac2",
+            "title": "Given a row whose ts lies 20 minutes back, when it is added after newer rows, then snapshot() shows it in its own past minute; a row older than 60 minutes changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-ring.ac3",
+            "title": "Given no rows, when snapshot() runs, then it returns 30 zeros, empty sessions and providers lists and a cost of 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-ring.ac4",
+            "title": "Given background and memory-extraction rows, when snapshot() runs, then their output counts in average.output and no entry for them appears when sessions is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-ring.ac5",
+            "title": "Given rows of provider claude-cli and anthropic, when snapshot() runs, then providers contains one anthropic entry with their sum",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-rate-rows",
+        "title": "Read new ledger rows by id in the database worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/token-rate-rows.ts",
+            "src/lib/overdeck/__tests__/token-rate-rows.test.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/token-rate-rows.test.ts"
+          ],
+          "expected_outputs": [
+            "token-rate-rows.test.ts reports all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-2. Add readTokenRateRows with the seed read (ts index, unary plus on id) and the tail read (primary key, limit 5000), and register the operation readTokenRateRows beside listDeliveryCostRows in the union and the switch of both dashboard-db files. Do not coalesce it."
+        },
+        "items": [
+          {
+            "id": "token-rate-rows.ac1",
+            "title": "Given rows inside and outside the window, when a seed runs, then it returns only those with ts at or after sinceMs and lastId equal to the highest id of the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-rows.ac2",
+            "title": "Given a seed followed by two inserts, when a tail runs from lastId, then it returns exactly those two rows once, and a second insert with the same request_id produces no extra row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-rows.ac3",
+            "title": "Given 5,000 or more new rows, or a highest id below afterId, when a tail runs, then it returns reseed true and no rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-rows.ac4",
+            "title": "EXPLAIN QUERY PLAN of the seed statement shows cost_ts_idx and the tail statement shows the integer primary key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-rate-stream",
+        "title": "Stream the token rate once a minute over the open RPC socket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7208",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/token-rate-service.ts",
+            "src/dashboard/server/services/__tests__/token-rate-service.test.ts",
+            "src/dashboard/server/ws-rpc-token-rate.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/ws-rpc-auth.ts",
+            "src/dashboard/server/__tests__/ws-rpc-auth.test.ts",
+            "packages/contracts/src/rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/token-rate-service.test.ts src/dashboard/server/__tests__/ws-rpc-auth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "token-rate-service.test.ts and ws-rpc-auth.test.ts report all tests green",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "token-rate-client",
+            "phone-line"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-3. Build createTokenRateService with injected read, now and monotonic, the shared instance subscribeTokenRate, the RPC method pan.subscribeTokenRate, its handler file spread into ws-rpc.ts, the read:events scope row and the isolated-agent omit entry. Update the exact tag lists and the size assertions in ws-rpc-auth.test.ts. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "token-rate-stream.ac1",
+            "title": "Given no subscriber, when minutes pass, then no read runs; given a first subscriber, then one seed runs and it receives one snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-stream.ac2",
+            "title": "Given a subscriber, when one minute passes, then exactly one tail read runs and one complete snapshot is sent; when the last subscriber leaves, then the timer stops and no read runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-stream.ac3",
+            "title": "Given a wall clock that jumps 10 minutes forward or back, a new service instance, or a tail that returns reseed, when the next refresh runs, then the ring is rebuilt from a seed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-stream.ac4",
+            "title": "Given a failed read, when the refresh ends, then it logs one warning and sends nothing, and the next good read sends a snapshot again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-stream.ac5",
+            "title": "A read:events credential accepts pan.subscribeTokenRate, and an isolated agent credential omits the tag so the server refuses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-reporting-capability",
+        "title": "Declare how each harness reports tokens and carry it on working rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "packages/contracts/src/harness-behavior.test.ts",
+            "configuration/harnesses.mdx",
+            "src/dashboard/frontend/src/lib/selectors/agentsWorking.ts",
+            "src/dashboard/frontend/src/lib/selectors/projectOf.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/agentsWorking.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/harness-behavior.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/selectors/__tests__/agentsWorking.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "harness-behavior.test.ts and agentsWorking.test.ts report all tests green",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-4. Add the capability tokenReporting with the class of every harness from the table in section 3, its key in HARNESS_CAPABILITY_KEYS and its row in configuration/harnesses.mdx. Extend WorkingRow with sessionId, harness and linked, filled from the conversation or the agent snapshot."
+        },
+        "items": [
+          {
+            "id": "token-reporting-capability.ac1",
+            "title": "getHarnessBehavior returns tokenReporting per-request for claude-code, swept for codex, pi and ohmypi, and not-live for acp, kimi-code, opencode, muse, prime-agent, grok and antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-reporting-capability.ac2",
+            "title": "Given a working conversation with a tmuxSession and a harness, when buildAgentsWorking runs, then its row contains sessionId equal to the tmuxSession and that harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-reporting-capability.ac3",
+            "title": "Given a linked conversation named @machine/name, when buildAgentsWorking runs, then its row contains linked true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-reporting-capability.ac4",
+            "title": "The capability table in configuration/harnesses.mdx shows a tokenReporting row that names the three classes and the harnesses of each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-rate-client",
+        "title": "Add the browser store, formatting and missing-data rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/tokenRate.ts",
+            "src/dashboard/frontend/src/lib/__tests__/tokenRate.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/tokenRate.test.ts"
+          ],
+          "expected_outputs": [
+            "tokenRate.test.ts reports all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "topbar-graph",
+            "hover-card",
+            "menu-rates",
+            "phone-line"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-5. Create lib/tokenRate.ts with the store, the counted subscription that closes while the tab is hidden, the 150 s stale timer, formatTokenRate, rowReporting, tokenRateView and rowRate. The table of cases in the PRD is the specification; first match wins. List the test in the frontend subset."
+        },
+        "items": [
+          {
+            "id": "token-rate-client.ac1",
+            "title": "Given two holders, when both retain, then one stream opens; when document.visibilityState becomes hidden, then it closes; when visible again, then one stream opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-client.ac2",
+            "title": "Given a snapshot, when 150 seconds pass without another, then stale is true and tokenRateView returns missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-client.ac3",
+            "title": "Given zero output, when every reporting class is per-request, then tokenRateView returns idle; when one is swept or not-live, then it returns missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-client.ac4",
+            "title": "formatTokenRate returns 0, 999, 1k, 4.7k, 10k, 47k, 1M and 5.6M for 0, 999, 1000, 4720, 9960, 47000, 999600 and 5627000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-rate-client.ac5",
+            "title": "rowRate returns 0/min for a Claude Code row without output, and a dash with the named title for a Codex, a Kimi Code and a linked row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "topbar-graph",
+        "title": "Show the graph and the number in the agents button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/TokenRateGraph.tsx",
+            "src/dashboard/frontend/src/App/topbar/TokenRateGraph.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/TokenRateGraph.test.tsx src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "TokenRateGraph.test.tsx and AgentsMenu.test.tsx report all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-6. Create the inline SVG TokenRateGraph with its active, idle and missing states and gaps for null, and place it with the number between the label and the chevron of the agents button. The graph hides below xl and the number below lg. No transition or animation anywhere."
+        },
+        "items": [
+          {
+            "id": "topbar-graph.ac1",
+            "title": "Given an average of 47,000, when the top bar renders, then the button shows a 48 by 16 graph with data-state active and the text 47k/min",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-graph.ac2",
+            "title": "Given no output for five minutes with only Claude Code at work, then the button shows 0/min and the graph renders one flat line in text-state-waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-graph.ac3",
+            "title": "Given no snapshot or a stale one, then the button shows a dash and a dashed line, and its aria-label falls back to the plain agent count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-graph.ac4",
+            "title": "Given a null among the points, when the graph renders, then the path contains a separate segment on each side of the gap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-graph.ac5",
+            "title": "Given a click on the button, then the agents menu opens as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "appearance-setting",
+        "title": "Add the Appearance switch that hides the token rate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/hooks/useUIPreferences.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/__tests__/AppearanceSection.test.tsx src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "AppearanceSection.test.tsx and AgentsMenu.test.tsx report all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-7. Add the browser preference tokenRate with default true, a switch row under the shimmer switch with the given texts, and the check in AgentsMenu that turns off both the display and the subscription. Add AppearanceSection.test.tsx to the frontend subset; it is not in it today."
+        },
+        "items": [
+          {
+            "id": "appearance-setting.ac1",
+            "title": "Given no stored preference, when the Appearance section renders, then the switch shows as on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-setting.ac2",
+            "title": "Given a click on the switch, then updateUIPrefs receives tokenRate false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-setting.ac3",
+            "title": "Given tokenRate false, when the top bar renders, then the button contains no graph and no number and no token rate stream opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hover-card",
+        "title": "Show the token details on hover and focus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/TokenRateCard.tsx",
+            "src/dashboard/frontend/src/App/topbar/TokenRateCard.test.tsx",
+            "src/dashboard/frontend/src/components/shared/Tooltip.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/TokenRateCard.test.tsx src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "TokenRateCard.test.tsx and AgentsMenu.test.tsx report all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-8. Create TokenRateCard with the seven listed parts, mounted only while open, and wrap the agents button in the shared Tooltip with new optional open and onOpenChange props. Keep the card closed while the menu is open and after the menu returns focus, until the pointer leaves or the button loses focus."
+        },
+        "items": [
+          {
+            "id": "hover-card.ac1",
+            "title": "Given a snapshot, when the button gets hover or focus, then the card shows output, new input, cache writes, cache reads, their total and the requests per minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-card.ac2",
+            "title": "Given four sessions, then the card shows the first three by title, by issue for an agent, and by raw id when nothing matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-card.ac3",
+            "title": "The card shows each provider with its percentage of output, and the cost per hour with the text API price, without a subscription",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-card.ac4",
+            "title": "Given a working Codex and a working Kimi Code session, then the card shows that Codex reports up to 5 minutes late and that Kimi Code is not counted live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-card.ac5",
+            "title": "Given an open card, when the button is clicked, then the card closes and the menu opens; when Escape closes the menu, then the card stays closed until the next hover or focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "menu-rates",
+        "title": "Show the larger graph and a rate for each row in the agents menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "AgentsMenu.test.tsx reports all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-9. In AgentsMenuPopover add the 96 by 24 graph and the rate at the right of the Working now line, and rowRate above the age of each row with its title. No breakpoint applies in the menu, and the order of the rows does not change."
+        },
+        "items": [
+          {
+            "id": "menu-rates.ac1",
+            "title": "Given the open menu, then its first line shows a 96 by 24 graph and the rate, at every window width",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rates.ac2",
+            "title": "Given a conversation whose tmuxSession appears in sessions, then its row shows that rate followed by /min",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rates.ac3",
+            "title": "Given a Claude Code row without output, then it shows 0/min; given a Kimi Code row, then it shows a dash whose title names the harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rates.ac4",
+            "title": "Given the Appearance switch is off, when the menu opens, then it renders neither graph nor rates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-line",
+        "title": "Show the token rate above the phone conversation list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/environment.ts",
+            "src/dashboard/server/routes/environment.ts",
+            "src/dashboard/server/__tests__/phones-routes.test.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileTokenRate.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileTokenRate.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/__tests__/phones-routes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/MobileTokenRate.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx"
+          ],
+          "expected_outputs": [
+            "phones-routes.test.ts, MobileTokenRate.test.tsx and MobileConversations.test.tsx report all tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-10. Add the optional environment capability tokenRate, report it as true, and render MobileTokenRate above the groups of the phone conversation list. Never subscribe before the capability is known to be true: an older server answers an unknown RPC method with a defect that ends every stream on the socket."
+        },
+        "items": [
+          {
+            "id": "phone-line.ac1",
+            "title": "Given a machine that reports tokenRate true, when the conversation list renders, then a row shows the 96 by 24 graph and 47k tokens per minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-line.ac2",
+            "title": "Given a machine without the capability, or a failed /api/environment request, then MobileTokenRate renders nothing and opens no stream",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-line.ac3",
+            "title": "GET /api/environment returns capabilities.tokenRate true, and the schema accepts a descriptor without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-line.ac4",
+            "title": "Given a stale snapshot, then the row shows Token use unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-and-themes-spec",
+        "title": "Prove widths, motion and themes in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7208-token-rate.spec.ts",
+            "docs/screenshots/pan-7208/*.png",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7208-token-rate.spec.ts tests/pan-6977-responsive.spec.ts"
+          ],
+          "expected_outputs": [
+            "both Playwright specs report all tests green",
+            "four PNG files exist in docs/screenshots/pan-7208"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-11. Write the Playwright spec against an isolated dashboard and an isolated browser context with seeded cost_events rows, then inspect the four screenshots. If pan-6977-responsive fails at a width, use the breakpoint fallback of the checkpoint in WI-11 and change FR-8 and the docs to match."
+        },
+        "items": [
+          {
+            "id": "layout-and-themes-spec.ac1",
+            "title": "Given a 1440 px window, then the bar shows graph and number; at 1100 px it shows the number only; at 900 px neither, and the crumb ends before the search box in each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-and-themes-spec.ac2",
+            "title": "Given a 375 px window, when the agents menu opens, then it shows the graph and the rate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-and-themes-spec.ac3",
+            "title": "With and without reduced motion, getAnimations on the button returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-and-themes-spec.ac4",
+            "title": "The spec saves one screenshot with the open card for Ledger and Broadsheet in light and in dark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-and-themes-spec.ac5",
+            "title": "pan-6977-responsive.spec.ts exits 0 without a change to that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the token rate for users and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T04:33:03.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7208",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/appearance.mdx",
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7208.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-7208.md WI-12. Write the four named pages with the listed content. Use the breakpoints that the Playwright item ended with. Say plainly that the cost is the API price without a subscription and which harnesses are late or not counted live."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx explains that the number is output averaged over 5 minutes, and shows the difference between 0/min and a dash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/appearance.mdx names the switch Token use in the top bar, its default, and that the browser stores it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a section Token rate stream (PAN-7208) that covers seed, tail, reseed rules, timer, scope and the phone capability gate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7208.md contains one bullet under the heading New that links issue 7208",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "token-rate-ring",
+        "to": "token-rate-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "token-rate-rows",
+        "to": "token-rate-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "token-rate-stream",
+        "to": "token-rate-client",
+        "type": "blocks"
+      },
+      {
+        "from": "token-reporting-capability",
+        "to": "token-rate-client",
+        "type": "blocks"
+      },
+      {
+        "from": "token-rate-client",
+        "to": "topbar-graph",
+        "type": "blocks"
+      },
+      {
+        "from": "topbar-graph",
+        "to": "appearance-setting",
+        "type": "blocks"
+      },
+      {
+        "from": "appearance-setting",
+        "to": "hover-card",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-card",
+        "to": "menu-rates",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-card",
+        "to": "phone-line",
+        "type": "blocks"
+      },
+      {
+        "from": "menu-rates",
+        "to": "layout-and-themes-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-and-themes-spec",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-line",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
