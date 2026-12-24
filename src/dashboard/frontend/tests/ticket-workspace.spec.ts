@@ -14,6 +14,7 @@
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const HOME = '/w/api/workspaces/feature-abc-123';
 
@@ -103,6 +104,7 @@ async function openPage(browser: Browser, theme: 'light' | 'dark', width: number
     sessionStorage.setItem('overdeck.logoSting.played', '1');
   }, theme);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: registeredProjects }));

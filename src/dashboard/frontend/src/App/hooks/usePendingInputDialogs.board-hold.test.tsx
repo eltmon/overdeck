@@ -33,7 +33,6 @@ function permissionRequest(requestId: string, agentId: string, createdAt: string
 function renderDialogs(rows: unknown[] = []) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conv-ask-user-question'], rows);
-  queryClient.setQueryData(['confirmations'], []);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(() => usePendingInputDialogs(), { wrapper });
 }
@@ -110,7 +109,6 @@ describe('usePendingInputDialogs with the Board popup hold (PAN-6511)', () => {
     const recorded: unknown[] = [];
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(['conv-ask-user-question'], []);
-    queryClient.setQueryData(['confirmations'], []);
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
     renderHook(() => {
       const dialogs = usePendingInputDialogs();

@@ -30,6 +30,7 @@ import { getOverdeckHome } from './paths.js';
 import { loadConfigSync, type TmuxConfigMode } from './config-yaml.js';
 import { buildPaneServerEnv, redactEnvValues } from './child-env.js';
 import { MessageDeliveryFailed, TmuxError } from './errors.js';
+import { execFileRead, type ReadOptions } from './spawn-helper/client.js';
 
 export { MessageDeliveryFailed } from './errors.js';
 import { resolveTerminalBackground } from './color-themes/terminal-background.js';
@@ -219,10 +220,14 @@ export function getTmuxCommand(args: string[]): { command: string; args: string[
   return { command: 'tmux', args: buildTmuxArgs(args) };
 }
 
-export async function tmuxExecAsync(args: string[], options?: Parameters<typeof execFileAsync>[2]) {
+/** The subcommands that only read: they start in the spawn helper (PAN-7253). */
+const TMUX_READS = new Set(['capture-pane', 'display-message', 'has-session', 'list-panes', 'list-sessions', 'show-option', 'show-options']);
+
+export async function tmuxExecAsync(args: string[], options?: ReadOptions) {
   const mode = getTmuxConfigMode();
   await ensureTmuxContextPreparedAsync(mode);
-  return execFileAsync('tmux', [...getTmuxContextArgsForMode(mode), ...args], options);
+  const reads = TMUX_READS.has(args.find((arg) => !arg.startsWith('-')) ?? '');
+  return (reads ? execFileRead : execFileAsync)('tmux', [...getTmuxContextArgsForMode(mode), ...args], options);
 }
 
 function tmuxExecSync(args: string[], options?: Parameters<typeof execFileSync>[2]) {

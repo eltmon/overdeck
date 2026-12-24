@@ -107,6 +107,21 @@ describe('dashboard spawn pid handles', () => {
     expect(args).toContain('--property=CPUWeight=1000');
   });
 
+  it('gives the server its malloc setting, and keeps one the operator set (PAN-7253)', () => {
+    const bundle = createDashboardBundleFixture();
+    processMocks.execFileSync.mockReturnValue(undefined);
+    const launchArgs = (): string[] => {
+      spawnDashboardDetached(config, { ...bundle, runSystemctl: vi.fn(() => '1\n') });
+      return processMocks.execFileSync.mock.calls.at(-1)![1];
+    };
+
+    vi.stubEnv('MALLOC_MMAP_THRESHOLD_', undefined);
+    expect(launchArgs()).toContain('MALLOC_MMAP_THRESHOLD_=131072');
+    vi.stubEnv('MALLOC_MMAP_THRESHOLD_', '4194304');
+    expect(launchArgs()).toContain('MALLOC_MMAP_THRESHOLD_=4194304');
+    vi.unstubAllEnvs();
+  });
+
   it('starts the systemd unit with a configured dashboard CPUWeight (PAN-4311)', () => {
     const bundle = createDashboardBundleFixture();
     processMocks.execFileSync.mockReturnValue(undefined);

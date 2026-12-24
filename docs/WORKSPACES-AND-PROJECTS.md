@@ -713,6 +713,21 @@ is the wrong tool for bounding that: it interrupts the effect and would kill the
 child the operator just asked for. If a template ever names a foreground
 process, the fix is a spawn-and-detach primitive in `src/lib/browser.ts`.
 
+## Which branch a pull request needs (PAN-7222)
+
+Overdeck finds the issue of a pull request through its branch:
+
+| Branch | What Overdeck does |
+| --- | --- |
+| `feature/<issue>` | The issue's own pull request: verified, reviewed and merged. |
+| `feature/<issue>-<anything>` | A follow-up of the open issue, also after its first pull request was merged. Reviewed in the worktree that holds the branch, and merged on the forge. |
+| Any other branch, from a worktree of this machine | Not reviewed. Overdeck says so at once, with the commands that fix it. |
+| Any other branch, from elsewhere | A person's pull request, left alone. |
+
+`-slot-<n>` and `-worker-<n>` after the issue are Overdeck's own names, not
+follow-ups. `pan handoff` tells every new conversation this rule. How it works:
+[A follow-up pull request](PIPELINE-GATES.md#a-follow-up-pull-request-pan-7222).
+
 ## An unfinished issue-worktree setup (PAN-4171)
 
 `createWorkspace` (`src/lib/workspace-manager/create.ts`) writes
@@ -1105,7 +1120,8 @@ member), Overdeck writes no status for that ticket on its own: not at
 adoption, not when a member PR merges, not when the last one merges, not in
 `pan done`, at an agent spawn or at close-out, and it posts no "Closed by
 Overdeck" comment. One predicate, `trackerOwnsTicketStatus` in
-`src/lib/tracker/ticket-status-owner.ts`, guards these writers:
+`src/lib/tracker/ticket-status-owner.ts` (it takes the tracker the project
+names, also when the code is on GitHub, PAN-7293), guards these writers:
 `IssueLifecycle.transitionTo` and `close`
 (`src/dashboard/server/services/issue-lifecycle.ts`), `closeIssue`
 (`src/lib/lifecycle/close-issue.ts`), the `pan done` tracker step and the
@@ -1980,8 +1996,9 @@ it off:
    own `issueId` (`isolated-agent-fence.ts`); this is why the route is
    operator only and fenced for every caller.
 7. `handoff-successors.ts`'s `listHandoffSuccessorNames` archives a handoff
-   successor whose `issue_id` names the issue at close-out, once the
-   issue's last turn has ended. Only handoff successors qualify.
+   successor whose `issue_id` names the issue at close-out, once it is
+   finished: its last turn ended and nothing of it is open (PAN-7259, see
+   [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). Only handoff successors qualify.
 8. `resource-discovery.ts` counts a non-archived linked conversation as a
    resource of the issue on the Command Deck.
 9. `conversation-forks.ts` copies `issueId` into a summary fork or handoff

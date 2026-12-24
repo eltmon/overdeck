@@ -132,6 +132,9 @@ export const makeDesktopBrowserChannel = (
   streams: DesktopChannelStreams,
 ): Effect.Effect<DesktopBrowserChannelShape, never, Scope.Scope> =>
   Effect.gen(function* () {
+    // PAN-7249: a command written just after the app has left fails here; the events pipe ends the channel.
+    guardSocket(streams.output);
+    guardSocket(streams.input);
     const warn = streams.warn ?? ((message: string) => console.warn(message));
     const changes = yield* PubSub.unbounded<Change>();
     const hostReadyChanges = yield* PubSub.unbounded<boolean>();
@@ -244,6 +247,8 @@ export const makeDesktopBrowserChannel = (
       }
       run(handle(event));
     });
+    // PAN-7249: readline raises an error of its input again on itself, and does not close. The app is gone.
+    lines.on('error', () => lines.close());
     lines.once('close', () => run(ended));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {

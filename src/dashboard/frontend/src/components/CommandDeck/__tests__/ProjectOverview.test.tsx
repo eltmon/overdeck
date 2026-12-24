@@ -485,7 +485,7 @@ describe('ProjectOverview', () => {
     expect(rowFor('PAN-1')).toHaveAttribute('data-needs-you', 'false');
   });
 
-  it('lists a plan-approval-pending issue in Building without a needs-you tag when needsYouIssueIds does not name it', () => {
+  it('leaves a planned issue without an agent out of Building (PAN-7280)', () => {
     render(
       <ProjectOverview
         projectName="overdeck"
@@ -511,10 +511,8 @@ describe('ProjectOverview', () => {
 
     const building = screen.getByRole('region', { name: 'Building lane' });
     expect(building).toHaveTextContent('PAN-1');
-    expect(building).toHaveTextContent('PAN-2');
-    expect(rowFor('PAN-2')).not.toHaveTextContent('needs you');
-    expect(within(rowFor('PAN-2')).getByText('Planning')).toBeInTheDocument();
-    expect(rowFor('PAN-2').getAttribute('title')).toBe('plan approval pending');
+    expect(building).not.toHaveTextContent('PAN-2');
+    expect(screen.getByTestId('pipeline-summary')).toHaveTextContent('1 building');
   });
 
   it('does not treat an active planning session as waiting on you', () => {

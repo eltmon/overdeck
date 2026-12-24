@@ -29,6 +29,7 @@ import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { commitsLostByBranchRemoval, reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
@@ -589,9 +590,10 @@ async function deleteStrikeBranchImpl(
 function removeStrikeWorktrees(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Effect.Effect<StepResult> {
   return Effect.tryPromise({
-    try: () => removeStrikeWorktreesImpl(projectPath, issueLower),
+    try: () => removeStrikeWorktreesImpl(projectPath, issueLower, discardWork),
     catch: (err) => err,
   }).pipe(
     Effect.catch((err) =>
@@ -603,6 +605,7 @@ function removeStrikeWorktrees(
 async function removeStrikeWorktreesImpl(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Promise<StepResult> {
   const step = 'teardown:strike-worktree';
   const strikePaths = findAllWorkspacePaths(projectPath, issueLower).filter(p => p.endsWith('-strike'));
@@ -617,6 +620,11 @@ async function removeStrikeWorktreesImpl(
 
   const details: string[] = [];
   for (const p of strikePaths) {
+    const lost = discardWork ? null : await workLostByRemoval(p, issueLower.toUpperCase(), 'judged');
+    if (lost) {
+      details.push(`Kept ${p}: ${lost}`);
+      continue;
+    }
     const result = await removeWorktreeImpl(projectPath, p);
     details.push(...(result.details ?? [result.error ?? result.step]));
     if (!result.success && !result.skipped) {
@@ -797,6 +805,19 @@ export function teardownWorkspace(
         }
       }
 
+      // 4b. PAN-7304: a folder with unsaved work is never deleted by itself, whatever the ticket says.
+      if (shouldDeleteWorkspace && !opts.discardWork) {
+        for (const path of findAllWorkspacePaths(ctx.projectPath, issueLower)) {
+          const lost = yield* Effect.promise(() => workLostByRemoval(path, ctx.issueId.toUpperCase(), path.endsWith('-strike') ? 'judged' : { projectPath: ctx.projectPath }));
+          if (!lost) continue;
+          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, path, lost));
+          results.push(stepSkipped('teardown:work-kept', [`Kept ${path}: ${lost}`]));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+          break;
+        }
+      }
+
       // 5. Stop Docker containers (only if deleting workspace)
       if (shouldDeleteWorkspace && !opts.skipDocker) {
         results.push(yield* stopDocker(workspacePath, issueLower));
@@ -862,7 +883,7 @@ export function teardownWorkspace(
     // shouldDeleteWorkspace is true the loop above already removed them via
     // findAllWorkspacePaths.
     if (!shouldDeleteWorkspace) {
-      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower));
+      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower, opts.discardWork === true));
     }
 
     // 9c. PAN-7130: archive the registry row once its folder is gone, whether
@@ -877,7 +898,10 @@ export function teardownWorkspace(
     results.push(yield* deleteStrikeBranch(ctx.projectPath, issueLower));
     // PAN-6944: a kept spanning workspace keeps its branches too.
     if (opts.deleteBranches && !membersKept) {
-      results.push(yield* deleteBranches(ctx.projectPath, issueLower));
+      const lost = opts.discardWork ? null : yield* Effect.promise(() => commitsLostByBranchRemoval(ctx.issueId.toUpperCase(), ctx.projectPath));
+      results.push(lost
+        ? stepSkipped('teardown:branches', [`Kept the branches of ${ctx.issueId}: ${lost}`])
+        : yield* deleteBranches(ctx.projectPath, issueLower));
     }
 
     // 12. Prune checkpoint refs for this issue's agents.

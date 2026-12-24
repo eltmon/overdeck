@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const registeredProjects = [
   { key: 'alpha', name: 'Alpha', path: '/workspaces/alpha' },
@@ -58,6 +59,7 @@ async function openAllProjects(page: Page, theme: 'light' | 'dark') {
   }, theme);
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: registeredProjects }));

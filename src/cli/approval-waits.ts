@@ -19,7 +19,7 @@ export async function readApprovalWaits(call: typeof callDashboard = callDashboa
   const waits = new Map<string, string>();
   let body: NeedsYouBody;
   try {
-    const response = await call('/api/needs-you', { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await call('/api/needs-you?items=0', { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return waits;
     body = await response.json() as NeedsYouBody;
   } catch {

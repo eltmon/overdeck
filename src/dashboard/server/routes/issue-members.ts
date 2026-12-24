@@ -75,7 +75,7 @@ import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { memberWorktreePath } from '../../../lib/project-repos.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
-import { WORKFLOW_TRACKERS } from '../../../lib/tracker/ticket-status-owner.js';
+import { ticketTracker, WORKFLOW_TRACKERS } from '../../../lib/tracker/ticket-status-owner.js';
 import { statusOwnerTracker } from '../../../lib/tracker/status-owner.js';
 import {
   IncompleteMembershipError,
@@ -325,7 +325,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
     // the members this route already resolved rather than a second tracker read) —
     // true for a gathered ticket on these trackers, or when the project opted in
     // with status_owner: tracker.
-    trackerOwnsStatus: (members.some((member) => member.adopted) && WORKFLOW_TRACKERS.includes(resolveTrackerType(issueId)))
+    trackerOwnsStatus: (members.some((member) => member.adopted) && WORKFLOW_TRACKERS.includes(ticketTracker(issueId)))
       || (home.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null),
     members: members.map((member) => ({ ...member, ...status.members.get(member.key) })),
   };

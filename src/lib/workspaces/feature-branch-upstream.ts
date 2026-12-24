@@ -1,9 +1,5 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import { editGitConfig } from '../git/config-in-place.js';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 interface ProcessError extends Error {
   code?: number | string;
@@ -28,7 +24,7 @@ function isMissingConfigValue(error: unknown): boolean {
 
 async function readConfigValues(repoRoot: string, key: string): Promise<string[]> {
   try {
-    const { stdout } = await execFileAsync(
+    const { stdout } = await execFileRead(
       'git',
       ['config', '--get-all', key],
       { cwd: repoRoot, encoding: 'utf-8' },
@@ -103,7 +99,7 @@ export async function repairWorkspaceFeatureBranchUpstreams(
 
     let currentBranch: string;
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execFileRead(
         'git',
         ['branch', '--show-current'],
         { cwd: root.dir, encoding: 'utf-8' },

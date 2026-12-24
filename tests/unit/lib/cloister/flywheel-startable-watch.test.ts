@@ -12,6 +12,7 @@ import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 
 import {
   __resetStartableWatchStateForTests,
+  parseOpenStartableRows,
   parseStartableStatus,
   STARTABLE_GRACE_MS,
   watchStartableOrderItems,
@@ -25,6 +26,9 @@ const START = Date.parse('2026-12-21T09:00:00Z');
 interface Harness {
   status: StartableStatusRead;
   handoffs: Set<string>;
+  agents: Set<string>;
+  pullRequests: Set<string>;
+  openRows: string[] | null;
   tell: ReturnType<typeof vi.fn>;
   log: ReturnType<typeof vi.fn>;
   patrol: () => Promise<string[]>;
@@ -34,6 +38,9 @@ function harness(initial: Partial<StartableStatusRead> = {}): Harness {
   const h: Harness = {
     status: { run: 'running', lastTick: { tick: 40, at: new Date(START).toISOString() }, startable: ['PAN-6395'], onBoard: new Set(), ...initial },
     handoffs: new Set(),
+    agents: new Set(),
+    pullRequests: new Set(),
+    openRows: [],
     tell: vi.fn(async () => {}),
     log: vi.fn(),
     patrol: async () => [],
@@ -41,6 +48,9 @@ function harness(initial: Partial<StartableStatusRead> = {}): Harness {
   const deps: Partial<StartableWatchDeps> = {
     readStatus: async () => h.status,
     hasActiveHandoff: async (issueId) => h.handoffs.has(issueId),
+    hasLiveAgent: async (issueId) => h.agents.has(issueId),
+    hasOpenPullRequest: async (issueId) => h.pullRequests.has(issueId),
+    readOpenRows: async () => h.openRows,
     tellFlywheel: h.tell,
     log: h.log,
     now: () => Date.now(),
@@ -98,7 +108,7 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     await h.patrol();
     expect(h.tell).toHaveBeenCalledTimes(1);
     expect(needsYouRows(h)).toHaveLength(1);
-    expect(needsYouRows(h)[0]![2]).toEqual({ id: 'flywheel-startable:PAN-6395', audience: 'feed', needsYou: true });
+    expect(needsYouRows(h)[0]![2]).toEqual({ id: 'flywheel-startable:PAN-6395', audience: 'feed', needsYou: true, issueId: 'PAN-6395' });
 
     // One row per item: more ticks do not repeat it.
     tick(h);
@@ -141,7 +151,7 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     h.status = { ...h.status, onBoard: new Set(['PAN-6395']) };
     await h.patrol();
     const last = h.log.mock.calls.at(-1)!;
-    expect(last[2]).toEqual({ id: 'flywheel-startable:PAN-6395', audience: 'diagnostic' });
+    expect(last[2]).toEqual({ id: 'flywheel-startable:PAN-6395', audience: 'diagnostic', issueId: 'PAN-6395' });
 
     // Back in the list (the workspace went away): a fresh 30 minutes before any message.
     h.status = { ...h.status, onBoard: new Set() };
@@ -180,6 +190,81 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     vi.advanceTimersByTime(MIN);
     await h.patrol();
     expect(h.tell).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a row that outlived the deacon that raised it (PAN-7274)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    __resetStartableWatchStateForTests();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cleared = (h: Harness) => h.log.mock.calls.filter(([, , row]) => (row as { audience?: string }).audience === 'diagnostic').map(([, , row]) => row);
+  const bothForms = [
+    { id: 'flywheel-startable:PAN-7134', audience: 'diagnostic', issueId: 'PAN-7134' },
+    { id: 'flywheel-startable:PAN-7134', audience: 'diagnostic' },
+  ];
+
+  it('PAN-7134: is cleared when the issue started, in the form of either build', async () => {
+    const h = harness({ startable: [], onBoard: new Set(['PAN-7134']) });
+    h.openRows = ['PAN-7134'];
+    await h.patrol();
+    expect(cleared(h)).toEqual(bothForms);
+    await h.patrol();
+    expect(cleared(h)).toHaveLength(2);
+  });
+
+  it.each([
+    ['a live agent', (h: Harness) => h.agents.add('PAN-7134')],
+    ['an open pull request', (h: Harness) => h.pullRequests.add('PAN-7134')],
+    ['an active handoff', (h: Harness) => h.handoffs.add('PAN-7134')],
+  ])('goes away with %s, also while the order-book list is unknown', async (_name, start) => {
+    for (const startable of [['PAN-7134'], null]) {
+      __resetStartableWatchStateForTests();
+      const h = harness({ startable });
+      h.openRows = ['PAN-7134'];
+      await h.patrol();
+      expect(cleared(h)).toEqual([]);
+      start(h);
+      await h.patrol();
+      expect(cleared(h)).toEqual(bothForms);
+    }
+  });
+
+  it('stays while the item still waits, and is not raised a second time', async () => {
+    const h = harness({ startable: ['PAN-7134'] });
+    h.openRows = ['PAN-7134'];
+    await h.patrol();
+    vi.advanceTimersByTime(STARTABLE_GRACE_MS + MIN);
+    tick(h);
+    tick(h);
+    await h.patrol();
+    expect(h.log).not.toHaveBeenCalled();
+  });
+
+  it('is looked for again when the dashboard does not answer the first time', async () => {
+    const h = harness({ startable: [] });
+    h.openRows = null;
+    await h.patrol();
+    expect(h.log).not.toHaveBeenCalled();
+    h.openRows = ['PAN-7134'];
+    await h.patrol();
+    expect(cleared(h)).toEqual(bothForms);
+  });
+
+  it('is read from the feed as an issue row or, from an older build, as an entry', () => {
+    expect(parseOpenStartableRows({ rows: [
+      { kind: 'issue', key: 'issue:PAN-1', alertId: 'flywheel-startable:PAN-1' },
+      { kind: 'entry', key: 'entry:flywheel-startable:PAN-2' },
+      { kind: 'issue', key: 'issue:PAN-3' },
+      { kind: 'entry', key: 'entry:disk-alert:/' },
+    ] })).toEqual(['PAN-1', 'PAN-2']);
+    expect(parseOpenStartableRows({ error: 'nope' })).toBeNull();
+    expect(parseOpenStartableRows(null)).toBeNull();
   });
 });
 

@@ -89,7 +89,8 @@ projects:
       expect(trackerOwnsStatus('GH-1')).toBe(false);
     });
 
-    it('is false for tracker: linear with a github_repo, even with status_owner: tracker', () => {
+    // PAN-7293 reversed D-3 of PAN-7108 for this case: only the setting says where the tickets are.
+    it('is true for tracker: linear with a github_repo and status_owner: tracker', () => {
       writeProjects(`
 projects:
   hybridApp:
@@ -100,7 +101,7 @@ projects:
     issue_prefix: HYB
     status_owner: tracker
 `);
-      expect(trackerOwnsStatus('HYB-1')).toBe(false);
+      expect(trackerOwnsStatus('HYB-1')).toBe(true);
     });
 
     it('is false for an issue whose prefix matches no registered project', () => {
@@ -109,6 +110,27 @@ projects:
   });
 
   describe('setProjectStatusOwner', () => {
+    it.each([
+      ['tracker: linear'],
+      ['tracker: rally'],
+      ['rally_project: /project/1'],
+    ])('accepts a project with a github_repo and %s, and can take it back (PAN-7293)', async (line) => {
+      writeProjects(`
+projects:
+  hybridApp:
+    name: Hybrid App
+    path: /p/hybrid
+    ${line}
+    github_repo: acme/hybrid-app
+    issue_prefix: HYB
+`);
+      expect(trackerOwnsStatus('HYB-1')).toBe(false);
+      await setProjectStatusOwner('hybridApp', 'tracker');
+      expect(trackerOwnsStatus('HYB-1')).toBe(true);
+      await setProjectStatusOwner('hybridApp', 'overdeck');
+      expect(trackerOwnsStatus('HYB-1')).toBe(false);
+    });
+
     it('writes status_owner: tracker for a Jira project', async () => {
       writeProjects(`
 projects:

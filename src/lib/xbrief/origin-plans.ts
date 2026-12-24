@@ -9,9 +9,7 @@
  * One `git ls-tree` per repository answers for every issue. It is reused for
  * `ORIGIN_SPECS_CACHE_TTL_MS`, and concurrent callers share one running read.
  */
-import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
-import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
@@ -20,8 +18,8 @@ import { itemStatusesOf, type ContinueState } from './continue-state.js';
 import { parseXBriefDocument } from './io.js';
 import { parseXBriefFilename } from './lifecycle.js';
 import type { XBriefDocument } from './types.js';
+import { execFileRead } from '../spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 
 /** How long a settled listing, or a failed one, is reused. */
 export const ORIGIN_SPECS_CACHE_TTL_MS = 60_000;
@@ -38,7 +36,7 @@ export interface OriginPlan {
 }
 
 const runGit: OriginGitRunner = async (repo, args) => {
-  const { stdout } = await execFileAsync('git', [...args], {
+  const { stdout } = await execFileRead('git', [...args], {
     cwd: repo,
     encoding: 'utf-8',
     timeout: 15_000,

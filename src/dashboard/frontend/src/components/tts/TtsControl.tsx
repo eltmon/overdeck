@@ -64,8 +64,8 @@ function daemonDetails(daemon: TtsControlSnapshot['daemon']): string {
 }
 
 export function TtsControl() {
-  const { snapshot, hidden, view, draftVolume, setMuted, setVolume } = useTtsControl();
   const [open, setOpen] = useState(false);
+  const { snapshot, hidden, view, draftVolume, setMuted, setVolume } = useTtsControl(open);
   const groupRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);

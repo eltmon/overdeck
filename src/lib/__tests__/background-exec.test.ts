@@ -19,7 +19,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 import {
   BACKGROUND_CHILD_TIMEOUT_MS, BACKGROUND_CHILDREN_MAX, BACKGROUND_KILL_GRACE_MS, BACKGROUND_STARTS_PER_TURN,
-  backgroundExecFile, backgroundExecLoad,
+  backgroundExecFile, backgroundExecLoad, runBackgroundFirst,
 } from '../background-exec.js';
 import { runGh } from '../github-quota/run-gh.js';
 
@@ -56,6 +56,42 @@ describe('backgroundExecFile', () => {
     expect(children).toHaveLength(BACKGROUND_CHILDREN_MAX + 1);
     expect((await calls[0]!).stdout).toBe('0');
     expect(children.map((child) => child.args[0])).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8']);
+  });
+
+  it('starts the children of runBackgroundFirst before all that wait, within the same limit, and times them (PAN-7251)', async () => {
+    const before = burst(BACKGROUND_CHILDREN_MAX + 5);
+    await turns(BACKGROUND_CHILDREN_MAX);
+    expect(children).toHaveLength(BACKGROUND_CHILDREN_MAX);
+
+    const scan = runBackgroundFirst(async () => {
+      await Promise.all([backgroundExecFile('git', ['scan-1']), backgroundExecFile('git', ['scan-2'])]);
+      return (await backgroundExecFile('git', ['scan-3'])).stdout;
+    });
+    const later = backgroundExecFile('git', ['later']);
+    await turns(3);
+    // Nothing starts over the limit, first or not.
+    expect(children).toHaveLength(BACKGROUND_CHILDREN_MAX);
+
+    children[0]!.settle();
+    children[1]!.settle();
+    await turns(4);
+    expect(children.slice(BACKGROUND_CHILDREN_MAX).map((child) => child.args[0])).toEqual(['scan-1', 'scan-2']);
+    for (const child of children.slice(BACKGROUND_CHILDREN_MAX)) child.settle();
+    await turns(4);
+    // scan-3 was asked for after their places went to others, so it gets the next free one, before the rest that wait.
+    expect(children.slice(BACKGROUND_CHILDREN_MAX + 2).map((child) => child.args[0])).toEqual([String(BACKGROUND_CHILDREN_MAX), String(BACKGROUND_CHILDREN_MAX + 1)]);
+    children[2]!.settle();
+    await turns(4);
+    expect(children.at(-1)!.args[0]).toBe('scan-3');
+
+    for (let i = 0; i < 12; i += 1) { for (const child of children) child.settle(); await turns(2); }
+    const { value, timing } = await scan;
+    expect(value).toBe('scan-3');
+    expect(timing.children).toBe(3);
+    expect(timing.waitedMs).toBeGreaterThan(0);
+    await Promise.all([...before, later]);
+    // The others kept their order.
+    expect(children.map((child) => child.args[0]).filter((arg) => !arg!.startsWith('scan'))).toEqual([...Array.from({ length: BACKGROUND_CHILDREN_MAX + 5 }, (_, i) => String(i)), 'later']);
   });
 
   it('gives the slot back when a child fails', async () => {

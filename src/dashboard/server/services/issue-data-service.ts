@@ -21,10 +21,11 @@ import { formatBackfilledIssue } from './issue-backfill-row.js';
 import { resolveMissingIssue } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
-import { trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
+import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
+import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
@@ -238,6 +239,7 @@ export class IssueDataService {
   private planningRefreshActive = 0;
   private derivedRefreshQueued = false;
   private derivedRefreshIssueIds = new Set<string>();
+  private derivedRefreshFull = false; // PAN-7255: the queued run has every cached issue.
   // PAN-5224: a run never overwrites a later-started one.
   private derivedRefreshRun = 0;
   private derivedWrittenRun = new Map<string, number>();
@@ -556,7 +558,7 @@ export class IssueDataService {
    */
   patchIssue(identifier: string, patch: Record<string, any>): void {
     const id = identifier.toLowerCase();
-    if (trackerOwnsStatus(identifier)) {
+    if (keepsIssueRow(identifier)) {
       // PAN-7108: the tracker owns this ticket's status — never cache a status Overdeck meant to write.
       const { status, state: _state, stateType, canonicalStatus, targetCanonicalState, completedAt, labels, ...rest } = patch;
       patch = rest;
@@ -793,7 +795,7 @@ export class IssueDataService {
     }
     const cachedIssues = this.getCachedTrackerIssues();
     this.schedulePlanningRefreshForIssues(cachedIssues);
-    this.scheduleDerivedStateRefreshForIssues(cachedIssues);
+    this.scheduleDerivedStateRefreshForIssues(cachedIssues, cachedIssues.length > 0);
   }
 
   private pushSnapshot(): void {
@@ -806,7 +808,7 @@ export class IssueDataService {
     this.pruneBackfilledIssues();
     const cachedIssues = this.getCachedTrackerIssues();
     this.schedulePlanningRefreshForIssues(cachedIssues);
-    this.scheduleDerivedStateRefreshForIssues([...cachedIssues, ...this.backfilledIssues.values()]); // PAN-5310: backfilled rows too
+    this.scheduleDerivedStateRefreshForIssues([...cachedIssues, ...this.backfilledIssues.values()], cachedIssues.length > 0); // PAN-5310: backfilled rows too; alone they are no full read (PAN-7255)
     this._onIssuesChanged?.(this.getIssues());
   }
 
@@ -933,7 +935,8 @@ export class IssueDataService {
    * Grouped by project so each repo costs one cached forge listing and one
    * backend-inventory read, never one `gh` invocation per issue.
    */
-  scheduleDerivedStateRefreshForIssues(issues: any[]): void {
+  scheduleDerivedStateRefreshForIssues(issues: any[], allCached = false): void {
+    this.derivedRefreshFull ||= allCached;
     for (const issue of issues) {
       const identifier = typeof issue?.identifier === 'string' ? issue.identifier : '';
       if (identifier) this.derivedRefreshIssueIds.add(identifier);
@@ -944,25 +947,32 @@ export class IssueDataService {
       this.derivedRefreshQueued = false;
       const issueIds = [...this.derivedRefreshIssueIds];
       this.derivedRefreshIssueIds.clear();
-      void this.refreshDerivedStates(issueIds);
+      const full = this.derivedRefreshFull;
+      this.derivedRefreshFull = false;
+      void this.refreshDerivedStates(issueIds, full);
     });
   }
 
-  private async refreshDerivedStates(issueIds: readonly string[]): Promise<void> {
+  private async refreshDerivedStates(issueIds: readonly string[], full = false): Promise<void> {
     const run = ++this.derivedRefreshRun; // PAN-5224: a run never overwrites a later-started one
     const byProject = new Map<string, string[]>();
+    const keyOf = new Map<string, string>();
     const issues: Record<string, { open: boolean; labels: readonly string[] } | null> = {};
     for (const raw of issueIds) {
       const issueId = raw.toUpperCase();
       const project = resolveProjectFromIssueSync(issueId);
       if (!project) continue;
       byProject.set(project.projectPath, [...(byProject.get(project.projectPath) ?? []), issueId]);
+      keyOf.set(project.projectPath, project.projectKey);
       issues[issueId] = this.getTrackerIssue(issueId);
     }
 
     let changed = false;
-    const changedStates: DerivedIssueState[] = [];
+    const read = full ? beginFullRead(keyOf.values()) : NOT_A_FULL_READ;
     for (const [projectPath, ids] of byProject) {
+      const changedStates: DerivedIssueState[] = [];
+      const key = keyOf.get(projectPath)!;
+      read.started(key);
       try {
         const states = await loadIssueStatesForProject(projectPath, ids, { issues, panes: await getBackendPanes(), perIssuePrIds: new Set(this.backfilledIssues.keys()) });
         for (const [issueId, state] of states) {
@@ -974,12 +984,14 @@ export class IssueDataService {
           changedStates.push(state);
           changed = true;
         }
+        if (changedStates.length > 0) this._onDerivedStatesChanged?.(changedStates);
+        read.known(key);
       } catch {
         // A forge or git read failed for this project — keep the previous
         // answer rather than blanking every row.
+        read.failed(key);
       }
     }
-    if (changedStates.length > 0) this._onDerivedStatesChanged?.(changedStates);
     if (changed && this.started) this.pushSnapshot();
   }
 

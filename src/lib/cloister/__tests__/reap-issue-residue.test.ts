@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
 
 // PAN-7128: ordinary issues unless a test marks one operator-push.
 const pushPolicy = vi.hoisted(() => ({ refusal: null as string | null }));
+// PAN-7304: the reaper asks the tracker once more right before it deletes.
+vi.mock('../issue-closed.js', () => ({ confirmClosedForRemoval: vi.fn(async () => null) }));
+
 vi.mock('../../projects/push-policy.js', () => ({
   operatorPushRefusal: () => pushPolicy.refusal,
   issuePushPolicy: () => (pushPolicy.refusal ? 'operator' : 'agent'),
@@ -88,7 +91,8 @@ vi.mock('../../workspace-manager/docker.js', () => ({
   teardownWorkspaceDockerByName: mocks.teardownWorkspaceDockerByName,
 }));
 
-vi.mock('../../paths.js', () => ({
+vi.mock('../../paths.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../paths.js')>()),
   get AGENTS_DIR() {
     return mocks.agentsDir;
   },

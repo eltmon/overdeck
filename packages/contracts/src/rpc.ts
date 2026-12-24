@@ -50,7 +50,7 @@ import {
   ExplorerWriteFileResult,
 } from "./explorer"
 import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
-import { SendConversationMessageInput, SendConversationMessageResult } from "./conversation-send"
+import { ConversationMessageUpdate, SendConversationMessageInput, SendConversationMessageResult } from "./conversation-send"
 import { SubscribeTimelapseLiveInput, TimelapseLiveBatch } from "./timelapse"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
@@ -78,6 +78,7 @@ export const WS_METHODS = {
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
   subscribeUiCommands: "pan.subscribeUiCommands",
   subscribeTokenRate: "pan.subscribeTokenRate",
+  subscribePageStatus: "pan.subscribePageStatus",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -127,6 +128,8 @@ export const WS_METHODS = {
   terminalClose: "pan.terminalClose",
 
   // Commands (trigger mutations via RPC)
+  deliverConversationMessage: "pan.deliverConversationMessage",
+  /** Only for pages from before PAN-7275; it sends nothing. */
   sendConversationMessage: "pan.sendConversationMessage",
   startPlanning: "pan.startPlanning",
   startAgent: "pan.startAgent",
@@ -416,6 +419,18 @@ export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
 export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
   payload: Schema.Struct({}),
   success: TokenRateSnapshot,
+  stream: true,
+})
+
+/**
+ * The revision of the small status answers: the current one, then each new one (stream, PAN-7177).
+ * The server checks those answers only while a client holds this stream, so a page holds it only
+ * while it is visible, and only after `GET /api/page-status` has answered: a server that does not
+ * know the method would end every stream on the socket.
+ */
+export const SubscribePageStatusRpc = Rpc.make(WS_METHODS.subscribePageStatus, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ revision: Schema.Number }),
   stream: true,
 })
 
@@ -732,10 +747,16 @@ export const ResolveFilePathExistsRpc = Rpc.make(WS_METHODS.resolveFilePathExist
 })
 
 /** Send a message to a conversation (PAN-7164); the operator's own browser session only. */
+export const DeliverConversationMessageRpc = Rpc.make(WS_METHODS.deliverConversationMessage, {
+  payload: SendConversationMessageInput,
+  success: ConversationMessageUpdate,
+  stream: true,
+  error: PanRpcError,
+})
+
 export const SendConversationMessageRpc = Rpc.make(WS_METHODS.sendConversationMessage, {
   payload: SendConversationMessageInput,
   success: SendConversationMessageResult,
-  error: PanRpcError,
 })
 
 /** 11. Start planning for an issue (command) */
@@ -1000,6 +1021,7 @@ export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
   SubscribeUiCommandsRpc,
   SubscribeTokenRateRpc,
+  SubscribePageStatusRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,
@@ -1031,6 +1053,7 @@ export const PanRpcGroup = RpcGroup.make(
   TerminalWriteRpc,
   TerminalResizeRpc,
   TerminalCloseRpc,
+  DeliverConversationMessageRpc,
   SendConversationMessageRpc,
   StartPlanningRpc,
   StartAgentRpc,

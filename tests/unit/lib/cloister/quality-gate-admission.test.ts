@@ -1524,15 +1524,19 @@ describe('head-of-line fairness (PAN-5285)', () => {
       writeFileSync(join(rootDir, QUEUE_MEMORY_MARKER_FILE), JSON.stringify({ since }))
     }
 
-    /** deps() plus a memory read counter, so a case can wait for whole polls. */
+    /**
+     * deps() plus a counter of this waiter's own polls: a blocked poll ends in one sleep. Memory
+     * reads do not count them, because only the queue's judge measures (PAN-7218) and any waiter
+     * can be the judge.
+     */
     function counted(rootDir: string, clock: () => number, available: () => number, extra: Partial<QualityGateAdmissionDeps> = {}) {
-      const sampleMemory = vi.fn(async () => ({ memAvailableBytes: available(), memTotalBytes: 64 * GiB }))
-      return { sampleMemory, deps: fairDeps(rootDir, clock, available, { slots: 2, ...extra, sampleMemory }) }
+      const sleep = vi.fn((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))) // wall-clock-ok: poll delay on fake timers
+      return { sleep, deps: fairDeps(rootDir, clock, available, { slots: 2, ...extra, sleep }) }
     }
 
-    async function morePolls(sampleMemory: { mock: { calls: unknown[] } }): Promise<void> {
-      const before = sampleMemory.mock.calls.length
-      await driveUntil(() => sampleMemory.mock.calls.length >= before + 3)
+    async function morePolls(sleep: { mock: { calls: unknown[] } }): Promise<void> {
+      const before = sleep.mock.calls.length
+      await driveUntil(() => sleep.mock.calls.length >= before + 3)
     }
 
     it('replays the incident: memory-blocked heads start alone back to back, one at a time, after one bound', async () => {
@@ -1552,7 +1556,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
 
       // The first head keeps its full bound.
       clock = 900
-      await morePolls(firstDeps.sampleMemory)
+      await morePolls(firstDeps.sleep)
       expect(firstSettled()).toBe(false)
 
       clock = 2_000
@@ -1561,7 +1565,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
 
       // The second head's own clock starts now, and it never joins the gate that runs alone.
       await driveUntil(() => blockedSince(rootDir, 'second') === 2_000)
-      await morePolls(secondDeps.sampleMemory)
+      await morePolls(secondDeps.sleep)
       expect(secondSettled()).toBe(false)
       expect(existsSync(join(rootDir, 'slot-1.json'))).toBe(false)
       expect(memoryMarker(rootDir)).toBe(1)
@@ -1587,7 +1591,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
       const head = counted(rootDir, () => 50_000, () => available)
       const headPromise = pending(acquireQualityGateAdmission(big, head.deps))
       const headSettled = settledFlag(headPromise)
-      await morePolls(head.sampleMemory)
+      await morePolls(head.sleep)
       expect(headSettled()).toBe(false)
       expect(existsSync(join(rootDir, 'owner.json'))).toBe(false)
 
@@ -1614,7 +1618,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
       const nextSettled = settledFlag(nextPromise)
       await driveUntil(() => memoryMarker(rootDir) === 50_000)
       clock = 50_900
-      await morePolls(next.sampleMemory)
+      await morePolls(next.sleep)
       expect(nextSettled()).toBe(false)
 
       clock = 51_100

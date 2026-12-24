@@ -9,7 +9,6 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
-import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
 import { AskUserQuestionDialog } from '../components/AskUserQuestionDialog';
 import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
@@ -71,10 +70,6 @@ export function AppLiveStoreHost() {
     handleApprovePlan,
     handleRequestPlanChanges,
     handleDismissPlanApproval,
-    currentConfirmation,
-    handleConfirm,
-    handleDeny,
-    handleCloseConfirmation,
   } = usePendingInputDialogs();
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
@@ -113,15 +108,6 @@ export function AppLiveStoreHost() {
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}
         onDismiss={handleDismissPlanApproval}
-      />
-
-      {/* Confirmation Dialog */}
-      <ConfirmationDialog
-        request={currentConfirmation}
-        isOpen={!!currentConfirmation}
-        onConfirm={handleConfirm}
-        onDeny={handleDeny}
-        onClose={handleCloseConfirmation}
       />
     </>
   );

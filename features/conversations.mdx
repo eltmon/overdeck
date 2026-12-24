@@ -449,7 +449,7 @@ A new conversation's effort is chosen with an effort picker next to the model pi
 
 ### Cancelling a message that is still sending
 
-Messages you send go out one at a time, in order. While a message reads **Sending…** it has a **Cancel** link:
+Messages you send go out one at a time, in order. While a message reads **Sending…**, or **Sent** because Overdeck has it but the agent does not yet, it has a **Cancel** link:
 
 - A message still waiting its turn is never sent. If the composer is empty, the text goes back into it so you can edit it. If you have already typed something new, the text goes to the failed-message list below the conversation, marked **Cancelled**, with **Resend**, **Copy** and **Discard**.
 - A message already on its way is stopped if the agent has not received it yet, and its text comes back the same way. If the agent already has it, the message says "Already delivered, can't cancel". If the dashboard cannot tell, it says "Couldn't confirm the cancel" and you can try again.
@@ -458,6 +458,8 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
 
 ### When the connection drops
+
+If Overdeck restarts after it has your message and before the agent has it, the page asks again by itself, for up to two minutes, and the message is delivered once. If the agent may already have it, Overdeck does not send it a second time and says that the delivery is not confirmed. Keep the page open meanwhile.
 
 A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
 

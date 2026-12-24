@@ -67,6 +67,8 @@ function harness(scenario: Scenario) {
     sessionFile: vi.fn(async (row: LegacyConversation) => (scenario.missingFile?.includes(row.name) ? null : `/t/${row.name}.jsonl`)),
     transcriptTurnEnded: vi.fn(async (file: string) => scenario.ended?.[file.slice(3, -6)] ?? true),
     transcriptWaiting: vi.fn(async (file: string) => scenario.waiting?.[file.slice(3, -6)] ?? false),
+    openWork: vi.fn(async () => null),
+    notifyStarter: vi.fn(async () => true),
     currentSession: vi.fn(async () => scenario.current ?? null),
     archive: vi.fn(async () => ({ body: { success: true } })),
     invalidateList: vi.fn(),
@@ -89,7 +91,7 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
 
     expect(deps.listCandidateNames).toHaveBeenCalledWith('PAN-1');
     expect(deps.archive).toHaveBeenCalledWith('done');
-    expect(result.steps).toEqual([{ step: 'close-out:archive-handoff-successor', success: true, skipped: false, details: ['Archived done "PAN-1 work done"'] }]);
+    expect(result.steps).toEqual([{ step: 'close-out:archive-handoff-successor', success: true, skipped: false, details: ['Archived done "PAN-1 work done"', 'Told conv-flywheel'] }]);
     expect(result.archived.map((row) => row.name)).toEqual(['done']);
     expect(deps.invalidateList).toHaveBeenCalledTimes(1);
   });
@@ -147,6 +149,7 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
     expect(details(result)).toEqual([
       'Kept codex: turn end not provable from codex transcripts; archive it by hand',
       'Archived legacy "PAN-1 work legacy"',
+      'Told conv-flywheel',
     ]);
     expect(deps.archive).toHaveBeenCalledTimes(1);
     expect(deps.archive).toHaveBeenCalledWith('legacy');
@@ -222,6 +225,8 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
 
     expect(result.archived.map((row) => row.name)).toEqual(['fresh', 'second', 'child']);
     expect(deps.archive).toHaveBeenCalledTimes(3);
+    // PAN-7259: the current Flywheel hears about a retired run's handoff.
+    expect(deps.notifyStarter.mock.calls.map(([starter]) => starter.name)).toEqual(['conv-flywheel', 'fresh', 'second']);
   });
 
   it('keeps a --fresh handoff that is still working', async () => {
@@ -274,6 +279,7 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
     expect(details(result)).toEqual([
       'Kept operator-child: not a Flywheel handoff (root operator-root)',
       'Archived successor "PAN-1 work successor"',
+      'Told conv-flywheel',
     ]);
   });
 
@@ -300,6 +306,7 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
 
     const result = await archiveIssueHandoffSuccessors('PAN-1', deps);
 
+    expect(deps.notifyStarter).not.toHaveBeenCalled(); // PAN-7259: another door archived it
     expect(details(result)).toEqual(['Archived raced "PAN-1 work raced"', 'Kept failed: archive failed: Internal server error']);
     expect(result.archived.map((row) => row.name)).toEqual(['raced']);
   });
@@ -386,6 +393,8 @@ describe('listHandoffSuccessorNames (PAN-5853 D2, D3)', () => {
       sessionFile: async (row) => `/t/${row.name}.jsonl`,
       transcriptTurnEnded: async () => true,
       transcriptWaiting: async () => false,
+      openWork: async () => null,
+      notifyStarter: async () => true,
       currentSession: async () => null,
       archive,
       invalidateList: () => {},

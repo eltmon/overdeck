@@ -13,10 +13,11 @@ import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
-import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { confirmClosedForRemoval } from './issue-closed.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
@@ -119,19 +120,24 @@ export async function reapIssueResidue(
   let dirtyReason: string | null = null;
   let members: IssueMemberRoot[] = [];
   if (reapDisk) {
-    try {
-      const work = await checkWorkspaceUncommittedWork(workspacePath, issueId.toUpperCase());
-      if (!work.clean) dirtyReason = work.reason;
-    } catch (err) {
-      dirtyReason = `uncommitted-work check failed: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    dirtyReason = await workLostByRemoval(workspacePath, issueId.toUpperCase(), 'merged');
     if (!dirtyReason && spanning) {
       const { checkSpanningTeardown } = await import('../workspace-manager/member-teardown.js');
       const gate = await checkSpanningTeardown(issueId.toUpperCase(), workspacePath);
       if (gate.kind === 'refused') dirtyReason = gate.reason;
       else if (gate.kind === 'ready') members = gate.members;
     }
-    if (dirtyReason) reapDisk = false;
+    if (dirtyReason) {
+      reapDisk = false;
+      if (existsSync(workspacePath)) await reportKeptWorkspace(issueId, workspacePath, dirtyReason);
+    } else {
+      // PAN-7304: last, because the callers may go by a cached answer or by Overdeck's own notes.
+      const notClosed = await confirmClosedForRemoval(issueId.toUpperCase());
+      if (notClosed) {
+        dirtyReason = notClosed;
+        reapDisk = false;
+      }
+    }
   }
 
   // Stop the Docker stack by name whatever the merged check says, and whether

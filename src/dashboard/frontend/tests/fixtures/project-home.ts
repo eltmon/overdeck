@@ -7,6 +7,7 @@
  * pan-4523-river-bands.spec.ts). Editors are read over `/ws/rpc`, so none shows.
  */
 import { expect, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './page-status.js';
 
 export const PROJECT_KEY = 'overdeck';
 export const HOME = '[data-testid="project-home"]';
@@ -144,6 +145,7 @@ async function routeHome(page: Page, busy: boolean, release: 'success' | 'failur
   await page.route('**/api/pipeline/membership*', (route) => (membership === 'error'
     ? route.fulfill({ status: 500, json: { error: 'Pipeline membership snapshot failed to load' } })
     : route.fulfill({ json: { status: 'ok' } })));
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { banner: false } }));
   await page.route('**/api/merge-train/board*', (route) => route.fulfill({ json: { masterEnabled: true, projects: [{
     projectKey: PROJECT_KEY, projectName: PROJECT_KEY, repo: 'eltmon/overdeck', forge: 'github', polyrepo: null,

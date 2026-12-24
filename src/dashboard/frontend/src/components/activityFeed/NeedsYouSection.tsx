@@ -5,7 +5,7 @@
  * keeps its controls.
  * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
  */
-import type { FeedEntryRow, FeedIssueRow } from '@overdeck/contracts';
+import { FEED_CONDITION_TITLES, rowNeedsAgentFor, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
@@ -23,6 +23,7 @@ import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
 import { IssueTimeline } from './IssueTimeline';
 import type { NeedsYouItem } from './needsYou';
 import { RetryStartButton } from './RetryStartButton';
+import { StartAgentButton } from './StartAgentButton';
 import { EntryDetail } from './SystemFeedRow';
 import { useIssueTitle } from './useIssueTitle';
 
@@ -99,6 +100,8 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
 
 function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
   const title = useIssueTitle(row.issueId, row.title);
+  const needsAgent = rowNeedsAgentFor(row) !== null;
+  const link = needsAgent ? row.link : null;
   return (
     <FeedRow
       testId={`needs-you-row-${row.issueId}`}
@@ -111,6 +114,8 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
       actions={
         <>
           {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} />}
+          {link && <FeedButton primary onClick={() => openPath(link)}>{linkLabel(link)}</FeedButton>}
+          {needsAgent && <StartAgentButton row={row} />}
           <OpenIssueButton issueId={row.issueId} />
         </>
       }
@@ -156,16 +161,9 @@ function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
   );
 }
 
-const CONDITIONS: Partial<Record<FeedEntryRow['family'], string>> = {
-  memory: 'Memory is critical',
-  cpu: 'The CPU is overloaded',
-  disk: 'Disk space is critical',
-  process: 'A process is running away',
-};
-
 /** A host condition or other system row that waits for a person. */
 function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
-  const condition = CONDITIONS[row.family];
+  const condition = FEED_CONDITION_TITLES[row.family];
   const text = splitMessage(row.message);
   const link = row.link ?? familyLink(row.family);
   return (

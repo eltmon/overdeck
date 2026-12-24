@@ -14,6 +14,7 @@
  * else reads the seeded fixture.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const DASHBOARD_URL = process.env['DASHBOARD_URL'] ?? 'http://127.0.0.1:3013';
 const PROJECT = 'workflow-fixture';
@@ -48,6 +49,7 @@ const ISSUE = {
 
 async function routeFixedAnswers(page: Page) {
   await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [ISSUE] }));
+  await pollStatusRoutes(page);
   await page.route('**/api/workspace-registry', (route) => route.fulfill({
     json: {
       workspaces: [{

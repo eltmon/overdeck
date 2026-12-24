@@ -297,7 +297,11 @@ Three ways to cancel an in-flight auto-merge during its cooldown:
    emits an `auto-merge cancelled for PAN-123` TTS announcement so the
    operator knows the abort took effect.
 
-Cancellation only succeeds during the cooldown window, before the executor
+   It also ends a merge you started yourself while that merge waits in the
+   queue, for example for its CI checks.
+
+Cancellation succeeds during the cooldown and while the merge waits for its
+checks, before the executor
 has transitioned the row to `merging`. Once the executor has started running
 the merge there is nothing to cancel: at that point it's the same code path
 as clicking MERGE.
@@ -313,6 +317,29 @@ the head, the labels, the tracker) and tries again. A queued merge would start
 later with none of them. Stale `merging` rows are prevented by this requeue path; the executor
 never leaves a row stuck mid-flight when `triggerMerge()` returns a
 non-terminal status.
+
+## When the checks run again
+
+When GitHub needs the branch on the current `main` first, Overdeck brings it up
+to date, keeps the approval when the PR's own patch is unchanged, and waits for
+CI on the new head. Other ready PRs merge meanwhile. The entry stays `pending` and merges
+as soon as its checks are green, with no second cooldown. The merge train card
+says what it waits for, for example "Waits for 20 checks of #7227". After 60
+minutes without a result the entry is blocked with the reason.
+
+## While main is red
+
+When the CI run of `main` fails, automatic merges wait. **Needs you** names the
+failed tests and the merges since the last green run, and Overdeck runs the failed
+jobs again once, unless a newer run of `main` is already checking them. If they pass, merging goes on, and the test that failed first gets
+an issue with a count. A pull request that says "Repairs main", or names the failed
+run, merges meanwhile. You can always merge with the Merge button in the project tree.
+
+Overdeck does this only in projects where it merges by itself and where no tracker
+owns the ticket status (`status_owner: tracker`). In every other project it changes
+nothing: the activity feed shows the red `main` and the merges since the last green
+run, and no merge waits. It opens at most three flaky-test issues a day in a
+repository, and none when the project's tickets are not on GitHub.
 
 ## Inspecting state
 
@@ -346,6 +373,6 @@ Retry or cancel.
   `require_uat_before_merge`, `merge_train_enabled`, `auto_pickup_backlog`,
   `batch_size`, and `batch_wait_minutes` (no CLI; the dashboard has the
   Flywheel header switches and **Settings → Merge Train**)
-- `pan merge cancel <id>`: cancel a pending auto-merge
+- `pan merge cancel <id>`: cancel a pending auto-merge, or a merge that waits in the queue
 - [Flywheel](/features/flywheel): the Auto-pickup, Require UAT and Merge train switches in the page header
 - [CI integrations](/integrations/ci): CI test mode, Dagger Cloud, CodeRabbit and the batch workflow

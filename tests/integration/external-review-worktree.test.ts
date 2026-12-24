@@ -27,6 +27,10 @@ type Project = {
 
 const state = vi.hoisted(() => ({ projects: {} as Record<string, Project> }));
 
+// PAN-7304: asked once more right before the deletion.
+vi.mock('../../src/lib/cloister/issue-closed.js', async (original) => ({
+  ...(await original<object>()), confirmClosedForRemoval: async () => null,
+}));
 vi.mock('../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/projects.js')>()),
   getIssuePrefix: (config: Project) => config.issue_prefix,
@@ -133,7 +137,7 @@ vi.mock('../../src/lib/sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue
 vi.mock('../../src/lib/cloister/factory-proof-load.js', () => ({ readAcceptanceMergeDecision: async () => ({ mode: 'disabled', ok: true }) }));
 
 const { Effect } = await import('effect');
-const { checkExternalReviewWorktree, recheckExternalReviewWorktree, recordExternalReviewWorktree } = await import('../../src/lib/workspace-manager/external-review-worktree.js');
+const { checkExternalReviewWorktree, forgetExternalReviewWorktree, recheckExternalReviewWorktree, recordExternalReviewWorktree } = await import('../../src/lib/workspace-manager/external-review-worktree.js');
 const members = await import('../../src/lib/workspace-manager/issue-members.js');
 const { preflightMemberConfigs } = await import('../../src/lib/workspace-manager/member-attach.js');
 const { resolveWorkspaceRepoRoots } = await import('../../src/lib/project-repos.js');
@@ -265,6 +269,25 @@ describe('recording the worktree', () => {
     expect(members.externalReviewCheckout(ISSUE)).toBeNull();
     expect(members.reviewBranchFor(ISSUE)).toBe('feature/svc-42');
     expect(members.adoptedBranchWorkRefusal(ISSUE)).toBeNull();
+  });
+});
+
+describe('forgetting the worktree (PAN-7222)', () => {
+  it('lets go of it when its pull request ended, and leaves the folder and branch', async () => {
+    ensureMergeSetForIssue(ISSUE);
+    await record();
+    await forgetExternalReviewWorktree(ISSUE, BRANCH);
+
+    expect(members.externalReviewCheckout(ISSUE)).toBeNull();
+    expect(members.reviewBranchFor(ISSUE)).toBe('feature/svc-42');
+    expect(getMergeSet(ISSUE)?.repos[0]?.sourceBranch).toBe('feature/svc-42');
+    expect(await git(external(), 'branch', '--show-current')).toContain(BRANCH);
+  });
+
+  it('keeps it when another pull request of the issue ended', async () => {
+    await record();
+    await forgetExternalReviewWorktree(ISSUE, 'feature/svc-42');
+    expect(members.externalReviewCheckout(ISSUE)?.branch).toBe(BRANCH);
   });
 });
 
@@ -480,6 +503,12 @@ describe('close-out and the reapers', () => {
 
     await git(clone(), 'worktree', 'add', '-q', '-b', 'feature/svc-42', pipeline, 'origin/main');
     await commit(pipeline, 'plan.json');
+    // PAN-7304: nobody pushed that commit, and the merged pull request does not hold it.
+    const kept = await Effect.runPromise(teardownWorkspace(ctx, { deleteWorkspace: true, deleteBranches: true }));
+    expect(kept.find((step) => step.step === 'teardown:work-kept')?.details?.[0]).toContain('that were never pushed');
+    expect(existsSync(pipeline)).toBe(true);
+
+    await git(pipeline, 'push', '-q', 'origin', 'feature/svc-42');
     await Effect.runPromise(teardownWorkspace(ctx, { deleteWorkspace: true, deleteBranches: true }));
     await reapIssueResidue(clone(), ISSUE);
 

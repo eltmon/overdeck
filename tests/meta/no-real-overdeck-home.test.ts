@@ -13,10 +13,11 @@ const REAL_CLAUDE_PROJECTS_TARGET = join(REAL_HOME, '.claude', 'projects', '-pan
 const REAL_CLAUDE_JSON = join(REAL_HOME, '.claude.json');
 
 describe('real OVERDECK_HOME test guard', () => {
-  it('sets OVERDECK_HOME to a per-worker temp directory', () => {
+  // PAN-7302: Vitest starts a process per test file, so no file sees what another left in its home.
+  it('sets OVERDECK_HOME to a temp directory of this test file alone', () => {
     expect(process.env.OVERDECK_HOME).toBeTruthy();
     expect(process.env.OVERDECK_HOME).toContain('/pt-');
-    expect(process.env.OVERDECK_HOME).toContain('worker-');
+    expect(basename(process.env.OVERDECK_HOME!)).toBe(`worker-${process.pid}`);
     expect(process.env.OVERDECK_HOME).not.toBe(join(REAL_HOME, OVERDECK_SEGMENT));
   });
 

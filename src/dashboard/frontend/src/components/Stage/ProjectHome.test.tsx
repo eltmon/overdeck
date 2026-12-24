@@ -64,7 +64,7 @@ function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: 
     if (url === '/api/registered-projects') {
       return Response.json([
         { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'] },
-        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app' },
+        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app', trackerConflict: 'myn names Linear: set `tracker: github`, or `status_owner: tracker`.' },
       ])
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
@@ -396,6 +396,16 @@ describe('ProjectHome', () => {
   it('links a GitLab repository to gitlab.com', async () => {
     render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
     expect(await screen.findByRole('link', { name: 'myn/app' })).toHaveAttribute('href', 'https://gitlab.com/myn/app')
+  })
+
+  it('names an unclear tracker setting with both ways out, and only then (PAN-7293)', async () => {
+    const { unmount } = render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
+    const note = await screen.findByRole('note', { name: 'Tracker setting' })
+    expect([...note.querySelectorAll('code')].map((setting) => setting.textContent)).toEqual(['tracker: github', 'status_owner: tracker'])
+    unmount()
+    render(<ProjectHome projectName="overdeck" projectKey="overdeck" api={api()} />)
+    await screen.findByRole('link', { name: 'eltmon/overdeck' })
+    expect(screen.queryByRole('note', { name: 'Tracker setting' })).toBeNull()
   })
 
   it('renders only the title and the core actions on the no-project deck', () => {

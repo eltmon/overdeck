@@ -148,9 +148,11 @@ export async function sendConversationMessage(
     retry?: boolean;
     /** PAN-4292: told when the server delivered a requested steer as a normal submit (`steerDegraded`). */
     onSteerDegraded?: (reason: string) => void;
+    /** PAN-7275: a server has the message and will deliver it. Comes only over the open socket. */
+    onReceived?: () => void;
   },
 ): Promise<ComposerCommandResult | null> {
-  const { onSteerDegraded, ...bodyOptions } = options ?? {};
+  const { onSteerDegraded, onReceived, ...bodyOptions } = options ?? {};
   const endpoint = agentId
     ? `/api/agents/${encodeURIComponent(agentId)}/message`
     : `/api/conversations/${encodeURIComponent(conversationName)}/message`;
@@ -170,7 +172,7 @@ export async function sendConversationMessage(
   try {
     let answer: MessageAnswer;
     try {
-      answer = await requestMessage(endpoint, agentId ? null : conversationName, payload, controller.signal);
+      answer = await requestMessage(endpoint, agentId ? null : conversationName, payload, controller.signal, { onReceived });
     } catch (err) {
       // A connection failure cannot prove whether delivery happened. Retry is
       // safe only when the conversation endpoint has a stable receipt identity.

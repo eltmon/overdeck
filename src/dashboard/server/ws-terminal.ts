@@ -31,6 +31,7 @@ import { capturePane, getWindowDimensions, listSessionNames, resizeWindow, sessi
 import { guardSocket } from '../../lib/connection-guard.js';
 import { consumeReauthTerminalToken } from './routes/codex-auth.js';
 import { WS_TERMINAL_SCOPE } from './route-scopes.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
 import { handleMemberTerminalUpgrade } from './ws-terminal-member.js';
@@ -238,39 +239,20 @@ function serveHerdrTerminal(
 /**
  * Install the raw WebSocket terminal handler on the given HTTP server.
  *
- * Handles `upgrade` requests for `/ws/terminal?session=<name>`. All other
- * upgrade paths are passed through to any existing listeners (e.g., Effect RPC).
+ * Handles `upgrade` requests for `/ws/terminal?session=<name>`.
  */
 export function setupTerminalWebSocket(server: http.Server): void {
   const wss = new WebSocketServer({ noServer: true });
 
-  // Intercept upgrade events: handle /ws/terminal ourselves, pass everything
-  // else to Effect's handler. We monkey-patch server.on('upgrade', ...) so that
-  // when Effect registers its handler later, we wrap it to skip /ws/terminal.
-  const originalOn = server.on.bind(server);
-  server.on = function(event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      // Wrap the listener to skip /ws/terminal upgrades
-      const wrapped = (request: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => {
-        const url = new URL(request.url || '', `http://${request.headers.host}`);
-        if (url.pathname === '/ws/terminal') return; // We handle this
-        (listener as (req: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-
-  // Register our own handler for /ws/terminal
-  originalOn('upgrade', (request: http.IncomingMessage, socket: import('net').Socket, head: Buffer) => {
-    const url = new URL(request.url || '', `http://${request.headers.host}`);
-
-    if (url.pathname === '/ws/terminal') {
+  onUpgrade(server, {
+    name: 'setupTerminalWebSocket',
+    takes: atPath('/ws/terminal'),
+    handle: (request, socket, head) => {
       // PAN-630 D-8: a teammate's member credential is judged by its team role on the session's project, not by scopes.
       const channel = channelOfIncoming(request);
       if (resolveDashboardCredential(request.headers, channel)?.kind === 'member') {
         void handleMemberTerminalUpgrade({
-          request, socket, channel, sessionName: url.searchParams.get('session'),
+          request, socket, channel, sessionName: new URL(request.url ?? '', 'http://localhost').searchParams.get('session'),
           open: (credential) => wss.handleUpgrade(request, socket, head, (ws) => {
             trackDeviceSocket(credential, ws);
             wss.emit('connection', ws, request);
@@ -291,7 +273,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
         trackDeviceSocket(auth.credential, ws);
         wss.emit('connection', ws, request);
       });
-    }
+    },
   });
 
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
@@ -299,7 +281,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
     preAttachTerminalClients.add(ws);
     ws.once('close', () => preAttachTerminalClients.delete(ws));
 
-    const url = new URL(req.url || '', `http://${req.headers.host}`);
+    const url = new URL(req.url || '', 'http://localhost');
     const sessionName = url.searchParams.get('session');
 
     if (!sessionName) {

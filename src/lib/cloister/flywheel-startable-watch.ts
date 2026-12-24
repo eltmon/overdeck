@@ -11,8 +11,9 @@
  *
  * While the run is `running`, an item counts as unlaunched when it is in
  * `orderBook.startable`, has no row in the status's in-flight board (no
- * workspace, and not named in the loop's own tick), and has no active handoff
- * conversation. Then:
+ * workspace, and not named in the loop's own tick), has no active handoff
+ * conversation and no live agent, and, once the loop was told about it, has no
+ * open pull request. Then:
  *
  * 1. Once an item has been unlaunched for more than `STARTABLE_GRACE_MS`
  *    (30 min), the routine sends the Flywheel one message through the agent
@@ -25,12 +26,15 @@
  *    one after that does (`tick >= told + 2`). A lower tick number means a new
  *    loop conversation, whose ticks all started after the message.
  * 3. When the item starts or leaves the list, its state is forgotten, and an
- *    open needs-you row is replaced by a diagnostic row with the same id.
+ *    open needs-you row is replaced by a diagnostic row with the same id. The
+ *    feed itself also drops the row when the issue's work agent starts.
  *
  * State lives only in this process's memory. A run that is not `running`
- * clears it. The routine never throws.
+ * clears it. PAN-7274: a row outlives the process that raised it, so the first
+ * answered check after a start reads the open rows back from the feed and takes
+ * them over. The routine never throws.
  */
-import type { FlywheelDerivedStatus } from '@overdeck/contracts';
+import { FLYWHEEL_STARTABLE_ID_PREFIX, type ActivityFeedResponse, type FlywheelDerivedStatus } from '@overdeck/contracts';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
@@ -59,9 +63,15 @@ export interface StartableWatchDeps {
   readStatus: () => Promise<StartableStatusRead | null>;
   /** Whether the issue has an active handoff conversation. */
   hasActiveHandoff: (issueId: string) => Promise<boolean>;
+  /** Whether an agent of the issue (planner, worker, reviewer) is alive. */
+  hasLiveAgent: (issueId: string) => Promise<boolean>;
+  /** Whether the issue has an open pull request. Read only for an item the loop was told about. */
+  hasOpenPullRequest: (issueId: string) => Promise<boolean>;
+  /** The issues whose needs-you row is open in the feed. Null when the dashboard does not answer. */
+  readOpenRows: () => Promise<readonly string[] | null>;
   /** Delivers the message to the Flywheel loop; throws when it is not delivered. */
   tellFlywheel: (message: string) => Promise<void>;
-  log: (message: string, level: 'info' | 'warn', row: Pick<EmitActivityOptions, 'id' | 'audience' | 'needsYou'>) => void;
+  log: (message: string, level: 'info' | 'warn', row: Pick<EmitActivityOptions, 'id' | 'audience' | 'needsYou' | 'issueId'>) => void;
   now: () => number;
 }
 
@@ -95,20 +105,48 @@ export function parseStartableStatus(body: unknown): StartableStatusRead | null 
   };
 }
 
-/** The dashboard route with the internal token, as `resumeFlywheelThroughRoute` calls it. Null when it does not answer. */
-async function defaultReadStatus(): Promise<StartableStatusRead | null> {
+/** A dashboard route's JSON, read with the internal token as `resumeFlywheelThroughRoute` does. Null when it does not answer. */
+async function readDashboard(path: string): Promise<unknown> {
   const origin = internalDashboardOrigin();
   const internalToken = getInternalToken();
   try {
-    const response = await fetch(new URL('/api/flywheel/status', origin), {
+    const response = await fetch(new URL(path, origin), {
       headers: { origin, ...(internalToken ? { [INTERNAL_TOKEN_HEADER]: internalToken } : {}) },
       signal: AbortSignal.timeout(60_000),
     });
     if (!response.ok) return null;
-    return parseStartableStatus(await response.json());
+    return await response.json();
   } catch {
     return null;
   }
+}
+
+const defaultReadStatus = async (): Promise<StartableStatusRead | null> =>
+  parseStartableStatus(await readDashboard('/api/flywheel/status'));
+
+/** The issue ids of the open rows in a `GET /api/activity/feed` body; null when it is not one. */
+export function parseOpenStartableRows(body: unknown): string[] | null {
+  const rows = (body as Partial<ActivityFeedResponse> | null)?.rows;
+  if (!Array.isArray(rows)) return null;
+  return rows.flatMap((row) => {
+    // Rows raised before PAN-7274 name no issue, so the feed holds them as entries.
+    const id = row.kind === 'issue' ? row.alertId : row.key.replace(/^entry:/, '');
+    return id?.startsWith(FLYWHEEL_STARTABLE_ID_PREFIX) ? [id.slice(FLYWHEEL_STARTABLE_ID_PREFIX.length).toUpperCase()] : [];
+  });
+}
+
+const defaultReadOpenRows = async (): Promise<string[] | null> =>
+  parseOpenStartableRows(await readDashboard('/api/activity/feed'));
+
+async function defaultHasLiveAgent(issueId: string): Promise<boolean> {
+  const { listLiveAgentPanes } = await import('../terminal-backends/inventory.js');
+  const own = new RegExp(`^(agent|planning)-${issueId.toLowerCase()}(-|$)`);
+  return (await listLiveAgentPanes())?.some((pane) => own.test(pane.agentId.toLowerCase())) ?? false;
+}
+
+async function defaultHasOpenPullRequest(issueId: string): Promise<boolean> {
+  const { getPrFacts } = await import('./pr-facts.js');
+  return (await getPrFacts(issueId)).open;
 }
 
 async function defaultHasActiveHandoff(issueId: string): Promise<boolean> {
@@ -124,6 +162,9 @@ async function defaultTellFlywheel(message: string): Promise<void> {
 const defaultDeps: StartableWatchDeps = {
   readStatus: defaultReadStatus,
   hasActiveHandoff: defaultHasActiveHandoff,
+  hasLiveAgent: defaultHasLiveAgent,
+  hasOpenPullRequest: defaultHasOpenPullRequest,
+  readOpenRows: defaultReadOpenRows,
   tellFlywheel: defaultTellFlywheel,
   log: (message, level, row) => emitActivityEntry({ source: 'cloister', level, message, link: '/flywheel', ...row }),
   now: () => Date.now(),
@@ -140,19 +181,45 @@ interface TrackedItem {
   toldAtTick?: number;
   /** A needs-you row is open for the item. */
   raised: boolean;
+  /** The row was raised by an earlier process. */
+  adopted?: true;
 }
 
 const tracked = new Map<string, TrackedItem>();
+/** The rows an earlier process left open were taken over. */
+let rowsAdopted = false;
 
 export function __resetStartableWatchStateForTests(): void {
   tracked.clear();
+  rowsAdopted = false;
 }
 
-const activityId = (issueId: string) => `flywheel-startable:${issueId}`;
+const activityId = (issueId: string) => `${FLYWHEEL_STARTABLE_ID_PREFIX}${issueId}`;
 
 function forget(issueId: string, item: TrackedItem, deps: StartableWatchDeps, why: string): void {
   tracked.delete(issueId);
-  if (item.raised) deps.log(`${issueId} is no longer waiting on the Flywheel: ${why}`, 'info', { id: activityId(issueId), audience: 'diagnostic' });
+  if (!item.raised) return;
+  const message = `${issueId} is no longer waiting on the Flywheel: ${why}`;
+  deps.log(message, 'info', { id: activityId(issueId), audience: 'diagnostic', issueId });
+  // A row raised before PAN-7274 names no issue, and only a row without one clears it.
+  if (item.adopted) deps.log(message, 'info', { id: activityId(issueId), audience: 'diagnostic' });
+}
+
+/** Take over the rows an earlier process raised, so that this one can clear them. */
+async function adoptOpenRows(now: number, deps: StartableWatchDeps): Promise<void> {
+  if (rowsAdopted) return;
+  const open = await deps.readOpenRows();
+  if (open === null) return; // The next check tries again.
+  rowsAdopted = true;
+  for (const issueId of open) tracked.set(issueId, { since: now, toldAtTick: 0, raised: true, adopted: true });
+}
+
+/** Something works on the issue, or has: the item is not waiting for the Flywheel. */
+async function hasStarted(issueId: string, status: StartableStatusRead, deps: StartableWatchDeps): Promise<boolean> {
+  if (status.onBoard.has(issueId)) return true;
+  if (await deps.hasActiveHandoff(issueId).catch(() => true)) return true;
+  if (await deps.hasLiveAgent(issueId).catch(() => false)) return true;
+  return tracked.get(issueId)?.toldAtTick !== undefined && deps.hasOpenPullRequest(issueId).catch(() => false);
 }
 
 function forgetAll(deps: StartableWatchDeps, why: string): void {
@@ -180,17 +247,22 @@ export async function watchStartableOrderItems(overrides: Partial<StartableWatch
     const status = await deps.readStatus();
     // An unanswered read changes nothing: the clock keeps running from the last answer.
     if (!status) return [];
+    await adoptOpenRows(now, deps);
     if (status.run !== 'running') {
       forgetAll(deps, 'the Flywheel loop is not running');
       return [];
     }
-    if (status.startable === null) return [];
+    if (status.startable === null) {
+      // The list is unknown, but an item that started has started.
+      for (const [issueId, item] of [...tracked]) {
+        if (await hasStarted(issueId, status, deps)) forget(issueId, item, deps, 'it started');
+      }
+      return [];
+    }
 
     const unlaunched: string[] = [];
     for (const issueId of status.startable) {
-      if (status.onBoard.has(issueId)) continue;
-      if (await deps.hasActiveHandoff(issueId).catch(() => true)) continue;
-      unlaunched.push(issueId);
+      if (!(await hasStarted(issueId, status, deps))) unlaunched.push(issueId);
     }
     const pending = new Set(unlaunched);
     for (const [issueId, item] of [...tracked]) {
@@ -209,9 +281,9 @@ export async function watchStartableOrderItems(overrides: Partial<StartableWatch
       item.raised = true;
       const minutes = Math.floor((now - item.since) / 60_000);
       deps.log(
-        `${issueId} has been ready to start for ${minutes} min and the Flywheel has not started it, even after a reminder and another tick. Start it (pan start ${issueId}, or a supervised handoff), or park it.`,
+        `${issueId}: This issue has been ready to start for ${minutes} min, and the Flywheel has not started it after a reminder. Start an agent, or take the issue out of the order book on the Flywheel page.`,
         'warn',
-        { id: activityId(issueId), audience: 'feed', needsYou: true },
+        { id: activityId(issueId), audience: 'feed', needsYou: true, issueId },
       );
       actions.push(`${ROUTINE}: raised a needs-you row for ${issueId}, still unstarted after a reminder and another tick`);
     }

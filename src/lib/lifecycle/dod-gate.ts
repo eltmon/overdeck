@@ -64,7 +64,7 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
-import { applyClosingPullRequest, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
+import { applyClosingPullRequest, applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
 import { gatheredRow, readGatheredLanding, settleGatheredMainVerify, type GatheredLanding } from './dod-gathered.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
 
@@ -902,6 +902,7 @@ export async function evaluateDodGate(
   const merged = opts.verifyMerged
     ? await checkMergedRow(ctx, { ...defaultMergedRowDeps, verifyMerged: opts.verifyMerged })
     : await deps.merged(ctx);
+  applyFinishingMerge(ctx, merged);
   // Main-verify computes before deploy because deploy's no-merge-commit
   // branch keys on main-verify's outcome (PAN-3188: row 7 skips when row 6
   // skips — both mean "no durable anchor" for this landing class). The verdict

@@ -237,11 +237,15 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
   });
 }
 
-export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
+/** PAN-7177: how often a list row reads what cannot change by itself: an ended session's cost, a workspace without containers. */
+export const RESTING_ROW_REFETCH_MS = 300_000;
+
+/** `resting`: this reader's own session has ended, so it needs no fresh number. */
+export function useIssueCostsQuery(issueId: string, { resting = false }: { resting?: boolean } = {}): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
-    refetchInterval: 30_000,
+    refetchInterval: resting ? RESTING_ROW_REFETCH_MS : 30_000,
   });
 }
 

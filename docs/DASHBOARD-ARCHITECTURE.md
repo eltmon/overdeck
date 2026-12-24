@@ -44,6 +44,13 @@ event without a listener is an uncaught exception, so every socket needs a liste
   catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
   the socket it names, not a normal event.
 
+**Crash record** (PAN-7249): an error that ends the dashboard is written to dashboard.log as
+`[crash] <time> <cause> ended Overdeck <version> (pid, uptime):` with its stack, and to
+`~/.overdeck/last-crash.json` (`crash-record.ts`). Both writes are synchronous, because the process is
+ending. The next start puts the time, version and cause in the activity feed and then removes the
+file. A killed process and one that runs out of memory leave no record, and neither does one that ends
+because nothing reads its stdout or stderr any more, as when the desktop app quits.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
@@ -66,6 +73,13 @@ cap, bounds the memory of idle worker isolates (PAN-6437).
 - `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
   CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
   `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
+
+The server has one `upgrade` listener (`upgrade-dispatcher.ts`, PAN-7249). A raw WebSocket handler
+registers a named route with `onUpgrade(server, { name, takes, handle })`. The first route that takes
+the request is the only code that sees the socket; every other upgrade goes to Effect's handler, or
+gets a 503 while that one is not attached yet. The MCP relay guard is the first route, so no other
+handler sees a relay socket. Declare each new route in `RAW_NODE_HANDLERS` (`route-auth-policy.ts`), in
+the same order. Do not add an `upgrade` listener or replace `server.on` for upgrades.
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -283,8 +297,34 @@ with the project's pipeline data ended, `waiting` before that, and `failed` when
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
 parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
-"loading" or "not known" for it, never a zero. The log lines `first issue list` and `Boot cache warm complete`
+"loading" or "not known" for it, never a zero.
+
+**The list from before the start (PAN-7251).** After every full scan of a project `keepProjectList()`
+(`services/resource-kept-list.ts`) stores its rows in `cache.db`. Until the project's first full scan after a
+start, a reader that asks with `?scan=1&kept=1` gets these rows at once, each marked `kept`, and
+`scan.projects[<key>].keptAt` has the time of that scan. The pages show them as "as of 06:12, being checked"
+(`keptWords`); the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
+A row of a live agent wins over the old one. A scan that could not read the pipeline data neither removes the old
+rows ("could not be checked") nor overwrites the stored ones. A kept row has no derived state, agent, session,
+container or conversation, so no merge, close or "needs you" can follow from it, and `pipeline-helpers.ts` never
+calls it stalled, unattended or waiting for a plan approval. Only `fetchProjects()` sends
+`kept=1`: a tab opened before the update sends `scan=1` alone and could not mark old rows, and the CLI, the skills
+and the Flywheel read the plain list. The log lines `first issue list` and `Boot cache warm complete`
 give both times.
+
+**"Needs you" after a start (PAN-7255).** The issues in "Needs you" come from the derived issue states, which
+`IssueDataService.refreshDerivedStates` works out project by project, apart from the resource scan above.
+`services/issue-states-known.ts` keeps each project's state since the start: `waiting`, `failed` (every try so
+far failed) or known. Only a read of all cached issues counts (`beginFullRead`): a webhook, a review or a merge
+refreshes one issue and says nothing about the rest of its project. A project's states go out before it counts as known. `GET /api/needs-you` names the gaps
+as `issuesPending` and `issuesFailed`, `list_pending_input` passes both on, and `GET /api/needs-you/feeds` has
+`issueStateGaps`. A change in them raises the revision, so `needs_you.changed` brings it to every page; there is
+no event of its own, because an open page of an older build cannot decode a new one. The pages always show the
+number that is known, as "3+" while a project is missing, and name the project in the tooltip and beside the list
+(`needsYouCount`, `needsYouGapLine`): one project that cannot be reached never hides the number of the others. A
+project whose own read gives no answer for 60 s (`ISSUE_STATES_WAIT_MS`) counts as failed. The Loop page's Queue, the
+sidebar and the board strip use the same helpers. `GET /api/command-deck/projects?scan=1` answers `{ projects, scan }`. The phone page lists only questions and approvals, which do not depend on
+issue states.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's
@@ -1207,7 +1247,8 @@ door that does not exist; a real record read door would be a separate change.
   delivery failure. Unknown delivery preserves the operator's text; confirmed rejection
   retains the existing recovery actions. The client bounds the request and body read to
   120 seconds, and reconciles late echoes using message identity or text/time matching.
-  A pending user bubble's `deliveryState` renders one of: `pending` ("Sending…"),
+  A pending user bubble's `deliveryState` renders one of: `pending` ("Sending…", or
+  "Sent" once the server has it, PAN-7275),
   `unknown` ("Delivery not confirmed"), `accepted` ("Sent · waiting for transcript"), or
   `subagent` ("Delivered to subagent · `<description>`" — Claude Code routed the message
   into a running subagent instead of this conversation; PAN-4247), `held` ("Waiting:
@@ -1509,12 +1550,15 @@ PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answer
 - *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
 - *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
 
-**Messages go over the open socket (PAN-7164):** over HTTP/1.1 a browser opens at most six connections, for all tabs together, and reads that hang can take them all. `/ws/rpc` is not one of the six. `src/dashboard/frontend/src/lib/messageRequest.ts` sends a conversation message with `pan.sendConversationMessage`, and with `POST /api/conversations/:name/message` when no socket is open.
+**Messages go over the open socket (PAN-7164):** over HTTP/1.1 a browser opens at most six connections, for all tabs together, and reads that hang can take them all. `/ws/rpc` is not one of the six. `src/dashboard/frontend/src/lib/messageRequest.ts` sends a conversation message with `pan.deliverConversationMessage`, and with `POST /api/conversations/:name/message` when no socket is open.
 
 - *One door:* both call `sendConversationMessageAs(credential, key, body)` in `services/conversation-message-door.ts`: the same sender, composer-command rule, validation and receipt. Put a new rule for a message there, never into the route.
-- *Who may:* only the operator's own browser session. `POST /api/dashboard/session` says so with `messageSocket`, the id of the server process. Another page must not try, because a call to a method that its socket lacks ends every stream on that socket. A paired device, a linked machine, a teammate, a token and an agent use the route.
+- *Who may:* only the operator's own browser session. `POST /api/dashboard/session` says so with `messageDelivery`, the id of the server process. Another page must not try, because a call to a method that its socket lacks ends every stream on that socket. A paired device, a linked machine, a teammate, a token and an agent use the route.
 - *Judged at every send:* a session can end while its socket stays open. Effect's server puts the headers of the upgrade on each request, so `ws-rpc-message.ts` runs the origin, session and scope check again. When it fails, nothing is sent and the client uses the route.
-- *Once:* both ways carry the same `clientMessageId`, and the server delivers one id once. With no answer in 3 s the `POST` goes out beside the socket. When the socket closes before its answer, the `POST` goes out with `retry: true` and `sentToBoot`, the process the page last heard from. The same process has a receipt if the message arrived, so without one it delivers now. After a restart the receipts are gone, so the new process refuses instead of delivering again. A message that was already a retry of the user names no process, because its first try may have gone to an older one.
+- *Two answers (PAN-7275):* a delivery needs seconds, because it ends when the message is seen to leave the input box in the agent's terminal. So the server says `received` at once, and `answered` when the delivery is settled. At `received` the bubble reads "Sent", still with **Cancel**. A delivery that fails later replaces the bubble as before.
+- *Once:* both ways carry the same `clientMessageId`, and the server delivers one id once. With no `received` in 3 s the `POST` goes out beside the socket. When the socket closes before its answer, the `POST` goes out with `retry: true` and `sentToBoot`, the process the page last heard from. The same process has a receipt if the message arrived, so without one it delivers now. A message that was already a retry of the user names no process, because its first try may have gone to an older one.
+- *A restart in between (PAN-7275):* the receipts are gone, but `conversation-message-commits.ts` keeps one line per message in `<OVERDECK_HOME>/conversation-message-commits.jsonl` for a day, written at the delivery gate's `commit()`, just before the first step that cannot be undone. The page keeps the message and asks every second until a server answers, for up to two minutes. Without a line nothing had happened, so the new process delivers it. With one it may have arrived, so it refuses, and the page says so. A confirmed cancel writes a line too. Only a process whose id begins with `journal-` keeps the list; a retry that names an older one is refused.
+- *Never remove a method an open page may call:* a page signs in once and then only reconnects, so it calls its old method on the new server, and an unknown method ends every stream on its socket. `pan.sendConversationMessage`, the method before PAN-7275, therefore stays and only sends such a page to the route. A page that is closed or reloaded meanwhile no longer asks. Every step that cannot be undone must call `commit()` first, or a restart can repeat it.
 - *Not covered:* a message to a linked machine's conversation (`@machine/name`, forwarded on the HTTP path only) or to an agent that is not a conversation, a cancel, an answer to a question, and other writes are still a `POST`.
 
 An upload needs an HTTP connection. When it sends no bytes for 1 s, `pollPause.ts` aborts the open polls of every tab and holds new ones back until bytes move; a stopped poll goes out again by itself. All tabs must pause, because they share the connections: the tab tells the others over the `overdeck-poll-pause` `BroadcastChannel`, and they go on by themselves after 15 s if it is gone. A poll is a `GET` to `/api/` that the page already had an answer to, so the first reads of a page are never touched. The price of that rule: after a reload with a server that hangs, all reads are first reads, and an upload still waits behind six of them. Do not queue or limit reads in the page to protect a send: a gate that did so made God View show its data after 11 s instead of 7 s.
@@ -1541,12 +1585,30 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
 - **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. Nothing is compressed per request, and API answers never are: Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164).
 - **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
-  - **Server.** `services/needs-you-state.ts` checks the nine sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
+  - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
   - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. The feeds poll their own routes every 5 s, as before, while the stream is down, after a failed read, and against an older server without the route. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
-  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NeedsYouSync`, and an entry in `ROOT_FEEDS` (`routes/needs-you.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
+  - **A new feed** needs a source in `needs-you-state.ts`, a row in `NeedsYouSync`, its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`routes/needs-you.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
+- **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
+  - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects` and its text begins with "2 questions". The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
+  - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
+  - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
+  - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A hidden page must not send `list=1`, so that nothing is built for it. No page sends it yet: until the readers move over, each page runs the same rules on its own feeds, without the Activity rows.
+  - **A page only removes.** `openNeedsYouItems()` takes out what this tab answered or dismissed. A page without a list from the server (an older server, a stream that is down) runs the same function on its own feeds.
+  - **Other readers.** `GET /api/needs-you` has the list as `items`, with text and ids only, and `itemsMissing`; `?items=0` leaves both out.
+- **The small status answers are pushed too (PAN-7177).** `services/page-status.ts` watches 14 answers that every page shows and that rarely change: disk alert, sound control, notification pause, stranded sessions, Deacon pause, Linear and Codex sign-in, Deft issues, CLIProxy, sync, trackers, harness updates, deploy staleness and the workspace list. `GET /api/page-status` answers with all of them, and `components/PageStatusSync.tsx` (mounted beside `NeedsYouSync`) writes them into their readers' query keys.
+  - **Only for a visible page.** The server checks while a client holds the `pan.subscribePageStatus` stream, which carries the revision of the last change. A page holds it while its tab is visible, and reads once when the tab is shown. A hidden tab costs the server nothing here; it asks for the notification pause itself, once a minute, because its desktop notifications obey it. The page opens the stream only after the route has answered: the phone app can be newer than its server, and a server that does not know a method ends every stream on the socket.
+  - **A set of its own.** Some of these sources are slow. In the needs-you set, one that does not answer would bring all of those polls back. Here a reader polls only when its own status is missing: it takes its options from `usePageStatusPolling('<name>', ms)` (`lib/pageStatusPush.ts`).
+  - **Pace and change rule.** `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). All 14 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down, speech). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
+  - **Age.** The answer gives each status's age. A page takes one only when it was read later than what the page holds, so an older shared answer never undoes a click. The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
+  - **Access.** Each status follows its own route's row in `route-scopes.ts`.
+  - **A new status** needs a route and a source in `page-status.ts` and a query key in `PageStatusSync`. A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
+- **The conversation list sends only what changed (PAN-7177).** `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and `services/conversation-list-delta.ts` answers with the changed rows, and with all names in order when a row came, went or moved.
+  - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
+  - **The whole list** goes to a page without a mark, or with one from another server run (after a restart, or when the phone shows another machine). A client that sends no header gets it as before, and so does a request with a query (`?linked=0`, `?limit=`) or from an isolated agent. An older server ignores the header.
+- **A sidebar row at rest reads every 5 minutes (PAN-7177).** An expanded issue row reads `workspaces/:id`, and each session row reads `issues/:id/costs`. They poll every 30 s only while the issue has a container or a running stack operation, and while the session is live (`RESTING_ROW_REFETCH_MS`).
 - **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
@@ -1556,8 +1618,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 
 The React Compiler now memoizes every component it can compile; see [React Compiler (PAN-4561)](#react-compiler-pan-4561) for the rules that make it skip one and for the no-manual-memo policy.
 
-**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend-subset`,
-which runs the files listed in `scripts/frontend-test-subset.txt`:
+**Render-count tests.** `src/dashboard/frontend/src/test-utils/renderCounter.tsx` provides `createRenderCounter()` (a `Probe` that counts React `Profiler` commits of a subtree, mounts excluded), `applyStoreEvents(events)` (applies domain events inside `act`), `resetDashboardStore()` and `seedDashboardStore(partial)`. The tests assert render counts, never that a `memo` exists, so they stay valid when the React Compiler ([PAN-4561](https://github.com/eltmon/overdeck/issues/4561)) replaces hand-written memoization. Each fixed path has one, and all run in CI through `npm run test:frontend`:
 
 - `src/lib/__tests__/selectBackendPanes.render-count.test.tsx`
 - `src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx`
@@ -4002,6 +4063,9 @@ User docs: `features/usage.mdx`.
 - **Routes.** `GET /api/plan-usage` (`read:state`) and
   `POST /api/plan-usage/refresh` (`operate`, at most one read per source per
   60 s, never inside a `Retry-After` wait) return that email-free snapshot.
+  A page that opens posts it with `?opened=1`: then a source read in the last
+  5 minutes is not read again, so several tabs opened together do not each ask
+  the providers (PAN-7177).
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
@@ -5285,11 +5349,51 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
+- **The spawn helper** (PAN-7253, `src/lib/spawn-helper/`): Node starts a child
+  with `fork`, and the kernel copies the page tables of the server's memory
+  outside the JavaScript heap while the main thread waits, about 30 ms each on
+  a busy host. So `spawn-helper-boot.ts`, the server's second import, starts a
+  small Node process, and `execFileRead(file, args, options)` lets it start
+  the program: under 1 ms of main-thread time, and the same result and errors
+  as a promisified `execFile`.
+  - Use `execFileRead` for a program that **only reads**. When the helper
+    dies, what it was running is asked again directly, so a merge, push,
+    commit, message or any other write uses `execFile`.
+  - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
+    queries, `ps`, the Docker polls, the git guard's own reads and the reads
+    of a checkpoint use it. An option it does not take starts directly. A
+    wrapper that also writes picks by the exact command (`DOCKER_READS`,
+    `PR_HEAD_READS`), never by a guess.
+  - Each request carries the whole environment as the caller gave it, so a
+    pinned git environment (PAN-6895) arrives unchanged. The helper logs
+    nothing. It ends its programs and itself when the server goes away.
+  - Without a helper (a `pan` command, a test, after it died) `execFileRead`
+    is `execFile`. It is started again after 1 s, then up to 60 s later.
+  - `spawn-helper.mjs` is copied beside the bundle, not bundled, and imports
+    only Node, so that it stays small. The desktop staging script copies it too
+    and asks it for one program under the packaged Electron.
+  - A read that ignores the signal of its `timeout` gets SIGKILL 2 s later. A
+    helper that is silent 5 s after that is killed and replaced.
+  - `/api/metrics/summary` `.eventLoop.childSpawns` counts all starts, and
+    `.eventLoop.helperStarts` how many of them the helper made. In
+    `.eventLoop.childSpawnCallers`, `viaHelper` says the same for each caller;
+    a frequent caller without it is a candidate to move, if it only reads.
+- **The server's malloc setting** (PAN-7253, `src/lib/server-malloc-env.ts`):
+  what the server still starts itself costs time for each page of memory
+  outside the JavaScript heap. `pan restart` and `pan reload` start the server
+  with `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
+  file reads back once they are freed; by default it keeps them. A value the
+  operator set wins. `path-env.ts` removes it from the environment, so nothing
+  the server starts inherits it.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
   child has a timeout (30 s by default). One that ignores the SIGTERM is killed
   5 s later and its slot is given back.
+  - First in line: the reads of a project's first scan after a start
+    (`runBackgroundFirst`, PAN-7251), because pages show "loading" until it
+    ends. They start sooner, not in addition: the limit is the same. The log
+    line `first scan of <project>` says how long its children waited and ran.
   - Behind the limit: the feature-branch map, the resource discovery branches,
     the project-wide membership gather, `git worktree list` for the issue
     states, the `origin` and remote checks of the PR listings, workspace git
@@ -5611,7 +5715,7 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 **Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
 
-Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
+Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both run in CI) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
 
 ## Work at narrow widths (PAN-7061)
 
@@ -5639,7 +5743,7 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all in the CI frontend subset) and the
+`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
 browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
 and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.
@@ -6097,7 +6201,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` goes to Stalled and no other lane. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `plan` or `work`, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, an active conversation or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". A row handled only by a linked conversation says `in a conversation`. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list), and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
 
 An epic's child count (`src/dashboard/server/services/epic-progress.ts`, `epicProgressByIssue`) reads two sources per issue — list items in the tracker body that start with `#N`, and GitHub's native `sub_issues_summary` — and keeps whichever names more children, the body on a tie; a listed child absent from the unfiltered open-issue list is closed. The count is rebuilt with the project's resource refresh. A child whose state or labels change starts one at once, and a close-out writes `completedAt` into the cached row so the child counts as closed immediately. An edit that changes only the epic's body starts none: the count follows at the next convergence tick after the poll that read the edit (every 5 minutes, spread over 4 minutes). The who cell for a parent row shows `<done> of <total> done` when the count is known, else `no agent`; an epic whose known children are all closed is tagged `ready to close`, every other parent row `parent ticket`. The who cell never names a synthetic session (the verification `lint` row, the leftover `legacy` row, or an ended placeholder-model row) for any issue, parent or not.
 

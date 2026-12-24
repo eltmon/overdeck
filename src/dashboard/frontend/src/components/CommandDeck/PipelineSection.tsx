@@ -35,7 +35,7 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
-import { SCAN_WORDS } from './projectScan';
+import { keptWords, SCAN_WORDS } from './projectScan';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -53,6 +53,8 @@ export interface PipelineSectionProps {
   agentsPending: boolean;
   /** PAN-7251: the list may miss issues, so an empty one does not mean that none is in flight. */
   scan?: 'waiting' | 'failed';
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
   filter: string;
   sort: IssueSort;
   /** Sequence nodes by upper-cased issue id: the rank and size columns. */
@@ -81,6 +83,7 @@ export function PipelineSection({
   inReviewRef,
   agentsPending,
   scan,
+  keptAt,
   filter,
   sort,
   nodeById,
@@ -146,7 +149,7 @@ export function PipelineSection({
         {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
         ) : scan ? (
-          SCAN_WORDS[scan].line
+          keptAt ? `No issue in flight ${keptWords(scan, keptAt)}.` : SCAN_WORDS[scan].line
         ) : (
           <>
             {NO_ISSUES_IN_FLIGHT}{' '}
@@ -182,7 +185,7 @@ export function PipelineSection({
               {group.rows.map(({ entry, needsYou, status, rank, size, last }) => {
                 const { feature } = entry;
                 const cost = issueCosts[feature.issueId];
-                const tooltip = cost === undefined ? sublineFor(entry) : `${sublineFor(entry)} · spent ${formatCost(cost)}`;
+                const tooltip = cost === undefined ? sublineFor(entry, options) : `${sublineFor(entry, options)} · spent ${formatCost(cost)}`;
                 return (
                   <IssueRow
                     key={feature.issueId}

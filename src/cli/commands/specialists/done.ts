@@ -608,6 +608,8 @@ async function recordVerdict(
         kind: 'review',
         reason,
         source: 'pan-specialists-done',
+        // PAN-7274: the row below asks for something else, so the undelivered-feedback patrol leaves this entry alone.
+        details: { ownRow: true },
       });
       // This runs in the reviewer's CLI process, which has no activity store,
       // so the needs-you entry goes to the dashboard over HTTP.
@@ -645,25 +647,14 @@ async function recordVerdict(
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (err instanceof FeedbackDeliveryTimeoutError) {
-        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
-        await surfaceIssueFeedbackNeedsYou(
-          normalizedIssueId,
-          `Review feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline before the keyed retry contract settled; the verdict is on ${artifact.url} and retry remains required.`,
-          {
-            specialist: 'review-agent',
-            retryable: true,
-            source: 'specialists-done-timeout',
-            ...(options.runId ? { runId: options.runId } : {}),
-          },
-          options.runId ? { id: `review-feedback-timeout:${normalizedIssueId}:${options.runId}` } : {},
-        );
-      }
-      recordFeedbackUndelivered(workspacePath, {
+      // PAN-7274: the entry is what raises Needs-you, once nobody has reacted.
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
+      await reportUndeliveredFeedback(workspacePath, {
         issueId: normalizedIssueId,
         kind: 'review',
-        reason: `Review feedback delivery did not finish: ${message}`,
+        reason: `Review feedback delivery did not finish: ${message}. The verdict is on ${artifact.url}`,
         source: 'pan-specialists-done',
+        ...(options.runId ? { details: { runId: options.runId } } : {}),
       });
       console.warn(chalk.yellow(`Could not deliver review feedback: ${message}`));
     }
@@ -707,15 +698,13 @@ async function recordVerdict(
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (err instanceof FeedbackDeliveryTimeoutError) {
-        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
-        await surfaceIssueFeedbackNeedsYou(
-          normalizedIssueId,
-          `UAT failure feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline; the verdict is on ${artifact.url} and the work agent may not have been told.`,
-          { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
-          uatAnchor ? { id: `uat-feedback-timeout:${normalizedIssueId}:${uatAnchor}` } : {},
-        );
-      }
+      const { reportUndeliveredFeedback } = await import('../../../lib/cloister/undelivered-feedback.js');
+      await reportUndeliveredFeedback(workspacePath, {
+        issueId: normalizedIssueId,
+        kind: 'uat',
+        reason: `UAT feedback delivery did not finish: ${message}. The verdict is on ${artifact.url}`,
+        source: 'pan-specialists-done',
+      });
       console.warn(chalk.yellow(`Could not deliver UAT failure feedback: ${message}`));
     }
   }

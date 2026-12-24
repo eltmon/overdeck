@@ -171,6 +171,8 @@ export interface ProjectData {
    * its scans failed so far. Absent: scanned, or a server that does not say.
    */
   scan?: ProjectScanGap;
+  /** With `scan`: `features` has rows of this earlier scan, marked `kept`. */
+  keptAt?: string;
   features: ProjectFeature[];
 }
 
@@ -314,7 +316,7 @@ async function readMembershipError(
 }
 
 interface ResourceScanBody {
-  projects: Record<string, { state: 'waiting' | 'failed' | 'ready' }>;
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string }>;
 }
 
 export async function fetchProjects(): Promise<ProjectData[]> {
@@ -322,7 +324,7 @@ export async function fetchProjects(): Promise<ProjectData[]> {
   // restarting server would otherwise pin the query in its first load, and
   // every later poll or invalidation joins the hung promise.
   const [issuesRes, registeredRes] = await Promise.all([
-    fetchWithTimeout('/api/issues/resource-allocated?scan=1'),
+    fetchWithTimeout('/api/issues/resource-allocated?scan=1&kept=1'),
     fetchWithTimeout('/api/registered-projects'),
   ]);
   if (!issuesRes.ok) throw new Error('Failed to fetch resource-allocated issues');
@@ -341,8 +343,8 @@ export async function fetchProjects(): Promise<ProjectData[]> {
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const state = scans?.[proj.key]?.state;
-    const scan = state === 'waiting' || state === 'failed' ? { scan: state } : {};
+    const { state, keptAt } = scans?.[proj.key] ?? {};
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state, ...(keptAt ? { keptAt } : {}) } : {};
     const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }

@@ -118,6 +118,7 @@ import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
+import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
 import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
 import { projectIssuesRouteLayer } from './routes/project-issues.js'
@@ -283,7 +284,7 @@ import { buildDashboardHealthResponse } from './health-response.js';
 export function installRawNodeHandlers(nodeServer: NodeServer): void {
   // PAN-7249: before everything, so each connection keeps an error listener whatever takes it.
   guardConnections(nodeServer);
-  // PAN-5492 D-6: the first listener, so no upgrade listener registered after it runs for an MCP relay socket.
+  // PAN-5492 D-6: the first upgrade route, so no other route and no Effect handler sees an MCP relay socket.
   setupRelayIngressGuard(nodeServer);
   // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
   setupWorkspaceWakeHost(nodeServer);
@@ -332,9 +333,9 @@ function bindAgentApiSocket(nodeServer: NodeServer): void {
 const HttpServerLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    // Always use Node's http.createServer() so we can attach the raw WebSocket
-    // terminal handler via the 'upgrade' event BEFORE Effect registers its own
-    // upgrade listeners. Bun fully implements Node's http module, so this works
+    // Always use Node's http.createServer() so we can attach the raw
+    // WebSocket routes (upgrade-dispatcher.ts) BEFORE Effect registers its own
+    // upgrade listener. Bun fully implements Node's http module, so this works
     // in both runtimes. BunHttpServer.layer was used previously but it uses
     // Bun.serve() which doesn't expose a raw upgrade event — that broke /ws/terminal.
     const [NodeHttpServer, NodeHttp] = yield* Effect.all([
@@ -670,6 +671,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesProjectsRouteLayer,
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
+  pageStatusRouteLayer,
   factoryResultsRouteLayer,
   deliveryMetricsRouteLayer,
   projectIssuesRouteLayer,

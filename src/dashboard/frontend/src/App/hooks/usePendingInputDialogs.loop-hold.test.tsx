@@ -25,7 +25,6 @@ const QUESTION = {
 function renderDialogs(rows: unknown[] = []) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conv-ask-user-question'], rows);
-  queryClient.setQueryData(['confirmations'], []);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(() => usePendingInputDialogs(), { wrapper });
 }

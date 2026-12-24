@@ -92,7 +92,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-seventeen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-eighteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -165,8 +165,9 @@ supervisor announces it once per run in the dashboard
 (`runSupervisedVerification`), however many doors share the run. A red CI
 test job is announced by `ci-failure-feedback.ts`, which runs in the dashboard:
 one entry per red head, with the stuck reason in it when it escalated, and,
-for a stuck failure, the reason its notice was not delivered (a non-stuck
-undelivered notice is still its own needs-you).
+for a stuck failure, the reason its notice was not delivered. A non-stuck
+failure that reached nobody belongs to deacon-lite's routine 18
+(`watchUndeliveredFeedback`), wherever it was found.
 
 After a pass, `createRequestReviewPipeline`
 (`src/lib/cloister/request-review-pipeline.ts`) pushes the branch
@@ -635,10 +636,11 @@ type check (PAN-6111).
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
 two-machine test) concluded `success`. `test` needs those jobs directly, not
-`test-e2e`, so it waits for a runner only once. `test-frontend (N/2)` runs the
-frontend subset in two shards; the first also runs the desktop suite and the
-resource-discovery benchmark. How the Playwright shards are balanced is in
-[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
+`test-e2e`, so it waits for a runner only once. `test-frontend (N/3)` runs every
+frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
+three shards; the first also runs the desktop suite and the resource-discovery
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
+how the Playwright shards are balanced, "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -768,8 +770,8 @@ already queued, without killing them:
   `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
   filters as path substrings, so anything else counts as `suite`: no filters,
   a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
-  `admission`. The frontend subset (about 960 named files) is therefore a
-  `named` run. A `named` run is `heavy` when any named file lies under
+  `admission`. `npm run test:frontend` names no file, only `--exclude` flags,
+  so it is a `suite` run. A `named` run is `heavy` when any named file lies under
   `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
   `.slow.test.ts`, because those start a browser or a Vite harness, so a
   multi-GB e2e peak never becomes the estimate for a two-file unit run
@@ -1777,7 +1779,9 @@ its plan.
 approved head (`expectedHeadSha`), else the PR head the merge gate approved;
 for a polyrepo merge set, the reviewed head of each repo. It is never the
 server's post-rebase commit, because merge-verify's acceptance hook runs after
-the rebase and is not awaited, so no receipt for that commit can exist yet. The
+the rebase and is not awaited, so no receipt for that commit can exist yet. That
+is why an `enforce` merge does not give its merge slot back to wait for CI on
+such a commit (PAN-7238, [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The
 server's own rebase of a reviewed head is accepted under the same rule the
 approval uses (#3983). A head the agent pushed after approval has no approval
 and its older receipts are `stale`.
@@ -2247,7 +2251,13 @@ journaled the key is the pre-#4035 key. A delivery that did not land is
 journaled as `feedback.undelivered { kind, dedupKey?, reason }` instead
 (PAN-6190), so the Flywheel board shows "review feedback not delivered"; the
 skip check reads only `feedback.delivered`, so the next verdict run retries
-it. The review relay records `feedback.undelivered` on every branch that
+it. The entry is also the only report of an undelivered delivery: deacon-lite's
+routine 18 (`watchUndeliveredFeedback`, PAN-7274) reads it, tells the Flywheel,
+raises Needs-you after 10 minutes and clears the row when the case is settled.
+Report one through `reportUndeliveredFeedback` (`cloister/undelivered-feedback.ts`),
+never with a needs-you row of your own: nothing would clear it. Only an issue
+with no workspace, which has no journal, still gets its row at once.
+The review relay records `feedback.undelivered` on every branch that
 leaves the agent untold: no live target, a failed or unconfirmed nudge, a
 non-converging review loop, a feedback file that could not be written, a
 forge that does not show the rejection yet, and a delivery that hit the
@@ -2259,9 +2269,9 @@ announcements (`surfaceIssueFeedbackNeedsYou`) go through
 `emitActivityEntryOncePortable`, because the CLI process has no activity
 store; with no store the entry is posted to the dashboard's
 `/api/internal/events/append-once` route. The `specialists done` deadline
-branches use the keys `review-feedback-timeout:<issue>:<run id>` and
-`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
-re-recorded verdict shows one entry; other calls get a fresh key per call. A
+branches journal `feedback.undelivered` (PAN-7274). A call without an `id`
+gets a fresh key, so no later row can clear it; pass one when the condition
+can end. A
 failed settled append falls back to the queued `emitActivityEntry` path with
 the same id (PAN-6687).
 
@@ -2370,7 +2380,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-seventeen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-eighteen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -2383,7 +2393,7 @@ each thread's ID, path, line, severity, title and link. Rework can revive a
 stopped work agent. For an adopted PR with no work-agent state and no live
 slot, a live handoff conversation linked to the issue can receive feedback
 (PAN-5271). The relay never starts a conversation. If delivery fails, it
-records `feedback.undelivered` and raises Needs-you only for rework.
+records `feedback.undelivered`; routine 18 acts on it only for rework.
 
 The relay runs on the webhook only, so a review posted while the dashboard is
 down is not routed later. The reviewer context still lists CodeRabbit findings
@@ -3987,7 +3997,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
-| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`). PAN-7274: also from the browser-test relay (kind `uat`) and the CI relay (kind `ci`, with `head` and `prNumber`); those two are not a pipeline step, because a review of the same head can still run. `ownRow: true` marks an entry whose reporter raises a row that asks for something else |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -4366,6 +4376,57 @@ worktree, and every later review of the issue reads it.
   to recover a stalled or undispatched review and to announce a failed or
   deferred verification.
 
+#### A follow-up pull request (PAN-7222)
+
+`feature/<issue>-<anything>` is a follow-up of the issue. When such a pull
+request is opened, reopened or marked ready, the webhook gives it to
+`handleOutsidePr` (`cloister/follow-up-pr.ts`). For an open issue it records the
+worktree that holds the branch, as `pan review request --workspace` does, starts
+the review, and tells the conversation there to keep the worktree on the branch.
+So everything above applies: the review reads that worktree,
+and the merge happens on the forge.
+
+- **After the first merge.** The merged-PR guard of every dispatch
+  (`shouldSkipDispatchAsMerged`) judges the branch under review
+  (`reviewBranchFor`), so a merged `feature/<issue>` does not stop the review of
+  its follow-up.
+- **Two open pull requests of one issue.** The record holds one worktree, so
+  they are reviewed one after the other: the one under review goes on, then
+  `feature/<issue>`, then the follow-ups by number. Each waiting one is told which
+  one it waits for (`ownPrWaits` for `feature/<issue>`). When a pull request of the
+  issue is merged or closed, `startNextFollowUp` removes its record and starts the
+  next one. After a merge that happens when the post-merge lifecycle has ended,
+  because it closes the agents of the issue.
+- **Unfinished work of the issue itself.** While a worktree is recorded, no agent
+  of Overdeck works on the issue. So a webhook never records one while the issue
+  has a workspace on `feature/<issue>` without a merged pull request; the
+  follow-up is refused and the message says what decides it.
+- **A recorded worktree counts first.** `pan review request --workspace` takes any
+  branch, so a pull request from a recorded worktree is under review, whatever its
+  branch is called.
+- **No review possible.** The issue is closed, the branch names no issue, no
+  worktree holds the branch, the branch name is not plain, the issue has unfinished
+  work, or the worktree fails a check above. The live conversation in the worktree
+  gets a message, the pull request a comment, and the activity feed an entry, each
+  with the reason and the commands. The comment names no local path. The entry is a
+  "Needs you" when no conversation was reached. It is said once per head.
+- **Whose pull request.** A branch without an issue counts only when a worktree
+  of this machine holds it. Others, forks and drafts are left alone.
+- **`pan pr wait --until review`** and `wait_pull_request` ask `noReviewComing`,
+  the same judgement, and end with `no-review-coming` and that text.
+- All of this starts from webhooks. An event that arrives while the dashboard is
+  down is not made up for; `pan pr wait` still answers.
+
+#### Who gets the feedback of such a pull request (PAN-7222)
+
+`resolveIssueFeedbackTarget` serves verdicts, red checks and conflicts. When the
+issue has no work agent and no live conversation, it reads the
+`Overdeck-Conversation` trailers of the branch's own commits
+(`cloister/feedback-commit-author.ts`), newest first, and answers the first live
+conversation. When all are gone it asks who started them, up to five steps. A
+trailer is only text in a commit, so a conversation of another project is never
+an answer. With nobody left it is a "Needs you", as before.
+
 Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
@@ -4486,7 +4547,7 @@ Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
 | `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
 | Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
 
-## Deacon-lite: seventeen routines
+## Deacon-lite: eighteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4711,11 +4772,11 @@ running is skipped and logged, never stacked.
     - It posts one activity entry, "Verification failed for `<issue>` at
       `<check>`", with the stuck reason ahead of the summary when the
       failure escalated.
-    - When `undelivered` is set, it posts one "`<issue>` needs you" entry.
-      A stuck failure's feedback is never delivered (the pause holds the
-      agent), so for a stuck failure the reason goes into the one entry.
+    - A stuck failure's feedback is never delivered (the pause holds the
+      agent), so its `undelivered` reason goes into the same entry. For any
+      other failure `undelivered` is a case of routine 18.
 
-    Both go through `emitActivityEntryOnce`, keyed by the journal entry's
+    It goes through `emitActivityEntryOnce`, keyed by the journal entry's
     timestamp. The event store's idempotency key is the durable delivery
     record: repeated ticks and deacon restarts never post one twice, and an
     entry the store did not take, or that a frozen deacon never sent, is sent
@@ -4847,6 +4908,15 @@ running is skipped and logged, never stacked.
       GitHub repo in `projects.yaml` (`gh issue list`, quota caller
       `close-out`, which a quota pause skips). Other trackers do not state
       the phase as a label, so their issues are closed out by hand.
+      Every 30 minutes also the open issues that a merged pull request of
+      **another** issue closes by reference (`Closes #7192` in the pull
+      request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). The
+      branch of that pull request must name an issue of the same project, so
+      a registered repository that others run is never touched. An
+      issue with work of its own is left out: an epic, a label such as
+      `planned`, `in-progress` or `in-review`, or a workspace. All steps
+      below apply. The delay counts from the merge, and the close comment
+      names the pull request.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -4878,6 +4948,40 @@ running is skipped and logged, never stacked.
       `cloister.toml` never closes issues with no wait. The patrol gets the
       raw TOML value, so `false` or `""` is rejected, not coerced to 0
       (PAN-6809).
+    - **Unfinished issues.** After the delay, just before close-out, it reads
+      what says the issue is not finished (`lifecycle/close-out-holds.ts`,
+      PAN-7259) and leaves such an issue open:
+      - No merged pull request finishes it. One does when GitHub links it by
+        a closing reference (`Closes #n`), or when it is the pull request
+        Overdeck opened for the issue's plan, whose body has the line
+        `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
+        "Part of #n" never does, and neither does one that merged before
+        Overdeck last closed the issue out (its newest `closed-out` label
+        event) or before someone reopened it. A reopen within 5 minutes after
+        the label `verifying-on-main` is the post-merge step's own and does
+        not count. An issue with registered member projects, or adopted from an
+        existing pull request, is exempt: its member set says when it is
+        complete.
+      - Another pull request of the issue is open: its branch or title names
+        the issue, its body says "Part of #n", or it closes the issue by
+        reference.
+      - A pushed branch that names the issue has commits that neither a
+        merged pull request nor the default branch holds. A squash-merged
+        branch that was kept does not count.
+      - One of these reads failed.
+
+      GitHub itself closes none of these issues: a merge by the App's bot
+      leaves the issues its pull request says it closes open. The App needs
+      only `issues: read` (see `configuration/github-app.mdx`), and in this
+      repository none of 221 such merges closed one.
+
+      The issue gets one `timeline` entry with the reasons and what to do, and
+      the issue page's status line shows it instead of "Wrapping up"
+      (`StatusNarrative.tsx`). Changed reasons post again, and unchanged ones
+      after 5 days, because the event store keeps an entry for 7. When a later
+      pull request finishes the issue, the delay and the deploy check count
+      from that merge. A failed read is only logged. The routine
+      looks again after 30 minutes and reads the newest merge afresh.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any
@@ -4898,7 +5002,8 @@ running is skipped and logged, never stacked.
     - **Unlaunched.** The run is `running`, and the item is in
       `orderBook.startable`, has no row on the status's in-flight board (no
       workspace, and not in the loop's own tick), and has no active handoff
-      conversation.
+      conversation, no live agent and, once the loop was told, no open pull
+      request.
     - **First miss.** An item unlaunched for more than 30 minutes gets one
       message to `conv-flywheel` through `deliverAgentMessage`. The message
       names every such item and asks the loop to start each one or write why
@@ -4911,8 +5016,39 @@ running is skipped and logged, never stacked.
       number, which means a new loop conversation.
     - **Clears.** An item that starts or leaves the list is forgotten, and
       its open row is replaced by a diagnostic row with the same id. A run
-      that is not `running` clears every item. State lives only in the
-      deacon process's memory, and the routine never throws.
+      that is not `running` clears every item. The feed also drops the row
+      when the issue's work agent starts. State lives only in the deacon
+      process's memory, so the first answered check after a start reads the
+      open rows back from `GET /api/activity/feed` and takes them over
+      (PAN-7274). The routine never throws.
+18. `watchUndeliveredFeedback` (`cloister/undelivered-feedback-patrol.ts`,
+    PAN-7274) runs right after `surfaceVerificationFailures`. It owns every
+    needs-you row about feedback that reached nobody. The cases come from
+    each journal: `feedback.undelivered` (review, browser test, CodeRabbit
+    rework, CI) and a non-stuck `verification.failed` with `undelivered`,
+    under six days old.
+    - **Settled.** The journal went on (a review request, a verification
+      run, a newer verdict, a delivery of the same kind, the merge); the pull
+      request is a draft, merged, closed, approved, another one, or at a newer
+      commit; the conversation that wrote the change or the issue's work agent
+      has had a turn since then; or a conversation was started on the
+      issue. The author is read from the newest `Overdeck-Conversation`
+      commit trailer on the branch, then from the issue's conversations. A
+      turn is a stored `agent.message_received` event, or the supervisor's
+      turn start for a harness without prompt hooks. For an issue with
+      several repositories the pull request settles nothing: `getPrFacts`
+      knows one of them, and the head a review names there is a digest.
+    - **Flywheel first.** A running Flywheel gets one message with every new
+      case: what reached nobody, whom to pass it to, and the feedback file.
+    - **Operator after 10 minutes.** A case that is still open then gets one
+      row, `feedback-undelivered:<issue>:<entry time>` (local checks keep
+      `verification-feedback-undelivered:…`), with **Open conversation** and
+      **Start agent**. While the pull request cannot be read, nothing is
+      raised.
+    - **Clears.** A settled case's row is replaced by a diagnostic row with
+      the same id. "Told", "raised" and "cleared" are at-most-once keys in
+      the event store, so a deacon restart repeats none of them. Rows from
+      before PAN-7274 have a random id and leave with the issue's next stage.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

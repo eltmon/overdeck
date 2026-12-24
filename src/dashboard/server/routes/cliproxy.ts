@@ -43,10 +43,12 @@ export function getCachedCliproxyStatus(): CliproxyStatus | null {
   return lastStatus;
 }
 
-async function refreshStatus(): Promise<void> {
+/** The body of `GET /api/cliproxy/status`; `page-status.ts` watches it too (PAN-7177). */
+export async function refreshStatus(): Promise<CliproxyStatus> {
   const running = await isCliproxyRunning();
   const pid = readPidFile();
   lastStatus = { running, pid, checkedAt: new Date().toISOString() };
+  return lastStatus;
 }
 
 // ─── Watchdog ─────────────────────────────────────────────────────────────────
@@ -119,15 +121,7 @@ const getCliproxyStatusRoute = HttpRouter.add(
   'GET',
   '/api/cliproxy/status',
   httpHandler(
-    Effect.gen(function* () {
-      yield* Effect.promise(() => refreshStatus());
-      const status = lastStatus ?? {
-        running: false,
-        pid: null,
-        checkedAt: new Date().toISOString(),
-      };
-      return jsonResponse(status);
-    }),
+    Effect.promise(async () => jsonResponse(await refreshStatus())),
   ),
 );
 
