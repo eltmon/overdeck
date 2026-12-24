@@ -31,6 +31,7 @@ import { readRepoState, type RepoState } from './conversation-change-repo-state.
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
 import { turnIdAt } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
@@ -260,7 +261,8 @@ function editsOf(
   if (!known) editsByParse.set(parsed, known = new Map());
   let edits = known.get(key);
   if (!edits) {
-    edits = collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs));
+    edits = conversationWork('collectEdits', parsed, () =>
+      collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs)));
     if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
     known.set(key, edits);
   }

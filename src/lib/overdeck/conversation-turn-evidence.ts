@@ -24,6 +24,7 @@ import { listTurnSnapshots, turnSnapshotGeneration, type TurnSnapshot } from '..
 import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import { messagesInTimeOrder } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
 const execFileAsync = promisify(execFile);
 const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -372,7 +373,7 @@ export async function conversationTurnEvidence(input: {
   others: ReadonlyArray<{ name: string; parsed: ConversationDiffParseResult }>;
 }): Promise<Map<string, TurnEvidenceFile>> {
   try {
-    const windows = turnWindows(input.parsed);
+    const windows = conversationWork('turnWindows', input.parsed, () => turnWindows(input.parsed));
     // No turn windows pair with nothing, so the refs need not be listed.
     if (windows.length === 0) return new Map();
     const snapshots = await listTurnSnapshotsMemo(input.cwd, input.tmuxSession, windows);

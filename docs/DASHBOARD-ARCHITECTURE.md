@@ -4898,6 +4898,14 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
+  `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
+  why, when one synchronous step on one conversation took over 200 ms. It is logged once
+  a minute for each function and transcript, and never from a worker. Wrap a new step
+  whose cost follows the length of a conversation with `conversationWork`
+  (`src/lib/conversation-work.ts`). It covers the Claude, pi, ohmypi, kimi, muse and
+  prime-agent parsers, the window selection, the turn index, the edits and the turn
+  windows. The incremental Codex reader is not covered.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
