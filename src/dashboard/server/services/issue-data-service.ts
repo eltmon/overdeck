@@ -25,7 +25,7 @@ import { trackerOwnsStatus } from '../../../lib/tracker/status-owner.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-state.js';
 import { getBackendPanes } from './backend-inventory.js';
-import { expectIssueStates, noteIssueStatesKnown } from './issue-states-known.js';
+import { expectIssueStates, noteIssueStatesFailed, noteIssueStatesKnown } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
@@ -981,6 +981,7 @@ export class IssueDataService {
       } catch {
         // A forge or git read failed for this project — keep the previous
         // answer rather than blanking every row.
+        noteIssueStatesFailed(projectPath);
       }
     }
     if (changed && this.started) this.pushSnapshot();

@@ -33,8 +33,10 @@ describe('localNeedsYou (PAN-4944)', () => {
   });
 
   it('names the projects whose issues are not known yet, and nothing once all are (PAN-7255)', async () => {
-    expect((await localNeedsYou(deps({ issueStatesPending: () => ['overdeck'] }))).issuesPending).toEqual(['overdeck']);
-    expect(await localNeedsYou(deps({ issueStatesPending: () => [] }))).not.toHaveProperty('issuesPending');
+    expect(await localNeedsYou(deps({ issueStateGaps: () => ({ waiting: ['overdeck'], failed: ['b'] }) }))).toMatchObject({ issuesPending: ['overdeck'], issuesFailed: ['b'] });
+    const complete = await localNeedsYou(deps({ issueStateGaps: () => ({ waiting: [], failed: [] }) }));
+    expect(complete).not.toHaveProperty('issuesPending');
+    expect(complete).not.toHaveProperty('issuesFailed');
   });
 
   it('lists the issues whose derived attention is needs-you, such as a stack that will not start (PAN-5762)', async () => {

@@ -13,7 +13,7 @@ import { fetchWithTimeout } from '../lib/apiFetch';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
 import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
 import { useConnectionState } from '../lib/connectionState';
-import { useNeedsYouPush } from '../lib/needsYouPush';
+import { type IssueStateGaps, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../lib/needsYouPush';
 import { useDashboardStore } from '../lib/store';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../lib/usageLimitHold';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from './Settings/anywhere/anywhereApi';
@@ -48,7 +48,7 @@ async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<Answ
   const query = revision === askedRevision ? '' : `?revision=${revision}`;
   const res = await fetchWithTimeout(`/api/needs-you/feeds${query}`, { signal });
   if (!res.ok) throw new Error(`GET /api/needs-you/feeds failed: ${res.status}`);
-  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown>; unanswered?: unknown[]; issueStatesPending?: string[] };
+  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown>; unanswered?: unknown[]; issueStateGaps?: Partial<IssueStateGaps> };
   if (typeof body?.revision !== 'number' || typeof body.feeds !== 'object' || body.feeds === null) {
     throw new Error('GET /api/needs-you/feeds: malformed body');
   }
@@ -62,7 +62,7 @@ async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<Answ
     client.setQueryData(feed.queryKey, data);
   }
   askedRevision = revision;
-  if (!signal.aborted) useNeedsYouPush.setState({ issueStatesPending: Array.isArray(body.issueStatesPending) ? body.issueStatesPending : [] });
+  if (!signal.aborted) useNeedsYouPush.setState({ gaps: body.issueStateGaps ? { ...NO_ISSUE_STATE_GAPS, ...body.issueStateGaps } : NO_ISSUE_STATE_GAPS });
   return { revision: body.revision, complete: !body.unanswered?.length };
 }
 

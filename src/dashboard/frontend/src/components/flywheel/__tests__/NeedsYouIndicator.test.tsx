@@ -21,7 +21,7 @@ vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
   };
 });
 
-import { useNeedsYouPush } from '../../../lib/needsYouPush';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
@@ -42,7 +42,7 @@ function renderIndicator(items: NeedsYouItem[]) {
 describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   afterEach(() => {
     mocks.items = null;
-    useNeedsYouPush.setState({ issueStatesPending: [] });
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
     vi.unstubAllGlobals();
   });
 
@@ -54,7 +54,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   });
 
   it('shows no zero while the issues of a project are not known yet (PAN-7255)', () => {
-    useNeedsYouPush.setState({ issueStatesPending: ['dfai'] });
+    useNeedsYouPush.setState({ gaps: { waiting: ['dfai'], failed: [] } });
     const { unmount } = renderIndicator([]);
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent('Needs you · …');
@@ -68,6 +68,16 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 1');
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
     expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('More may follow');
+  });
+
+  it('keeps the count when a project fails on every try, and says that it could not be read (PAN-7255)', () => {
+    useNeedsYouPush.setState({ gaps: { waiting: [], failed: ['dfai'] } });
+    renderIndicator([]);
+    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
+    expect(trigger).toHaveTextContent('Needs you · 0');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('needs-you-pending')).toHaveTextContent('Nothing known needs you right now. The issues of 1 project could not be read.');
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
   });
 
   it('hides the "Needs you · " words below sm while keeping the full text content (PAN-5585)', () => {

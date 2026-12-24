@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { computeTaskCounts, IssueDataService, shouldRefreshPlanningStateForIssue } from '../issue-data-service.js';
-import { projectsWithoutIssueStates, resetIssueStatesKnownForTests } from '../issue-states-known.js';
+import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import type { XBriefDocument } from '../../../../lib/xbrief/types.js';
 import { mergeConfigs } from '../../../../lib/config-yaml.js';
 
@@ -566,28 +566,28 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
     expect(svc.getCachedTrackerIssues().some((issue: any) => issue.identifier === 'PAN-2925')).toBe(false);
   });
 
-  it('a project is known only after its states went out, and a failing one stays unknown until a retry (PAN-7255)', async () => {
+  it('a project is known only after its states went out, and a failing one is listed as failed until a retry works (PAN-7255)', async () => {
     resetIssueStatesKnownForTests();
     const projects = ['a', 'b'].map((key) => ({ key, config: { path: `/repos/${key}` } }));
-    const pending = () => projectsWithoutIssueStates(projects);
+    const gaps = () => issueStateGaps(projects);
     mockResolveProjectFromIssueSync.mockImplementation(((id: string) => id.startsWith('A-')
       ? { projectKey: 'a', projectPath: '/repos/a' } : { projectKey: 'b', projectPath: '/repos/b' }) as never);
     const svc = new IssueDataService({ get: () => null, set: () => undefined } as never);
-    const sent: Array<{ ids: string[]; pending: string[] }> = [];
-    svc.onDerivedStatesChanged((changed) => { sent.push({ ids: changed.map((state) => state.issueId), pending: pending() }); });
+    const sent: Array<{ ids: string[]; gaps: ReturnType<typeof gaps> }> = [];
+    svc.onDerivedStatesChanged((changed) => { sent.push({ ids: changed.map((state) => state.issueId), gaps: gaps() }); });
     const states = (id: string) => new Map([[id, { issueId: id, state: 'working' }]]);
     try {
       mockLoadIssueStatesForProject.mockReset();
       mockLoadIssueStatesForProject.mockResolvedValueOnce(states('A-1')).mockRejectedValueOnce(new Error('forge down'));
       await (svc as any).refreshDerivedStates(['A-1', 'B-1']);
       // Each project's states go out as soon as they are derived, before the project counts as known.
-      expect(sent).toEqual([{ ids: ['A-1'], pending: ['a', 'b'] }]);
-      expect(pending()).toEqual(['b']);
+      expect(sent).toEqual([{ ids: ['A-1'], gaps: { waiting: ['a', 'b'], failed: [] } }]);
+      expect(gaps()).toEqual({ waiting: [], failed: ['b'] });
 
       mockLoadIssueStatesForProject.mockResolvedValueOnce(states('B-1'));
       await (svc as any).refreshDerivedStates(['B-1']);
-      expect(sent.at(-1)).toEqual({ ids: ['B-1'], pending: ['b'] });
-      expect(pending()).toEqual([]);
+      expect(sent.at(-1)).toEqual({ ids: ['B-1'], gaps: { waiting: [], failed: ['b'] } });
+      expect(gaps()).toEqual({ waiting: [], failed: [] });
     } finally {
       resetIssueStatesKnownForTests();
       mockResolveProjectFromIssueSync.mockImplementation(() => ({ projectKey: 'overdeck', projectPath: '/repos/overdeck' }));

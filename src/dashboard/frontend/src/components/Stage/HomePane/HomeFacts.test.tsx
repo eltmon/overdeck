@@ -221,11 +221,14 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
   })
 
   it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
-    renderFacts({ agents: agents(), needsYouPending: true })
+    renderFacts({ agents: agents(), needsYouGap: 'waiting' })
     expect(fact('Needs you').value.textContent).toBe('–')
     expect(fact('Needs you').sub.textContent).toContain('not known yet')
     cleanup()
-    renderFacts({ needsYou: needs(['Answer me']), needsYouPending: true })
+    renderFacts({ agents: agents(), needsYouGap: 'failed' })
+    expect(fact('Needs you').sub.textContent).toContain('could not be read')
+    cleanup()
+    renderFacts({ needsYou: needs(['Answer me']), needsYouGap: 'failed' })
     expect(fact('Needs you').value.textContent).toBe('1')
   })
 

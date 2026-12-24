@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { makeActions } from './__tests__/sheetFixtures';
-import { useNeedsYouPush } from '../../lib/needsYouPush';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
 import { SimpleNeedsYouSection } from './SimpleNeedsYouSection';
 
 vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
@@ -22,11 +22,11 @@ function card(key: string): SimpleNeedsYouCard {
 
 describe('SimpleNeedsYouSection', () => {
   it('does not say that nothing needs you while that is not known yet (PAN-7255)', () => {
-    useNeedsYouPush.setState({ issueStatesPending: ['a', 'b'] });
+    useNeedsYouPush.setState({ gaps: { waiting: ['a', 'b'], failed: [] } });
     render(<SimpleNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
     expect(screen.getByText('Not known yet: the issues of 2 projects are still being read.')).toBeInTheDocument();
     expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
-    useNeedsYouPush.setState({ issueStatesPending: [] });
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
   });
 
   it('renders every card in order with no Show more', () => {

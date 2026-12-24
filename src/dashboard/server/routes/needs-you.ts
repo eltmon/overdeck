@@ -17,8 +17,9 @@
  * permission prompt, or an open `pan ask` (enriched as the agent's
  * askUserQuestion), is answered there.
  *
- * PAN-7255: `issuesPending` names the projects whose issue states are not known
- * since the start; while it is there, a missing issue does not mean "none".
+ * PAN-7255: `issuesPending` names the projects whose issue states are not worked
+ * out yet since the start, and `issuesFailed` those where every try failed. For
+ * them a missing issue does not mean "none".
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -28,7 +29,7 @@ import type { ChannelPermissionRequestSnapshot } from '@overdeck/contracts';
 import { channelOfRequest } from '../channel-peer.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
-import { projectsWithoutIssueStates } from '../services/issue-states-known.js';
+import { type IssueStateGaps, issueStateGaps, NO_ISSUE_STATE_GAPS } from '../services/issue-states-known.js';
 import { ReadModelService } from '../read-model.js';
 import { buildNeedsYou, type NeedsYouAgent, type NeedsYouFeed } from '../services/needs-you-feed.js';
 import { type NeedsYouFeedName, type NeedsYouFeeds, readNeedsYouFeeds } from '../services/needs-you-state.js';
@@ -50,8 +51,8 @@ export interface LocalNeedsYouIssue {
 export interface LocalNeedsYouDeps {
   build: () => Promise<NeedsYouFeed>;
   snapshot: () => Promise<LocalNeedsYouSnapshot>;
-  /** PAN-7255: keys of projects whose issue states are not known since the start. */
-  issueStatesPending?: () => string[];
+  /** PAN-7255: projects whose issue states are not known since the start. */
+  issueStateGaps?: () => IssueStateGaps;
 }
 
 export interface LocalNeedsYouPermissionRequest {
@@ -69,9 +70,9 @@ export interface LocalNeedsYouAgent extends NeedsYouAgent {
 
 export async function localNeedsYou(
   deps: LocalNeedsYouDeps,
-): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[]; issuesPending?: string[] }> {
+): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[]; issuesPending?: string[]; issuesFailed?: string[] }> {
   // Read before the snapshot: a project that is known here has its states in the snapshot.
-  const issuesPending = deps.issueStatesPending?.() ?? [];
+  const gaps = deps.issueStateGaps?.() ?? NO_ISSUE_STATE_GAPS;
   const [feed, snapshot] = await Promise.all([deps.build(), deps.snapshot()]);
 
   const requestsByAgent = new Map<string, LocalNeedsYouPermissionRequest[]>();
@@ -127,7 +128,9 @@ export async function localNeedsYou(
     .map((derived) => ({ issueId: derived.issueId, state: derived.state ?? null }))
     .sort((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
 
-  return { conversations: feed.conversations, agents, issues, ...(issuesPending.length > 0 ? { issuesPending } : {}) };
+  return { conversations: feed.conversations, agents, issues,
+    ...(gaps.waiting.length > 0 ? { issuesPending: gaps.waiting } : {}),
+    ...(gaps.failed.length > 0 ? { issuesFailed: gaps.failed } : {}) };
 }
 
 export async function handleLocalNeedsYou(deps: LocalNeedsYouDeps): Promise<ReturnType<typeof jsonResponse>> {
@@ -145,7 +148,7 @@ const needsYouRoute = HttpRouter.add(
   Effect.gen(function* () {
     const readModel = yield* ReadModelService;
     return yield* Effect.promise(() =>
-      handleLocalNeedsYou({ build: () => buildNeedsYou(), snapshot: () => Effect.runPromise(readModel.getSnapshot), issueStatesPending: () => projectsWithoutIssueStates(listProjectsSync()) }),
+      handleLocalNeedsYou({ build: () => buildNeedsYou(), snapshot: () => Effect.runPromise(readModel.getSnapshot), issueStateGaps: () => issueStateGaps(listProjectsSync()) }),
     );
   }),
 );
@@ -162,7 +165,7 @@ export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string |
     revision: answer.revision,
     feeds: Object.fromEntries(Object.entries(answer.feeds).filter(([name]) => mayRead(name as NeedsYouFeedName))),
     unanswered: answer.unanswered.filter(mayRead),
-    ...(answer.issueStatesPending ? { issueStatesPending: answer.issueStatesPending } : {}),
+    ...(answer.issueStateGaps ? { issueStateGaps: answer.issueStateGaps } : {}),
   };
 }
 

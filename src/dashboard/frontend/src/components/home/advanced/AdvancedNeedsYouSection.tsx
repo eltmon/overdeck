@@ -3,7 +3,7 @@
  * (one per shared selector item, never truncated) as a table with the agent
  * and how long it has waited. Presentational (D-12).
  */
-import { needsYouPendingLine, useNeedsYouPending } from '../../../lib/needsYouPush';
+import { needsYouGapLine, useNeedsYouGaps } from '../../../lib/needsYouPush';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
@@ -21,11 +21,11 @@ export function AdvancedNeedsYouSection({
   agentsById: Record<string, AgentSnapshot>;
   now: number;
 }) {
-  const pending = useNeedsYouPending();
+  const gaps = useNeedsYouGaps();
   return (
-    <HomeSection id="home-needs" title="Needs you" count={cards.length === 0 && pending > 0 ? undefined : cards.length}>
+    <HomeSection id="home-needs" title="Needs you" count={cards.length === 0 && gaps.waiting.length > 0 ? undefined : cards.length}>
       {cards.length === 0 ? (
-        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{pending > 0 ? needsYouPendingLine(pending, false) : 'Nothing needs you right now.'}</div>
+        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{needsYouGapLine(gaps, false) ?? 'Nothing needs you right now.'}</div>
       ) : (
         <>
           <TableHead what="What it needs" who="Agent" when="Waiting" />

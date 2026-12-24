@@ -45,7 +45,7 @@ export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
   /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
-  needsYouPending?: boolean
+  needsYouGap?: 'waiting' | 'failed'
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: 'waiting' | 'failed' }
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
@@ -95,9 +95,9 @@ function Fact({ label, value, valueText = String(value), word, caption, captionN
 
 const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' : 'text-muted-foreground')
 
-function needsYouFact({ here, outside }: ProjectNeedsYou, pending: boolean): Omit<FactProps, 'label' | 'onClick'> {
+function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap']): Omit<FactProps, 'label' | 'onClick'> {
   const elsewhere = `${outside} outside this project`
-  if (here.length === 0 && pending) return { value: '–', word: 'need you', caption: 'not known yet', color: 'text-muted-foreground' }
+  if (here.length === 0 && gap) return { value: '–', word: 'need you', caption: gap === 'waiting' ? 'not known yet' : 'could not be read', color: 'text-muted-foreground' }
   if (here.length === 0) {
     return { value: 0, word: 'need you', caption: outside > 0 ? elsewhere : 'nothing waiting', color: 'text-muted-foreground' }
   }
@@ -148,7 +148,7 @@ function QuietPart({ label, onClick, children }: { label: string; onClick: () =>
 export function HomeFacts({
   agents,
   needsYou,
-  needsYouPending = false,
+  needsYouGap,
   inReview,
   changes,
   spend,
@@ -163,7 +163,7 @@ export function HomeFacts({
   const { formatCost } = useMoneyFormat()
   const money = (usd: number) => formatCost(usd, { mode: 'compact' })
 
-  if (!needsYouPending && isQuiet({ agents, needsYou, inReview, changes })) {
+  if (!needsYouGap && isQuiet({ agents, needsYou, inReview, changes })) {
     return (
       <p role="group" aria-label="Project facts" className={styles.quiet}>
         All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
@@ -207,7 +207,7 @@ export function HomeFacts({
         color={zeroMuted(agents.count)}
         onClick={onAgents}
       />
-      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouPending)} onClick={onNeedsYou} />
+      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap)} onClick={onNeedsYou} />
       <Fact
         label="In review"
         value={inReview.count === 0 && inReview.scan ? '–' : inReview.count}

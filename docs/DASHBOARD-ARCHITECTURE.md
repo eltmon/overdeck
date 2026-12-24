@@ -268,14 +268,15 @@ give both times.
 
 **"Needs you" after a start (PAN-7255).** The issues in "Needs you" come from the derived issue states, which
 `IssueDataService.refreshDerivedStates` works out project by project, apart from the resource scan above.
-`services/issue-states-known.ts` keeps which projects had one success since the start; each project's states go
-out before the project counts as known, and a project that fails stays unknown until a later refresh succeeds.
-While one is unknown, `GET /api/needs-you` has `issuesPending: [<project key>]`, `list_pending_input` passes it
-on, and `GET /api/needs-you/feeds` has `issueStatesPending`. A change in it raises the revision, so
-`needs_you.changed` brings it to every page; there is no event of its own, because an open page of an older
-build cannot decode a new one. The top bar, both Home pages and Project Home then say "not known yet" where
-they would say zero (`useNeedsYouPending`). The phone page lists only questions and approvals, which do not
-depend on issue states.
+`services/issue-states-known.ts` keeps each project's state since the start: `waiting`, `failed` (every try so
+far failed) or known. A project's states go out before it counts as known. `GET /api/needs-you` names the gaps
+as `issuesPending` and `issuesFailed`, `list_pending_input` passes both on, and `GET /api/needs-you/feeds` has
+`issueStateGaps`. A change in them raises the revision, so `needs_you.changed` brings it to every page; there is
+no event of its own, because an open page of an older build cannot decode a new one. While a project waits, the
+top bar and both Home pages show no zero. A project that fails on every try (no git repository, for example)
+must not hide the count for good, so the count stays and a line names the projects that could not be read.
+Project Home shows "–" for either. The phone page lists only questions and approvals, which do not depend on
+issue states.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's

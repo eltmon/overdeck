@@ -33,7 +33,7 @@ const QUESTION = {
 let supported = true;
 let unanswered: string[] = [];
 let answerRevision = 1;
-let issueStatesPending: string[] | undefined;
+let issueStateGaps: { waiting: string[]; failed: string[] } | undefined;
 /** Set to hold the next combined answer back until it is called. */
 let release: (() => void) | null = null;
 let holdNext = false;
@@ -47,7 +47,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const body = {
       revision: answerRevision,
       unanswered,
-      issueStatesPending,
+      issueStateGaps,
       feeds: {
         pendingInput: questions, agentRequests: { requests }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
@@ -106,14 +106,14 @@ describe('NeedsYouSync (PAN-7177)', () => {
   });
 
   it('keeps which projects are not known yet, until an answer without them (PAN-7255)', async () => {
-    issueStatesPending = ['overdeck'];
+    issueStateGaps = { waiting: ['overdeck'], failed: ['b'] };
     await open();
-    expect(useNeedsYouPush.getState().issueStatesPending).toEqual(['overdeck']);
-    issueStatesPending = undefined;
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: ['overdeck'], failed: ['b'] });
+    issueStateGaps = undefined;
     answerRevision = 9;
     await changed(9);
     await wait(100);
-    expect(useNeedsYouPush.getState().issueStatesPending).toEqual([]);
+    expect(useNeedsYouPush.getState().gaps).toEqual({ waiting: [], failed: [] });
   });
 
   it('sends one safety read a minute, where the nine feeds sent 108', async () => {
