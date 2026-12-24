@@ -25,8 +25,8 @@ src/bar.test.ts  # #456
 describe('readQuarantineList', () => {
   it('reads the project quarantine file', () => {
     const list = readQuarantineList(process.cwd());
-    // The seed file contains at least the two known flakes.
-    expect(list).toContain('tests/playwright/conversation-supervisor-uat.test.ts');
+    // The seed file contains at least this known flake.
+    expect(list).toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
   });
 
   it('returns an empty array when the quarantine file is absent', () => {

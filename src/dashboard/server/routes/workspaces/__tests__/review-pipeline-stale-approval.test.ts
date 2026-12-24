@@ -78,7 +78,13 @@ vi.mock('../../../../../lib/overdeck/conversation-retrospective.js', () => ({}))
 vi.mock('../../../../../lib/cloister/flywheel.js', () => ({}));
 vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnAgent: vi.fn(), spawnRunPromise: vi.fn() }));
 
+vi.mock('../../../../../lib/cloister/automatic-review-hold.js', () => ({
+  automaticReviewHold: (_issueId: string, _workspace: string, source: string) => (source === 'pan-review-request' ? null : 'the same blocker again'),
+}));
+
 import { _resetAutoRequeueCountsForTests } from '../../../../../lib/cloister/review-request-breaker.js';
+import { reviewRequestOutcomeFromRoute } from '../../../../../lib/agents/issue-pause.js';
+import { guardedReviewResponse } from '../review-guarded-response.js';
 import { requestReviewGuarded } from '../review-pipeline.js';
 
 function approved(checks: 'green' | 'pending'): DerivedIssueState {
@@ -238,5 +244,25 @@ describe('requestReviewGuarded — merged issue with a follow-up PR (PAN-5851)',
     expect(await requestReviewGuarded('PAN-5805', { source: 'pan-review-request', derived: mergedState }))
       .toEqual({ kind: 'follow-up-unreadable', error: expect.stringContaining('rate limited') });
     expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestReviewGuarded — a loop that does not converge (PAN-7298)', () => {
+  it('refuses the automatic round and lets the request of the author on', async () => {
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: '/repo/workspaces/feature-pan-4317' });
+    routeMocks.resolveProjectFromIssueSync.mockReturnValue(null); // a request that is let on stops here
+    const derived = { ...approved('green'), pr: { ...approved('green').pr!, reviewState: 'changes-requested' as const } };
+
+    const automatic = await requestReviewGuarded('PAN-4317', { source: 'webhook', derived });
+    expect(automatic).toEqual({ kind: 'not-converging', error: 'the same blocker again' });
+    const answer = guardedReviewResponse('PAN-4317', automatic);
+    expect(answer.status).toBe(409);
+
+    expect((await requestReviewGuarded('PAN-4317', { source: 'pan-review-request', derived })).kind).not.toBe('not-converging');
+  });
+
+  it('is not an error that the patrol retries', () => {
+    expect(reviewRequestOutcomeFromRoute(false, 409, { success: false, notConverging: true, error: 'the same blocker again' }))
+      .toEqual({ requested: false, noReviewNeeded: true, reason: 'the same blocker again' });
   });
 });
