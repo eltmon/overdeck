@@ -8,6 +8,7 @@
  */
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { subscribeDashboardDomainEvents } from '../lib/store';
 
 export const ROLLING_SPEND_QUERY_KEY = ['costs', 'rolling', 'day'] as const;
@@ -39,7 +40,7 @@ export function useRollingSpend(): { totalCost: number | undefined } {
       if (!events.some((event) => event.type === 'cost.event_recorded')) return;
       timer = setTimeout(() => {
         timer = null;
-        void queryClient.invalidateQueries({ queryKey: ROLLING_SPEND_QUERY_KEY });
+        refetchWhenShown(queryClient, { queryKey: ROLLING_SPEND_QUERY_KEY });
       }, ROLLING_SPEND_EVENT_THROTTLE_MS);
     });
     return () => {

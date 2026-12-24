@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquare } from 'lucide-react'
 import type { PullRequestLinkedConversation } from '@overdeck/contracts'
+import { refetchWhenShown } from '../../../lib/refetchWhenShown'
 import { useDashboardStore } from '../../../lib/store'
 
 const SOURCE_LABEL: Record<PullRequestLinkedConversation['source'], string> = {
@@ -33,7 +34,7 @@ export function LinkedConversations({ prUrl }: { prUrl: string }) {
   })
 
   useEffect(() => {
-    if (revision > 0) void queryClient.invalidateQueries({ queryKey: ['pull-request-conversations', prUrl] })
+    if (revision > 0) refetchWhenShown(queryClient, { queryKey: ['pull-request-conversations', prUrl] })
   }, [revision, prUrl, queryClient])
 
   if (conversations.length === 0) return null
