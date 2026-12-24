@@ -4,17 +4,17 @@
     "created": "2026-12-23T21:04:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7128: pan task done can't close items when the operator forbids pushing, or when an item makes no commit",
-    "updated": "2026-12-23T21:10:52.174Z"
+    "updated": "2026-12-23T21:15:02.927Z"
   },
   "plan": {
     "id": "pan-7128",
     "title": "pan task done can't close items when the operator forbids pushing, or when an item makes no commit",
-    "status": "proposed",
+    "status": "running",
     "uid": "5e4d464e-1fc0-4fd3-8662-32e7c80ff56c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-23T21:04:23Z",
-    "updated": "2026-12-23T21:10:52.174Z",
+    "updated": "2026-12-23T21:15:02.927Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7128",
@@ -2368,5 +2368,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
