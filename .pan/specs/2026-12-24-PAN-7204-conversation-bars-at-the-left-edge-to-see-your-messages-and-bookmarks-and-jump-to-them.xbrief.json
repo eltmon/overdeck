@@ -4,17 +4,17 @@
     "created": "2026-12-24T04:10:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7204: message bars at the left edge of a conversation",
-    "updated": "2026-12-24T04:16:55.783Z"
+    "updated": "2026-12-24T04:17:56.251Z"
   },
   "plan": {
     "id": "pan-7204",
     "title": "Conversation: bars at the left edge to see your messages and bookmarks and jump to them",
-    "status": "proposed",
+    "status": "running",
     "uid": "5ead8e93-82d2-46c7-9d1a-a3a0f65173cd",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T04:10:56Z",
-    "updated": "2026-12-24T04:16:55.783Z",
+    "updated": "2026-12-24T04:17:56.251Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7204",
@@ -1496,5 +1496,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
