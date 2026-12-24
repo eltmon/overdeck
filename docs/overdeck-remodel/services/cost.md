@@ -1,5 +1,9 @@
 # Overdeck — The Cost Domain (Effect API tier)
 
+> **History.** This is the design from June 2026, before the cost domain was built. It is kept for its reasons and does not
+> describe the present. Routes named here can be gone: `GET /api/costs/trends`, `/by-model` and `/by-agent` were removed
+> with PAN-7176 (see [`THE-CUT.md`](../../THE-CUT.md)).
+
 > **Status:** the Cost domain, built to the proof-of-shape established by
 > [`issues.md`](issues.md). Grounded in a no-loss mapping of the real current
 > cost surface (Part 1), then the Effect v4-beta services derived from that
