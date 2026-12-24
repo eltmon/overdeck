@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T05:45:22.089Z",
+  "updated": "2026-12-24T05:45:22.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -400,6 +400,11 @@
     "browser-proof.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T05:45:22.089Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7198",
+      "claimedAt": "2026-12-24T05:45:22.800Z"
     }
   },
   "agentModel": "claude-opus-5-6"
