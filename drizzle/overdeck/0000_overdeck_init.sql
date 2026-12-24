@@ -92,6 +92,19 @@ CREATE TABLE `conversation_bookmarks` (
 	FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `message_origins` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`session` text NOT NULL,
+	`preview` text NOT NULL,
+	`origin` text NOT NULL,
+	`sender` text,
+	`sender_name` text,
+	`sent_at` integer NOT NULL,
+	`message_id` text
+);
+--> statement-breakpoint
+CREATE INDEX `idx_message_origins_preview` ON `message_origins` (`session`, `preview`, `sent_at`);--> statement-breakpoint
+CREATE INDEX `idx_message_origins_message` ON `message_origins` (`message_id`);--> statement-breakpoint
 CREATE TABLE `conversation_scheduled_messages` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`conversation_id` text NOT NULL,
