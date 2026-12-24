@@ -88,6 +88,13 @@ export function findScrollParent(el: HTMLElement | null): HTMLElement | null {
 // With getListElement, report how far the list's top has scrolled above the
 // scroll element's top (0 while the list starts lower in the viewport).
 function observeOffset(instance: ListVirtualizer, cb: (offset: number, isScrolling: boolean) => void) {
+  // The attach write is skipped for a list inside an ancestor, so an ancestor that
+  // is already scrolled reports its position here.
+  const ownList = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
+  if (ownList && instance.scrollElement) {
+    const start = instance.scrollElement.getBoundingClientRect().top - ownList.getBoundingClientRect().top;
+    if (start > 0) cb(start, false);
+  }
   return observeElementOffset(instance, (offset, isScrolling) => {
     const list = (instance.options as { getListElement?: () => HTMLElement | null }).getListElement?.();
     const scroller = instance.scrollElement;
@@ -111,10 +118,16 @@ function listOrigin(instance: ListVirtualizer): number {
   return list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 }
 
+// The instances inside `_willUpdate`, which attaches the scroll element.
+const attaching = new WeakSet<ListVirtualizer>();
+
 // Writes (scrollToIndex, and virtual-core's measurement corrections, which
 // add `adjustments` to the offset it read) go back in the scroll element's
 // coordinates, so they agree with observeOffset's list-relative reads.
 function scrollTo(offset: number, options: { adjustments?: number; behavior?: ScrollBehavior }, instance: ListVirtualizer) {
+  // Attaching writes the list-relative offset back. It is 0 for a list that starts
+  // below other content, so the write would scroll that content away (PAN-6396).
+  if (attaching.has(instance) && (instance.options as { getListElement?: unknown }).getListElement) return;
   instance.scrollElement?.scrollTo?.({ top: listOrigin(instance) + offset + (options.adjustments ?? 0), behavior: options.behavior });
 }
 
@@ -157,7 +170,9 @@ export function useVirtualList(options: UseVirtualListOptions): VirtualListHandl
   instance.setOptions(fullOptions);
   useLayoutEffect(() => instance._didMount(), [instance]);
   useLayoutEffect(() => {
+    attaching.add(instance);
     instance._willUpdate();
+    attaching.delete(instance);
   });
   const virtualItems = readItems(instance, fullOptions, tick);
   return {
