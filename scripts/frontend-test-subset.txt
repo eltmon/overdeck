@@ -162,6 +162,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/__tests__/ConnectionStatus.test.tsx
 src/components/__tests__/OperatorPushCard.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
@@ -196,6 +197,7 @@ src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
 src/components/chat/__tests__/ComposerAttachmentStrip.test.tsx
 src/components/chat/__tests__/ComposerFooter.chips.test.tsx
 src/components/chat/__tests__/ComposerFooter.uploads.test.tsx
+src/components/chat/__tests__/ComposerOutageLine.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.locked.test.tsx
 src/components/chat/__tests__/uploadsBeforeSend.test.tsx
 src/components/chat/__tests__/useStableComposerProps.test.tsx
@@ -491,7 +493,6 @@ src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionCard.test.tsx
-src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
