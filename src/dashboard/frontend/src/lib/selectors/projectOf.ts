@@ -23,6 +23,7 @@ export interface ConversationLike {
   isWorking?: boolean
   title?: string | null
   issueId?: string | null
+  harness?: string | null
 }
 
 export interface ProjectResolver {

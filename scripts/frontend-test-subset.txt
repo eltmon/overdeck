@@ -37,6 +37,8 @@ src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
+src/App/topbar/TokenRateCard.test.tsx
+src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
 src/__tests__/issue-route.test.ts
 src/__tests__/overlay-tokens.test.ts
@@ -314,6 +316,7 @@ src/components/KanbanBoard/__tests__/board-review.test.tsx
 src/components/KanbanBoard/__tests__/factory-answers.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
+src/components/Settings/__tests__/AppearanceSection.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx
 src/components/Settings/__tests__/ColorThemeEditorPreview.test.tsx
 src/components/Settings/__tests__/ColorThemeImportPreview.test.tsx
@@ -839,6 +842,7 @@ src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
 src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
 src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
+src/components/mobile/__tests__/MobileTokenRate.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
@@ -1066,6 +1070,7 @@ src/lib/__tests__/snapshotCache.test.ts
 src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
+src/lib/__tests__/tokenRate.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
 src/lib/__tests__/useChannelMediaSrc.test.tsx
 src/lib/__tests__/useDecisions-permission.test.ts

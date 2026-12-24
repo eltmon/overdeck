@@ -1341,3 +1341,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Order of merges** because of `docs/TELEMETRY.md` and the viewer files: #7224 (PAN-7201), #7241 (PAN-7204), #7240 (PAN-7200, after #7235), #7242 (PAN-7208), #7233 (PAN-7164; clashes with #7242 in `ws-rpc.ts`), #7245 (PAN-5972). #7224 must be merged on GitHub itself (built in a handoff worktree).
 - **PAN-7210 is no freeze:** 22 recorded hangs, the page kept working; only the old test was stuck in its cleanup.
 - Merge queue: a pull request that waits for CI blocks ready ones, and after a restart the queue stands still until the next `pan merge` (PAN-7238).
+
+## 2026-12-24, 02:42 local (night shift, continued)
+- **Crash at 01:59:18 (35 s down):** PAN-7249, fixed by #7252. Until the fix is live: **no test browser against port 3011**. Details follow after the release.
+- The review of #7252 found that its safety net could loop on a broken output pipe and write 1 GB of log a minute. Learned: a net for unknown errors must never log through the thing that may be broken.
+- After a restart `resource-allocated` answers an empty list for minutes (PAN-7251). Pages showed "nothing is running". #7250 repairs the Backlog page only.
+- Measured at 20 minutes of uptime: idle main thread 21 % of a core (was 49 %), longest stall 0.43 s (was 2.3 to 3.2 s), 60 % of the stall time is starting programs. PAN-7253 measures why a start is expensive before anything is built.
+- I wrote an assumption (fork copies page tables) and a division of two measurements (47 ms) into PAN-7253 as facts, and corrected both. Learned: mark derived numbers as derived in the issue itself.
+- Live since 02:29: build 504796ac4 (#7219, #7230, #7235, #7236). Merged and waiting for the next deploy: #7233, #7240, #7250, #7245.

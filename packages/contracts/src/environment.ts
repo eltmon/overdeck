@@ -29,6 +29,11 @@ export const EnvironmentCapabilities = Schema.Struct({
   phoneApp: Schema.optional(Schema.Boolean),
   /** An Overdeck connector can pair with this machine (PAN-4927 W-CONN1). Absent on older servers ⇒ unsupported. */
   connector: Schema.optional(Schema.Boolean),
+  /**
+   * `pan.subscribeTokenRate` is available (PAN-7208). Absent on older servers. The phone app can be
+   * newer than its server, and calling a method the server does not know ends every stream on the socket.
+   */
+  tokenRate: Schema.optional(Schema.Boolean),
 })
 export type EnvironmentCapabilities = typeof EnvironmentCapabilities.Type
 

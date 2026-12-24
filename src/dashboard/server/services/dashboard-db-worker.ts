@@ -1,6 +1,7 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
 import { listDeliveryCostRowsJob } from './delivery-cost-rows-job.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
+import { readTokenRateRows } from '../../../lib/overdeck/token-rate-rows.js';
 import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
   closeChunkSearchHandles,
@@ -86,6 +87,7 @@ type DashboardDbOperation =
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows'
+  | 'readTokenRateRows'
   | 'transcriptOutline';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
@@ -234,6 +236,8 @@ async function runJob(
       return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
     case 'listDeliveryCostRows':
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    case 'readTokenRateRows':
+      return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
     case 'transcriptOutline':
       return transcriptOutlineJob(payload as Parameters<typeof transcriptOutlineJob>[0]);
   }

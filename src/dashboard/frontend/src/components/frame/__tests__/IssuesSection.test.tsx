@@ -96,6 +96,22 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     useStartIssueDialogStore.getState().close();
   });
 
+  it('shows no zero for a project that is not scanned yet, and its known issues when it has some (PAN-7251)', () => {
+    const { unmount } = renderSection({ projects: [{ ...project, features: [], scan: 'waiting' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
+    expect(screen.getByText(/^Loading issues\./)).toBeInTheDocument();
+    expect(screen.queryByText('(no active features)')).toBeNull();
+    unmount();
+
+    const failed = renderSection({ projects: [{ ...project, features: [], scan: 'failed' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent(/^–$/);
+    expect(screen.getByText(/could not be read/)).toBeInTheDocument();
+    failed.unmount();
+
+    renderSection({ projects: [{ ...project, scan: 'waiting' }] });
+    expect(screen.getByTestId('issues-section-count')).toHaveTextContent('3');
+  });
+
   it('shows no + for a project that is not registered', () => {
     renderSection({ registered: [] });
     expect(screen.queryByTestId('left-issues-new')).not.toBeInTheDocument();

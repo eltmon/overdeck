@@ -1,0 +1,351 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T06:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7239: Generated files make finished pull requests conflict with each other",
+    "updated": "2026-12-24T06:44:05.405Z"
+  },
+  "plan": {
+    "id": "pan-7239",
+    "title": "Generated files make finished pull requests conflict with each other: TELEMETRY.md keeps all routes on one line",
+    "status": "running",
+    "uid": "d81d3ce6-8362-4954-8280-ece31c80012f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T06:40:00Z",
+    "updated": "2026-12-24T06:44:05.405Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7239",
+        "label": "PAN-7239",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "merge-conflicts",
+      "docs",
+      "telemetry"
+    ],
+    "narratives": {
+      "Problem": "docs/TELEMETRY.md keeps every value of a domain on one table row. The client_route row is one line of 12,142 characters, so any two pull requests that each add a route conflict. Replaying the 616 sync merges of the 599 pull requests merged since 2026-12-01 shows 44 conflicts in this file, in 162 conflicted merges, and it was the only conflicting file in 20 of them.",
+      "Proposal": "A script writes the domain table and one list per long set, one entry per line and sorted, between two markers in docs/TELEMETRY.md. The existing docs check stays and still parses the file itself. Replaying the same merges with the new format gives 10 conflicts instead of 44. The gate hints and the contributor guide name the script and the rule. The PRD holds the ranked list of conflicting files with a decision for each.",
+      "NonGoals": "- No change to scripts/frontend-test-subset.txt; PAN-7175 point 3 owns it\n- No sorting of packages/contracts/src/index.ts and no reshaping of scripts/upstream-ports.json; the measurement shows no real gain\n- No change to hand-written prose files such as docs/DASHBOARD-ARCHITECTURE.md\n- No change to docs.json navigation; PAN-4708 owns it\n- No fix for conflicts between neighbouring routes in telemetry.ts, route-scopes.ts, no-loss-matrix.ts or server.ts\n- No change to telemetry values, their order in the contract, or what is sent\n- No merge=union attribute for docs/TELEMETRY.md\n- No committed tool for measuring conflicts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Conflicts are counted by replaying each sync merge, not by merging each branch's last commit",
+        "rationale": "The last commit of a merged pull request never conflicts, so the suggested method gives 0 for all 200. The replay shows the conflicts that really happened. A second sample of 599 pull requests was added because 200 cover only five days."
+      },
+      {
+        "summary": "Only docs/TELEMETRY.md is changed",
+        "rationale": "The other top files are already fixed, already one entry per line, or hand-written prose. Making the six other route and list files perfect would raise the merges cleared from 20 to 23 of 162."
+      },
+      {
+        "summary": "A list is long when it has more than 20 entries",
+        "rationale": "The rule covers the three rows that ever collided and three other wide ones, and keeps short sets readable in the table."
+      },
+      {
+        "summary": "Add a small generator script",
+        "rationale": "The file is edited by hand today. Hand-sorting 356 lines invites mistakes, and a script resolves a conflict in one command, as tried with the heads of #7219 and #7224."
+      },
+      {
+        "summary": "The docs sort long lists; the contract keeps its order",
+        "rationale": "Several domains have a deliberate order in the contract, and no runtime change is needed."
+      }
+    ],
+    "items": [
+      {
+        "id": "generate-telemetry-lists",
+        "title": "Write the long lists of docs/TELEMETRY.md with a script, one entry per line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:40:00Z",
+        "metadata": {
+          "issueLabel": "pan-7239",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "scripts/generate-telemetry-docs.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/telemetry-docs.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "awk 'length($0)>600' docs/TELEMETRY.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "telemetry-docs.test.ts passes with 9 tests",
+            "awk prints no line",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7239.md exactly. Create scripts/generate-telemetry-docs.ts with the content given there. In docs/TELEMETRY.md replace the domain table by the two marker comments, change the Properties cell of github_quota_sample to the link, replace the paragraph about the Properties column, and run npx tsx scripts/generate-telemetry-docs.ts. Apply the given diff to tests/unit/telemetry-docs.test.ts. Commit all three files together, because the docs check fails when only one of them changes. Do not change the values or their order in packages/contracts/src/telemetry.ts."
+        },
+        "items": [
+          {
+            "id": "generate-telemetry-lists.ac1",
+            "title": "Given a domain or event property set with more than 20 entries, docs/TELEMETRY.md shows it as a list with one entry per line, in code-unit order with `other` last",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate-telemetry-lists.ac2",
+            "title": "A second run of npx tsx scripts/generate-telemetry-docs.ts exits 0 and produces a byte-identical docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate-telemetry-lists.ac3",
+            "title": "When a value or property is missing, repeated or out of order in docs/TELEMETRY.md, tests/unit/telemetry-docs.test.ts fails, also when the script itself wrote the wrong file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate-telemetry-lists.ac4",
+            "title": "Given two copies of docs/TELEMETRY.md that each add a route in a different area, git merge-file exits 0 and the merged list contains both routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-hints-name-script",
+        "title": "Point the contract gate hints at the telemetry docs script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:40:00Z",
+        "metadata": {
+          "issueLabel": "pan-7239",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "docs/PIPELINE-GATES.md",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7239.md. In scripts/contract-gates.json add scripts/generate-telemetry-docs.ts to the telemetry-docs paths and set the two hints given there. Make the same changes in the telemetry-docs and http-route-lists rows of the table in docs/PIPELINE-GATES.md. Add the one comment line above TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts, and the two assertions to tests/unit/contract-gates-table.test.ts."
+        },
+        "items": [
+          {
+            "id": "gate-hints-name-script.ac1",
+            "title": "When the telemetry-docs gate fails, its hint shows the command npx tsx scripts/generate-telemetry-docs.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-hints-name-script.ac2",
+            "title": "When the http-route-lists gate fails, its hint shows the same command and still contains docs/TELEMETRY.md, TELEMETRY_CLIENT_ROUTES and TELEMETRY_CLIENT_ROUTE_AREAS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-hints-name-script.ac3",
+            "title": "Given a branch that changes only scripts/generate-telemetry-docs.ts, matchContractGates returns the telemetry-docs row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-hints-name-script.ac4",
+            "title": "docs/PIPELINE-GATES.md shows the script command in its telemetry-docs and http-route-lists rows, and no longer tells the reader to edit the client_route row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contributor-note",
+        "title": "Add the one-entry-per-line rule to the contributor guide",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:40:00Z",
+        "metadata": {
+          "issueLabel": "pan-7239",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "CONTRIBUTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "verify_commands": [
+            "grep -n '### 6. Lists that many pull requests extend' CONTRIBUTING.md",
+            "npm run lint:last-verified",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints one line",
+            "lint:last-verified exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7239.md. Add the section '### 6. Lists that many pull requests extend' to CONTRIBUTING.md after section 5, with the text given there. In .overdeck/context/codebase/conventions.md change the bullet about new HTTP routes so it names npx tsx scripts/generate-telemetry-docs.ts, and leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "contributor-note.ac1",
+            "title": "CONTRIBUTING.md contains a section '### 6. Lists that many pull requests extend' that says a generated or shared list has one entry per line, sorted, and names the folder and build-in-CI alternatives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contributor-note.ac2",
+            "title": "The same section shows the command npx tsx scripts/generate-telemetry-docs.ts as the way to resolve a conflict in the generated part of docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contributor-note.ac3",
+            "title": "The new-route bullet in .overdeck/context/codebase/conventions.md contains the script command, and npm run lint:last-verified exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "regenerate-after-7219",
+        "title": "Merge main after pull request 7219 and regenerate the lists",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T06:40:00Z",
+        "metadata": {
+          "issueLabel": "pan-7239",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            "docs/TELEMETRY.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "git merge-base --is-ancestor origin/main HEAD"
+          ],
+          "expected_outputs": [
+            "telemetry-docs.test.ts passes with 9 tests",
+            "git merge-base exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7239.md after the other three items are committed and pushed. Wait until pull request #7219 is merged; go on if it closes unmerged; if it is still open after 24 hours raise it with pan ask. Merge origin/main by hand with git merge --no-ff --no-commit, because pan sync-main leaves the workspace unchanged on a conflict. Resolve telemetry.ts first if it conflicts, run npx tsx scripts/generate-telemetry-docs.ts, run the docs check, and commit the merge with the Item trailer. Then post the conflict table and the recipe for open branches as a comment on issue #7239."
+        },
+        "items": [
+          {
+            "id": "regenerate-after-7219.ac1",
+            "title": "Given #7219 is merged, git merge-base --is-ancestor exits 0 for its commit on main and the branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "regenerate-after-7219.ac2",
+            "title": "docs/TELEMETRY.md contains every route in TELEMETRY_CLIENT_ROUTES of the merged tree, and tests/unit/telemetry-docs.test.ts passes on the branch head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "regenerate-after-7219.ac3",
+            "title": "Issue #7239 has a comment that shows the ranked conflict table and the steps for resolving docs/TELEMETRY.md on an open branch, including the check for leftover conflict markers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "generate-telemetry-lists",
+        "to": "regenerate-after-7219",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-hints-name-script",
+        "to": "regenerate-after-7219",
+        "type": "blocks"
+      },
+      {
+        "from": "contributor-note",
+        "to": "regenerate-after-7219",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 9 files. They count as 8 subsystems only because the script, its check, the gate hints, one comment and the docs live in different top-level folders. The hints and the docs name the script this plan adds, so they are wrong or useless without it. No runtime code changes.",
+      "canonicalFilename": "2026-12-24-PAN-7239-generated-files-make-finished-pull-requests-conflict-with-each-other-telemetry-md-keeps-all-routes-on-one-line.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

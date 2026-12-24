@@ -7,12 +7,15 @@ interface TooltipProps {
   content: React.ReactNode;
   children: React.ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  /** Controls the tooltip; leave both out to let hover and focus decide. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Wraps an existing focusable trigger. `asChild` keeps the caller's element — no extra button in the tab order. */
-export function Tooltip({ content, children, side = 'top' }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', open, onOpenChange }: TooltipProps) {
   return (
-    <Primitive.Root>
+    <Primitive.Root open={open} onOpenChange={onOpenChange}>
       <Primitive.Trigger asChild>{children}</Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content
