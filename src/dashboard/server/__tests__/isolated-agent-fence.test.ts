@@ -192,7 +192,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     for (const path of [
       '/api/conversations/pending-input', '/api/palette/search', '/api/fleet/search',
       '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
-      '/api/needs-you', '/api/push/history', '/api/agent-requests', '/events/stream',
+      '/api/needs-you', '/api/needs-you/feeds', '/api/push/history', '/api/agent-requests', '/events/stream',
       '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);

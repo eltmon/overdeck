@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
@@ -164,8 +165,9 @@ export function usePendingInputDialogs() {
     channelPermissionAgentId ? s.agentsById[channelPermissionAgentId]?.issueId : undefined);
   const currentChannelPermissionIssueId = currentChannelPermissionRequest?.issueId ?? channelPermissionAgentIssueId;
 
-  // PAN-1520 / PAN-1705: poll only the dedicated pending-input feed for
-  // conversation AskUserQuestion rows.
+  // PAN-1520 / PAN-1705: only the dedicated pending-input feed for conversation
+  // AskUserQuestion rows, polled while the server does not push it (PAN-7177).
+  const polling = useNeedsYouPolling(4000);
   const { data: convAskUserQuestionRows = [] } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: async ({ signal }): Promise<ConvAskUserQuestionRow[]> => {
@@ -173,7 +175,7 @@ export function usePendingInputDialogs() {
       if (!res.ok) throw new Error(`pending-input fetch failed: ${res.status}`);
       return res.json();
     },
-    refetchInterval: 4000,
+    ...polling,
     refetchIntervalInBackground: true,
   });
   convAskUserQuestionRowsRef.current = convAskUserQuestionRows;

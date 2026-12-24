@@ -25,6 +25,7 @@
 import { LATE_PERMISSION_ANSWER_MS, permissionWaitLabel } from '@overdeck/contracts';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -68,10 +69,11 @@ interface ConversationPermissionCardProps {
 
 export function ConversationPermissionCard({ conversationName, onOpenTerminal }: ConversationPermissionCardProps) {
   const queryClient = useQueryClient();
+  const polling = useNeedsYouPolling();
   const { data: rows = [] } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

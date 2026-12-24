@@ -6,22 +6,27 @@
  * 'held' bubble. This hook watches the pending-input feed: once a feed read
  * NEWER than the hold shows no on-screen (answerable) pendingPermission for
  * the conversation, it resends the held messages. Requiring a newer read keeps a stale feed from releasing — and
- * re-holding — in a loop. Held bubbles live in memory only: a page reload
+ * re-holding — in a loop. So while a message is held, the feed is read every 4 s
+ * even when the server pushes it (PAN-7177): a push comes only with a change. Held bubbles live in memory only: a page reload
  * drops them.
  */
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import { useComposerStore } from '../../lib/composerStore';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 
 export function useHeldMessageRelease(): void {
+  const byConversation = useComposerStore((s) => s.byConversation);
+  const releaseHeld = useComposerStore((s) => s.releaseHeld);
+  const polling = useNeedsYouPolling(4000);
+  const holding = Object.values(byConversation).some((slice) => slice.optimistic.some((message) => message.deliveryState === 'held'));
   const { data: rows = [], dataUpdatedAt } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 4000,
+    ...polling,
+    refetchInterval: holding ? 4000 : polling.refetchInterval,
   });
-  const byConversation = useComposerStore((s) => s.byConversation);
-  const releaseHeld = useComposerStore((s) => s.releaseHeld);
 
   useEffect(() => {
     // Only a prompt on screen blocks (Decision 11): a registry-only entry

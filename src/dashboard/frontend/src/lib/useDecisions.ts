@@ -25,6 +25,7 @@ import {
   type PendingInputSource,
 } from './store';
 import { fetchWithTimeout } from './apiFetch';
+import { useNeedsYouPolling } from './needsYouPush';
 import { useConnectionPhase, useConnectionState } from './connectionState';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
@@ -333,10 +334,11 @@ export function agentRequestDecisions(rows: ReadonlyArray<AgentRequestRow>): Dec
 
 /** PAN-5541: pending agent requests as decisions, from the shared ['agent-requests'] query. */
 export function usePendingAgentRequestDecisions(): { decisions: Decision[]; isFetched: boolean } {
+  const polling = useNeedsYouPolling();
   const { data: rows = [], isFetched } = useQuery({
     queryKey: ['agent-requests'],
     queryFn: ({ signal }) => fetchAgentRequests(signal),
-    refetchInterval: 5000,
+    ...polling,
     retry: false,
   });
   const decisions = agentRequestDecisions(Array.isArray(rows) ? rows : []);
@@ -399,10 +401,11 @@ export function withPendingPaneChoices<C extends { name: string; pendingInputCou
 
 /** The shared pending-input feed rows (same query key as the decision surfaces, so no extra poll). */
 export function useConversationPendingInputRows(): ConversationPendingInputRow[] {
+  const polling = useNeedsYouPolling();
   const { data } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
   return Array.isArray(data) ? data : EMPTY_PENDING_INPUT_ROWS;
 }
@@ -672,11 +675,12 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): D
  * selector cannot see conversations, so widen the source rather than rewrite them.
  */
 export function usePendingInputSubjects(): PendingInputSubject[] {
+  const polling = useNeedsYouPolling();
   const agentSubjects = useDashboardStore(selectPendingInputSubjects);
   const { data: convRows = [] } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
 
   return useMemo(() => {
@@ -707,6 +711,7 @@ export function usePendingInputSubjects(): PendingInputSubject[] {
 }
 
 export function useDecisions(): Decision[] {
+  const polling = useNeedsYouPolling();
   const agentSubjects = useDashboardStore(selectPendingInputSubjects);
   const issues = useDashboardStore(selectIssues);
   const titleByIssueId = useMemo(() => {
@@ -722,14 +727,14 @@ export function useDecisions(): Decision[] {
   const { data: convRows = [] } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
 
   // PAN-4651 D-4651-15 — linked machines' rows, served from this machine's cache (no cross-machine poll).
   const { data: fleet = EMPTY_FLEET } = useQuery({
     queryKey: ['fleet-needs-you'],
     queryFn: ({ signal }) => fetchFleetNeedsYou(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
 
   // PAN-4941 — pending agent requests (secret requests), never a value.
@@ -738,7 +743,7 @@ export function useDecisions(): Decision[] {
   const { data: agentRequestRows = [] } = useQuery({
     queryKey: ['agent-requests'],
     queryFn: ({ signal }) => fetchAgentRequests(signal),
-    refetchInterval: 5000,
+    ...polling,
     retry: false,
   });
 
@@ -771,7 +776,7 @@ export function useDecisions(): Decision[] {
   const { data: backendRestart } = useQuery({
     queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY,
     queryFn: ({ signal }) => fetchBackendRestartRecovery(signal),
-    refetchInterval: 5000,
+    ...polling,
     retry: false,
   });
 
@@ -779,7 +784,7 @@ export function useDecisions(): Decision[] {
   const { data: usageLimitHold } = useQuery({
     queryKey: USAGE_LIMIT_HOLD_QUERY_KEY,
     queryFn: ({ signal }) => fetchUsageLimitHold(signal),
-    refetchInterval: 5000,
+    ...polling,
     retry: false,
   });
   useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
@@ -801,21 +806,21 @@ export function useDecisions(): Decision[] {
   const { data: mcpSignInApprovals = [] } = useQuery({
     queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY,
     queryFn: ({ signal }) => fetchMcpSignInApprovals(signal),
-    refetchInterval: 5000,
+    ...polling,
     enabled: canSeeMcpSignIns,
   });
   // PAN-5686 — bot access requests, root only like MCP sign-ins.
   const { data: connectorAccessRequests = [] } = useQuery({
     queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY,
     queryFn: ({ signal }) => fetchConnectorAccessRequests(signal),
-    refetchInterval: 5000,
+    ...polling,
     enabled: canSeeMcpSignIns,
   });
   // PAN-5070 — same stale-cache reason as the MCP sign-in block above.
   const { data: connectorNotices = [] } = useQuery({
     queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY,
     queryFn: ({ signal }) => fetchConnectorNotices(signal),
-    refetchInterval: 5000,
+    ...polling,
     enabled: canSeeMcpSignIns,
   });
 
@@ -823,7 +828,7 @@ export function useDecisions(): Decision[] {
   const { data: budgetHolds = [] } = useQuery({
     queryKey: BUDGET_HOLDS_QUERY_KEY,
     queryFn: ({ signal }) => fetchBudgetHolds(signal),
-    refetchInterval: 5000,
+    ...polling,
     enabled: canSeeMcpSignIns,
   });
 
@@ -927,12 +932,13 @@ export interface DecisionsFreshness {
 }
 
 export function useDecisionsFreshness(): DecisionsFreshness {
+  const polling = useNeedsYouPolling();
   const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
   const live = useConnectionPhase() === 'live';
   const { dataUpdatedAt, refetch } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
   // cancelRefetch false: never cancel a first fetch that is still in flight (react-query's default cancels it).
   // The React Compiler memoizes this hook; no manual useCallback (lint:manual-memo).
