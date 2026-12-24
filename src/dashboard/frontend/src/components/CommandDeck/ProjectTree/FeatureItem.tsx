@@ -527,7 +527,7 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
   const { data } = useQuery({
     queryKey: ['uat-generations'],
     queryFn: async () => {
-      const res = await fetch('/api/merge-train/generations'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
+      const res = await fetch('/api/merge-train/generations?view=members'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
       if (!res.ok) return [];
       return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
     },

@@ -6,6 +6,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { createListReader } from '../../../lib/listDeltaFetch';
 import type { IssueCostBreakdown } from '../../CommandDeck/ProjectOverview';
 
 interface IssueCostEntry {
@@ -15,11 +16,13 @@ interface IssueCostEntry {
   byStage: IssueCostBreakdown['byStage'];
 }
 
-async function fetchCostsByIssue(): Promise<{ issues: IssueCostEntry[] }> {
-  const res = await fetch('/api/costs/by-issue');
-  if (!res.ok) throw new Error('Failed to fetch costs');
-  return res.json();
-}
+/** Every issue's cost; after the first read, only the issues that changed are downloaded (PAN-7177). */
+export const fetchCostsByIssue = createListReader<IssueCostEntry>({
+  path: '/api/costs/by-issue',
+  keyOf: (row) => row.issueId,
+  rowsOf: (body) => (body as { issues?: IssueCostEntry[] } | null)?.issues ?? [],
+  failure: 'Failed to fetch costs',
+});
 
 export interface IssueCosts {
   issueCosts: Record<string, number>;
@@ -30,7 +33,7 @@ export function useIssueCosts(): IssueCosts {
   const { data: costData } = useQuery({
     queryKey: ['costs-by-issue'],
     queryFn: fetchCostsByIssue,
-    refetchInterval: 60_000, // PAN-7177: the answer lists every issue (1.7 MB with 1,450 issues)
+    refetchInterval: 60_000,
   });
 
   // Map aggregated costs per issue for the project tree sidebar and project overview.
@@ -38,7 +41,7 @@ export function useIssueCosts(): IssueCosts {
     const costs: Record<string, number> = {};
     const detailsByIssue: Record<string, IssueCostBreakdown> = {};
 
-    for (const entry of costData?.issues || []) {
+    for (const entry of costData ?? []) {
       costs[entry.issueId] = entry.totalCost;
       costs[entry.issueId.toLowerCase()] = entry.totalCost;
 

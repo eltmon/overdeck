@@ -236,6 +236,20 @@ export async function getMergeTrainGenerationsPayload(): Promise<MergeTrainGener
 }
 
 /**
+ * PAN-7177: which issue is in which batch, for the sidebar's train chips. They are read
+ * every minute, and the full answer was 550 KB.
+ */
+export function mergeTrainMembersView(entries: readonly MergeTrainGenerationsEntry[]) {
+  return entries.map(({ projectKey, generations }) => ({
+    projectKey,
+    generations: (generations as Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }>)
+      .map(({ name, status, members = [] }) => ({
+        name, status, members: members.map(({ issueId, mergeOrder }) => ({ issueId, mergeOrder })),
+      })),
+  }));
+}
+
+/**
  * PAN-1696 AC3: merge the first N issues of the named project's ready set,
  * one at a time, stopping at the first failure (the rest would need
  * re-rebasing). An unknown project key is a 4xx, never a silent empty merge.
@@ -399,7 +413,10 @@ const getMergeTrainGenerationsRoute = HttpRouter.add(
   'GET',
   '/api/merge-train/generations',
   httpHandler(Effect.gen(function* () {
-    return jsonResponse(yield* Effect.promise(() => getMergeTrainGenerationsPayload()));
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const entries = yield* Effect.promise(() => getMergeTrainGenerationsPayload());
+    const view = new URL(request.url, 'http://localhost').searchParams.get('view');
+    return jsonResponse(view === 'members' ? mergeTrainMembersView(entries) : entries);
   })),
 );
 

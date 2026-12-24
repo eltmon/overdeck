@@ -1,20 +1,20 @@
 /** PAN-7177: a page that sends its mark gets what changed since, and never a list with a hole or a double row. */
 import { describe, expect, it } from 'vitest';
-import { applyConversationListDelta } from '../../../frontend/src/lib/conversationListFetch.js';
-import { type ConversationListDelta, createConversationListDelta } from '../conversation-list-delta.js';
+import { applyListDelta } from '../../../frontend/src/lib/listDeltaFetch.js';
+import { type ListDelta, createListDelta } from '../list-delta.js';
 
 type Row = Record<string, unknown>;
 const row = (name: string, over: Row = {}): Row => ({ name, title: name, totalCost: 1, pullRequest: { number: 1, checks: ['a'] }, ...over });
 const list = () => ['a', 'b', 'c'].map((name) => row(name));
 
-/** A page: it holds rows and a mark, as `conversationListFetch.ts` does. */
+/** A page: it holds rows and a mark, as `listDeltaFetch.ts` does. */
 function page() {
   let mark = 'new';
   let rows: Row[] = [];
   return {
-    read(since: ReturnType<typeof createConversationListDelta>, now: Row[]): ConversationListDelta | null {
+    read(since: ReturnType<typeof createListDelta>, now: Row[]): ListDelta | null {
       const answer = since(now, mark);
-      rows = answer.delta ? applyConversationListDelta(rows as never, answer.delta as never)! as unknown as Row[] : now;
+      rows = answer.delta ? applyListDelta(rows as never, answer.delta as never, (each: Row) => String(each['name']))! as unknown as Row[] : now;
       mark = answer.mark!;
       return answer.delta;
     },
@@ -24,7 +24,7 @@ function page() {
 
 describe('conversation list since a mark (PAN-7177)', () => {
   it('gives a new page the whole list, then only the rows that changed', () => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     const tab = page();
     expect(tab.read(since, list())).toBeNull();
     expect(tab.read(since, list())).toEqual({ changed: [] });
@@ -39,7 +39,7 @@ describe('conversation list since a mark (PAN-7177)', () => {
     ['a field that goes away', { totalCost: undefined }],
     ['a value that becomes null', { pullRequest: null }],
   ])('sees %s', (_what, over) => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     const tab = page();
     tab.read(since, list());
     const next = [row('a', over), row('b'), row('c')];
@@ -47,7 +47,7 @@ describe('conversation list since a mark (PAN-7177)', () => {
   });
 
   it('sees a row that its owner changed in place', () => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     const tab = page();
     const rows = list();
     tab.read(since, rows);
@@ -56,7 +56,7 @@ describe('conversation list since a mark (PAN-7177)', () => {
   });
 
   it('follows rows that come, go and move', () => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     const tab = page();
     tab.read(since, list());
     for (const next of [[row('d'), ...list()], [row('c'), row('a'), row('d')], [row('d')], [], list()]) {
@@ -66,7 +66,7 @@ describe('conversation list since a mark (PAN-7177)', () => {
   });
 
   it('serves tabs that read at different times from one state', () => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     const tabs = [page(), page(), page()];
     let now = list();
     for (const tab of tabs) tab.read(since, now);
@@ -85,11 +85,11 @@ describe('conversation list since a mark (PAN-7177)', () => {
 
   it('gives the whole list after a restart of the server: nothing missing, nothing double', () => {
     const tab = page();
-    const before = createConversationListDelta();
+    const before = createListDelta('name');
     tab.read(before, list());
     tab.read(before, [row('a', { totalCost: 5 }), row('b'), row('c')]);
 
-    const after = createConversationListDelta();
+    const after = createListDelta('name');
     const other = page();
     other.read(after, list());
     other.read(after, [row('b'), row('c'), row('d')]);
@@ -103,13 +103,13 @@ describe('conversation list since a mark (PAN-7177)', () => {
   });
 
   it.each(['', 'new', 'x', '-', 'run-', 'run-1x', 'run-99', 'run--1'])('gives the whole list for the mark %j', (mark) => {
-    const since = createConversationListDelta('run');
+    const since = createListDelta('name', 'run');
     since(list(), 'new');
     expect(since(list(), mark).delta).toBeNull();
   });
 
   it('gives the whole list and no mark when two rows have one name', () => {
-    const since = createConversationListDelta();
+    const since = createListDelta('name');
     expect(since([row('a'), row('a')], 'new')).toEqual({ mark: null, delta: null });
   });
 });

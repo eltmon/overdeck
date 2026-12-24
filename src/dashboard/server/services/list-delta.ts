@@ -1,15 +1,20 @@
 /**
- * conversation-list-delta (PAN-7177) — what changed in the conversation list
- * since the read whose mark the page sends.
+ * list-delta (PAN-7177) — what changed in a long list since the read whose mark
+ * the page sends: the conversation list and the cost of every issue.
  *
- * A page reads the list every 10 s. It is 600 KB with 280 rows, and 2 to 4 rows
- * differ each time. Every row has the number of its last change, and so has the
+ * A page reads the conversation list every 10 s. It is 600 KB with 280 rows, and
+ * 2 to 4 rows differ each time. The cost list is 1.7 MB and is read every minute.
+ * Every row has the number of its last change, and so has the
  * order of the rows. A mark is `<server run>-<number>`: the page has everything
  * up to that number. So the server keeps one copy of the list for all pages, and
  * nothing per page.
  *
  * Rows are compared field by field, not as JSON: that is what the answer costs
  * the main thread. A mark from another server run, or none, gets the whole list.
+ *
+ * The kept copy of a row is shallow. An object inside a row (`changeTotals`,
+ * `pullRequest`) must be replaced when it changes, never edited in place: an
+ * edited one is compared with itself, and no page hears of the change.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -18,9 +23,9 @@ export const LIST_MARK_HEADER = 'x-overdeck-list-mark';
 
 type Row = Readonly<Record<string, unknown>>;
 
-export interface ConversationListDelta {
+export interface ListDelta {
   changed: Row[];
-  /** Every row's name, in order; absent while the names and their order are the same. A held row that is not here is gone. */
+  /** Every row's key, in order; absent while the keys and their order are the same. A held row that is not here is gone. */
   order?: string[];
 }
 
@@ -34,32 +39,33 @@ function sameValue(a: unknown, b: unknown): boolean {
   return true;
 }
 
-export function createConversationListDelta(run: string = randomUUID().slice(0, 8)) {
+/** `keyField` names the field that stands for one row, such as `name`. */
+export function createListDelta(keyField: string, run: string = randomUUID().slice(0, 8)) {
   let version = 0;
   let orderVersion = 0;
   let held = new Map<string, { row: Row; version: number }>();
 
-  /** Takes over the newest list. False when names repeat: then a name does not stand for one row. */
+  /** Takes over the newest list. False when keys repeat: then a key does not stand for one row. */
   function take(rows: readonly Row[]): boolean {
     const next: typeof held = new Map();
     const changedAt = version + 1;
     let changed = false;
     for (const row of rows) {
-      const name = String(row['name']);
-      if (next.has(name)) return false;
-      const before = held.get(name);
+      const key = String(row[keyField]);
+      if (next.has(key)) return false;
+      const before = held.get(key);
       if (before && sameValue(before.row, row)) {
-        next.set(name, before);
+        next.set(key, before);
       } else {
         // A copy, so that a later change of the caller's row does not hide itself.
-        next.set(name, { row: { ...row }, version: changedAt });
+        next.set(key, { row: { ...row }, version: changedAt });
         changed = true;
       }
     }
-    const names = [...held.keys()];
+    const keys = [...held.keys()];
     let position = 0;
-    let sameOrder = names.length === next.size;
-    if (sameOrder) for (const name of next.keys()) if (names[position++] !== name) { sameOrder = false; break; }
+    let sameOrder = keys.length === next.size;
+    if (sameOrder) for (const key of next.keys()) if (keys[position++] !== key) { sameOrder = false; break; }
     if (!sameOrder) orderVersion = changedAt;
     if (changed || !sameOrder) version = changedAt;
     held = next;
@@ -67,7 +73,7 @@ export function createConversationListDelta(run: string = randomUUID().slice(0, 
   }
 
   /** What the holder of `mark` needs to have `rows`. `delta` is null when it needs the whole list. */
-  return function since(rows: readonly Row[], mark: string): { mark: string | null; delta: ConversationListDelta | null } {
+  return function since(rows: readonly Row[], mark: string): { mark: string | null; delta: ListDelta | null } {
     if (!take(rows)) return { mark: null, delta: null };
     const now = `${run}-${version}`;
     const [askedRun, number = ''] = mark.split('-');
@@ -76,11 +82,9 @@ export function createConversationListDelta(run: string = randomUUID().slice(0, 
     return {
       mark: now,
       delta: {
-        changed: rows.filter((row) => held.get(String(row['name']))!.version > asked),
+        changed: rows.filter((row) => held.get(String(row[keyField]))!.version > asked),
         ...(orderVersion > asked ? { order: [...held.keys()] } : {}),
       },
     };
   };
 }
-
-export const conversationListSince = createConversationListDelta();
