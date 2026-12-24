@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T06:11:51.637Z",
+  "updated": "2026-12-24T06:11:52.484Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -207,6 +207,11 @@
     "hover-card.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T06:11:51.637Z"
+    },
+    "phone-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7208",
+      "claimedAt": "2026-12-24T06:11:52.484Z"
     }
   }
 }
