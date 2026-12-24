@@ -6,12 +6,16 @@
  */
 import { toast } from 'sonner';
 import type { PlanPlace } from './document/DocumentViewer.jsx';
+import type { XBriefDocument } from './types';
 
 /** `file`: an absolute path. `issue`: that issue's plan with live statuses, or a copy to edit and export. */
 export type PlanTarget = { file: string } | { issue: string; view: 'live' | 'copy' };
 
 export const PLAN_WINDOW_FEATURES = 'popup=yes,width=1440,height=920';
 export const WINDOW_BLOCKED_MESSAGE = 'The browser blocked the new window. Allow pop-ups for this site, then try again.';
+
+/** The dependency map, at the plan's first item. */
+export const MAP_PLACE: PlanPlace = { page: 'map', path: ['plan', 'items', '0'], zoom: 'fit' };
 
 const PAGES = ['plan', 'decisions', 'map', 'item'];
 const MAX_FILE_LENGTH = 4096;
@@ -67,6 +71,26 @@ export function decodeTarget(raw: string | null): PlanTarget | null {
     return view === 'live' || view === 'copy' ? { issue, view } : null;
   }
   return null;
+}
+
+// The plan API reports two statuses that the xBRIEF schema does not have.
+const SCHEMA_STATUS: Record<string, string> = { in_progress: 'running', planned: 'pending' };
+
+function withSchemaStatus<T>(items: T): T {
+  if (!Array.isArray(items)) return items;
+  return items.map((item) => {
+    if (typeof item !== 'object' || item === null) return item;
+    const next = { ...item, status: SCHEMA_STATUS[item.status] ?? item.status };
+    if (item.items) next.items = withSchemaStatus(item.items);
+    if (item.subItems) next.subItems = withSchemaStatus(item.subItems);
+    return next;
+  }) as T;
+}
+
+/** The plan API's document as a valid xBRIEF: only its header and plan, with the schema's statuses. */
+export function livePlan(doc: XBriefDocument): XBriefDocument {
+  const header = 'vBRIEFInfo' in doc ? { vBRIEFInfo: doc.vBRIEFInfo } : { xBRIEFInfo: doc.xBRIEFInfo };
+  return { ...header, plan: { ...doc.plan, items: withSchemaStatus(doc.plan.items) } } as XBriefDocument;
 }
 
 /** The place in this pane window's address; undefined on any other page. */

@@ -1,7 +1,9 @@
 // PAN-7200: the address of a plan window, which is untrusted input.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { validate } from '../../../../../../packages/xbrief/model.mjs';
 import type { PlanPlace } from './document/DocumentViewer.jsx';
-import { decodePlace, decodeTarget, encodePlace, openPlanWindow, PLAN_WINDOW_FEATURES, windowPlace } from './planWindow';
+import type { XBriefDocument } from './types';
+import { decodePlace, decodeTarget, encodePlace, livePlan, openPlanWindow, PLAN_WINDOW_FEATURES, windowPlace } from './planWindow';
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMock }));
@@ -66,6 +68,55 @@ describe('decodePlace', () => {
     ['a path of 23 parts', { ...place, path: ['plan', ...Array.from({ length: 11 }, () => ['items', '0']).flat()] }],
   ])('refuses %s', (_name, value) => {
     expect(decodePlace(value === null ? null : JSON.stringify(value))).toBeUndefined();
+  });
+});
+
+describe('livePlan', () => {
+  // As GET /api/workspaces/<id>/plan answers: live statuses, and a key beside the plan.
+  const merged = {
+    xBRIEFInfo: { version: '0.8', created: '2026-12-24T00:00:00Z' },
+    status: 'active',
+    plan: {
+      id: 'pan-1',
+      title: 'Plan',
+      status: 'running',
+      items: [
+        {
+          id: 'a',
+          title: 'A',
+          status: 'in_progress',
+          items: [
+            { id: 'a1', title: 'A1', status: 'planned', items: [{ id: 'a2', title: 'A2', status: 'in_progress' }] },
+          ],
+        },
+        { id: 'b', title: 'B', status: 'planned' },
+        { id: 'c', title: 'C', status: 'completed' },
+      ],
+      edges: [{ from: 'a', to: 'b', type: 'blocks' }],
+    },
+  } as unknown as XBriefDocument;
+
+  it('turns the merged plan into one the xBRIEF model accepts', () => {
+    const before = JSON.stringify(merged);
+    expect(() => validate(merged)).toThrow();
+    const live = livePlan(merged) as unknown as { plan: { items: Array<Record<string, any>> } };
+    expect(() => validate(live)).not.toThrow();
+    const [a, b, c] = live.plan.items;
+    expect([a!.status, a!.items[0].status, a!.items[0].items[0].status]).toEqual(['running', 'pending', 'running']);
+    expect([b!.status, c!.status]).toEqual(['pending', 'completed']);
+    expect(Object.keys(live)).toEqual(['xBRIEFInfo', 'plan']);
+    expect(JSON.stringify(merged)).toBe(before);
+  });
+
+  it('converts the children of a 0.5 plan and keeps its header', () => {
+    const legacy = {
+      vBRIEFInfo: { version: '0.5' },
+      plan: { title: 'Old', status: 'running', items: [{ title: 'A', status: 'planned', subItems: [{ title: 'B', status: 'in_progress' }] }] },
+    } as unknown as XBriefDocument;
+    const live = livePlan(legacy) as unknown as Record<string, any>;
+    expect(live.vBRIEFInfo).toEqual({ version: '0.5' });
+    expect(live.plan.items[0].subItems[0].status).toBe('running');
+    expect(() => validate(live)).not.toThrow();
   });
 });
 

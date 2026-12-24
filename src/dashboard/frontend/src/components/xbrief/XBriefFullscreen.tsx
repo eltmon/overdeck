@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Code2, GitBranch, List, ScrollText, X } from 'lucide-react';
+import { Code2, GitBranch, List, PictureInPicture2, ScrollText, X } from 'lucide-react';
 import { useWorkspacePlanQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useDashboardStore } from '../../lib/store';
+import { MAP_PLACE, openPlanWindow } from './planWindow';
 import { XBriefViewer, type XBriefViewTab } from './XBriefViewer';
 import type { XBriefDocument, XBriefInspectionPolicy } from './types';
 
@@ -210,6 +211,20 @@ export function XBriefFullscreen() {
           </nav>
 
           <div className="col-start-2 row-start-1 flex justify-self-end lg:col-start-3">
+            {data && (
+              <button
+                type="button"
+                className="mr-2 rounded border border-border px-2.5 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                aria-label="Open in its own window"
+                title="Open in its own window"
+                onClick={() => {
+                  const place = viewTab === 'dag' ? MAP_PLACE : undefined;
+                  if (openPlanWindow({ issue: issueId, view: 'live' }, place)) closeXbriefViewer();
+                }}
+              >
+                <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
             {data && (
               <button
                 type="button"

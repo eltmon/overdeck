@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspacePlanQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useDashboardStore } from '../../lib/store';
+import { DrawerPlanPanel } from '../drawer/DrawerSecondaryPanels';
 import { XBriefFullscreen } from './XBriefFullscreen';
 import type { XBriefDocument, XBriefInspectionPolicy } from './types';
 
@@ -112,6 +113,58 @@ describe('XBriefFullscreen', () => {
     fireEvent.keyDown(host, { key: 'Escape' });
     expect(await screen.findByTestId('xbrief-viewer')).toBeInTheDocument();
     expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');
+  });
+
+  describe('the live plan in its own window (PAN-7200)', () => {
+    const opened = (open: { mock: { calls: unknown[][] } }) => {
+      const { searchParams } = new URL(String(open.mock.calls[0]![0]), 'http://localhost');
+      return { plan: JSON.parse(searchParams.get('plan')!), place: JSON.parse(searchParams.get('place') ?? 'null') };
+    };
+    const windowButton = () => screen.queryByRole('button', { name: 'Open in its own window' });
+    const live = { issue: 'PAN-3231', view: 'live' };
+
+    it('opens from full screen, at the map from the DAG tab, and closes full screen', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+      useDashboardStore.getState().openXbriefViewer('PAN-3231');
+      renderViewer();
+      fireEvent.click(windowButton()!);
+      expect(opened(open)).toEqual({ plan: live, place: null });
+      expect(useDashboardStore.getState().xbriefViewerIssueId).toBeNull();
+
+      open.mockClear();
+      act(() => useDashboardStore.getState().openXbriefViewer('PAN-3231'));
+      fireEvent.click(screen.getByRole('tab', { name: 'DAG' }));
+      fireEvent.click(windowButton()!);
+      expect(opened(open)).toMatchObject({ plan: live, place: { page: 'map' } });
+      open.mockRestore();
+    });
+
+    it('stays in full screen when the browser blocks the window, and has no button without a plan', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      useDashboardStore.getState().openXbriefViewer('PAN-3231');
+      renderViewer();
+      fireEvent.click(windowButton()!);
+      expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');
+      cleanup();
+      installPlanQuery(null);
+      renderViewer();
+      expect(windowButton()).toBeNull();
+      open.mockRestore();
+    });
+
+    it('opens at the map from the Plan tab, once the plan is loaded', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(doc)));
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <DrawerPlanPanel issueId="PAN-3231" />
+        </QueryClientProvider>,
+      );
+      expect(windowButton()).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Open in its own window' }));
+      expect(opened(open)).toMatchObject({ plan: live, place: { page: 'map' } });
+      open.mockRestore();
+    });
   });
 
   describe('Edit a copy in its own window (PAN-7200)', () => {

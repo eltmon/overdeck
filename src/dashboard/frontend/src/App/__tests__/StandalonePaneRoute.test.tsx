@@ -3,7 +3,8 @@
  * the dashboard's stored deck, presence through the pane-window lock, and the
  * messages it sends back to the dashboard.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspacePane } from '../../lib/panesStore';
@@ -450,6 +451,69 @@ describe('a plan window (PAN-7200)', () => {
     expect(document.title).toBe('two.json — Overdeck');
     expect(link.posted).toEqual([]);
     expect(link.holds).toEqual([]);
+  });
+
+  describe('of an issue', () => {
+    const live = { issue: 'PAN-1', view: 'live' };
+    const planWith = (status: string) => ({
+      xBRIEFInfo: { version: '0.8' },
+      plan: { title: 'Plan', status: 'running', items: [{ id: 'a', title: 'Title a', status }] },
+    });
+    let client: QueryClient;
+    const showIssue = (plan: unknown) => {
+      window.history.pushState({}, '', `/popout/pane?${new URLSearchParams({ plan: JSON.stringify(plan) }).toString()}`);
+      client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <StandalonePaneRoute />
+        </QueryClientProvider>,
+      );
+    };
+    const viewerNamed = async (name: string) => {
+      const host = await screen.findByRole('region', { name });
+      await waitFor(() => expect(host.shadowRoot?.querySelector('h1')).toBeTruthy());
+      return host.shadowRoot!;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows the live plan read only and follows a refetch', async () => {
+      let answer = planWith('planned');
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer)));
+      showIssue(live);
+      const root = await viewerNamed('PAN-1 xBRIEF viewer');
+      const viewer = within(root as unknown as HTMLElement);
+      expect(root.querySelector('.state')).toHaveTextContent('Pending');
+      expect(viewer.getByText('Read only · live plan')).toBeInTheDocument();
+      expect(viewer.queryAllByRole('button', { name: /^(Edit|Add|Manage|Organize)/ })).toHaveLength(0);
+      expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+      answer = planWith('in_progress');
+      await act(() => client.refetchQueries());
+      await waitFor(() => expect(root.querySelector('.state')).toHaveTextContent('Running'));
+    });
+
+    it('says why there is nothing to show', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+      showIssue(live);
+      expect(await screen.findByText('This issue has no plan.')).toBeInTheDocument();
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(planWith('someday'))));
+      showIssue(live);
+      expect(await screen.findByText(/^This plan can’t be shown: .*must be one of/)).toBeInTheDocument();
+      cleanup();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+      showIssue(live);
+      expect(await screen.findByText('Failed to load the plan.')).toBeInTheDocument();
+    });
+
+    it('edits a copy without a close or window button', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ source: JSON.stringify(planWith('pending')) })));
+      showIssue({ issue: 'PAN-1', view: 'copy' });
+      const viewer = within((await viewerNamed('PAN-1 xBRIEF editor')) as unknown as HTMLElement);
+      expect(viewer.getByText('Editing a copy')).toBeInTheDocument();
+      expect(viewer.getByRole('button', { name: 'Edit item' })).toBeInTheDocument();
+      expect(viewer.queryByRole('button', { name: 'Close document' })).toBeNull();
+      expect(viewer.queryByRole('button', { name: 'Open in its own window' })).toBeNull();
+    });
   });
 
   it('refuses an address that names no plan', async () => {
