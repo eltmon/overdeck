@@ -185,16 +185,16 @@ describe('gatherProjectLensSignals with the issue-state cache enabled (ac5)', ()
       new Map((await gatherProjectLensSignals(project, mocked)).map((signal) => [signal.issueId, signal.issueOpen]));
     try {
       restart();
-      expect((await gather({ ...deps(), countOpenIssues: async () => 2 })).get('PAN-3')).toBe(false);
+      expect((await gather({ ...deps(), isOpenListComplete: () => true })).get('PAN-3')).toBe(false);
 
       restart();
-      const complete = { ...deps(), countOpenIssues: async () => 2 };
+      const complete = { ...deps(), isOpenListComplete: () => true };
       expect((await gather(complete)).get('PAN-3')).toBe(false);
       expect(complete.listIssueStates).not.toHaveBeenCalled();
 
       restart();
-      // PAN-3 is open again. GitHub counts three open issues, the list has two.
-      const cutOff = { ...deps(), countOpenIssues: async () => 3, listIssueStates: vi.fn(async (_owner: string, _repo: string, numbers: number[]) =>
+      // PAN-3 is open again, and the list that lacks it was cut off.
+      const cutOff = { ...deps(), isOpenListComplete: () => false, listIssueStates: vi.fn(async (_owner: string, _repo: string, numbers: number[]) =>
         numbers.map((number) => ({ number, state: number === 3 ? 'open' as const : 'closed' as const }))) };
       expect((await gather(cutOff)).get('PAN-3')).toBe(true);
       expect(cutOff.listIssueStates).toHaveBeenCalledTimes(1);

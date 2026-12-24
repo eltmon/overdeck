@@ -5,6 +5,7 @@
 import { IssueDataService } from './issue-data-service.js';
 import { CacheService } from './cache-service.js';
 import { setKnownClosedStore } from '../../../lib/known-closed-issues.js';
+import { setOpenIssueListStore } from '../../../lib/open-issue-list.js';
 import { setKeptListStore } from './resource-kept-list.js';
 import { registerCachedIssueTitleResolver, issueTitleFromService } from './cached-issue-title.js';
 
@@ -16,6 +17,7 @@ export function getSharedIssueService(): IssueDataService {
     const cache = new CacheService();
     setKeptListStore(cache); // PAN-7251
     setKnownClosedStore(cache);
+    setOpenIssueListStore(cache);
     _service = new IssueDataService(cache);
   }
   return _service;

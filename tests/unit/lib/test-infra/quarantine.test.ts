@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseQuarantineList, readQuarantineList } from '../../../../src/lib/test-infra/quarantine.js';
 
@@ -23,10 +26,15 @@ src/bar.test.ts  # #456
 });
 
 describe('readQuarantineList', () => {
-  it('reads the project quarantine file', () => {
-    const list = readQuarantineList(process.cwd());
-    // The seed file contains at least this known flake.
-    expect(list).toContain('src/dashboard/server/routes/__tests__/agents-switch-model.test.ts');
+  it("reads the project's quarantine file", () => {
+    const root = mkdtempSync(join(tmpdir(), 'quarantine-'));
+    try {
+      mkdirSync(join(root, 'scripts'));
+      writeFileSync(join(root, 'scripts', 'flaky-quarantine.txt'), '# header\n\ntests/foo.test.ts  # PAN-123\n');
+      expect(readQuarantineList(root)).toEqual(['tests/foo.test.ts']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('returns an empty array when the quarantine file is absent', () => {
