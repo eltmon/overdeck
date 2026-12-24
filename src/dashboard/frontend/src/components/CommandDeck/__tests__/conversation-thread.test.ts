@@ -205,4 +205,19 @@ describe('Latest (D-2, D-3)', () => {
     const tree = buildConversationTree([conv(1), conv(2), successor(3, 2)]);
     expect(latestSuccessorId(tree[0]!)).toBeNull();
   });
+
+  it('says when a closed member hides an unread conversation, and moves that to the row itself when it opens (PAN-7135)', () => {
+    const chain = [conv(1), successor(2, 1), successor(3, 2, { unread: true })];
+    const inside = (options: Parameters<typeof layout>[1]) => layout(chain, options).map((row) => [row.conv.id, row.unreadInside]);
+    expect(inside({ open: { c1: false } })).toEqual([[1, true]]);
+    expect(inside({ open: { c1: true, c2: false } })).toEqual([[1, false], [2, true]]);
+    expect(inside({ open: { c1: true, c2: true } })).toEqual([[1, false], [2, false], [3, false]]);
+    // The hidden selected row stays visible and draws its own mark.
+    expect(inside({ open: { c1: false }, selectedName: 'c3' })).toEqual([[1, false], [3, false]]);
+  });
+
+  it('never counts a lane or critic as unread inside (PAN-7135)', () => {
+    const rows = [conv(1), lane(2, 1, 'build-a', { unread: true }), { ...critic(3, 1, 2), unread: true }];
+    expect(layout(rows, { open: { c1: false } }).map((row) => row.unreadInside)).toEqual([false]);
+  });
 });

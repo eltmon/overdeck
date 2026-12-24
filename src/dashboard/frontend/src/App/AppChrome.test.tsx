@@ -56,6 +56,7 @@ for (const [path, name] of [
   ['../components/NewBuildBanner', 'NewBuildBanner'],
   ['../components/CodexAuthBanner', 'CodexAuthBanner'],
   ['../components/ConversationSearchBanner', 'ConversationSearchBanner'],
+  ['../components/HttpsAddressBanner', 'HttpsAddressBanner'],
   ['../components/InotifyPressureBanner', 'InotifyPressureBanner'],
   ['../components/LinearMcpAuthBanner', 'LinearMcpAuthBanner'],
   ['../components/RestartApprovalBanner', 'RestartApprovalBanner'],

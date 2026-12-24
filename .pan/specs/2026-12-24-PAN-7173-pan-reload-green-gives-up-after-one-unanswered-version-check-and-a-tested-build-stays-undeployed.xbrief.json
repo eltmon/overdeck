@@ -1,0 +1,425 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T03:55:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7173: pan reload --green gives up after one unanswered version check, and a tested build stays undeployed",
+    "updated": "2026-12-24T03:59:57.052Z"
+  },
+  "plan": {
+    "id": "pan-7173",
+    "title": "pan reload --green gives up after one unanswered version check, and a tested build stays undeployed",
+    "status": "running",
+    "uid": "7485b1f8-1fa2-47c5-8e5a-6cd7eed61897",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T03:55:12Z",
+    "updated": "2026-12-24T03:59:57.052Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7173",
+        "label": "PAN-7173",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "deploy",
+      "reload",
+      "activity-feed"
+    ],
+    "narratives": {
+      "Problem": "pan reload --green reads the running dashboard's version once. When that read gets no answer, the command stops without saying why, and the activity feed calls it a failed dashboard restart, so nobody sees that a tested build is still undeployed.",
+      "Proposal": "Read the version up to three times with a pause, in both checks of --green, and put the cause in the message. Record a reason code in the restart status, so the restart announcer says that no green build was deployed. The announcer also finds such an entry in the restart event log when a later restart status replaced it.",
+      "NonGoals": "- Do not fix the blocked event loop (PAN-7159).\n- Do not retry the CI read of --green.\n- Do not change readRunningBuildCommit, readRunningDashboardBootGates or fetchHealthBody behavior for other callers.\n- Do not change the pan status restart line.\n- Do not add a flag or setting for tries, limit or pause.\n- Do not let --green fall back to the tip of main.\n- Do not post to the activity feed from the CLI."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The feed row is a new wording of the row the restart announcer already adds, not a second row posted by the CLI",
+        "rationale": "The event store shows that the 21:27 failure did get a feed row, titled 'Dashboard restart via pan reload … failed'. The CLI would have to post to the dashboard that is not answering; the restart status file survives that."
+      },
+      {
+        "summary": "3 tries with 8 s each and a 5 s pause",
+        "rationale": "The issue sets three tries. 8 s is the current limit and the failed read used all of it. Two 5 s pauses outlast a normal dashboard restart when the connection is refused."
+      },
+      {
+        "summary": "A JSON answer without a version is not read again",
+        "rationale": "buildCommit is compiled into the bundle, so a second read returns the same answer."
+      },
+      {
+        "summary": "The feed row covers every case where --green cannot tell what to build, not only the version read",
+        "rationale": "The consequence for the reader is the same: no green build was deployed."
+      },
+      {
+        "summary": "The row is not pinned to Needs you",
+        "rationale": "A pinned row needs a later event to clear it, and the Flywheel already repeats --green and lists a repeated failure itself."
+      },
+      {
+        "summary": "The CI read of --green keeps its single try",
+        "rationale": "The issue asks for retries of the version read only."
+      }
+    ],
+    "items": [
+      {
+        "id": "version-read-retries",
+        "title": "Add a version reader that tries three times and names the cause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:55:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7173",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/deploy/running-boot-gates.ts",
+            "tests/unit/lib/deploy/running-build-commit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/running-build-commit.test.ts tests/unit/lib/deploy/running-boot-gates.test.ts",
+            "npm run lint:fetch-limit",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "running-build-commit.test.ts and running-boot-gates.test.ts pass",
+            "lint-fetch-limit prints ok"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/deploy/running-boot-gates.ts add requireRunningBuildCommit(apiPort, { fetchHealth? }) below readRunningBuildCommit, with the exact code in the PRD: 3 tries, 8000 ms limit each, 5000 ms setTimeout pause between tries, reuse of fetchHealthBody, and the reason texts of the PRD table (classify a refused connection on cause.code ECONNREFUSED). Share the buildCommit extraction through buildCommitOf. Do not change fetchHealthBody or the behavior of readRunningBuildCommit. Add the fake-timer tests with an injected fetchHealth."
+        },
+        "items": [
+          {
+            "id": "version-read-retries.ac1",
+            "title": "Given one lost read and then a good one, when 5000 ms pass, then requireRunningBuildCommit reads a second time and returns the commit; at 4999 ms fetchHealth has been called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-read-retries.ac2",
+            "title": "Given three lost reads, then it rejects after exactly 3 calls with the 8000 ms limit, and the text contains '3 tries, the last one:' plus the cause (connection refused on port 3011, no answer within 8000ms, other side closed, or an answer without a version (not JSON))",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-read-retries.ac3",
+            "title": "Given a JSON answer without buildCommit, then it rejects with 'an answer without a version' after one read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "version-read-retries.ac4",
+            "title": "readRunningBuildCommit still reads once with a 3000 ms limit and returns null on failure; its three existing tests are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "green-says-why",
+        "title": "Use the three-try reader in both --green checks and put the cause in the message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:55:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7173",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/deploy/green-target.ts",
+            "tests/unit/lib/deploy/green-target.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/green-target.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "green-target.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/deploy/green-target.ts change the readRunningCommit dependency to Promise<string> that rejects with the cause, default it to requireRunningBuildCommit, and use one readRunning helper in resolveGreenTarget and recheckGreenTarget that throws 'the running dashboard did not report its build (<cause>), so --green cannot tell what is newer'. Update the 'no running build reported' table row and add the fake-timer tests with a mocked runGit, never the real git repository."
+        },
+        "items": [
+          {
+            "id": "green-says-why.ac1",
+            "title": "Given one lost read followed by a good one, resolveGreenTarget resolves to kind 'target' with the green commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-says-why.ac2",
+            "title": "Given three lost reads, resolveGreenTarget rejects with 'did not report its build (3 tries, the last one: no answer within 8000ms)' and never calls fetchDashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "green-says-why.ac3",
+            "title": "Given three lost reads, recheckGreenTarget rejects with the same text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feed-row",
+        "title": "Say in the activity feed that no green build was deployed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:55:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7173",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/restart-status.ts",
+            "src/cli/commands/reload.ts",
+            "src/dashboard/server/services/restart-announcer.ts",
+            "src/cli/commands/__tests__/reload-green.test.ts",
+            "src/dashboard/server/services/__tests__/restart-announcer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/reload-green.test.ts src/cli/commands/__tests__/reload.test.ts src/dashboard/server/services/__tests__/restart-announcer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "reload-green.test.ts, reload.test.ts and restart-announcer.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Export GREEN_TARGET_UNKNOWN_REASON = 'green-target-unknown' from src/lib/restart-status.ts. In src/cli/commands/reload.ts add an optional reason parameter to recordReloadStatus and record that reason when --green fails in the catch before the lock, and when recheckGreenTarget throws (greenTargetUnknown flag around that call only). In describeRestart of the restart announcer, use 'No green build was deployed: pan reload --green<actor> could not tell what to build' for that reason. Keep level, audience, details and link. Do not post to the dashboard from the CLI."
+        },
+        "items": [
+          {
+            "id": "feed-row.ac1",
+            "title": "Given --green and a rejected first check, reload.ts records a failed restart status with reason 'green-target-unknown' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row.ac2",
+            "title": "Given --green and a rejected second check, reload.ts records the same reason, releases the lock and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row.ac3",
+            "title": "Given --green and a failed build, the recorded status contains no reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row.ac4",
+            "title": "Given a status with that reason, describeRestart returns a feed row at level error whose message starts with 'No green build was deployed' and whose details hold the recorded cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row.ac5",
+            "title": "Given any other failed reload, describeRestart returns 'Dashboard restart via pan reload … failed' as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feed-row-replaced",
+        "title": "Announce a --green failure that a later restart status replaced",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:55:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7173",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/restart-announcer.ts",
+            "src/dashboard/server/services/__tests__/restart-announcer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/restart-announcer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "restart-announcer.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In announceNewRestart, before announcing the newest status, read the restart event log through a new readEvents dependency (default readRestartEvents, empty on error) and emit describeRestart for each entry with reason GREEN_TARGET_UNKNOWN_REASON that is newer than the last announced ts, older than the current status and at most ANNOUNCE_MAX_AGE_MS old. Leave all other replaced entries unannounced. Add readEvents: async () => [] to makeDeps in the test file so no test reads the real log."
+        },
+        "items": [
+          {
+            "id": "feed-row-replaced.ac1",
+            "title": "Given a --green failure in the event log and a newer successful restart in the status file, one announcer pass emits the 'No green build was deployed' row and then the restart row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row-replaced.ac2",
+            "title": "Given the same state after that pass, a second pass emits nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row-replaced.ac3",
+            "title": "Given a --green failure that was already announced, the pass for the next status emits only the row of that status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-row-replaced.ac4",
+            "title": "Given a replaced failure without the reason code, the pass emits only the row of the newest status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the three tries, the cause and the feed row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:55:12Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7173",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "cli/core-commands.mdx",
+            "sync-sources/skills/pan-reload/SKILL.md",
+            "changelog.d/pan-7173.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Update the 'answer is unknown' bullet of 'Deploy the newest green commit' in docs/MERGE-WORKFLOW.md and in sync-sources/skills/pan-reload/SKILL.md, and the 'pan reload --green reads CI state' paragraph in cli/core-commands.mdx. Create changelog.d/pan-7173.md with the text in the PRD. Leave roles/flywheel.md and the pan-flywheel skill unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/MERGE-WORKFLOW.md shows three tries, the 8 s limit, the 5 s pause, the maximum of 34 s for each check, and the feed text 'No green build was deployed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The rendered text of cli/core-commands.mdx and of the pan-reload skill shows that --green reads the version up to three times and that the activity feed shows a row when it gives up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-7173.md contains one 'Fixed' entry that links issue 7173, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "version-read-retries",
+        "to": "green-says-why",
+        "type": "blocks"
+      },
+      {
+        "from": "feed-row",
+        "to": "feed-row-replaced",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small behavior of one command: 5 source files, 4 test files and 4 documentation files. The subsystem count comes from the test and documentation folders. A split would ship retries without the correct feed text, or documentation for behavior that does not exist yet.",
+      "canonicalFilename": "2026-12-24-PAN-7173-pan-reload-green-gives-up-after-one-unanswered-version-check-and-a-tested-build-stays-undeployed.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

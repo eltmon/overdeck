@@ -15,6 +15,7 @@
  */
 
 import { useMemo } from 'react';
+import { DagRowsMap, type DagRowsView } from './DagRowsMap';
 
 export interface DagNode {
   id: string;
@@ -29,6 +30,8 @@ export interface DagEdge {
   /** Must finish first. */
   from: string;
   to: string;
+  /** Not confirmed: drawn as a dashed line by the wrapped view (`rows`). */
+  soft?: boolean;
 }
 
 export interface DagRendererProps {
@@ -38,6 +41,8 @@ export interface DagRendererProps {
   /** Compact mode shrinks nodes for sidebar embeds. */
   compact?: boolean;
   showLegend?: boolean;
+  /** PAN-6396: the wrapped top-to-bottom view, fitted to a width, with the caller's own boxes, bands and frames. */
+  rows?: DagRowsView;
 }
 
 const NODE_W = 176;
@@ -146,9 +151,10 @@ const STATUS_LABEL: Record<DagNode['status'], string> = {
   blocked: 'needs attention',
 };
 
-export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true }: DagRendererProps) {
+export function DagRenderer({ nodes, edges, onNodeClick, compact = false, showLegend = true, rows }: DagRendererProps) {
   const { positioned, width, height } = useMemo(() => layoutDag(nodes, edges), [nodes, edges]);
   const byId = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
+  if (rows) return <DagRowsMap edges={edges} view={rows} />;
   if (nodes.length === 0) {
     return <div className="text-xs text-muted-foreground px-2 py-4">No plan tasks to map yet.</div>;
   }

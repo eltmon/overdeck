@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc && vite build",
+    "build:bundle": "vite build",
     "preview": "vite preview",
     "build:profile": "vite build --mode profile",
     "preview:profile": "vite preview --mode profile --port 3010 --strictPort",
@@ -21,7 +22,6 @@
     "@betteroffice/fonts-cjk": "0.4.0",
     "@betteroffice/pptx": "0.5.1",
     "@betteroffice/xlsx": "0.5.1",
-    "@dagrejs/dagre": "^3.1.1",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/utilities": "^3.2.2",
     "@excalidraw/excalidraw": "^0.18.1",

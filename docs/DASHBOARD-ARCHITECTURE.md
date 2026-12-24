@@ -1459,6 +1459,8 @@ PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answer
 - *One shared read:* `createSettledTtlPromiseCache` gives up a pending load after `limitMs` (5 minutes unless the cache sets its own; 60 s for the PR and MR listings), logs `[shared-read] <step> for <key> did not answer within …`, answers every caller that joined it, and lets the next caller load again. The MR facts, the branch map, the merged-PR read and the pane inventory have their own limits.
 - *One project in a polled route:* `services/last-good-read.ts` runs one load per project. A caller waits at most 4 s after that load started. Then it gets the project's last good data and a mark: `stale: { since }` on a session tree, `pipelineStale: true` on a workspace row. A late answer still becomes the last good data, and a load that takes 90 s is given up and logged. The other projects never wait for it. A new polled route that reads per project uses this module.
 
+**The HTTPS address (PAN-7164):** at `http://localhost:3011` (HTTP/1.1) a browser opens at most six connections, for all tabs together. `https://overdeck.localhost` uses HTTP/2 and has no such limit. `/api/health` reports `secureUrl`, the HTTPS address that Traefik puts in front of the primary dashboard. `HttpsAddressBanner` offers it on a local plain HTTP page after the browser has reached it, so it never points at an address with a stopped Traefik or an untrusted certificate.
+
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
 - Do NOT pre-resize tmux windows. Let the PTY spawn handle sizing via client dimensions.
@@ -1982,7 +1984,8 @@ with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. S
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
 caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
-which stops while the tab is hidden (PAN-7177).
+which stops while the tab is hidden (PAN-7177). The exception is `GET /api/resources?view=containers`
+(PAN-7176): it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -2635,6 +2638,26 @@ the conversation that launched it. The children are read only when the viewer op
 `src/lib/overdeck/conversation-archived-children.ts`, scope `read:conversations`) returns them in the
 list row shape, oldest first, or 404 for an unknown name. `useArchivedChildren` runs one query per
 open line, keyed by name and count. Linked and vault rows have no archived line.
+
+**Unread mark (PAN-7135).** Only the looking is stored: `conversations.read_at` (epoch ms, null until
+news was first seen), `conversations.marked_unread` (the operator's own mark), and one baseline, the
+`app_settings` row `conversations.read_baseline_at`, inserted once when a database first opens with this
+schema so that everything older counts as read. The read time is the latest of `read_at`, `created_at`
+and the baseline. News is derived on each read: the newest finished turn in the transcript
+(`newestTurnEndSince`, `src/lib/agents/transcript-turn-end.ts`, which opens no file that was not written
+since the read time and afterwards reads only added bytes), a pending AskUserQuestion or plan, and an
+approval wait. `src/lib/overdeck/conversation-read-state.ts` holds the one rule; `withCurrentRows`
+applies it with the read time of now, so a fresh write wins over an older list snapshot. Lanes, critics,
+archived, linked and vault rows are never unread.
+
+`POST /api/conversations/:name/read-state` (scope `approve`; `applyReadAction`,
+`conversation-read-actions.ts`) takes one of three actions: `read` (the panel came into view, or **Mark as
+read**), `seen` (it left view, or got news while in view) and `unread` (**Mark as unread**). Only a
+person reads, so `link-fence.ts` refuses the route for an agent of a linked machine. Only `read`
+clears `marked_unread`. The one-write rule: `read_at` moves only when news lies between the read time and
+the arrival of the report, and the `UPDATE` repeats that condition, so any number of viewers cause one
+write per finished turn. `useConversationReadReports` (`lib/conversationReadReports.ts`) sends the
+reports from `ConversationPanel`; the list hides the mark of a conversation in view.
 
 **Reasons.** `live-model.ts` classifies each row on the client from the entry plus real-time store
 facts: the issue's derived state, the agent snapshot's pending inputs, and the runtime snapshot.
@@ -4788,7 +4811,7 @@ a minute. PAN-5812 removed several sources of that work. PRD:
   list totals" under Conversation changes (`readRepoState`, the commit caches,
   the `repoRootForDir` memo).
 - **tmux session snapshot.** `tmuxSessionNameSnapshot()`
-  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 2 s
+  (`src/lib/tmux-session-snapshot.ts`, over the read in `src/lib/tmux-sessions.ts`) runs one `tmux list-sessions` per 5 s
   window for every caller. On a Herdr host, `conversation-liveness.ts` answers
   the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
   `listLiveConversationSessions` from it, so it spawns no `has-session`.
@@ -4930,6 +4953,17 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Transcript index (PAN-7161).** What needs the whole history of a Claude conversation
+  is read from its transcript once and stored in `transcript_index` and
+  `transcript_outline` (`services/conversation/transcript-index.ts`). Later updates read
+  only the added bytes, also after a restart; a replaced, shortened or rewritten file is
+  indexed again. One step reads at most 64 MiB (more only for one longer line), in the
+  `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
+  step and returns the user side's messages and the compactions after that position; ask
+  again while `complete` is false. `transcript` changes when the file is indexed again:
+  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
+  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
+  rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once
@@ -5099,11 +5133,42 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
   answer is kept until the file changes (inode, size, mtime, ctime). A failed
   read, or a file that changed in the last 2 s, is not kept.
+- **Branch questions** (PAN-5972): the feature-branch map, the resource
+  discovery branch listing and the pipeline membership refs ask git again only
+  after a branch moved. `createRefStoreMemo` (`src/lib/git/ref-store-memo.ts`)
+  compares the state of the ref folders, `packed-refs` and `HEAD`, and starts
+  no process to do it. Use it for a new question that depends only on issue
+  branches and the default branch. The feature-branch map also lists nested
+  names (`feature/a/b`), whose folders are not watched, so it asks again after
+  60 s; the other two ask again after an hour.
+- **Checkpoints on activity** (PAN-5972): `startCheckpointCaptureOnActivity`
+  compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
+  `git status` and the times of the files it lists) with the agent's last
+  checkpoint and takes none when they match. A checkpoint, its listing and its
+  diff start about 15 processes.
+- **Timers** (PAN-5972): a poller that needs only tmux session names uses
+  `readTmuxSessions`, not the runtime census, which starts `ps` and
+  `list-panes`. The Docker collector polls every 10 s
+  (`DOCKER_POLL_INTERVAL_MS`).
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
-- A child-process concurrency cap is #6176 and the health-collection timeouts
-  are #6177.
+- **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
+  `backgroundExecFile` runs at most 8 children together and starts at most 2
+  in one turn of the event loop; the rest wait, first come, first served. Every
+  child has a timeout (30 s by default). One that ignores the SIGTERM is killed
+  5 s later and its slot is given back.
+  - Behind the limit: the feature-branch map, the resource discovery branches,
+    the project-wide membership gather, `git worktree list` for the issue
+    states, the `origin` and remote checks of the PR listings, workspace git
+    status, the Conversation Changes reads, and every `gh` call whose caller is
+    in `NON_ESSENTIAL_GITHUB_CALLERS`.
+  - Never behind it: merges, verdicts, pushes, the git questions close-out
+    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    `execFile` directly.
+  - A slot covers one child. Do not call `backgroundExecFile` from code that
+    already holds a slot, and prepare the environment before the call.
+- The health-collection timeouts are #6177.
 
 ### Live check
 

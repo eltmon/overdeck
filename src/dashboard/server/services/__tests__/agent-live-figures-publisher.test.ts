@@ -197,7 +197,7 @@ const pollerMocks = vi.hoisted(() => ({
   getAgentJsonlMtime: vi.fn(),
   getBackendPanes: vi.fn(),
   isBackendInventoryDegraded: vi.fn(),
-  getRuntimeCensus: vi.fn(),
+  readTmuxSessions: vi.fn(),
   saveAgentStateAndEmitEvent: vi.fn(),
   emitActivityEntry: vi.fn(),
   emitActivityTts: vi.fn(),
@@ -218,7 +218,7 @@ vi.mock('../backend-inventory.js', () => ({
   isBackendInventoryDegraded: pollerMocks.isBackendInventoryDegraded,
 }))
 vi.mock('../../../../lib/terminal-backends/select.js', () => ({ hostTerminalBackendName: async () => 'herdr' }))
-vi.mock('../../../../lib/runtime-census.js', () => ({ getRuntimeCensus: pollerMocks.getRuntimeCensus }))
+vi.mock('../../../../lib/tmux-sessions.js', () => ({ readTmuxSessions: pollerMocks.readTmuxSessions }))
 vi.mock('../../event-store.js', () => ({ getEventStore: () => pollerMocks.store }))
 vi.mock('../agent-projection.js', () => ({ saveAgentStateAndEmitEvent: pollerMocks.saveAgentStateAndEmitEvent }))
 vi.mock('../../../../lib/activity-logger.js', () => ({
@@ -261,7 +261,7 @@ describe('agent enrichment service — agent.created costSoFar (PAN-832 AC5)', (
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    pollerMocks.getRuntimeCensus.mockResolvedValue({ tmuxAvailable: false })
+    pollerMocks.readTmuxSessions.mockResolvedValue({ available: false, names: new Set() })
     pollerMocks.isBackendInventoryDegraded.mockReturnValue(false)
     pollerMocks.getAgentJsonlMtime.mockResolvedValue(null)
     pollerMocks.computeAgentEnrichment.mockResolvedValue({

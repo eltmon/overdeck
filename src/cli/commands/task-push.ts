@@ -41,7 +41,7 @@ export function branchPushRepos(issueId: string, cwd: string): BranchPushRepo[] 
 }
 
 function report(outcome: BranchPushOutcome): string {
-  const head = `${outcome.repoKey}\t${outcome.branch ?? '(no branch)'}\t${outcome.ok ? 'pushed' : 'refused'}`;
+  const head = `${outcome.repoKey}\t${outcome.branch ?? '(no branch)'}\t${outcome.held ? 'held' : outcome.ok ? 'pushed' : 'refused'}`;
   return outcome.message ? `${head}\n${outcome.message.replace(/^/gm, '  ')}` : head;
 }
 
