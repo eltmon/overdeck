@@ -43,6 +43,7 @@ import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
+import { useTimelineJump } from './useTimelineJump';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -139,7 +140,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const passageRevealCancelRef = useRef<(() => void) | null>(null);
   const bookmarksCtx = useConversationBookmarks();
   const jumpRequest = bookmarksEnabled ? bookmarksCtx?.jumpRequest ?? null : null;
-  const handledJumpNonceRef = useRef<number | null>(null);
   const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
   const flashRowId = flash?.rowId ?? null;
 
@@ -506,35 +506,18 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useEffect(() => () => passageRevealCancelRef.current?.(), []);
 
-  const loadingJumpNonceRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!jumpRequest) return;
-    const { nonce, messageId } = jumpRequest;
-    if (handledJumpNonceRef.current === nonce) return;
-    const index = rows.findIndex((row) => row.kind === 'message' && row.message.id === messageId);
-    if (index >= 0) {
-      handledJumpNonceRef.current = nonce;
-      const row = rows[index]!;
-      scrollToRow(index, row.id);
-      setFlash({ rowId: row.id, durationMs: BOOKMARK_FLASH_MS });
-      bookmarksCtx?.resolveJump(nonce, true);
-      return;
-    }
-    // PAN-4558: a bookmark outside the loaded window pages older history in;
-    // this effect re-runs on the new rows and scrolls once the row is loaded.
-    if (history?.hasOlder && onLoadOlderUntil) {
-      if (loadingJumpNonceRef.current === nonce) return;
-      loadingJumpNonceRef.current = nonce;
-      void onLoadOlderUntil(messageId).then((found) => {
-        if (found || handledJumpNonceRef.current === nonce) return;
-        handledJumpNonceRef.current = nonce;
-        bookmarksCtx?.resolveJump(nonce, false);
-      });
-      return;
-    }
-    handledJumpNonceRef.current = nonce;
-    bookmarksCtx?.resolveJump(nonce, false);
-  }, [jumpRequest, rows, scrollToRow, bookmarksCtx, history?.hasOlder, onLoadOlderUntil]);
+  const landOnRow = useCallback((index: number, rowId: string) => {
+    scrollToRow(index, rowId);
+    setFlash({ rowId, durationMs: BOOKMARK_FLASH_MS });
+  }, [scrollToRow]);
+  useTimelineJump({
+    request: jumpRequest,
+    rows,
+    hasOlder: history?.hasOlder === true,
+    loadOlderUntil: onLoadOlderUntil,
+    land: landOnRow,
+    settle: (nonce, state) => { if (state !== 'loading') bookmarksCtx?.resolveJump(nonce, state === 'found'); },
+  });
 
   useEffect(() => {
     if (!flash) return;
