@@ -185,5 +185,6 @@ export interface TranscriptOutline extends IndexStep {
 /** One index step, then the rows after `after`. The worker job behind `GET /api/conversations/:name/outline`. */
 export async function transcriptOutlineJob(input: { path: string; after?: number }): Promise<TranscriptOutline> {
   const step = await updateTranscriptIndex(input.path);
-  return { ...step, rows: listTranscriptOutline(input.path, input.after) };
+  // The rows of a deleted file may still be stored.
+  return { ...step, rows: step.transcript === null ? [] : listTranscriptOutline(input.path, input.after) };
 }
