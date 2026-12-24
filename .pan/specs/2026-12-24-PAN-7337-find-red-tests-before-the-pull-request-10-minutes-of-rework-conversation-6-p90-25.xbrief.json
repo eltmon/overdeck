@@ -4,17 +4,17 @@
     "created": "2026-12-24T15:53:12.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7337: Find red tests before the pull request: 10 minutes of rework (conversation: 6), p90 25",
-    "updated": "2026-12-24T16:00:52.863Z"
+    "updated": "2026-12-24T16:01:18.082Z"
   },
   "plan": {
     "id": "pan-7337",
     "title": "Find red tests before the pull request: 10 minutes of rework (conversation: 6), p90 25",
-    "status": "proposed",
+    "status": "running",
     "uid": "b028cbdf-f3a3-452b-9fb0-c66fe5c68b51",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T15:53:12.000Z",
-    "updated": "2026-12-24T16:00:52.863Z",
+    "updated": "2026-12-24T16:01:18.082Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7337",
@@ -315,5 +315,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
