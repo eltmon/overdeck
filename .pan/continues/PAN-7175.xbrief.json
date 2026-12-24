@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7175",
   "created": "2026-12-24T06:37:58.769Z",
-  "updated": "2026-12-24T09:19:13.667Z",
+  "updated": "2026-12-24T09:46:49.349Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -115,9 +115,38 @@
       "doneAt": "2026-12-24T09:19:12.033Z"
     },
     "census-report": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7175",
-      "claimedAt": "2026-12-24T09:19:13.667Z"
+      "claimedAt": "2026-12-24T09:19:13.667Z",
+      "doneAt": "2026-12-24T09:46:49.349Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Census posted: https://github.com/eltmon/overdeck/issues/7175#issuecomment-8028653181 ; repair list: https://github.com/eltmon/overdeck/issues/3532#issuecomment-8028653710 ; PAN-3532 body has the section 'What is left after PAN-7175'."
+      }
+    },
+    "census-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T09:46:49.349Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Census posted: https://github.com/eltmon/overdeck/issues/7175#issuecomment-8028653181 ; repair list: https://github.com/eltmon/overdeck/issues/3532#issuecomment-8028653710 ; PAN-3532 body has the section 'What is left after PAN-7175'."
+      }
+    },
+    "census-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T09:46:49.349Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Census posted: https://github.com/eltmon/overdeck/issues/7175#issuecomment-8028653181 ; repair list: https://github.com/eltmon/overdeck/issues/3532#issuecomment-8028653710 ; PAN-3532 body has the section 'What is left after PAN-7175'."
+      }
+    },
+    "census-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T09:46:49.349Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Census posted: https://github.com/eltmon/overdeck/issues/7175#issuecomment-8028653181 ; repair list: https://github.com/eltmon/overdeck/issues/3532#issuecomment-8028653710 ; PAN-3532 body has the section 'What is left after PAN-7175'."
+      }
     }
   },
   "feedback": [
