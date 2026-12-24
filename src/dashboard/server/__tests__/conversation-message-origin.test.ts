@@ -30,7 +30,7 @@ import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { conversationsRouteLayer } from '../routes/conversations.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
-import { sendMessageFromSocket } from '../ws-rpc-message.js';
+import { messageUpdates } from '../ws-rpc-message.js';
 
 const ORIGIN = 'http://localhost:3011';
 let home: string;
@@ -64,9 +64,10 @@ afterEach(() => {
 const headers = () => ({ host: 'localhost:3011', origin: ORIGIN, cookie: dashboardSessionCookieHeader().split(';')[0]! });
 
 async function overSocket(message: string): Promise<number> {
-  const result = await sendMessageFromSocket(headers(), { name: 'lead', body: { message, clientMessageId: 'socket-1' } });
-  expect(result.answered).toBe(true);
-  return result.status;
+  const updates = [];
+  for await (const update of messageUpdates(headers(), { name: 'lead', body: { message, clientMessageId: 'socket-1' } })) updates.push(update);
+  expect(updates.map(({ kind }) => kind)).toEqual(['received', 'answered']);
+  return updates[1]!.status;
 }
 
 async function overPost(message: string): Promise<number> {

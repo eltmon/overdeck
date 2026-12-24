@@ -165,8 +165,9 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   const pendingLabel = message.cancelState === 'cancelling' ? 'Cancelling…'
     : message.cancelState === 'too-late' ? "Already delivered, can't cancel"
       : message.cancelState === 'unconfirmed' ? "Couldn't confirm the cancel"
-        : message.deliveryState === 'unknown' ? 'Delivery not confirmed' : 'Sending…';
-  const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed';
+        : message.deliveryState === 'unknown' ? 'Delivery not confirmed'
+          : message.received ? 'Sent' : 'Sending…';
+  const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed' && pendingLabel !== 'Sent';
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
@@ -185,7 +186,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
     <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
         className={styles.userMessageBubble}
-        style={isPending ? { opacity: 0.6 } : undefined}
+        style={isPending && !message.received ? { opacity: 0.6 } : undefined}
         title={isPending ? 'Pending — waiting for agent to process' : undefined}
       >
         {isCitable ? (
