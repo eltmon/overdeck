@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '../../lib/store';
 import DagRenderer, { type DagEdge, type DagNode } from './DagRenderer';
+import { assigneeOf, mapStatusOf, mapTitleOf } from './document/planMap';
 import type { XBriefDocument, XBriefItem } from './types';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 
@@ -23,37 +24,12 @@ export interface PlanMapViewerProps {
   compact?: boolean;
 }
 
-function statusOf(item: XBriefItem): DagNode['status'] {
-  switch (item.status) {
-    case 'completed':
-      return 'done';
-    case 'in_progress':
-    case 'running':
-      return 'in-progress';
-    case 'blocked':
-    case 'failed':
-      return 'blocked';
-    default:
-      return 'waiting';
-  }
-}
-
-function assigneeOf(item: XBriefItem): string | undefined {
-  const metadata = (item.metadata ?? {}) as { model?: string; difficulty?: string; kind?: string };
-  const who = metadata.model ?? metadata.difficulty ?? metadata.kind;
-  const acCount = (item.items ?? []).filter(
-    (sub) => (sub.metadata as { kind?: string } | undefined)?.kind === 'acceptance_criterion',
-  ).length;
-  const checks = acCount > 0 ? `${acCount} check${acCount === 1 ? '' : 's'}` : undefined;
-  return [who, checks].filter(Boolean).join(' · ') || undefined;
-}
-
 export function docToDag(doc: XBriefDocument): { nodes: DagNode[]; edges: DagEdge[] } {
   const nodes: DagNode[] = (doc.plan.items ?? []).map((item) => ({
     id: item.id,
-    title: item.status === 'cancelled' ? `${item.title} (cancelled)` : item.title,
+    title: mapTitleOf(item.title, item.status),
     assignee: assigneeOf(item),
-    status: statusOf(item),
+    status: mapStatusOf(item.status),
   }));
   const ids = new Set(nodes.map((node) => node.id));
   const edges: DagEdge[] = (doc.plan.edges ?? [])
