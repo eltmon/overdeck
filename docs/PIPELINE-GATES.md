@@ -4885,7 +4885,8 @@ running is skipped and logged, never stacked.
         a closing reference (`Closes #n`), or when it is the pull request
         Overdeck opened for the issue's plan, whose body has the line
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
-        "Part of #n" never does. An issue with registered member projects is
+        "Part of #n" never does, and neither does one that merged before the
+        issue was last reopened. An issue with registered member projects is
         exempt: its member set says when it is complete.
       - Another pull request of the issue is open: its branch or title names
         the issue, or its body says "Part of #n".

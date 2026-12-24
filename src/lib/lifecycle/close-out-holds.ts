@@ -5,7 +5,8 @@
  *
  * - `partial`: no merged pull request finishes the issue. One does when GitHub
  *   links it by a closing reference, or when it is the pull request Overdeck
- *   opened for the issue's plan. "Part of #n" never does. An issue with
+ *   opened for the issue's plan. "Part of #n" never does, and neither does one
+ *   that merged before the issue was last reopened. An issue with
  *   registered member projects is exempt: its member set says when it is
  *   complete, and the merge read already waits for every member (PAN-7123).
  * - `open-pr`: another pull request of the issue is open.
@@ -41,6 +42,8 @@ export interface IssueRepository {
 export interface CloseOutHoldDeps {
   gh: (args: string[]) => Promise<string>;
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
+  /** When the issue was last reopened (epoch ms), or null. */
+  readReopenedAt: (github: NonNullable<LifecycleContext['github']>) => Promise<number | null>;
   /** `git ls-remote --heads origin <pattern>` in the checkout. */
   listRemoteBranches: (repoPath: string, pattern: string) => Promise<string>;
   repositories: (ctx: LifecycleContext) => Promise<IssueRepository[]>;
@@ -57,9 +60,22 @@ async function defaultRepositories(ctx: LifecycleContext): Promise<IssueReposito
   return found.filter((repo): repo is IssueRepository => repo.slug !== null);
 }
 
+const REOPENED_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) { issue(number: $number) {
+    timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } }
+  } }
+}`;
+
 const defaultDeps: CloseOutHoldDeps = {
   gh: async (args) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024 })).stdout,
   listClosingPullRequests,
+  readReopenedAt: async ({ owner, repo, number }) => {
+    const stdout = await defaultDeps.gh(['api', 'graphql', '-f', `query=${REOPENED_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
+    const nodes = JSON.parse(stdout)?.data?.repository?.issue?.timelineItems?.nodes;
+    if (!Array.isArray(nodes)) throw new Error('the issue history could not be read');
+    const at = Date.parse(nodes[0]?.createdAt ?? '');
+    return Number.isFinite(at) ? at : null;
+  },
   listRemoteBranches: async (repoPath, pattern) => {
     const env = await hostGitEnv(repoPath);
     const { stdout } = await backgroundExecFile('git', ['ls-remote', '--heads', 'origin', pattern], { cwd: repoPath, timeout: 30_000, ...(env ? { env } : {}) });
@@ -75,11 +91,12 @@ interface PullRequestText {
   title: string;
   body: string;
   headRefName: string;
+  mergedAt?: string | null;
   isCrossRepository?: boolean;
 }
 
 async function listPullRequests(slug: string, filter: string[], deps: CloseOutHoldDeps): Promise<PullRequestText[]> {
-  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', '100', '--json', 'number,title,body,headRefName,isCrossRepository']);
+  const stdout = await deps.gh(['pr', 'list', '--repo', slug, ...filter, '--limit', '100', '--json', 'number,title,body,headRefName,mergedAt,isCrossRepository']);
   return ownRepositoryRows(JSON.parse(stdout) as PullRequestText[]);
 }
 
@@ -88,7 +105,14 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
   const merged = JSON.parse(await gh(['pr', 'list', '--repo', slug, '--state', 'merged', '--search', sha, '--json', 'number'])) as unknown[];
   if (merged.length > 0) return true;
   // A commit that was pushed to the default branch without a pull request.
-  const ahead = (await gh(['api', `repos/${slug}/compare/HEAD...${sha}`, '--jq', '.ahead_by'])).trim();
+  let ahead: string;
+  try {
+    ahead = (await gh(['api', `repos/${slug}/compare/HEAD...${sha}`, '--jq', '.ahead_by'])).trim();
+  } catch (error) {
+    // GitHub does not know a commit that was never pushed.
+    if (/HTTP 404/.test(`${(error as { stderr?: unknown }).stderr ?? ''} ${String(error)}`)) return false;
+    throw error;
+  }
   if (!/^\d+$/.test(ahead)) throw new Error(`GitHub did not compare ${sha.slice(0, 8)} with the default branch`);
   return ahead === '0';
 }
@@ -96,16 +120,20 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
 async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<CloseOutHold[]> {
   const { github, issueId } = ctx;
   if (!github || deps.hasRegisteredMembers(issueId)) return [];
-  if ((await deps.listClosingPullRequests(github)).some((ref) => ref.state === 'MERGED')) return [];
+  const reopenedAt = await deps.readReopenedAt(github);
+  const counts = (pr: { mergedAt?: string | null }) => reopenedAt === null || Date.parse(pr.mergedAt ?? '') > reopenedAt;
+  if ((await deps.listClosingPullRequests(github)).some((ref) => ref.state === 'MERGED' && counts(ref))) return [];
   const own: PullRequestText[] = [];
   for (const { slug } of repositories) {
     own.push(...await listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
   }
-  if (own.some((pr) => isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId))) return [];
+  if (own.some((pr) => counts(pr) && isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId))) return [];
   const named = own.map((pr) => `#${pr.number}`).join(', ');
   return [{
     kind: 'partial',
-    text: named
+    text: reopenedAt !== null
+      ? `no pull request that closes ${issueId} has merged since it was reopened`
+      : named
       ? `no merged pull request closes ${issueId}: ${named} ${own.length > 1 ? 'deliver only parts' : 'delivers only a part'} of it`
       : `no merged pull request closes ${issueId}`,
   }];

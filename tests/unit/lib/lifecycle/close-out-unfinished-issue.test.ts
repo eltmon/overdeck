@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps } from '../../../../src/lib/cloister/auto-close-out-patrol.js';
 import { closeOutWarnings } from '../../../../src/lib/lifecycle/close-out-warnings.js';
-import { readCloseOutHolds, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
+import { commitIsMerged, readCloseOutHolds, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
 import { conversationOpenWork, readTranscriptWork, type ConversationOpenWorkDeps } from '../../../../src/lib/lifecycle/conversation-open-work.js';
 import { archiveIssueHandoffSuccessors } from '../../../../src/lib/lifecycle/handoff-successors.js';
 import { isPlanPullRequestBody, issueReferenceLine, saysPartOfIssue } from '../../../../src/lib/issue-pr-reference.js';
@@ -26,7 +26,7 @@ const PART_BODY = 'Part of #7176: items 2, 4, 8 and 10 of the [second ranking](h
 interface Pr { number: number; title: string; body: string; headRefName: string; state: 'open' | 'merged'; commits?: string[]; isCrossRepository?: boolean }
 
 /** GitHub as `gh` answers it, for the four reads the holds make. */
-function github(prs: Pr[], options: { closing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean } = {}): Partial<CloseOutHoldDeps> {
+function github(prs: Pr[], options: { closing?: number[]; branches?: Record<string, string>; onMain?: string[]; spanning?: boolean; reopenedAt?: string } = {}): Partial<CloseOutHoldDeps> {
   return {
     gh: async (args) => {
       if (args[0] === 'api') return options.onMain?.some((sha) => args[1]!.endsWith(sha)) ? '0\n' : '3\n';
@@ -35,9 +35,10 @@ function github(prs: Pr[], options: { closing?: number[]; branches?: Record<stri
       const head = args.includes('--head') ? flag('--head') : null;
       return JSON.stringify(prs.filter((pr) => pr.state === flag('--state')
         && (head === null || pr.headRefName === head)
-        && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, ...pr })));
+        && (search === null || pr.commits?.includes(search))).map((pr) => ({ isCrossRepository: false, mergedAt: at('06:28:00.000'), ...pr })));
     },
-    listClosingPullRequests: async () => (options.closing ?? []).map((number) => ({ number, state: 'MERGED', repository: { nameWithOwner: 'eltmon/overdeck' } })),
+    listClosingPullRequests: async () => (options.closing ?? []).map((number) => ({ number, state: 'MERGED', mergedAt: at('06:28:00.000'), repository: { nameWithOwner: 'eltmon/overdeck' } })),
+    readReopenedAt: async () => (options.reopenedAt ? Date.parse(options.reopenedAt) : null),
     listRemoteBranches: async () => Object.entries(options.branches ?? {}).map(([branch, sha]) => `${sha}\trefs/heads/${branch}`).join('\n'),
     repositories: async () => [{ slug: 'eltmon/overdeck', path: '/repo' }],
     hasRegisteredMembers: () => options.spanning ?? false,
@@ -218,6 +219,12 @@ describe('which merged pull request finishes an issue', () => {
     }
   });
 
+  it('does not count a pull request that merged before the issue was reopened', async () => {
+    const options = { closing: [7300], branches };
+    expect(await holds([PR_7227], { ...options, reopenedAt: at('08:00:24.000') })).toEqual(['partial: no pull request that closes PAN-7176 has merged since it was reopened']);
+    expect(await holds([PR_7227], { ...options, reopenedAt: at('05:00:00.000') })).toEqual([]);
+  });
+
   it('leaves an issue with registered member projects to its member set', async () => {
     expect(await holds([PR_7227], { spanning: true, branches })).toEqual([]);
   });
@@ -251,6 +258,15 @@ describe('other open work of an issue', () => {
   it('waits for a pushed branch with commits no merged pull request holds', async () => {
     expect(await holds([PR_7227], { closing: [7227], branches: { 'feature/pan-7176': '5ce196df', 'pan-7176-next': 'beef', 'feature/pan-71760': 'dead' } }))
       .toEqual(['open-branch: the pushed branch pan-7176-next has commits that are not merged']);
+  });
+
+  it('reads a commit GitHub does not know as not merged, and passes other failures on', async () => {
+    const gh = (stderr: string) => async (args: string[]) => {
+      if (args[0] === 'pr') return '[]';
+      throw Object.assign(new Error('Command failed: gh api'), { stderr });
+    };
+    expect(await commitIsMerged('eltmon/overdeck', 'beef', gh('gh: Not Found (HTTP 404)'))).toBe(false);
+    await expect(commitIsMerged('eltmon/overdeck', 'beef', gh('gh: Server Error (HTTP 502)'))).rejects.toThrow('Command failed');
   });
 
   it('waits when a read fails', async () => {
