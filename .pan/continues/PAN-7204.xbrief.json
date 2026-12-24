@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T06:11:36.905Z",
+  "updated": "2026-12-24T06:11:38.196Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -372,6 +372,11 @@
     "browser-tests.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T06:11:36.904Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T06:11:38.196Z"
     }
   },
   "agentModel": "claude-opus-5-6"
