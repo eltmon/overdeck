@@ -33,7 +33,6 @@ import { dirname, join } from 'node:path';
 
 import { getEventsFilePath } from '../../../lib/costs/events.js';
 import { localDayStartIso } from '../../../lib/costs/request-digest.js';
-import { runDashboardDbJob } from './dashboard-db-task.js';
 
 export interface LedgerRow {
   /** UTC hour start in ms; -1 for an event without a parseable ts. */
@@ -341,12 +340,4 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       return oldest;
     },
   };
-}
-
-let singleton: UsageLedger | null = null;
-
-/** The dashboard process's ledger over the real archive. */
-export function getUsageLedger(): UsageLedger {
-  singleton ??= createUsageLedger({ keptFile: usageLedgerKeptFile(), rebuild: () => runDashboardDbJob('rebuildUsageLedger') });
-  return singleton;
 }
