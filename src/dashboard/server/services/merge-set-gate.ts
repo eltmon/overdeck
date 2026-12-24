@@ -109,7 +109,7 @@ export interface MergeSetGateDeps {
 }
 
 /** `whileChecksRun` (PAN-7368) reaches the one-PR gate only: a merge set is judged once its members are green. */
-export interface AutomaticMergeOptions { preferBranch?: string; whileChecksRun?: boolean }
+export interface AutomaticMergeOptions { preferBranch?: string; whileChecksRun?: boolean; /** Past the 60 s cache of the PR facts. */ fresh?: boolean }
 type SinglePrGate = (issueId: string, deps?: object, options?: AutomaticMergeOptions) => Promise<MergeGateResult>;
 type SinglePrEligibility = (issueId: string, deps?: { readiness?: (issueId: string) => Promise<MergeReadiness> }, options?: AutomaticMergeOptions) => Promise<AutoMergeEligibility>;
 
@@ -355,7 +355,7 @@ function isStrike(options?: { preferBranch?: string }): boolean {
   return (options?.preferBranch ?? '').toLowerCase().startsWith('strike/');
 }
 
-function routesToMergeSet(issueId: string, options: { preferBranch?: string } | undefined, deps: AutomaticMergeDeps): boolean {
+export function routesToMergeSet(issueId: string, options: { preferBranch?: string } | undefined, deps: AutomaticMergeDeps = {}): boolean {
   if (isStrike(options)) return false;
   try {
     return (deps.isPolyrepo ?? isPolyrepoIssue)(issueId);

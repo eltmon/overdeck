@@ -68,7 +68,7 @@
  */
 import { resolve } from 'node:path';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
-import { CHECKS_WAIT_LIMIT_MS, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
+import { CHECKS_WAIT_OVER, approvedAfterScheduling } from '../../../lib/cloister/auto-merge-config.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
@@ -79,7 +79,7 @@ import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
 type DoorResult = { status: number; body: unknown };
-type GateAnswer = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha'> & Partial<Pick<PrFacts, 'checks' | 'approvedAt'>> & StaleApprovalFacts };
+type GateAnswer = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha'> & Partial<Pick<PrFacts, 'checks' | 'approvedAt' | 'changesRequested'>> & StaleApprovalFacts };
 /** The re-arm rule, asked again with the latest row inside the insert transaction. */
 type CanSchedule = (latest: PendingAutoMerge) => boolean;
 
@@ -218,7 +218,7 @@ export async function listScheduleCandidates(
   const candidates = new Map<string, GateCandidate>();
   const dropped = new Map<string, DroppedScheduleCandidate>();
   for (const row of rows) {
-    if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt || row.isDraft) continue;
+    if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt) continue;
     const linked = gateCandidateFromBranch(row.headRefName);
     if (!linked) continue;
     const candidate: GateCandidate = { ...linked, ...(row.url ? { url: row.url } : {}) };
@@ -226,11 +226,12 @@ export async function listScheduleCandidates(
     const head = row.headRefOid ?? undefined;
     const at = head ? ` at ${head.slice(0, 8)}` : '';
     const checks = toChecksState(row.statusCheckRollup);
-    const reason = checks !== 'green' ? `checks ${checks} in the PR listing${at}`
+    const reason = row.isDraft ? 'PR is a draft'
       : row.mergeable === 'CONFLICTING' ? `PR conflicts with its base in the PR listing${at}`
+      : checks !== 'green' ? `checks ${checks} in the PR listing${at}`
       : null;
     // PAN-7368: running checks do not rule an approved PR out. An empty rollup reads as pending too, and may stay empty.
-    if (reason && checks === 'pending' && (row.statusCheckRollup ?? []).length > 0 && row.mergeable !== 'CONFLICTING') {
+    if (reason && !row.isDraft && row.mergeable !== 'CONFLICTING' && checks === 'pending' && (row.statusCheckRollup ?? []).length > 0) {
       candidates.set(key, { ...candidate, running: { reason, state: `${row.url ?? ''} ${head ?? ''} ${row.updatedAt ?? ''}`, ...(head ? { head } : {}) } });
       continue;
     }
@@ -449,7 +450,7 @@ function cancelledSkip(row: PendingAutoMerge): string {
  * answer counts only once it is older than the reads it may come from: the PR
  * facts live 60 s, and would hide an approval that the listing already shows.
  */
-const notApproved = new Map<string, { state: string; since: number; settled: boolean }>();
+const notApproved = new Map<string, { state: string; since: number; settled: boolean; reason: string }>();
 const FACTS_SETTLED_MS = 90_000;
 
 /** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
@@ -571,7 +572,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         const seen = running && notApproved.get(candidateKey(candidate));
         if (running && seen?.settled && seen.state === running.state) {
           head = running.head;
-          skip(running.reason);
+          skip(seen.reason);
           continue;
         }
         // A feature read keeps the 60 s PR-facts cache; a strike is read on its own branch.
@@ -580,11 +581,13 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         head = gate.facts.headSha ?? undefined;
         const waiting = gate.waiting === true && gate.facts.checks !== 'none';
         if (running && !waiting && !gate.ready) {
-          if (gate.facts.approvedAtHead === false) {
+          const pending = gate.reason ?? running.reason;
+          const reason = gate.facts.approvedAtHead === false ? `no approval stands at the PR head; ${pending}` : pending;
+          if (gate.facts.approvedAtHead === false || gate.facts.changesRequested) {
             const since = seen?.state === running.state ? seen.since : now();
-            notApproved.set(candidateKey(candidate), { state: running.state, since, settled: now() - since >= FACTS_SETTLED_MS });
+            notApproved.set(candidateKey(candidate), { state: running.state, since, settled: now() - since >= FACTS_SETTLED_MS, reason });
           }
-          skip(gate.reason ?? running.reason);
+          skip(reason);
           continue;
         }
         notApproved.delete(candidateKey(candidate));
@@ -609,7 +612,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         }
         // PAN-7368: a merge that waited its 60 minutes at this head waits for green, or it would start over again and again.
         if (waiting && latestOfPr?.status === 'blocked' && latestOfPr.headSha === gate.facts.headSha
-          && now() - Date.parse(latestOfPr.scheduledMergeAt) >= CHECKS_WAIT_LIMIT_MS
+          && latestOfPr.failureReason?.includes(CHECKS_WAIT_OVER)
           && !approvedAfterScheduling(gate.facts.approvedAt, latestOfPr)) {
           skip(gate.reason ?? 'checks still run');
           continue;

@@ -583,14 +583,19 @@ describe('scheduleReadyAutoMerges (#3983)', () => {
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a blocked auto-merge while the gate still refuses the PR', async () => {
+  it.each([
+    ['red', 'PAN-42 is not ready to merge: a check failed', 0],
+    ['pending', 'PAN-42 waited 60 minutes for its checks: CI checks still pending', 0],
+    // PAN-7368: a row stopped for any other reason gets its window while CI runs.
+    ['pending', 'PAN-42 is not ready to merge: HTTP 502', 1],
+  ] as const)('a blocked auto-merge, checks %s, blocked because "%s": %i new', async (checks, failureReason, count) => {
     const { deps, insert } = world({
       labels: ['auto-merge'],
-      latest: row('blocked', { headSha: 'abc123' }),
-      getFacts: async () => facts({ checks: 'pending' }),
+      latest: row('blocked', { headSha: 'abc123', failureReason }),
+      getFacts: async () => facts({ checks }),
     });
     await scheduleReadyAutoMerges(deps);
-    expect(insert).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalledTimes(count);
   });
 
   it('does not overwrite a cancel that lands while the pass reads the forge', async () => {
@@ -688,6 +693,7 @@ describe('listScheduleCandidates (#3983)', () => {
         ],
         // PAN-5036: open gate-linked PRs the listing rules out, with the head it judged.
         dropped: [
+          { ...feature('PAN-46'), url: PR_URL, head: 'abc123', reason: 'PR is a draft' },
           { ...feature('PAN-47'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
           { ...feature('PAN-53'), url: PR_URL, head: 'abc123', reason: 'checks red in the PR listing at abc123' },
           { ...feature('PAN-49'), url: PR_URL, head: 'abc123', reason: 'PR conflicts with its base in the PR listing at abc123' },

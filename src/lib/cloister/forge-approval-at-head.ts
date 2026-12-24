@@ -125,6 +125,33 @@ function latestTrustedVerdicts(
   return [...latest.values()].map((entry) => entry.review);
 }
 
+/** Some standing verdict approves the head, and none asks for changes. */
+function approvedBy(standing: readonly GitHubReviewRecord[], head: string): boolean {
+  return !standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')
+    && standing.some((review) => normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head);
+}
+
+/**
+ * PAN-7368: when the review was posted that last turned the head from not
+ * approved to approved. A second approval changes nothing; one after a
+ * dismissal or after anybody's change request does. GitHub keeps no time for a
+ * dismissal, so a change request that was only dismissed leaves no gap here.
+ */
+function approvedSince(reviews: ReadonlyArray<GitHubReviewRecord>, trusted: TrustedAuthors, head: string): string | null {
+  const posted = reviews.map((review, index) => ({ review, index })).sort((a, b) => (
+    a.review.databaseId != null && b.review.databaseId != null ? a.review.databaseId - b.review.databaseId
+      : (Date.parse(a.review.submittedAt ?? '') || 0) - (Date.parse(b.review.submittedAt ?? '') || 0) || a.index - b.index
+  )).map((entry) => entry.review);
+  let since: string | null = null;
+  let approved = false;
+  posted.forEach((review, index) => {
+    const now = approvedBy(latestTrustedVerdicts(posted.slice(0, index + 1), trusted, head), head);
+    if (now && !approved) since = review.submittedAt ?? null;
+    approved = now;
+  });
+  return since;
+}
+
 /**
  * PAN-6694: the standing-review read with an outage told apart from an
  * unproven answer. `unproven`: not GitHub, no head, an unparseable URL, or
@@ -204,13 +231,9 @@ export async function readForgeApprovalAtHead(
         trusted = trustedAuthorsFrom(cause.logins);
       }
     }
-    const standing = latestTrustedVerdicts(reviews, trusted, head);
-    if (standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')) return { kind: 'not-approved' };
-    const approvals = standing.filter((review) => normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head);
-    if (approvals.length === 0) return { kind: 'not-approved' };
-    // The oldest one that stands: a second reviewer's approval changes nothing, one given again after a withdrawal does.
-    const times = approvals.flatMap((review) => (review.submittedAt ? [review.submittedAt] : [])).sort();
-    return { kind: 'approved', at: times[0] ?? null };
+    return approvedBy(latestTrustedVerdicts(reviews, trusted, head), head)
+      ? { kind: 'approved', at: approvedSince(reviews, trusted, head) }
+      : { kind: 'not-approved' };
   } catch (cause) {
     // Never throws: anything unexpected is an outage, not a verdict.
     return { kind: 'unavailable', error: `GitHub approval read failed for ${slug}: ${errorText(cause)}` };

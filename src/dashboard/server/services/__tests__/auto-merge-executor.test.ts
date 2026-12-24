@@ -42,6 +42,7 @@ vi.mock('../merge-set-gate.js', async () => {
   const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
   const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
   return {
+    routesToMergeSet: vi.fn(() => false),
     automaticMergeGate: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? evaluateIssueMergeGate(id, {}, options) : evaluateIssueMergeGate(id))),
     automaticMergeEligibility: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? isAutoMergeEligible(id, {}, options) : isAutoMergeEligible(id))),
   };
@@ -595,7 +596,8 @@ describe('auto-merge executor', () => {
   it('defaults to the automatic-merge dispatchers and blocks a merge-set head that moved (PAN-6070)', async () => {
     const { automaticMergeEligibility, automaticMergeGate } = await import('../merge-set-gate.js');
     vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
-    vi.mocked(automaticMergeGate).mockResolvedValueOnce({ ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' }, members: [] });
+    const moved = { ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' as const }, members: [] };
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce(moved).mockResolvedValueOnce(moved);
     const markBlocked = vi.fn(() => true);
     const transition = vi.fn(() => true);
     const mergeIssue = vi.fn();
@@ -809,6 +811,25 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
   beforeEach(() => _resetMergeRetryCountsForTests());
   const pendingGate = async () => gate(false, { checks: 'pending', pendingChecks: 20 }, 'CI checks still pending');
 
+  it.each([['inside its window', '2026-05-25T10:00:30.000Z'], ['due', '2026-05-25T09:59:59.000Z']])('keeps a row %s whose pushed head the cached facts do not know yet (PAN-7368)', async (_name, scheduledMergeAt) => {
+    const markBlocked = vi.fn(() => true);
+    const mergeGate = vi.fn(async (_id: string, options?: { fresh?: boolean }) => (options?.fresh
+      ? gate(false, { headSha: 'b'.repeat(40), checks: 'pending' }, 'CI checks still pending') : gate()));
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry({ headSha: 'b'.repeat(40), scheduledMergeAt })], mergeGate, markBlocked, mergeIssue: vi.fn(), noteWait: vi.fn(),
+    });
+    expect(mergeGate).toHaveBeenLastCalledWith('PAN-1486', { whileChecksRun: true, fresh: true });
+    expect(markBlocked).not.toHaveBeenCalled();
+  });
+
+  it('leaves a merge set inside its window to the due tick (PAN-7368)', async () => {
+    const mergeGate = vi.fn(async () => gate());
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry({ scheduledMergeAt: '2026-05-25T10:03:00.000Z' })], mergeGate, isMergeSet: () => true,
+    });
+    expect(mergeGate).not.toHaveBeenCalled();
+  });
+
   it('moves the row to the head the server pushed', async () => {
     const requeueAtHead = vi.fn(() => true);
     const requeueToPending = vi.fn(() => true);
@@ -870,7 +891,7 @@ describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)',
     await tick(59);
     expect(markBlocked).not.toHaveBeenCalled();
     await tick(60);
-    expect(markBlocked).toHaveBeenCalledWith(1, expect.stringContaining('CI checks still pending'));
+    expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 waited 60 minutes for its checks: CI checks still pending');
   });
 });
 

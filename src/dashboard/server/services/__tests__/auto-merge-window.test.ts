@@ -135,19 +135,25 @@ describe('the window to cancel starts at the approval (PAN-7368)', () => {
   });
 
   it.each([
-    ['nobody approved it', () => {}],
-    ['only an older head is approved', () => world.review('APPROVED', 'eltmon', HEAD_B)],
-    ['changes are requested', () => { world.review('APPROVED'); world.pr.changesRequested = true; }],
-    ['a second reviewer rejects it', () => { world.review('APPROVED'); world.review('CHANGES_REQUESTED', 'someone'); }],
-    ['a check is red', () => { world.review('APPROVED'); world.pr.checks = 'red'; }],
-    ['it conflicts with its base', () => { world.review('APPROVED'); world.pr.mergeable = false; }],
-  ])('schedules nothing while %s', async (_name, arrange) => {
+    ['nobody approved it', () => {}, 'no approval stands at the PR head'],
+    ['only an older head is approved', () => world.review('APPROVED', 'eltmon', HEAD_B), 'no approval stands at the PR head'],
+    ['changes are requested', () => { world.review('APPROVED'); world.pr.changesRequested = true; }, 'requested changes'],
+    ['a second reviewer rejects it', () => { world.review('APPROVED'); world.review('CHANGES_REQUESTED', 'someone'); }, 'no approval stands at the PR head'],
+    ['it is a draft', () => { world.review('APPROVED'); world.pr.draft = true; }, 'PR is a draft'],
+    ['a check is red', () => { world.review('APPROVED'); world.pr.checks = 'red'; }, 'checks red'],
+    ['it conflicts with its base', () => { world.review('APPROVED'); world.pr.mergeable = false; }, 'conflicts with its base'],
+  ])('schedules nothing while %s, and says so', async (_name, arrange, reason) => {
     arrange();
-    await expect(world.step(1)).resolves.toMatchObject({ scheduled: false, reason: expect.any(String) });
+    await expect(world.step(1)).resolves.toMatchObject({ scheduled: false, reason: expect.stringContaining(reason) });
     expect(world.rows).toEqual([]);
   });
 
-  it('asks the forge about an unapproved PR again only when something changed on it', async () => {
+  it.each([
+    ['nobody reviewed', () => {}],
+    ['a reviewer rejected in a review', () => world.review('CHANGES_REQUESTED')],
+    ['GitHub calls changes requested', () => { world.pr.changesRequested = true; }],
+  ])('asks the forge about a PR that %s again only when something changed on it', async (_name, arrange) => {
+    arrange();
     await world.step(1);
     await world.step(2);
     await world.step(3);
@@ -156,6 +162,7 @@ describe('the window to cancel starts at the approval (PAN-7368)', () => {
     await world.step(5);
     expect(world.getFacts).toHaveBeenCalledTimes(reads);
     world.moveTo(6);
+    world.pr.changesRequested = false;
     world.review('APPROVED');
     await expect(world.step(6)).resolves.toMatchObject({ scheduled: true });
   });
@@ -218,6 +225,31 @@ describe('the window to cancel starts at the approval (PAN-7368)', () => {
     expect(world.mergeIssue).not.toHaveBeenCalled();
     await world.step(7);
     expect(world.latest()).toMatchObject({ status: 'pending', scheduledMergeAt: world.at(12) });
+  });
+
+  it('notices a change request that another reviewer took back between two looks', async () => {
+    world.review('APPROVED');
+    await world.step(1);
+    world.moveTo(5);
+    world.review('CHANGES_REQUESTED', 'someone');
+    world.review('APPROVED', 'someone');
+    world.pr.checks = 'green';
+    await world.step(6);
+    expect(world.mergeIssue).not.toHaveBeenCalled();
+    await world.step(7);
+    expect(world.latest()).toMatchObject({ status: 'pending', scheduledMergeAt: world.at(12) });
+  });
+
+  it('starts over long after an outage blocked the row, when CI runs again at the same head', async () => {
+    world.review('APPROVED');
+    await world.step(1);
+    world.pr.error = 'HTTP 502';
+    await world.step(7);
+    expect(world.latest()!.status).toBe('blocked');
+    await world.step(120);
+    world.pr.error = undefined;
+    await world.step(121);
+    expect(world.latest()).toMatchObject({ status: 'pending', scheduledMergeAt: world.at(126) });
   });
 
   it('gives a new head its own 5 minutes, from its approval', async () => {

@@ -792,12 +792,16 @@ runs, so an approved PR usually merges at the first tick after its last check.
   whole gate merges. A PR that reports no check at all is not scheduled.
 - **What starts the 5 minutes again.** A new push, and an approval that is
   withdrawn and given again. The reviews say since when the head is approved
-  without a gap (`approvedAt`, the oldest approval that stands); a row older
-  than that is blocked, and the scheduler arms a new one. A second reviewer's
-  approval changes nothing. An approval by a marker comment carries no time.
+  without a gap (`approvedAt`); a row older
+  than that is blocked, and the scheduler arms a new one. A second approval
+  changes nothing; one after a dismissal or a change request does. GitHub keeps
+  no time for a dismissal and a marker comment carries none, so there only the
+  look on every tick applies.
 - **Rows inside their window are checked on every executor tick** too: a new
   head, a missing approval, red checks, a draft or a conflict ends the row at
-  once. A failed read changes nothing before the row is due.
+  once. A failed read changes nothing before the row is due. Another head than
+  the row's is believed only from an uncached read, because the merge door may
+  have pushed the row's head less than 60 s ago.
 - **A row blocked after 60 minutes of waiting** gets a successor at the same head
   while CI runs only for a newer approval. Otherwise it waits for green, or it
   would start over again and again. A row blocked for another reason, such as
@@ -805,8 +809,9 @@ runs, so an approved PR usually merges at the first tick after its last check.
   speaks against the PR.
 - **Forge reads.** An unapproved PR with running checks is read again only when
   its `updatedAt` or head changed, and for 90 seconds after that, because the
-  60 s cache of the PR facts may be older than the change. While a row waits, one read of the reviews
-  answers for one read of the PR (60 s).
+  60 s cache of the PR facts may be older than the change. While a feature's row waits, one read of the reviews
+  answers for one read of the PR (60 s). A strike is read uncached, twice per
+  tick.
 - **Not for changes that span several repositories:** a merge set is judged once
   all its members are green, and its window starts then.
 
