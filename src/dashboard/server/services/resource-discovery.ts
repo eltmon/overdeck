@@ -779,7 +779,8 @@ export async function refreshResourceAllocatedProjects(
       // PAN-7251: without its pipeline data the scan lists live agents only, so an absent issue proves nothing.
       const [membership] = readPipelineMembershipSnapshotsForProjects([project]);
       const reason = membership?.unavailableReason;
-      if (!membership?.error || reason === 'tracker_unconfigured') noteProjectScanEnded(project.path);
+      // Without a tracker or an issue prefix a project has no pipeline issues, so nothing is missing.
+      if (!membership?.error || reason === 'tracker_unconfigured' || reason === 'missing_issue_prefix') noteProjectScanEnded(project.path);
       // No reason: nothing has read that data yet, because an event started this scan before the start's own. Still waiting.
       else if (reason) noteProjectScanFailed(project.path);
     } catch (error) {

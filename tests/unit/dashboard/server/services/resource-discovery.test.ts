@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   findDraftPrd: vi.fn(),
   findSpecByIssue: vi.fn(),
   getPipelineMembershipForProjects: vi.fn(),
-  membershipGatherFailed: false,
+  membershipGatherFailed: false as boolean | string,
   membershipSnapshotResults: [] as Array<{ project: { name: string; path: string }; memberships: unknown[] }>,
   getAgentRuntimeState: vi.fn(),
   getRuntimeCensus: vi.fn(),
@@ -53,7 +53,7 @@ vi.mock('../../../../../src/dashboard/server/services/pipeline-membership.js', (
   },
   readPipelineMembershipSnapshotsForProjects: (configs: Array<{ name: string; path: string }>) =>
     configs.map((project) => mocks.membershipSnapshotResults.find((result) => result.project.path === project.path)
-      ?? { project, error: new Error('Pipeline membership snapshot is loading'), unavailableReason: mocks.membershipGatherFailed ? 'gather_failed' : undefined }),
+      ?? { project, error: new Error('Pipeline membership snapshot is loading'), unavailableReason: mocks.membershipGatherFailed === true ? 'gather_failed' : mocks.membershipGatherFailed || undefined }),
 }));
 
 vi.mock('../../../../../src/lib/pipeline-membership-gather.js', () => ({
@@ -291,6 +291,12 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
 
     mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
     await refreshResourceAllocatedProjects([overdeck]);
+    expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
+  });
+
+  it.each(['missing_issue_prefix', 'tracker_unconfigured'])('is ready when the project cannot have pipeline issues (%s)', async (reason) => {
+    mocks.membershipGatherFailed = reason;
+    await refreshResourceAllocatedProjects([overdeck], { refreshMembership: false });
     expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
   });
 
