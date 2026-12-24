@@ -84,7 +84,17 @@ On the small path no planner runs. The work agent writes the plan, runs `pan pla
 
 ## The PRD draft
 
-The PRD is a markdown brief at `.pan/drafts/<issue>.md`. A human can write it, or a planning agent authors a workspace-local draft that gets promoted there. Because a model, not a senior engineer, executes the plan, the PRD carries implementation detail: exact files, before and after code, and numbered work items, not just the what and the why.
+The PRD is a markdown brief at `.pan/drafts/<issue>.md`. A human can write it, or a planning agent authors a workspace-local draft that gets promoted there. Because a model, not a senior engineer, executes the plan, the PRD carries implementation detail: exact files, decisions with their reason, and numbered work items, not just the what and the why. A before and after snippet appears only for a signature, a schema, a query or a line that is easy to get wrong.
+
+The length of a PRD that a planner writes follows the size of the change. Blank lines, `## Planning Q&A` and `## Critique response` do not count. A plan that needs more is split, or line 3 of the PRD gives the reason. An existing PRD is never shortened for length.
+
+| Expected changed lines | PRD lines, at most |
+| --- | --- |
+| under 300 | 80 |
+| 300 to 899 | 140 |
+| 900 and more | 200 |
+
+Each fact has one home. The how, the why and the decisions are in the PRD. Acceptance criteria, NonGoals, files and commands are only in the xBRIEF, because review reads the criteria and NonGoals from there. An item's `narrative.Action` points to its PRD work item, for example `Follow WI-2 of .pan/drafts/pan-999.md`, and adds only what the PRD lacks.
 
 `pan plan finalize` will not proceed without a PRD draft of at least 20 lines, except for a short plan on the [small path](#plan-a-small-issue-in-the-work-session). See [Finalize the plan](#finalize-the-plan).
 
@@ -94,7 +104,7 @@ The plan is an [xBRIEF](https://github.com/deftai/xBRIEF) document (current vers
 
 ### Items and acceptance criteria
 
-The planner sizes the plan by the change: 1 to 3 items under about 300 changed lines, 3 to 5 up to about 900, and 5 to 8 above that. It splits off an item only when it can be reverted on its own, built in parallel, or when later items build on it. This is guidance, finalize does not check it.
+The planner sizes the plan by the change: 1 to 3 items under about 300 changed lines, 3 to 5 up to about 900, and 5 to 8 above that. It splits off an item only when it can be reverted on its own, built in parallel, or when later items build on it. This is guidance: finalize checks neither the number of items nor the length of the PRD.
 
 An item's acceptance criteria are child items with `metadata.kind: "acceptance_criterion"` and ids like `<item>.ac1`. The verification gate requires every acceptance criterion to be `completed` before review. A small example of the shape, two items and one dependency between them. It is not a finalize-ready plan: the quality lint (exit code `3`) also requires, per item, `metadata.files_scope`, `files_scope_confidence`, `readiness` and `requiresInspection`, a `narrative.Action` of at least 8 words, and 2 to 5 acceptance criteria (or `metadata.acJustification`) whose titles name observable behavior:
 
