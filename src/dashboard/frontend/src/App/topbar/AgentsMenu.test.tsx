@@ -386,6 +386,48 @@ describe('AgentsMenu', () => {
     });
   });
 
+  describe('token rate card (PAN-7208)', () => {
+    const trigger = () => screen.getByTestId('agents-menu-trigger');
+    const card = () => screen.queryByTestId('token-rate-card');
+
+    it('opens on focus and closes on blur', () => {
+      renderMenu();
+      act(() => setTokenRate(47_000));
+      expect(card()).toBeNull();
+
+      act(() => trigger().focus());
+      expect(card()).toHaveTextContent('Output47k');
+      act(() => trigger().blur());
+      expect(card()).toBeNull();
+    });
+
+    it('gives way to the menu, and stays closed when Escape returns the focus until the next focus', () => {
+      renderMenu();
+      act(() => trigger().focus());
+      expect(card()).not.toBeNull();
+
+      fireEvent.click(trigger());
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(card()).toBeNull();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      expect(trigger()).toHaveFocus();
+      expect(card()).toBeNull();
+
+      act(() => trigger().blur());
+      act(() => trigger().focus());
+      expect(card()).not.toBeNull();
+    });
+
+    it('does not exist when the Appearance switch is off', () => {
+      localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+      renderMenu();
+      act(() => trigger().focus());
+      expect(card()).toBeNull();
+    });
+  });
+
   it('shows no token rate and opens no stream when the Appearance switch is off (PAN-7208)', () => {
     localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
     setWorking([agentRow('agent-pan-1', 'PAN-1')]);

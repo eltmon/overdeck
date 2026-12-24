@@ -36,6 +36,7 @@ src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
+src/App/topbar/TokenRateCard.test.tsx
 src/App/topbar/TokenRateGraph.test.tsx
 src/__tests__/fr7-conversation-pending-input.test.tsx
 src/__tests__/issue-route.test.ts

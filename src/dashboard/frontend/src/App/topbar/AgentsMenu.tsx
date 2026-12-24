@@ -32,9 +32,11 @@ import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
 import { formatTokenRate, rowReporting, tokenRateView, useTokenRate, type TokenRateView } from '../../lib/tokenRate';
+import { Tooltip, TooltipProvider } from '../../components/shared/Tooltip';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { useUIPreferences } from '../../hooks/useUIPreferences';
 import type { Agent, Issue } from '../../types';
+import { TokenRateCard } from './TokenRateCard';
 import { TokenRateGraph } from './TokenRateGraph';
 
 const ROLE_WORDS: Record<WorkingRole, string> = {
@@ -90,6 +92,13 @@ function timestamp(iso: string | undefined): number {
 export function AgentsMenu() {
   const working = useAgentsWorking();
   const [open, setOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  // A closing menu returns the focus to the button, which would open the card
+  // again. A click holds the card closed until the next hover or focus.
+  const [cardHeld, setCardHeld] = useState(false);
+  const releaseCard = () => {
+    if (!open) setCardHeld(false);
+  };
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -115,35 +124,56 @@ export function AgentsMenu() {
   const view = tokenRateView(tokenRate, working.rows.map(rowReporting));
   const label = agentsWorkingLabel(count);
 
+  const trigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={!prefs.tokenRate || view.kind === 'missing' ? label : `${label}, ${rateText(view).replace('/min', '')} tokens per minute`}
+      data-testid="agents-menu-trigger"
+      onClick={() => {
+        setOpen((value) => !value);
+        setCardHeld(true);
+      }}
+      onPointerEnter={releaseCard}
+      onPointerLeave={releaseCard}
+      onBlur={releaseCard}
+      className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
+    >
+      <span
+        data-testid="agents-menu-dot"
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-live' : 'bg-state-waiting'}`}
+      />
+      <span className="max-sm:hidden">{label}</span>
+      <span className="sm:hidden" aria-hidden="true">{count}</span>
+      {prefs.tokenRate && (
+        <>
+          <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
+          <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
+            {rateText(view)}
+          </span>
+        </>
+      )}
+      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
+    </button>
+  );
+
   return (
     <div ref={wrapRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={!prefs.tokenRate || view.kind === 'missing' ? label : `${label}, ${rateText(view).replace('/min', '')} tokens per minute`}
-        data-testid="agents-menu-trigger"
-        onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
-      >
-        <span
-          data-testid="agents-menu-dot"
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-live' : 'bg-state-waiting'}`}
-        />
-        <span className="max-sm:hidden">{label}</span>
-        <span className="sm:hidden" aria-hidden="true">{count}</span>
-        {prefs.tokenRate && (
-          <>
-            <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
-            <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
-              {rateText(view)}
-            </span>
-          </>
-        )}
-        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
-      </button>
+      {prefs.tokenRate ? (
+        <TooltipProvider delayDuration={300}>
+          <Tooltip
+            side="bottom"
+            content={<TokenRateCard state={tokenRate} view={view} rows={working.rows} />}
+            open={cardOpen && !open && !cardHeld}
+            onOpenChange={setCardOpen}
+          >
+            {trigger}
+          </Tooltip>
+        </TooltipProvider>
+      ) : trigger}
       {open && (
         <AgentsMenuPopover rows={working.rows} count={count} onClose={() => setOpen(false)} triggerRef={triggerRef} />
       )}
