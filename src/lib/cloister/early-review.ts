@@ -62,6 +62,27 @@ function journalState(entries: readonly PipelineJournalEntry[], early: EarlyRevi
   return entries[answer]!.type === 'review.verdict' ? 'recorded' : 'stopped-by-operator';
 }
 
+/** What a review run does or suffers, as the readers of the journal's last step know it. */
+const REVIEW_STEPS: ReadonlySet<string> = new Set([
+  'review.dispatched', 'review.redispatched', 'review.verdict', 'review.verdict-deferred', 'review.verdict-refused',
+  'review.verdict-replay-gave-up', 'review.synthesis-gave-up', 'review.aborted', 'review.halted',
+]);
+
+/**
+ * The last step of this head's early review, when the `verification.passed` after
+ * it is the journal's tail. The recoveries judge an issue by its last step, and
+ * after an early start the pass hides it: an operator's abort, dead convoy lanes,
+ * a verdict the forge did not take. They read this one instead, as if the pass
+ * had come first. Null when the early run has no step of its own.
+ */
+export async function reviewStepBehindPass(issueId: string, workspacePath: string, tail: PipelineJournalEntry): Promise<PipelineJournalEntry | null> {
+  if (tail.type !== 'verification.passed' || tail.source !== 'request-review') return null;
+  const early = await earlyReviewAtHead(issueId, workspacePath);
+  if (!early) return null;
+  const startedAt = Date.parse(early.startedAt);
+  return readPipelineJournal(workspacePath).findLast((entry) => REVIEW_STEPS.has(entry.type) && Date.parse(entry.at) >= startedAt) ?? null;
+}
+
 async function stateOf(early: EarlyReview, deps: EarlyReviewDeps): Promise<EarlyReviewState> {
   const journaled = journalState(readPipelineJournal(early.workspacePath), early);
   if (journaled) return journaled;
@@ -126,5 +147,5 @@ export async function stopEarlyReview(issueId: string, workspacePath: string, ov
   if (!early || await stateOf(early, deps) !== 'running') return;
   const { killed, failed } = await deps.stopReviewers(issueId);
   if (killed.length > 0) console.log(`[early-review] ${issueId}: verification failed, stopped ${killed.join(', ')}`);
-  if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is refused`);
+  if (failed.length > 0) console.warn(`[early-review] ${issueId}: verification failed, but ${failed.join(', ')} could not be stopped; its verdict is not recorded`);
 }

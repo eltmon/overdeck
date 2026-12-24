@@ -31,7 +31,7 @@ import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
-import { earlyReviewAtHead } from './early-review.js';
+import { earlyReviewAtHead, reviewStepBehindPass } from './early-review.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
@@ -162,6 +162,11 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       if (getIssuePause(issueId).status !== 'unpaused') continue;
       lastUndispatchedRecoveryAt.set(issueId, now);
       if (await recordHeldVerdict(early)) actions.push(`recoverUndispatchedReviews: recorded the ${issueId} review verdict that waited for verification`);
+      continue;
+    }
+    const step = early ? await reviewStepBehindPass(issueId, workspace.path, last) : null;
+    if (step) {
+      logSkip(issueId, last.at, 'review-step', `its review started before the pass and got as far as ${step.type}, which recoverStalledReviews judges`);
       continue;
     }
     const dispatchedSince = early ? Math.min(at, Date.parse(early.startedAt)) : at;

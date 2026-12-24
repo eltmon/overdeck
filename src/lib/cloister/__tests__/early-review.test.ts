@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
-import { admitVerdict, readEarlyReview, verificationWorkerDir } from '../early-review-admission.js';
+import { admitVerdict, claimHeldVerdict, readEarlyReview, verificationWorkerDir } from '../early-review-admission.js';
 import { settleEarlyReview, startEarlyReview, stopEarlyReview, type EarlyReviewDeps } from '../early-review.js';
 import { holdReviewVerdict, pendingHeldVerdict, recordHeldVerdict } from '../held-review-verdict.js';
 import { appendPipelineEntry, lastPipelineEntry, pipelineRunInFlight, readPipelineJournal } from '../pipeline-journal.js';
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe('a verdict counts only for a verified commit', () => {
-  it('waits while verification runs, is recorded after a pass and refused after a failure', async () => {
+  it('waits until verification has passed, whatever else happens to it', async () => {
     await start();
     expect(admitVerdict(ISSUE, RUN)).toBe('hold');
     verification({ outcome: 'deferred', reason: 'container down' });
@@ -79,7 +79,7 @@ describe('a verdict counts only for a verified commit', () => {
     verification({ outcome: 'error', message: 'worker died' });
     expect(admitVerdict(ISSUE, RUN)).toBe('hold');
     verification({ outcome: 'failed', failedCheck: 'typecheck' });
-    expect(admitVerdict(ISSUE, RUN)).toBe('refuse');
+    expect(admitVerdict(ISSUE, RUN)).toBe('hold');
     verification({ outcome: 'passed' });
     expect(admitVerdict(ISSUE, RUN)).toBe('record');
   });
@@ -209,6 +209,20 @@ describe('when verification ends', () => {
   });
 });
 
+describe('pipelineRunInFlight after an early review', () => {
+  it('ends with an abort before the pass, and not with one of an earlier run', async () => {
+    journal('review.aborted', { runId: 'earlier' });
+    journal('verification.started');
+    await start();
+    journal('verification.passed');
+    expect(pipelineRunInFlight(readPipelineJournal(workspace))).toBe(true);
+    journal('verification.started');
+    journal('review.aborted', { runId: RUN });
+    journal('verification.passed');
+    expect(pipelineRunInFlight(readPipelineJournal(workspace))).toBe(false);
+  });
+});
+
 describe('recordHeldVerdict', () => {
   const run = () => ({ issueId: ISSUE, workspacePath: workspace, runId: RUN, startedAt: '2026-12-24T12:58:00Z' });
 
@@ -229,8 +243,23 @@ describe('recordHeldVerdict', () => {
     holdReviewVerdict(workspace, ISSUE, { status: 'passed', runId: RUN, callerId: null });
     await recordHeldVerdict(run(), { run: async () => { journal('review.verdict-deferred', { runId: RUN }); throw new Error('rate limit'); }, needsYou });
     expect(needsYou).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(11 * 60_000);
     await recordHeldVerdict(run(), { run: async () => { throw new Error('no open pull request'); }, needsYou });
     expect(needsYou).toHaveBeenCalledWith(ISSUE, expect.stringContaining('no open pull request'));
+    // Announced once, then nothing tries again.
+    vi.advanceTimersByTime(11 * 60_000);
+    await recordHeldVerdict(run(), { run: async () => { throw new Error('no open pull request'); }, needsYou });
+    expect(needsYou).toHaveBeenCalledTimes(1);
+  });
+
+  it('is recorded by one side only, and a claim whose owner died is free again', async () => {
+    const { at } = holdReviewVerdict(workspace, ISSUE, { status: 'passed', runId: RUN, callerId: null });
+    expect(claimHeldVerdict(ISSUE, at)).toBe(true);
+    const command = vi.fn(async () => { journal('review.verdict', { runId: RUN }); });
+    expect(await recordHeldVerdict(run(), { run: command, needsYou: vi.fn() })).toBe(false);
+    expect(command).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(await recordHeldVerdict(run(), { run: command, needsYou: vi.fn() })).toBe(true);
   });
 
   it('ignores a held verdict from before this run started', () => {

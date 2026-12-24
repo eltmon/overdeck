@@ -6,7 +6,7 @@
  * Both files lie under `<OVERDECK_HOME>/verification-workers/<issue>`, outside
  * every workspace: an agent cannot write them from its worktree.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { HeadAnchor } from '../git-utils.js';
@@ -63,17 +63,41 @@ export function verificationResultFor(issueId: string, workspacePath: string): V
 }
 
 /**
- * Whether a reviewer's verdict may be recorded: `hold` until its commit's
- * verification is decided, `refuse` when that failed. A review that started
- * after verification has no early start, so it is recorded.
+ * Whether a reviewer's verdict may be recorded now, or is held until the
+ * verification of its commit passes. A review that started after verification has
+ * no early start, so it is recorded.
  */
-export function admitVerdict(issueId: string, runId: string | undefined): 'record' | 'hold' | 'refuse' {
+export function admitVerdict(issueId: string, runId: string | undefined): 'record' | 'hold' {
   const early = readEarlyReview(issueId);
   if (!early || early.runId !== runId) return 'record';
-  switch (verificationResultFor(issueId, early.workspacePath)?.outcome) {
-    case 'passed':
-    case 'skipped': return 'record';
-    case 'failed': return 'refuse';
-    default: return 'hold';
+  const outcome = verificationResultFor(issueId, early.workspacePath)?.outcome;
+  return outcome === 'passed' || outcome === 'skipped' ? 'record' : 'hold';
+}
+
+/** A claim whose owner died is free again after this long: twice what recording may take. */
+const CLAIM_EXPIRES_MS = 10 * 60_000;
+
+/**
+ * Take a held verdict to record it. The reviewer that saw verification pass while
+ * it saved the verdict, and the dashboard that saw the same pass, would both
+ * post it; only one gets the claim.
+ */
+export function claimHeldVerdict(issueId: string, heldAt: string, now = Date.now()): boolean {
+  const path = join(verificationWorkerDir(issueId), `verdict-${Date.parse(heldAt)}.claim`);
+  const take = (): boolean => {
+    try {
+      writeFileSync(path, String(now), { flag: 'wx' });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (take()) return true;
+  try {
+    if (now - Number(readFileSync(path, 'utf8')) < CLAIM_EXPIRES_MS) return false;
+    rmSync(path, { force: true });
+  } catch {
+    return false;
   }
+  return take();
 }

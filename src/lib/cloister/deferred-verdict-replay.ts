@@ -165,7 +165,8 @@ export async function replayDeferredReviewVerdict(
   if (appended.some((journalEntry) => journalEntry.type === 'review.verdict')) {
     return `recoverStalledReviews: recorded the deferred ${status} review verdict for ${issueId}`;
   }
-  if (appended.some((journalEntry) => journalEntry.type === 'review.verdict-deferred')) return null;
+  // PAN-7335: held, because verification of the commit still runs; its pass records it.
+  if (appended.some((journalEntry) => journalEntry.type === 'review.verdict-deferred' || journalEntry.type === 'review.verdict-held')) return null;
 
   const stderr = String((failure as { stderr?: unknown } | null)?.stderr ?? '').trim();
   const detail = failure

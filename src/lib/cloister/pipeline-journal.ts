@@ -289,7 +289,11 @@ const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
 export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], reviewDispatchedAt?: string): boolean {
   const last = entries.findLast(entry => entry.data?.via !== 'ci'
     && (RUN_IN_FLIGHT_TYPES.has(entry.type) || RUN_ENDED_TYPES.has(entry.type)));
-  if (last && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
+  // PAN-7335: a review that started beside verification can end before the pass, which then says nothing about it.
+  const endedBeforePass = last?.type === 'verification.passed'
+    && entries.slice(entries.findLastIndex((entry) => entry.type === 'verification.started') + 1, entries.lastIndexOf(last))
+      .some((entry) => entry.type.startsWith('review.') && RUN_ENDED_TYPES.has(entry.type));
+  if (last && !endedBeforePass && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
   // The quick reviewer can have a newer dispatch than the last recorded outcome.
   return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }

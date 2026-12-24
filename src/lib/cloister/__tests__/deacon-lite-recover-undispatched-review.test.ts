@@ -39,7 +39,7 @@ vi.mock('../../agents/agent-state-read.js', async (importOriginal) => ({
   getAgentState: mocks.getAgentState,
 }));
 vi.mock('../verification-worker-supervisor.js', () => ({ isVerificationWorkerActive: mocks.isVerificationWorkerActive }));
-vi.mock('../early-review.js', () => ({ earlyReviewAtHead: mocks.earlyReviewAtHead }));
+vi.mock('../early-review.js', () => ({ earlyReviewAtHead: mocks.earlyReviewAtHead, reviewStepBehindPass: async () => null }));
 vi.mock('../held-review-verdict.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../held-review-verdict.js')>()),
   recordHeldVerdict: mocks.recordHeldVerdict,

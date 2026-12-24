@@ -1359,8 +1359,7 @@ instead. `pan admin specialists done review` asks `admitVerdict`:
 | Verification of the commit | The verdict |
 | --- | --- |
 | passed | is recorded at once |
-| running, or could not finish | is saved as `review.verdict-held`; the reviewer is done and waits for nothing |
-| failed | is refused |
+| running, could not finish, or failed | is saved as `review.verdict-held`, and the reviewer is done. It is recorded only if verification of that commit passes |
 
 The answer comes from the worker's result under `<home>/verification-workers/`,
 never from the workspace journal, which the work agent can write. The operator's
@@ -1368,7 +1367,8 @@ own verdict is never held. When verification passes, the door records the held
 verdict through the same command under the original caller
 (`cloister/held-review-verdict.ts`), so every guard runs then and the journal keeps
 its order: `verification.passed`, then `review.verdict`. If the dashboard died in
-between, `recoverUndispatchedReviews` records it.
+between, `recoverUndispatchedReviews` records it. A claim file beside the worker
+state lets only one side record it.
 
 | Verification ends | The early reviewer |
 | --- | --- |
@@ -1388,6 +1388,11 @@ the author gets both in one round.
   review starts after verification, as it did before.
 - **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`
   and rerun doors, a request boot adoption resumes, and remote workspaces.
+- **The pass can hide a step of the review**: an operator's abort, a pause's halt, a
+  convoy's dispatch, a verdict the forge did not take. The recoveries judge the last
+  step, so for a `verification.passed` tail they read the last step of the early
+  review instead (`reviewStepBehindPass`), as if the pass had come first. An abort
+  stays an abort, and dead convoy lanes are relaunched.
 - **Three journal types are no step** (`isPipelineStepEntry`): `review.started`,
   `review.verdict-held` and `review.reminded`. Readers of the last step see the
   verification entry around them.

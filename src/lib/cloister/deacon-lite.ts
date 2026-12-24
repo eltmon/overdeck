@@ -56,6 +56,7 @@ import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
+import { reviewStepBehindPass } from './early-review.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
 import { remindReviewersWithoutVerdict } from './reviewer-reminder.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
@@ -512,8 +513,9 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 
-    const last = lastPipelineEntry(workspace.path);
-    if (!last) continue;
+    const tail = lastPipelineEntry(workspace.path);
+    if (!tail) continue;
+    const last = await reviewStepBehindPass(issueId, workspace.path, tail) ?? tail; // PAN-7335
     if (last.type === 'review.halted') {
       const action = await rerequestHaltedReview(issueId, now);
       if (action) actions.push(action);

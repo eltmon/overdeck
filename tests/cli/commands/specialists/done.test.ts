@@ -26,6 +26,7 @@ const {
   mockReleaseHeldCodeRabbitReviews,
   mockHoldApprovalForCodeRabbit,
   mockAdmitVerdict,
+  mockClaimHeldVerdict,
   mockHoldReviewVerdict,
 } = vi.hoisted(() => ({
   mockDiscoverArtifact: vi.fn(),
@@ -43,10 +44,11 @@ const {
   mockReleaseHeldCodeRabbitReviews: vi.fn(async () => 0),
   mockHoldApprovalForCodeRabbit: vi.fn(async () => ({ hold: false, reason: 'test' })),
   mockAdmitVerdict: vi.fn(),
+  mockClaimHeldVerdict: vi.fn(),
   mockHoldReviewVerdict: vi.fn(),
 }));
 
-vi.mock('../../../../src/lib/cloister/early-review-admission.js', () => ({ admitVerdict: mockAdmitVerdict }));
+vi.mock('../../../../src/lib/cloister/early-review-admission.js', () => ({ admitVerdict: mockAdmitVerdict, claimHeldVerdict: mockClaimHeldVerdict }));
 vi.mock('../../../../src/lib/cloister/held-review-verdict.js', () => ({ holdReviewVerdict: mockHoldReviewVerdict }));
 
 // PAN-6464: this suite records `passed` as an agent on a GitHub feature PR
@@ -148,6 +150,8 @@ describe('specialists done command', () => {
     ancestors.ids = [];
     mockGetAgentState.mockReturnValue(null);
     mockAdmitVerdict.mockReturnValue('record');
+    mockClaimHeldVerdict.mockReturnValue(true);
+    mockHoldReviewVerdict.mockReturnValue({ at: '2026-12-24T13:00:00.000Z' });
     mockForgeApprovalAtHead.mockResolvedValue(undefined);
 
     mockGetIssueWorkspacePath.mockReturnValue('/project/workspaces/feature-pan-1059');
@@ -204,11 +208,11 @@ describe('specialists done command', () => {
       expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
     });
 
-    it('gives a commit whose verification failed no verdict', async () => {
-      mockAdmitVerdict.mockReturnValue('refuse');
+    it('leaves it to the dashboard when that is recording it already', async () => {
+      mockAdmitVerdict.mockReturnValueOnce('hold').mockReturnValueOnce('record');
+      mockClaimHeldVerdict.mockReturnValue(false);
       await verdict('passed');
       expect(mockPostReviewVerdict).not.toHaveBeenCalled();
-      expect(mockHoldReviewVerdict).not.toHaveBeenCalled();
     });
 
     it("never holds the operator's own verdict", async () => {
