@@ -1269,7 +1269,7 @@ describe('ComposerFooter attachments', () => {
 
     expect(await screen.findByText('broken.png')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText(/Failed to upload attachment/i)).toBeInTheDocument();
+      expect(screen.getByText('The server answered 500')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));

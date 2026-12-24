@@ -7,7 +7,8 @@
  * `enqueueUploads` and never imports composerStore: that would be a cycle.
  */
 import { attachmentEndpoint } from './attachmentEndpoint';
-import { inferAttachmentMime, type AttachmentKind } from './attachmentTypes';
+import type { AttachmentKind } from './attachmentTypes';
+import { UploadError, uploadAttachmentOnce } from './attachmentUpload';
 
 export interface PendingAttachment {
   id: string;
@@ -23,44 +24,22 @@ export interface PendingAttachment {
   previewUrl: string | null;
   serverPath: string | null;
   error: string | null;
+  /** Live upload state; null once the upload finished or failed. */
+  upload?: UploadState | null;
+  /** With `error`: false when the file itself was refused, so Retry cannot help. */
+  retryable?: boolean;
+}
+
+export interface UploadState {
+  phase: 'queued' | 'uploading' | 'retrying' | 'reconnecting';
+  /** Whole percent of the request sent; null before the first bytes. */
+  percent: number | null;
 }
 
 /** The fields an upload changes. */
 export type AttachmentPatch = Partial<Omit<PendingAttachment, 'id' | 'conversationName' | 'file' | 'kind'>>;
 
 type OnChange = (attachment: PendingAttachment, patch: AttachmentPatch) => void;
-
-async function uploadConversationAttachment(conversationName: string, file: File, kind: AttachmentKind): Promise<string> {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('filename', file.name);
-  formData.append('mimeType', kind === 'image' && file.type ? file.type : inferAttachmentMime(file));
-
-  const res = await fetch(
-    `${attachmentEndpoint(conversationName)}/upload-image`,
-    { method: 'POST', body: formData },
-  );
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Failed to upload attachment (${res.status})${body ? `: ${body}` : ''}`);
-  }
-  let payload: unknown;
-  try {
-    payload = await res.json();
-  } catch {
-    throw new Error('Attachment upload response was not valid JSON');
-  }
-  if (
-    !payload ||
-    typeof payload !== 'object' ||
-    !('path' in payload) ||
-    typeof payload.path !== 'string' ||
-    payload.path.length === 0
-  ) {
-    throw new Error('Attachment upload response did not include a path');
-  }
-  return payload.path;
-}
 
 async function deleteConversationAttachment(conversationName: string, path: string): Promise<void> {
   const res = await fetch(
@@ -89,18 +68,46 @@ export function isUploadPending(attachment: Pick<PendingAttachment, 'serverPath'
   return !attachment.serverPath && !attachment.error;
 }
 
+interface UploadJob {
+  attachment: PendingAttachment;
+  onChange: OnChange;
+}
+
 const MAX_CONCURRENT_UPLOADS = 3;
 let activeUploads = 0;
-const uploadQueue: { attachment: PendingAttachment; onChange: OnChange }[] = [];
+const uploadQueue: UploadJob[] = [];
 /** Ids of attachments removed while their upload was still in flight — their server
  *  upload must be deleted as an orphan once it completes. */
 const removedAttachmentIds = new Set<string>();
 
+/** HTTP answers that refuse the file itself: sending it again gives the same answer. */
+const FILE_REFUSED_STATUSES: ReadonlySet<number | undefined> = new Set([400, 413, 415]);
+
+function isRetryable(err: unknown): boolean {
+  if (!(err instanceof UploadError)) return true;
+  return err.kind !== 'too-large' && !(err.kind === 'http' && FILE_REFUSED_STATUSES.has(err.status));
+}
+
+/** One attempt; the store hears of progress only when the whole percentage changes. */
+function runAttempt({ attachment, onChange }: UploadJob, phase: UploadState['phase']): Promise<string> {
+  let shown: number | null = null;
+  const show = (percent: number | null) => {
+    shown = percent;
+    onChange(attachment, { upload: { phase, percent } });
+  };
+  show(null);
+  return uploadAttachmentOnce(attachment.conversationName, attachment.file, attachment.kind, {
+    signal: new AbortController().signal,
+    onProgress: (percent) => { if (percent !== shown) show(percent); },
+  });
+}
+
 function pumpUploads(): void {
   while (activeUploads < MAX_CONCURRENT_UPLOADS && uploadQueue.length > 0) {
-    const { attachment, onChange } = uploadQueue.shift()!;
+    const job = uploadQueue.shift()!;
+    const { attachment, onChange } = job;
     activeUploads++;
-    void uploadConversationAttachment(attachment.conversationName, attachment.file, attachment.kind).then(
+    void runAttempt(job, 'uploading').then(
       (serverPath) => {
         activeUploads--;
         try {
@@ -108,7 +115,7 @@ function pumpUploads(): void {
             removedAttachmentIds.delete(attachment.id);
             deleteUpload(attachment.conversationName, serverPath);
           } else {
-            onChange(attachment, { serverPath, error: null });
+            onChange(attachment, { serverPath, error: null, upload: null });
           }
         } finally {
           pumpUploads();
@@ -121,8 +128,8 @@ function pumpUploads(): void {
             removedAttachmentIds.delete(attachment.id);
             return;
           }
-          const message = err instanceof Error ? err.message : 'Failed to upload attachment';
-          onChange(attachment, { error: message });
+          const error = err instanceof Error ? err.message : 'Failed to upload attachment';
+          onChange(attachment, { error, retryable: isRetryable(err), upload: null });
         } finally {
           pumpUploads();
         }

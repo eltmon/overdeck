@@ -381,6 +381,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
         previewUrl: kind === 'image' ? URL.createObjectURL(file) : null,
         serverPath: null,
         error: null,
+        upload: { phase: 'queued', percent: null },
       });
     }
     if (accepted.length === 0) return { rejected };
