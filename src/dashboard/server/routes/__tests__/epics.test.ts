@@ -24,14 +24,16 @@ const epic: EpicReadResponse = {
 
 const call = (readEpic: EpicsRouteDeps['readEpic'], path: string, credential?: DashboardCredential) => callWith({ readEpic }, path, credential);
 
-async function callWith(over: Partial<EpicsRouteDeps>, path: string, credential: DashboardCredential = operator) {
+async function callWith(over: Partial<EpicsRouteDeps>, path: string, credential: DashboardCredential = operator, init: { method?: string; body?: string } = {}) {
   const deps: EpicsRouteDeps = {
     credential: (request) => JSON.parse(request.headers[CREDENTIAL_HEADER] as string) as DashboardCredential,
     readEpic: async () => { throw new Error('not expected'); },
     listEpics: () => { throw new Error('not expected'); },
+    validateOrigin: () => ({ ok: true }),
+    commands: {} as EpicsRouteDeps['commands'],
     ...over,
   };
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { headers: { [CREDENTIAL_HEADER]: JSON.stringify(credential) } }));
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { ...init, headers: { [CREDENTIAL_HEADER]: JSON.stringify(credential) } }));
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(createEpicsRouteLayer(deps)), (app) =>
@@ -99,5 +101,31 @@ describe('GET /api/epics/:key (PAN-7137)', () => {
 
   it('requires read:state', () => {
     expect(requiredScopeFor('GET', '/api/epics/ABC-1')).toBe('read:state');
+  });
+});
+
+describe('writes under /api/epics/:key (PAN-7138)', () => {
+  const routes = [
+    ['POST', '/api/epics/abc-1/items', 'add', ['abc-1', { kind: 'kept' }]],
+  ] as const;
+
+  it.each(routes)('%s %s runs its command and answers its result', async (method, path, name, args) => {
+    const command = vi.fn(async () => ({ status: 201, body: { created: true } }));
+    const init = { method, ...(method === 'POST' ? { body: '{"kind":"kept"}' } : {}) };
+    expect(await callWith({ commands: { [name]: command } as unknown as EpicsRouteDeps['commands'] }, path, operator, init)).toEqual({ status: 201, body: { created: true } });
+    expect(command).toHaveBeenCalledWith(...args);
+    expect(requiredScopeFor(method, path)).toBe('operate');
+  });
+
+  it.each(routes)('%s %s refuses a foreign origin and an isolated agent before anything runs', async (method, path, name) => {
+    const command = vi.fn();
+    const commands = { [name]: command } as unknown as EpicsRouteDeps['commands'];
+    expect(await callWith({ commands, validateOrigin: () => ({ ok: false, error: 'Invalid origin' }) }, path, operator, { method })).toEqual({ status: 403, body: { error: 'Invalid origin' } });
+    expect(await callWith({ commands }, path, isolated, { method })).toEqual({ status: 403, body: { error: 'an isolated agent cannot change an epic' } });
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it.each(['[]', 'null', '7', '{'])('answers 400 for the body %s', async (body) => {
+    expect(await callWith({}, '/api/epics/ABC-1/items', operator, { method: 'POST', body })).toMatchObject({ status: 400, body: { code: 'invalid-body' } });
   });
 });

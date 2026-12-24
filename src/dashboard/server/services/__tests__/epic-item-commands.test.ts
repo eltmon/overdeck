@@ -1,0 +1,173 @@
+/** PAN-7138: the writes of an epic, over a real temporary overdeck.db and no forge. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EpicItemWriteResponse, PullRequestSnapshot } from '@overdeck/contracts';
+
+import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
+import { addEpicItem, listEpicItems, MAX_FOLLOWED_ROWS_PER_EPIC } from '../../../../lib/overdeck/epic-items.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import type { ProjectConfig } from '../../../../lib/projects.js';
+import { createEpicItemCommands, type EpicItemCommandDeps } from '../epic-item-commands.js';
+
+const NOW = Date.parse('2026-12-24T10:00:00.000Z');
+const COMMIT = 'c'.repeat(40);
+const pr = (number: number) => `github.com/acme/web#${number}`;
+let home: string;
+
+const snapshot = (over: Partial<PullRequestSnapshot> = {}): PullRequestSnapshot => ({
+  state: 'open', isDraft: false, title: 'MR', headBranch: 'b', baseBranch: null, reviewState: 'none', checks: 'pending', mergeable: null,
+  additions: null, deletions: null, changedFiles: null, author: null, updatedAt: null, mergedAt: null, closedAt: null, syncedAt: '', ...over,
+});
+const ghRow = (number: number, over: Partial<GhPrRow> = {}): GhPrRow => ({
+  number, url: `https://github.com/acme/web/pull/${number}`, title: `PR ${number}`, state: 'OPEN', headRefName: `branch-${number}`,
+  author: { login: 'ada' }, ...over,
+});
+
+function setup(over: Partial<EpicItemCommandDeps> = {}) {
+  const deps = {
+    now: () => NOW,
+    listProjects: async () => [{ key: 'web', config: { name: 'web', path: '/code/web', issue_prefix: 'ABC', github_repo: 'acme/web' } as ProjectConfig }],
+    readPullRequest: vi.fn<EpicItemCommandDeps['readPullRequest']>(async ({ number }) => ghRow(number)),
+    readMergeRequest: vi.fn<EpicItemCommandDeps['readMergeRequest']>(async () => ({ ok: true, snapshot: snapshot() })),
+    gitHubPausedUntil: vi.fn<EpicItemCommandDeps['gitHubPausedUntil']>(() => null),
+    ...over,
+  };
+  return { ...createEpicItemCommands(deps), deps };
+}
+const rows = () => getOverdeckDatabase().prepare('SELECT COUNT(*) AS n FROM epic_items').get<{ n: number }>()!.n;
+const written = (result: { body: unknown }) => result.body as EpicItemWriteResponse;
+const wait = (from: number, to: number, until = 'merged') => ({ kind: 'wait', subject: `#${from}`, target: `#${to}`, until });
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-7138-commands-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('OVERDECK_HOME', home);
+  closeOverdeckDatabase();
+});
+afterEach(() => {
+  closeOverdeckDatabase();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe('add', () => {
+  it('shows the pull request in a dry run without a row, and then stores it with its snapshot', async () => {
+    const { add, deps } = setup();
+    deps.readPullRequest.mockResolvedValue(ghRow(12, { state: 'MERGED', mergedAt: '2026-12-24T09:00:00Z', mergeCommit: { oid: COMMIT } }));
+    const pullRequest = {
+      url: 'https://github.com/acme/web/pull/12', repository: 'acme/web', number: 12, title: 'PR 12', author: 'ada', state: 'merged',
+      isDraft: false, headRef: 'branch-12', stale: false,
+    };
+    const body = { kind: 'pull-request', subject: 'https://github.com/Acme/Web/pull/12/files' };
+
+    expect(await add('abc-1', { ...body, dryRun: true })).toEqual({ status: 200, body: { item: null, created: false, pullRequest } });
+    expect(rows()).toBe(0);
+
+    const result = await add('abc-1', body);
+    expect(result).toEqual({
+      status: 201,
+      body: {
+        item: { id: expect.any(Number), epicKey: 'ABC-1', kind: 'pull-request', subject: pr(12), target: null, until: null, confirmedAt: null, createdAt: '2026-12-24T10:00:00.000Z' },
+        created: true, pullRequest,
+      },
+    });
+    expect(listEpicItems('ABC-1').map((item) => [item.kind, item.snapshot?.title, item.mergeCommit])).toEqual([['pull-request', 'PR 12', COMMIT], ['kept', undefined, null]]);
+  });
+
+  it('stores every kind it takes, from each form of a pull request', async () => {
+    const { add, deps } = setup();
+    expect((await add('ABC-1', { kind: 'kept' })).status).toBe(201);
+    expect((await add('ABC-1', { kind: 'wait', subject: 'Acme/API#3', target: 'https://gitlab.com/acme/api/-/merge_requests/7', until: 'deployed', note: 'ignored' })).status).toBe(201);
+    expect((await add('ABC-1', { kind: 'optional', subject: 'abc-2' })).status).toBe(201);
+    expect((await add('ABC-1', { kind: 'replaced', subject: 'ABC-3', target: 'Other/Repo#7' })).status).toBe(201);
+    expect(listEpicItems('ABC-1').map(({ kind, subject, target, until }) => [kind, subject, target, until])).toEqual([
+      ['kept', 'ABC-1', null, null],
+      ['wait', 'github.com/acme/api#3', 'gitlab.com/acme/api!7', 'deployed'],
+      ['optional', 'ABC-2', null, null],
+      ['replaced', 'ABC-3', 'other/repo#7', null],
+    ]);
+    expect(deps.readPullRequest).not.toHaveBeenCalled();
+    expect(deps.readMergeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, string, Record<string, unknown>, number, string]>([
+    ['a malformed epic', 'ABC', { kind: 'kept' }, 400, 'invalid-epic'],
+    ['an epic no project owns', 'NONE-1', { kind: 'kept' }, 404, 'unknown-epic'],
+    ['no kind', 'ABC-1', {}, 400, 'invalid-kind'],
+    ['an answer', 'ABC-1', { kind: 'confirmed', subject: 'ABC-2', target: '#1' }, 400, 'invalid-kind'],
+    ['another epic to keep', 'ABC-1', { kind: 'kept', subject: 'ABC-2' }, 400, 'invalid-item'],
+    ['no pull request', 'ABC-1', { kind: 'pull-request' }, 400, 'invalid-item'],
+    ['a merge request without a host', 'ABC-1', { kind: 'pull-request', subject: 'acme/api!7' }, 400, 'invalid-item'],
+    ['a GitHub repository in a group', 'ABC-1', { kind: 'pull-request', subject: 'a/b/c#7' }, 400, 'invalid-item'],
+    ['a wait without until', 'ABC-1', { kind: 'wait', subject: '#1', target: '#2' }, 400, 'invalid-item'],
+    ['a wait without a target', 'ABC-1', { kind: 'wait', subject: '#1', until: 'merged' }, 400, 'invalid-item'],
+    ['a mark on no ticket', 'ABC-1', { kind: 'optional', subject: 'hello' }, 400, 'invalid-item'],
+    ['a replacement without a target', 'ABC-1', { kind: 'replaced', subject: 'ABC-2' }, 400, 'invalid-item'],
+    ['dryRun that is no boolean', 'ABC-1', { kind: 'kept', dryRun: 'yes' }, 400, 'invalid-item'],
+    ['a wait on itself', 'ABC-1', { ...wait(1, 1), dryRun: true }, 400, 'itself'],
+    ['a ticket that replaces itself', 'ABC-1', { kind: 'replaced', subject: 'ABC-2', target: 'abc-2' }, 400, 'itself'],
+  ])('refuses %s', async (_name, epic, body, status, code) => {
+    const { add, deps } = setup();
+    expect(await add(epic, body)).toEqual({ status, body: { error: expect.any(String), code } });
+    expect(rows()).toBe(0);
+    expect(deps.readPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('reads #12 only in a project with a GitHub repository', async () => {
+    const { add } = setup({ listProjects: async () => [{ key: 'web', config: { name: 'web', path: '/code/web', issue_prefix: 'ABC' } as ProjectConfig }] });
+    expect(await add('ABC-1', { kind: 'pull-request', subject: '#12' })).toMatchObject({ status: 400, body: { code: 'invalid-item' } });
+  });
+
+  it.each([true, false])('names the loop, and refuses the 51st followed row (dryRun %s)', async (dryRun) => {
+    const { add, deps } = setup();
+    await add('ABC-1', wait(1, 2));
+    await add('ABC-1', wait(2, 3));
+    expect(await add('ABC-1', { ...wait(3, 1), dryRun })).toEqual({
+      status: 409,
+      body: { code: 'loop', error: 'This closes a loop: acme/web#3 waits for acme/web#1, acme/web#1 waits for acme/web#2, acme/web#2 waits for acme/web#3' },
+    });
+    for (let n = 3; n <= MAX_FOLLOWED_ROWS_PER_EPIC; n += 1) addEpicItem({ epicKey: 'ABC-1', kind: 'pull-request', subject: pr(100 + n) }, NOW);
+    const before = rows();
+    deps.readPullRequest.mockClear();
+    expect(await add('ABC-1', { kind: 'pull-request', subject: '#99', dryRun })).toMatchObject({ status: 409, body: { code: 'limit' } });
+    expect(rows()).toBe(before);
+    expect(deps.readPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('answers the first row for the same one without a read, and changes what a wait waits for only when it is not a dry run', async () => {
+    const { add, deps } = setup();
+    const first = await add('ABC-1', wait(1, 2));
+    deps.readPullRequest.mockClear();
+
+    expect(await add('ABC-1', wait(1, 2))).toEqual({ status: 200, body: { ...written(first), created: false } });
+    expect(written(await add('ABC-1', { ...wait(1, 2, 'deployed'), dryRun: true })).item).toMatchObject({ id: written(first).item!.id, until: 'merged' });
+    expect(written(await add('ABC-1', wait(1, 2, 'deployed')))).toMatchObject({ created: false, item: { id: written(first).item!.id, until: 'deployed' }, pullRequest: { number: 2 } });
+    expect(deps.readPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('stores nothing for a pull request that cannot be read, or while GitHub reads are paused', async () => {
+    const { add, deps } = setup();
+    const body = { kind: 'pull-request', subject: '#12' };
+    deps.readPullRequest.mockResolvedValue(null);
+    expect(await add('ABC-1', body)).toEqual({ status: 404, body: { code: 'unreadable', error: 'acme/web#12 does not exist, or Overdeck cannot read it' } });
+
+    deps.gitHubPausedUntil.mockReturnValueOnce(null).mockReturnValue('2026-12-24T10:30:00.000Z');
+    expect(await add('ABC-1', body)).toMatchObject({ status: 503, body: { code: 'github-paused', error: expect.stringContaining('2026-12-24T10:30:00.000Z') } });
+    deps.readPullRequest.mockClear();
+    expect(await add('ABC-1', body)).toMatchObject({ status: 503 });
+    expect(deps.readPullRequest).not.toHaveBeenCalled();
+    expect(rows()).toBe(0);
+  });
+
+  it.each([
+    ['not-registered', 400, 'gitlab-not-registered'], ['not-listed', 404, 'unreadable'], ['unreadable', 404, 'unreadable'],
+  ] as const)('answers a merge request that is %s', async (reason, status, code) => {
+    const { add, deps } = setup();
+    deps.readMergeRequest.mockResolvedValue({ ok: false, reason });
+    deps.gitHubPausedUntil.mockReturnValue('2026-12-24T10:30:00.000Z');
+    expect(await add('ABC-1', { kind: 'pull-request', subject: 'https://git.acme.test/acme/api/-/merge_requests/7' })).toMatchObject({ status, body: { code } });
+    expect(rows()).toBe(0);
+  });
+});

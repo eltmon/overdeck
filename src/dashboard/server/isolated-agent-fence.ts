@@ -22,6 +22,8 @@
  *   there on purpose, so a new leak cannot open silently. This supersedes the per-route read denials
  *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway;
  * - on `/api/issues/<id>/members` (PAN-6944) except a read of its own issue's members.
+ * - on every write under `/api/epics` (PAN-7138): what the operator says about an epic is not an
+ *   agent's to change; the handlers refuse it as well while isolation is off;
  * - on `PATCH /api/conversations/<name>/issue` (PAN-6985) for every target, the caller itself
  *   included, because linking widens an isolated conversation's own-issue reach.
  *
@@ -261,9 +263,10 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
  * Path prefixes whose writes change state every session reads (order books, shared skills), start
  * work on a chosen machine (the fleet and linked-machine work doors), or act on any held session
  * (the per-entry usage-limit hold writes, PAN-6057). Home's draft attachments (PAN-6034) only feed
- * `POST /api/conversations`, which is fenced, so their writes are fenced too.
+ * `POST /api/conversations`, which is fenced, so their writes are fenced too. What the operator
+ * stores for an epic (PAN-7138) is the operator's alone.
  */
-const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/', '/api/fleet/', '/api/machines/work/', '/api/usage-limit-hold/', '/api/conversation-drafts/'];
+const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/', '/api/fleet/', '/api/machines/work/', '/api/usage-limit-hold/', '/api/conversation-drafts/', '/api/epics'];
 
 const CONVERSATION_PREFIX = '/api/conversations/';
 /** `/api/agents/<id>/…` messages and `/api/workers/<id>/stop`: the third segment names an agent. */

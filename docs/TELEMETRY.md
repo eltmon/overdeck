@@ -507,6 +507,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/disk-alert`
 - `/api/epics`
 - `/api/epics/:key`
+- `/api/epics/:key/items`
 - `/api/explorer/download`
 - `/api/explorer/edit-workspaces/:workspaceId`
 - `/api/explorer/edit-workspaces/:workspaceId/changes`

@@ -197,3 +197,12 @@ export interface EpicSummary {
 }
 
 export interface EpicListResponse { epics: EpicSummary[] }
+
+/** POST /api/epics/:key/items: 201 when a row was created, else 200. */
+export interface EpicItemWriteResponse {
+  /** Null for a dry run of a new row. */
+  item: EpicItem | null
+  created: boolean
+  /** The PR the row follows. */
+  pullRequest: EpicPullRequestPreview | null
+}
