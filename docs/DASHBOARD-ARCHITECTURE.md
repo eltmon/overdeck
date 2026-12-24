@@ -744,6 +744,14 @@ door that does not exist; a real record read door would be a separate change.
       file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
       Effort, permission mode, a plan and compaction markers from before the part read are not
       known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
+    - **Forks and compactions (PAN-7161)** read a Claude transcript from its last compaction, not
+      from byte 0. `findLastRecord` (`src/lib/transcript-last-record.ts`) reads back from the end
+      of the file to the newest record of a kind and decodes only lines that hold its marker. The
+      fork copy starts at the last `compact_boundary`, a smart summary at the last compaction
+      summary, and `estimateContextTokens` stops at the last turn with usage. They then read
+      line by line (`streamAllLines`), so a transcript longer than Node's longest string (about
+      512 MB) works. The heuristic fallback summary still reads every line, because it lists the
+      first messages and all files.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -4918,6 +4926,10 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
+  once per loaded projects.yaml (and again after 30 s) and walks up from the path,
+  so a lookup does not compare the path with every project. The pull request sweep
+  looks up each folder once, not each conversation.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
@@ -5064,9 +5076,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
-  subcommand names them); each 60 s sample carries the top 8 as
+  subcommand names them); each 60 s sample carries the top 60 as
   `childSpawnCallers` (`/api/metrics/summary` `.eventLoop.childSpawnCallers`),
-  and the p99 warning appends `; top spawn callers: …`.
+  and the p99 warning appends the top 8 as `; top spawn callers: …`.
+- **Worktree settings** (PAN-5972): host git in a worktree is told the harmless
+  settings of its `config.worktree` (`worktreeSettings`,
+  `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
+  answer is kept until the file changes (inode, size, mtime, ctime). A failed
+  read, or a file that changed in the last 2 s, is not kept.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
