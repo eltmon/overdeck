@@ -159,11 +159,11 @@ export function ensureDashboardSession(url?: string): Promise<void> {
     })
     if (response.status === 401) throw new DashboardSessionUnauthorizedError(sessionUrl)
     if (!response.ok) throw new Error(`Dashboard session bootstrap failed: HTTP ${response.status}`)
-    const data = await response.json().catch(() => null) as { csrfToken?: unknown; messageSocket?: unknown } | null
-    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageSocket: typeof data?.messageSocket === 'string' ? data.messageSocket : null }
+    const data = await response.json().catch(() => null) as { csrfToken?: unknown; messageDelivery?: unknown } | null
+    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageDelivery: typeof data?.messageDelivery === 'string' ? data.messageDelivery : null }
   }))).then((sessions) => {
     dashboardCsrfToken = sessions.find(({ csrfToken }) => csrfToken !== null)?.csrfToken ?? null
-    setMessageSocketBoot(sessions[0]?.messageSocket ?? null) // the first is the server that /ws/rpc reaches
+    setMessageSocketBoot(sessions[0]?.messageDelivery ?? null) // the first is the server that /ws/rpc reaches
     useConnectionState.getState().setSessionAuthFailed(false)
   }).catch((err) => {
     dashboardSessionPromise = null
