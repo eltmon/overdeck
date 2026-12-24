@@ -127,11 +127,11 @@ If the issue will require browser-based verification, encode that expectation cl
 
 Estimate the changed lines of code, tests and docs together (not the files under `.pan/`), then choose the number of items:
 
-| Expected changed lines | Items |
-|---|---|
-| under 300 | 1 to 3 |
-| 300 to 899 | 3 to 5 |
-| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD |
+| Expected changed lines | Items | PRD lines, at most |
+|---|---|---|
+| under 300 | 1 to 3 | 80 |
+| 300 to 899 | 3 to 5 | 140 |
+| 900 and more | 5 to 8; above 8, split into sibling issues or give the reason in the PRD | 200 |
 
 **Start with one item and split only for a reason.** Every item costs a commit, a push and a test run. Split off a part when at least one of these is true:
 - It can be reverted on its own and leaves the tree working.
@@ -143,6 +143,29 @@ Estimate the changed lines of code, tests and docs together (not the files under
 **Acceptance criteria carry the detail, not the number of items.** Give each item 2 to 5 criteria, each naming one behavior that a reviewer can check, so that a reviewer can still tell which part failed.
 
 Fewer items never means less work: every acceptance criterion of the issue is in the plan, and every item ships before the issue is done.
+
+### Plan Length — the PRD Follows the Change Too
+
+The last column of the table above is the most lines a PRD you write may have, at up to 120 characters a line. Blank lines, `## Planning Q&A` and `## Critique response` do not count. Line 3 of the PRD says `Expected change: about <n> lines`. If the PRD needs more, split the issue or give the reason on that line. Never shorten or rewrite a PRD for length when it already exists.
+
+**Write what the work agent cannot get from the code or the issue:** the cause, decisions with their reason, exact names and paths, signatures and data shapes that something else uses, texts users see, an order that matters, traps, and each test by name with what it proves.
+
+**Leave out** function bodies, test bodies, code as it is today (quote only the words to search for) and logs of your checks (one line with the result). A before/after snippet is only for a signature, a schema, a query or a line that is easy to get wrong. Under 300 changed lines, also leave out the glossary and the FR-/NFR- ids when the text is clear without them. Where you use ids, keep the form `- **FR-1** …`; the tier supervisor reads it.
+
+**Each fact has one home:**
+
+| Fact | Home |
+|---|---|
+| How, why and decisions | PRD |
+| Acceptance criteria, NonGoals, files and commands | xBRIEF |
+
+Acceptance criteria and NonGoals go only in the xBRIEF: the PRD has no section for them, nor for files and commands.
+
+- `narrative.Action` is `Follow WI-2 of .pan/drafts/<issue>.md: <one sentence>` (with the item's own work item number), plus only what the PRD lacks.
+- `narratives.Problem` and `narratives.Proposal` are one sentence each.
+- `autoDecisions[].rationale` and the `decisions` in `continue.json` name the PRD decision (`PRD D-2`) instead of repeating it.
+
+Never shorten acceptance criteria or NonGoals: review sees only these. A plan without a PRD keeps the full Action text.
 
 ### Swarm Contract — Tracer-Bullet Slices and Dispatch Metadata
 
@@ -211,7 +234,7 @@ When `requiresInspection` is `true`, set `metadata.inspectionDepth` to `"fast"` 
 ### Phase 3: Generate Artifacts (NO CODE!)
 **Before running `pan plan finalize`, audit your own plan — fix anything that fails:**
 1. For each item: could a model that cannot re-derive context execute it from its text
-   alone? (Exact files named, decision rules stated, no "investigate and decide".)
+   and the PRD work item it names? (Exact files named, decision rules stated, no "investigate and decide".)
 2. Does every AC name observable behavior a reviewer can check from the diff or a command?
 3. Does the number of items fit the table in Task Granularity? Merge two items that cannot be reverted separately; split an item with more than 5 ACs.
 4. Does every requiresInspection:true item list real downstream task ids in foundationFor?
@@ -219,7 +242,7 @@ When `requiresInspection` is `true`, set `metadata.inspectionDepth` to `"fast"` 
 6. Do edges encode only real dependencies (output→input, shared mutation, ordering)?
 
 When discovery is complete:
-1. Write the **PRD draft** at `.pan/drafts/{{ISSUE_ID}}.md` in your workspace (unless a canonical PRD already exists at `.pan/drafts/` in the project's plan home on `main` and is still accurate). Follow the PRD authoring rule in your launch context (Overdeck Engineering Rules, `prd-authoring`): glossary first, verified file/line references, before/after snippets, numbered work items, numbered FR-/NFR- requirements, decisions made in the doc, a documentation work item naming exact doc files, mechanically checkable acceptance criteria. The xBRIEF is *lowered from* this PRD — do not write the xBRIEF first. `pan plan finalize` fails without a PRD of at least 20 lines (PRD-first gate) and promotes it to the plan home's `.pan/drafts/`, which is a tracked path on `main`.
+1. Write the **PRD draft** at `.pan/drafts/{{ISSUE_ID}}.md` in your workspace (unless a canonical PRD already exists at `.pan/drafts/` in the project's plan home on `main` and is still accurate). Follow the PRD authoring rule in your launch context (Overdeck Engineering Rules, `prd-authoring`) and "Plan Length" above. The xBRIEF is *lowered from* this PRD — do not write the xBRIEF first. `pan plan finalize` fails without a PRD of at least 20 lines (PRD-first gate) and promotes it to the plan home's `.pan/drafts/`, which is a tracked path on `main`.
 2. Create **continue.json** at `.overdeck/continue.json` with decisions, hazards, and approach context (see format below).
 3. Create an **xBRIEF plan** at `.overdeck/spec.vbrief.json` — **MUST follow the exact format below**.
 4. Run `pan plan finalize` from the workspace root. This promotes the plan to the plan home's `.pan/specs/<ISSUE>.xbrief.json` and sets `plan.status` to `proposed`.
@@ -281,7 +304,7 @@ It MUST have exactly two top-level keys: `xBRIEFInfo` and `plan`.
           "readiness": "ready",
           "traces": ["FR-1", "NFR-2"]
         },
-        "narrative": { "Action": "<what needs to be done>" },
+        "narrative": { "Action": "Follow WI-1 of .pan/drafts/{{ISSUE_ID}}.md: <one sentence>" },
         "items": [
           {
             "id": "<parent-id>.ac1",
@@ -354,8 +377,8 @@ The continue file is a **structured replacement for STATE.md**. It lives at `.ov
 **Continue file rules:**
 - `version` MUST be `"1"`
 - `issueId` MUST match the issue ID in UPPERCASE (e.g., "{{ISSUE_ID}}")
-- `decisions` — every architectural or scope decision you make goes here. Future agents (work, review, merge) read these.
-- `hazards` — risks, edge cases, and gotchas the work agent should watch for.
+- `decisions` — every architectural or scope decision you make goes here. Future agents (work, review, merge) read these. Name a decision the PRD already states (`PRD D-2`); write out only what the PRD lacks.
+- `hazards` — risks, edge cases, and gotchas the work agent should watch for, only where the PRD lacks them.
 - `resumePoint` — leave as `null` during planning; the work agent will populate it.
 - `sessionHistory` — start with one entry for this planning session.
 
