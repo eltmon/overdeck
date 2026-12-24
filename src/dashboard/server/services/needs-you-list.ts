@@ -11,7 +11,8 @@
  * may not see must not hide the issue row it stands for. While a visible page watches
  * (`retainNeedsYouList`, held with `pan.subscribePageStatus`), a change of these sources raises the
  * revision of `needs-you-state.ts`, so one `needs_you.changed` tells the page about either kind. A
- * hidden page holds nothing and does not ask for the list, so nothing is read or built for it.
+ * hidden page holds nothing and does not ask for the list, so nothing is read or built for it. The
+ * Live Activity asks all day; without a page it takes answers up to 15 s old (`background`).
  *
  * A source that fails keeps its last answer: a failed read is no evidence that nothing waits. One that
  * never answered is named in `missing`.
@@ -162,12 +163,20 @@ export interface NeedsYouListAnswer {
 
 export interface NeedsYouListDeps {
   sources: Record<NeedsYouInputName, WatchedSource>;
-  readFeeds: (wanted?: number) => Promise<NeedsYouFeeds>;
+  readFeeds: (wanted?: number, restMs?: () => number) => Promise<NeedsYouFeeds>;
   /** A source changed: tell the pages. */
   changed: () => void;
   titleOf: (issueId: string) => string | undefined;
   projects: () => NeedsYouProjects;
 }
+
+/**
+ * How long an answer is good enough for a `background` reader, which asks all day while no page is open
+ * (the Live Activity, whose sender passes a change on at most every 15 s). The Flywheel's status is the
+ * dearest source.
+ */
+const BACKGROUND_REST_MS = 15_000;
+const BACKGROUND_FLYWHEEL_REST_MS = 5 * 60_000;
 
 /** What one caller may read. */
 export interface NeedsYouReader {
@@ -235,9 +244,12 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
 
   return {
     /** The list for one caller, and the feeds it was built from. `wanted` is the revision an event named. */
-    async read(reader: NeedsYouReader, wanted?: number): Promise<NeedsYouListAnswer & { feeds: NeedsYouFeeds }> {
+    async read(reader: NeedsYouReader, wanted?: number, pace?: 'background'): Promise<NeedsYouListAnswer & { feeds: NeedsYouFeeds }> {
       // Watched sources were just checked, and an event about them has been sent only after that.
-      const [feeds] = await Promise.all([deps.readFeeds(wanted), inputs.read(wanted === undefined ? undefined : inputs.revision())]);
+      const [feeds] = await Promise.all([
+        deps.readFeeds(wanted, pace && (() => BACKGROUND_REST_MS)),
+        inputs.read(wanted === undefined ? undefined : inputs.revision(), pace && ((name) => (name === 'flywheel' ? BACKGROUND_FLYWHEEL_REST_MS : BACKGROUND_REST_MS))),
+      ]);
       Object.assign(lastFeeds, feeds.feeds);
       return {
         feeds,
@@ -267,7 +279,7 @@ function registeredProjects(): NeedsYouProjects {
 
 const list = createNeedsYouList({
   sources: inputSources,
-  readFeeds: (wanted) => readNeedsYouFeeds(wanted),
+  readFeeds: (wanted, restMs) => readNeedsYouFeeds(wanted, restMs),
   changed: () => bumpNeedsYouRevision(),
   titleOf: (issueId) => cachedIssueTitle(issueId),
   projects: registeredProjects,

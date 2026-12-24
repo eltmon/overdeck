@@ -1,4 +1,4 @@
-/** PAN-7177: the phone app reads the nine needs-you feeds in one request, as the browser does. */
+/** PAN-7177, PAN-7283: the phone app reads the needs-you feeds and the one list in one request, as the browser does. */
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -22,5 +22,5 @@ it('stops polling the feeds once the combined read has answered', async () => {
   useConnectionState.setState({ streamLive: true });
   render(<MachineView label="desk" onMachines={() => {}} />);
   await act(async () => { await vi.waitFor(() => expect(useNeedsYouPush.getState().pushed).toBe(true)); });
-  expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/needs-you/feeds');
+  expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/needs-you/feeds?list=1');
 });

@@ -14,6 +14,9 @@
  * environment above breaks the CLI import chain (PAN-3286 WI-9).
  */
 import { describe, expect, it } from 'vitest';
+// PAN-7229: these two load most of the frontend. Loaded here, that takes none of a test's 5 s.
+import { ConversationPanel } from '../../../src/dashboard/frontend/src/components/chat/ConversationPanel.js';
+import { LeftColumn } from '../../../src/dashboard/frontend/src/components/frame/LeftColumn.js';
 import { TAB_PATHS, getTabFromPath, normalizeCurrentRoute } from '../../../src/dashboard/frontend/src/App/routes.js';
 
 // Route-table check: every tab that existed on origin/main before PAN-1990
@@ -93,8 +96,7 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('Sidebar nav item affordance relocated: Sidebar -> LeftColumn + WorkspacesSection (PAN-5293)', async () => {
     // PAN-5293 deleted components/Sidebar.tsx; its nav, project rail and
     // workspace-registry rail live in the left column. The successors resolve:
-    const column = await import('../../../src/dashboard/frontend/src/components/frame/LeftColumn.js');
-    expect(typeof column.LeftColumn).toBe('function');
+    expect(typeof LeftColumn).toBe('function');
     const nav = await import('../../../src/dashboard/frontend/src/components/frame/LeftNav.js');
     expect(typeof nav.LeftNav).toBe('function');
     const workspaces = await import('../../../src/dashboard/frontend/src/components/frame/WorkspacesSection.js');
@@ -135,8 +137,7 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // PAN-7177: every reader of the list shares this one fetch.
     const read = await import('../../../src/dashboard/frontend/src/lib/conversationListFetch.js');
     expect(typeof read.fetchConversations).toBe('function');
-    const panel = await import('../../../src/dashboard/frontend/src/components/chat/ConversationPanel.js');
-    expect(typeof panel.ConversationPanel).toBe('function');
+    expect(typeof ConversationPanel).toBe('function');
   });
 
   it('cost view affordance relocated: Costs page -> Usage page (PAN-6056)', async () => {

@@ -10,6 +10,7 @@
  * held (FR-21): an issue opened over the page in the drawer releases the hold,
  * so "Read the plan" and Open still raise the existing dialogs there.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import { groupLoopIssues, groupLoopPrs, type LoopIssueGroup, type LoopIssueRow, type LoopPrRow, type LoopPrStage } from '../../lib/loop/groups';
@@ -122,7 +123,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     prRows.map((r) => r.derivation.issue.identifier),
   ];
   const queueGaps = gapsOf(useNeedsYouGaps(), project);
-  const counts = [issueRows.length, needsYouCount(queueItems.length, queueGaps), prRows.length];
+  const counts = [issueRows.length, needsYouCount(countNeedsYou(queueItems), queueGaps), prRows.length];
 
   /** The selected key, or the column's first row when the selection is gone. */
   const effectiveKey = (column: ColumnIndex): string | null => {

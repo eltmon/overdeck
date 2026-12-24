@@ -1,7 +1,7 @@
 /**
  * The top bar's "Needs you · N" button and menu (PAN-5292 WI-E2, FR-E3, E-D18).
  *
- * N is `useNeedsYouItems().length` — the one needs-you list every surface
+ * N is `countNeedsYou(useNeedsYouItems())` — the one needs-you list every surface
  * shares (PAN-5287 D-8), so the top bar and the Home page agree. The button is
  * always present: "Needs you · 0" renders neutral, and amber appears only when
  * something is waiting. The menu groups the items by project and each row opens
@@ -10,7 +10,8 @@
  * This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
  * (PAN-4560)"): it must stay a leaf and never move into AppChrome or App.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { countNeedsYou } from '@overdeck/contracts';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
@@ -19,6 +20,7 @@ import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
+import { hasRowActions, NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 
 const OTHER_GROUP = 'Other';
@@ -84,7 +86,7 @@ export function NeedsYouIndicator() {
     };
   }, [open]);
 
-  const count = items.length;
+  const count = countNeedsYou(items);
   const gaps = useNeedsYouGaps();
   const gapLine = needsYouGapLine(gaps);
   const tone = count > 0
@@ -130,8 +132,8 @@ export function NeedsYouIndicator() {
               <div key={group.name} role="group" aria-label={group.name} data-testid="needs-you-group">
                 <div className="px-3 pb-0.5 pt-1.5 text-[11px] text-muted-foreground">{group.name}</div>
                 {group.items.map((item) => (
+                  <Fragment key={item.key}>
                   <MenuItemButton
-                    key={item.key}
                     data-testid="needs-you-row"
                     onClick={() => {
                       setOpen(false);
@@ -146,6 +148,12 @@ export function NeedsYouIndicator() {
                       <NeedsYouRowSubline item={item} />
                     </span>
                   </MenuItemButton>
+                  {hasRowActions(item) && (
+                    <div className="flex flex-wrap gap-1.5 pb-1.5 pl-[26px] pr-3 empty:hidden" data-testid="needs-you-row-actions">
+                      <NeedsYouRowActions item={item} role="menuitem" onLeave={() => setOpen(false)} />
+                    </div>
+                  )}
+                  </Fragment>
                 ))}
               </div>
             ))

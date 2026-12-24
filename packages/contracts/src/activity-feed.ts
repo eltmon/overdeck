@@ -246,6 +246,11 @@ function sentence(value: string): string {
   return /[.!?…:]$/.test(capped) ? capped : `${capped}.`
 }
 
+/** A question as an issue's row words it. */
+export function feedQuestionText(question: string): string {
+  return sentence(question)
+}
+
 /** `PR #12`, `PR opened on owner/repo#12`; a bare `#12` may be an issue, so it never counts. */
 function prNumberIn(text: string | null): number | null {
   const match = text ? /\bPR (?:#|\w+ on \S+#)(\d+)/.exec(text) : null
@@ -477,7 +482,7 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
     }
     case "operator.decision-requested": {
       const id = str(data.questionId) ?? at
-      state.questions.set(id, { question: sentence(str(data.question) ?? "The agent asked a question"), at })
+      state.questions.set(id, { question: feedQuestionText(str(data.question) ?? "The agent asked a question"), at })
       return true
     }
     case "operator.decision-answered":
