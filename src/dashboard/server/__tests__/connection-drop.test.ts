@@ -193,6 +193,19 @@ describe('a dropped connection (PAN-7249)', () => {
     await assertAlive();
   });
 
+  it('survives a malformed WebSocket frame on /ws/link', async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const { client, closed } = await dial();
+      client.once('data', () => {
+        client.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));
+        client.resume();
+      });
+      client.write(upgrade('/ws/link'));
+      await closed;
+    }
+    await assertAlive();
+  });
+
   it('survives a malformed WebSocket frame before the tunnel has its own listeners', async () => {
     const { setupBrowserDesktopTunnelWebSocket } = await import('../ws-browser-desktop-tunnel.js');
     const tunnel = createServer();

@@ -174,6 +174,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
    * channel to HTTP. Only `viaDirectory` channels may open connector-request mode.
    */
   const accept = async (raw: Duplex, resume: () => void, viaDirectory = false): Promise<void> => {
+    guardSocket(raw); // PAN-7249: the handshake adds its own listeners only after an await
     if (pending >= maxPending) {
       refuseChannel(raw, { code: REFUSAL_CODES.busy });
       resume();

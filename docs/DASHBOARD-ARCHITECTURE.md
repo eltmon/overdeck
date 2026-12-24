@@ -38,7 +38,10 @@ event without a listener is an uncaught exception, so every socket needs a liste
   which `main.ts` calls at boot whether or not telemetry is on. `ECONNRESET`, `EPIPE` or `ECONNABORTED`
   from a socket is logged under `[connection-net]` with the socket's ports, the code that opened it,
   the last routes and the stack. The activity feed gets at most one row in 10 minutes. The process
-  goes on. Every other uncaught error still ends it. A `[connection-net]` line is a bug to fix at
+  goes on. Every other uncaught error still ends it, and so does a broken pipe: our own
+  stdout or stderr, or a child process's streams (`watchPipes`). The report writes to stderr, so to
+  survive that error would repeat it without end. The net also gives up, and the process ends, when it
+  catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
   the socket it names, not a normal event.
 
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no

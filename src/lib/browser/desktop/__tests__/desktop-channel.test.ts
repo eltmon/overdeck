@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 
 import { encodeDesktopBrowserLine, type DesktopBrowserCommand, type DesktopBrowserEvent } from '@overdeck/contracts';
@@ -220,6 +221,26 @@ describe('desktop channel relay endpoint', () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await turn();
     expect(commands.at(-1)).toEqual({ type: 'release', tabId: 't1' });
+  });
+
+  it('survives a malformed frame (PAN-7249)', async () => {
+    const { channel, emit } = await harness();
+    emit({ type: 'attached', tabId: 't1' });
+    await turn();
+    const scope = await Effect.runPromise(Scope.make());
+    const url = await Effect.runPromise(channel.endpoint('t1').pipe(Scope.provide(scope)));
+    const socket = await connect(url);
+    const uncaught: Error[] = [];
+    const vitestListeners = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', (error) => uncaught.push(error));
+    (socket as unknown as { _socket: Socket })._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));
+    await closed(socket);
+    await turn();
+    process.removeAllListeners('uncaughtException');
+    for (const listener of vitestListeners) process.on('uncaughtException', listener);
+    expect(uncaught).toEqual([]);
+    await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 
   it('closes the endpoint socket when the tab detaches', async () => {

@@ -5,12 +5,16 @@
  * accept). When one is missed, the error reaches `uncaughtException`. `isDroppedConnectionError` tells
  * the process handler (`telemetry/service.ts`) that this error is only a peer that went away, so the
  * process goes on. It accepts three codes, and only from a socket: any other error still ends the
- * process, because its state may be damaged.
+ * process, because its state may be damaged. Pipes look like sockets to Node but are not connections:
+ * an error of our own stdout or stderr, or of a child process's streams, ends the process as before.
+ * To survive a broken stdout would be worse, because the report itself writes there and would fail
+ * again without end.
  *
  * The error itself does not name its socket, so `trackSockets` notes, through Node's diagnostics
  * channels, where each socket was opened, and `describeDroppedConnection` puts that and the last routes
  * in the log. Tracking only observes: `errorMonitor` listeners do not count as handling an error.
  */
+import type { ChildProcess } from 'node:child_process';
 import { subscribe } from 'node:diagnostics_channel';
 import { errorMonitor, type EventEmitter } from 'node:events';
 import type { Socket } from 'node:net';
@@ -24,12 +28,31 @@ const NODE_SOCKET_MESSAGES = new Set([
   'Client network socket disconnected before secure TLS connection was established',
 ]);
 
+const pipeErrors = new WeakSet<Error>();
+let watchingPipes = false;
+
+/** Mark every error of our own stdout and stderr and of each child process's streams. Idempotent. */
+export function watchPipes(): void {
+  if (watchingPipes) return;
+  watchingPipes = true;
+  const watch = (stream: unknown): void => {
+    (stream as EventEmitter | null)?.on(errorMonitor, (error: Error) => { pipeErrors.add(error); });
+  };
+  watch(process.stdout);
+  watch(process.stderr);
+  subscribe('child_process', (message) => {
+    const { process: child } = message as { process: ChildProcess };
+    // Published before the streams exist; they do by the next tick, before any of them can fail.
+    process.nextTick(() => { for (const stream of child.stdio ?? []) watch(stream); });
+  });
+}
+
 /**
- * True for ECONNRESET, EPIPE or ECONNABORTED raised by a socket. A socket's error message starts with
+ * True for ECONNRESET, EPIPE or ECONNABORTED raised by a socket, never by a pipe (`watchPipes`). A socket's error message starts with
  * the call and the code (`read ECONNRESET`); a file or FIFO error reads `EPIPE: broken pipe, write`.
  */
 export function isDroppedConnectionError(error: unknown): error is NodeJS.ErrnoException {
-  if (!(error instanceof Error)) return false;
+  if (!(error instanceof Error) || pipeErrors.has(error)) return false;
   const { code, syscall, message } = error as NodeJS.ErrnoException;
   if (code === undefined || !DROPPED_CODES.has(code)) return false;
   return NODE_SOCKET_MESSAGES.has(message) || (syscall !== undefined && message.startsWith(`${syscall} ${code}`));
@@ -38,9 +61,9 @@ export function isDroppedConnectionError(error: unknown): error is NodeJS.ErrnoE
 const MAX_ROUTES = 10;
 const routes: string[] = [];
 
-/** Remember a request for the log. Never the query, and never a trigger's secret path: both can carry credentials. */
+/** Remember a request for the log. Never the query, a trigger's secret path, or a share or join code: each can admit someone. */
 export function noteRoute(method: string | undefined, url: string | undefined): void {
-  const path = (url ?? '').split('?')[0]!.replace(/^\/hooks\/.*/, '/hooks/…').slice(0, 200);
+  const path = (url ?? '').split('?')[0]!.replace(/^\/hooks\/.*/, '/hooks/…').replace(/^(\/api\/(?:shares|joins)\/)[^/]+/, '$1…').slice(0, 200);
   routes.push(`${new Date().toISOString()} ${method ?? '?'} ${path}`);
   if (routes.length > MAX_ROUTES) routes.shift();
 }
@@ -69,12 +92,12 @@ export function trackSockets(): void {
     const { localPort, remotePort } = socket;
     noteSocketErrors(socket, () => `accepted on local port ${localPort ?? 'unknown'} from remote port ${remotePort ?? 'unknown'}`);
   });
-  subscribe('net.client.socket', (message) => {
+  subscribe('net.client.socket', function onClientSocket(message) {
     const { socket } = message as { socket: Socket };
     const opener: { stack?: string } = {};
     const limit = Error.stackTraceLimit;
     Error.stackTraceLimit = OPENER_FRAMES;
-    Error.captureStackTrace(opener);
+    Error.captureStackTrace(opener, onClientSocket);
     Error.stackTraceLimit = limit;
     let address = 'not connected yet';
     socket.once('connect', () => {
@@ -91,7 +114,7 @@ export function trackSockets(): void {
 export function describeDroppedConnection(error: NodeJS.ErrnoException): string {
   return [
     `[connection-net] A dropped connection that nothing handled was caught: ${error.message}. The process goes on. The socket needs its own error listener (PAN-7249).`,
-    `  Socket: ${socketNotes.get(error) ?? 'unknown (a TLS socket, a request, or the stream of a child process)'}`,
+    `  Socket: ${socketNotes.get(error) ?? 'unknown (a TLS socket or a request)'}`,
     `  Last requests: ${routes.length > 0 ? `\n    ${routes.join('\n    ')}` : 'none'}`,
     `  ${error.stack ?? String(error)}`,
   ].join('\n');

@@ -4,7 +4,7 @@ import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { describeDroppedConnection, isDroppedConnectionError, noteRoute, trackSockets } from '../dropped-connection.js';
-import { AnalyticsService } from '../telemetry/service.js';
+import { AnalyticsService, MAX_SURVIVED_ERRORS } from '../telemetry/service.js';
 
 const socketError = (code: string, syscall = 'read'): NodeJS.ErrnoException => Object.assign(new Error(`${syscall} ${code}`), { code, syscall, errno: -104 });
 
@@ -48,13 +48,16 @@ describe('describeDroppedConnection', () => {
     server.close();
     noteRoute('GET', '/api/projects?access=private-value');
     noteRoute('POST', '/hooks/7/private-value');
+    noteRoute('GET', '/api/joins/private-value/events');
 
     const text = describeDroppedConnection(error);
     expect(text).toContain('read ECONNRESET');
     expect(text).toContain(`:${port}`);
     expect(text).toContain('dropped-connection.test');
+    expect(text).not.toContain('dropped-connection.ts');
     expect(text).toContain('GET /api/projects');
     expect(text).toContain('POST /hooks/…');
+    expect(text).toContain('GET /api/joins/…/events');
     expect(text).not.toContain('private-value');
   });
 });
@@ -89,6 +92,27 @@ describe('the process handlers (telemetry off, as in every test process)', () =>
     const { handlers, exit } = install(() => { throw new Error('no event store'); });
     expect(() => handlers.get('uncaughtException')!(socketError('EPIPE', 'write'))).not.toThrow();
     expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('gives up when the errors come in a loop, but not when they are spread out', async () => {
+    const before = process.exitCode;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { handlers, log, exit } = install();
+    const drop = () => handlers.get('uncaughtException')!(socketError('ECONNRESET'));
+    for (let hit = 0; hit < MAX_SURVIVED_ERRORS * 3; hit += 1) {
+      vi.advanceTimersByTime(100);
+      drop();
+    }
+    expect(log).toHaveBeenCalledTimes(MAX_SURVIVED_ERRORS * 3);
+    vi.advanceTimersByTime(5_000);
+    for (let hit = 0; hit < MAX_SURVIVED_ERRORS; hit += 1) drop();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(exit).not.toHaveBeenCalled();
+    drop();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(exit).toHaveBeenCalledWith(1);
+    process.exitCode = before;
+    vi.useRealTimers();
   });
 
   it('still ends the process for every other error', async () => {
