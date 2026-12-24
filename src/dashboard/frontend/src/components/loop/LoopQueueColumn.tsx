@@ -12,9 +12,9 @@
  *
  * PAN-6511: the per-kind answer body moved to `needsYou/DecisionAnswer.tsx`
  * so the Board can reuse it; `queueItemKind` and its type re-export from
- * there so this module's own consumers need no import { countNeedsYou } from '@overdeck/contracts';
-import change.
+ * there so this module's own consumers need no import change.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useState } from 'react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
