@@ -234,6 +234,48 @@ describe('runRedMainTick (PAN-7272)', () => {
       expect(await b.look(state({ ...red, attempt: 3, runAttempt: 3, again: true }))).toEqual([entry('again')]);
     });
 
+    // Review of #7340: the entry was cleared before the restart, and its id is still known.
+    it.each([
+      ['a person ran the failed jobs again', state({ ...red, runAttempt: 3, rechecking: true })],
+      ['a newer run started', state({ ...red, runAttempt: 2, newerRun: true })],
+    ])('one entry stands after a restart when %s', async (_name, next) => {
+      const b = board(state(red));
+      await b.look(state(red));
+      expect(await b.look(cancelled)).toEqual([entry('unfinished')]);
+      _resetRedMainForTests();
+      expect(await b.look(next)).toEqual([entry('first')]);
+      expect(await b.look(next)).toEqual([entry('first')]);
+      expect(b.least()).toBe(1);
+    });
+
+    it('one entry stands at every look while GitHub refuses the re-run, across a restart', async () => {
+      const b = board(state(red));
+      b.d.rerunFailedJobs.mockRejectedValue(new Error('502'));
+      for (let look = 0; look < 4; look += 1) await b.look(state(red));
+      expect([...b.open]).toEqual([entry('unfinished')]);
+      _resetRedMainForTests();
+      for (let look = 0; look < 4; look += 1) expect(await b.look(state(red))).toHaveLength(1);
+      expect([...b.open]).toEqual([entry('unfinished')]);
+      expect(b.least()).toBe(1);
+    });
+
+    it('comes back when a quiet project wakes across a restart', async () => {
+      const b = board(state(red));
+      await b.look(state(red));
+      expect(await b.look(state({ ...red, quiet: true }))).toEqual([]);
+      _resetRedMainForTests();
+      expect(await b.look(state({ ...red, rechecking: true }))).toEqual([entry('first')]);
+    });
+
+    it('clears only what it wrote, once it knows what stands', async () => {
+      const b = board(state(red));
+      const many = (verdict: MainCiState) => ({ ...verdict, settled: Array.from({ length: 20 }, (_, run) => run) });
+      await b.look(many(state(red)));
+      b.d.clear.mockClear();
+      await b.look(many(failedAgain));
+      expect(b.d.clear.mock.calls.map(([id]) => id)).toEqual([entry('first')]);
+    });
+
     it('the entry of a newer red run replaces that of the older one', async () => {
       const b = board(state(red));
       await b.look(state(red));
@@ -249,7 +291,7 @@ describe('runRedMainTick (PAN-7272)', () => {
       const quiet = state({ ...red, runId: 77, since: '2026-12-06T08:00:00Z', quiet: true });
       expect(await b.look(quiet)).toEqual([]);
       expect(await b.look(quiet)).toEqual([]);
-      expect(b.d.clear).toHaveBeenCalledTimes(3);
+      expect(b.d.clear).toHaveBeenCalledTimes(1);
       expect(quietRedMain('overdeck')).toEqual({ sha: red.sha, url: red.url, since: '2026-12-06T08:00:00Z' });
       expect(await redMainHold('PAN-1', 9, { project: () => project, state: async () => quiet, prText: async () => '' })).toBeNull();
       expect(redMainRepairsKnown('overdeck')).toBe(true);

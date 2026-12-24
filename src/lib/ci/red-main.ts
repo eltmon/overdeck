@@ -42,7 +42,7 @@ export interface RedMain {
   rechecking: boolean;
   /** The newest green commit before it; null when the listed runs hold none. */
   lastGreenSha: string | null;
-  /** When the red commit was pushed. */
+  /** When the first red commit after the last green one was pushed. */
   since: string | null;
   /** Nobody pushed and nobody opened a pull request in the last week. */
   quiet: boolean;
@@ -84,7 +84,10 @@ export async function readMainCiState(repo: string, branch: string, ghApi: Proje
       verdict = red ? { ...red, lastGreenSha: run.head_sha, quiet: false } : { kind: 'green', sha: run.head_sha };
       break;
     }
-    if (red) continue;
+    if (red) {
+      if (done && FAILED.has(run.conclusion ?? '')) red.since = run.created_at ?? red.since;
+      continue;
+    }
     const attempt = done && FAILED.has(run.conclusion ?? '') ? run.run_attempt ?? 1
       : !done || run.conclusion === 'cancelled' ? await failedBefore(run) : null;
     if (attempt !== null) red = { kind: 'red', sha: run.head_sha, runId: run.id, url: run.html_url, attempt, again: await failedBefore(run, attempt) !== null, runAttempt: run.run_attempt ?? 1, rechecking: !done, newerRun, since: run.created_at ?? null };

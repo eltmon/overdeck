@@ -143,7 +143,7 @@ function CiSegment({ projectKey }: { projectKey: string }) {
   const quiet = state === 'failure' ? data?.quietRedMain : null
   const href = quiet?.url ?? ciHref
   const { dot, tone } = quiet ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
-  const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}`
+  const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''} (${quiet.sha.slice(0, 7)})`
     : state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`

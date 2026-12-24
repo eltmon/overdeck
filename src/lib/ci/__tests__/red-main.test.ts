@@ -53,6 +53,12 @@ describe('readMainCiState (PAN-7272)', () => {
     expect((await read([run(2, null), run(1, 'cancelled')])).verdict).toEqual({ kind: 'unknown' });
   });
 
+  it('is red since the first failure after the last green commit', async () => {
+    const at = (day: number) => ({ created_at: `2026-12-0${day}T08:00:00Z` });
+    expect((await read([run(4, 'failure', at(4)), run(3, 'cancelled', at(3)), run(2, 'failure', at(2)), run(1, 'success', at(1)), run(0, 'failure', at(1))])).verdict)
+      .toMatchObject({ runId: 4, since: '2026-12-02T08:00:00Z' });
+  });
+
   it('names the older red runs, so that their entries can go', async () => {
     expect((await read([run(4, 'failure'), run(3, 'failure'), run(1, 'success')])).settled).toEqual([3]);
   });

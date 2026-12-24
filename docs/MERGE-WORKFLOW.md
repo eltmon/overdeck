@@ -857,7 +857,8 @@ flaky-test issue is opened; the activity feed names the test instead.
    the re-run was cancelled and no newer run is left, or GitHub refused it three
    times, a "Needs you" entry says that a person must start it. "Needs you" holds one
    entry per red `main`: the newest is written first, then the others of this run
-   and of older red runs leave. All leave when `main` is green.
+   and of older red runs leave. After a restart the current one is written once
+   more. All leave when `main` is green.
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
    issue "Flaky on main: …" with a count and the runs. It points at issues that
    name the test file already. A closed one is opened again. A repository gets at
@@ -881,7 +882,7 @@ flaky-test issue is opened; the activity feed names the test instead.
    pushed more than 7 days ago and no pull request was opened in that time, a red
    `main` is nobody's news. Overdeck runs nothing again, holds nothing, messages
    nobody and takes its entry out of "Needs you". The CI word on the project page
-   says "main red since <date>" in the muted colour. The next push or new pull
+   says "main red since <date> (<commit>)" in the muted colour. The next push or new pull
    request wakes the project at the next look. If GitHub does not answer the
    question, the project counts as active. An old pull request that merges into a
    quiet red `main` is not held; its merge is the push that wakes the project.
