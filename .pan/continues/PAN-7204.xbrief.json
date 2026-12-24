@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T05:04:07.895Z",
+  "updated": "2026-12-24T05:04:09.150Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,7 +70,9 @@
       "doneAt": "2026-12-24T04:54:40.654Z"
     },
     "outline-route": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T05:04:09.149Z"
     },
     "outline-claude-index": {
       "status": "pending"
