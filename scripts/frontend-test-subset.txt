@@ -21,6 +21,7 @@ src/App/hooks/__tests__/useAppShortcuts.test.tsx
 src/App/hooks/__tests__/useAppShortcuts.usage.test.ts
 src/App/hooks/pendingInputNotification.test.ts
 src/App/hooks/useDesktopActivityNotifications.test.tsx
+src/App/hooks/useHeldMessageRelease.test.tsx
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/useMcpSignInNotifications.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
@@ -68,6 +69,7 @@ src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
 src/components/CommandDeck/UatEnvironmentPanel.test.tsx
 src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx
+src/components/CommandDeck/ZoneCOverviewTabs/__tests__/workspacePlanFileQuery.test.tsx
 src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx
 src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx
 src/components/CommandDeck/__tests__/ConversationDetailsCard.test.tsx
@@ -269,6 +271,7 @@ src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
+src/components/__tests__/NeedsYouSync.test.tsx
 src/components/__tests__/HttpsAddressBanner.test.tsx
 src/components/__tests__/RestartRecoveryDialog.test.tsx
 src/components/__tests__/StoppedAgentsBanner.test.tsx
@@ -1119,6 +1122,7 @@ src/pages/__tests__/OrderBookPage.test.tsx
 src/test-utils/renderCounter.test.tsx
 src/vite-build-commit.test.ts
 src/vite-code-splitting.test.ts
+src/vite-compress-assets.test.ts
 src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx
 src/components/chat/__tests__/MessagesTimeline.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
@@ -1147,7 +1151,12 @@ src/lib/uiCommands/revealBrowserTab.test.ts
 src/components/Settings/sections/JiraConnection.test.tsx
 src/components/explorer/code/__tests__/CodePane.xbrief.test.tsx
 src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
+src/components/xbrief/IssueNoPlan.test.tsx
+src/components/xbrief/IssuePlanDocument.test.tsx
+src/components/xbrief/IssuePlanPanel.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/document/readiness.test.ts
+src/components/xbrief/planRichText.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx
 src/lib/conversationReadReports.test.tsx

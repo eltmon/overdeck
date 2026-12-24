@@ -15,16 +15,24 @@
 //     types; `require()` only in JavaScript files
 //   - test files are read, because they lead to helpers, but are not part of the graph
 //
+// Parsing is nearly all of the work, so the import specifiers of each file are
+// kept in .cache/circular-deps.json under a hash of the file's content, and a run
+// parses only the files that changed. Everything that depends on other files
+// (which file an import means, the graph, the cycles) is worked out again on
+// each run. `--no-cache` parses every file.
+//
 // `--graph` prints the import graph instead, to compare with `madge --json`.
 //
-//   node scripts/list-circular-deps.mjs [--graph]
+//   node scripts/list-circular-deps.mjs [--graph] [--no-cache]
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
-import ts from 'typescript';
 
-const findCycles = createRequire(import.meta.url)('madge/lib/cyclic.js');
+const require = createRequire(import.meta.url);
+const findCycles = require('madge/lib/cyclic.js');
+let ts; // loaded only when a file has to be parsed
 
 const EXCLUDE = /\/(__tests__|__mocks__)\/|\.(test|spec)\.(ts|tsx)$|\.d\.ts$/;
 const JAVASCRIPT = /\.[cm]?jsx?$/;
@@ -55,10 +63,55 @@ function resolveImport(importer, specifier) {
   return [...compiled, ...IMPLIED.map((suffix) => path + suffix)].find(isFile);
 }
 
+/** Specifiers by `<js|ts|x> <content hash>`; a new TypeScript or script version starts an empty cache. */
+const CACHE_FILE = resolve('.cache', 'circular-deps.json');
+const cacheVersion = `${require('typescript/package.json').version} ${hash(readFileSync(new URL(import.meta.url)))}`;
+const cached = readCache();
+const used = {};
+let parsed = 0;
+
+function hash(content) {
+  return createHash('sha256').update(content).digest('base64url');
+}
+
+function readCache() {
+  if (process.argv.includes('--no-cache')) return {};
+  try {
+    const { version, imports } = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
+    return version === cacheVersion ? imports : {};
+  } catch {
+    return {}; // no cache yet, or not readable
+  }
+}
+
+/** Keeps only this run's entries, so the file does not grow. A cache that cannot be written is not an error. */
+function writeCache() {
+  if (parsed === 0 || process.argv.includes('--no-cache')) return;
+  try {
+    mkdirSync(dirname(CACHE_FILE), { recursive: true });
+    const partial = `${CACHE_FILE}.${process.pid}`;
+    writeFileSync(partial, JSON.stringify({ version: cacheVersion, imports: used }));
+    renameSync(partial, CACHE_FILE); // another run may read or write it now
+  } catch { /* the next run parses again */ }
+}
+
 function relativeImports(file) {
+  const content = readFileSync(file, 'utf8');
+  const kind = /x$/.test(file) ? 'x' : JAVASCRIPT.test(file) ? 'js' : 'ts';
+  const key = `${kind} ${hash(content)}`;
+  if (!cached[key]) {
+    parsed += 1;
+    cached[key] = parseRelativeImports(file, content);
+  }
+  used[key] = cached[key];
+  return cached[key];
+}
+
+function parseRelativeImports(file, content) {
+  ts ??= require('typescript');
   const javascript = JAVASCRIPT.test(file);
   const kind = /x$/.test(file) ? ts.ScriptKind.TSX : javascript ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false, kind);
+  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, false, kind);
   const specifiers = new Set();
   const add = (node) => {
     if (node && ts.isStringLiteral(node) && node.text.startsWith('.')) specifiers.add(node.text);
@@ -75,7 +128,7 @@ function relativeImports(file) {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return specifiers;
+  return [...specifiers];
 }
 
 const files = sourceFiles(base);
@@ -100,4 +153,5 @@ for (const file of files) { // grows while files outside src/ are found
 }
 
 const sorted = Object.fromEntries(Object.keys(graph).sort().map((id) => [id, graph[id]]));
-process.stdout.write(`${JSON.stringify(process.argv[2] === '--graph' ? sorted : findCycles(sorted))}\n`);
+writeCache();
+process.stdout.write(`${JSON.stringify(process.argv.includes('--graph') ? sorted : findCycles(sorted))}\n`);

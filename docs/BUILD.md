@@ -32,6 +32,10 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 
 ## Build Gates
 
+### Packages bundled into the CLI
+
+`tsdown.config.ts` leaves packages from `dependencies` outside `dist/`, except the few in `SLOW_TO_LOAD`: `drizzle-orm`, `@anthropic-ai/sdk` and `yaml` (PAN-7191). Node parses the `exports` map of a package again for each file it loads from it, and the one of `drizzle-orm` has 130 KB. Bundle them for JavaScript only: the rule skips imports from `.d.ts` files, because the declaration build runs out of memory when it has to inline a large package's types. To see what a command loads, use `strace -f -e trace=openat node dist/cli/index.js <command> --help` or `node --cpu-prof`.
+
 ### Hook bundles are build output
 
 `record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.

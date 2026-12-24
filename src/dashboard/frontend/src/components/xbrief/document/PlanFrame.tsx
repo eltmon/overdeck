@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import theme from './dashboard-theme.css?raw';
 import css from './style.css?raw';
 
 function isEditable(target: EventTarget | undefined): boolean {
@@ -8,8 +9,9 @@ function isEditable(target: EventTarget | undefined): boolean {
 
 /**
  * The document viewer's home in the dashboard: a shadow root that keeps the
- * document palette local, also when the dashboard is dark. `overlay` covers the
- * window as a dialog; without it the frame fills its parent.
+ * viewer's rules local. Its colors and type follow the dashboard's theme and mode
+ * through `dashboard-theme.css` (PAN-7198). `overlay` covers the window as a
+ * dialog; without it the frame fills its parent, and so does the dependency map.
  */
 export function PlanFrame({ label, overlay = false, children }: { label: string; overlay?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
@@ -39,7 +41,8 @@ export function PlanFrame({ label, overlay = false, children }: { label: string;
         createPortal(
           <>
             <style>{css}</style>
-            <div id="app">{children}</div>
+            <style>{theme}</style>
+            <div id="app" data-fit={overlay ? undefined : 'pane'}>{children}</div>
           </>,
           root,
         )}

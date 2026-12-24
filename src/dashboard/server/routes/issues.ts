@@ -52,6 +52,7 @@ import {
   restartFromPlan,
   startPlanningForIssue,
 } from '../../../lib/overdeck/planning-sessions.js';
+import { readIssueBrief } from '../../../lib/overdeck/issue-brief.js';
 import { generateTasksForIssue } from '../../../lib/overdeck/task-generation.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../../../lib/remote/workspace-metadata.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
@@ -623,6 +624,25 @@ const getIssuePrdRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/issues/:id/brief ────────────────────────────────────────
+//
+// PAN-7198: what the agent worked from when the issue has no plan. A brief reads
+// like a conversation, so the route has no route-scopes.ts row and needs `admin`.
+
+const getIssueBriefRoute = HttpRouter.add(
+  'GET',
+  '/api/issues/:id/brief',
+  httpHandler(Effect.gen(function* () {
+    const params = yield* HttpRouter.params;
+    const parsed = parseIssueId(params['id'] ?? '');
+    if (!parsed) {
+      return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
+    }
+
+    return jsonResponse({ brief: yield* Effect.promise(() => readIssueBrief(parsed.raw)) });
+  })),
+);
+
 // ─── Route: GET /api/issues/:id/tasks ────────────────────────────────────────
 
 const getIssueTasksRoute = HttpRouter.add(
@@ -900,6 +920,7 @@ export const issuesRouteLayer = Layer.mergeAll(
   postIssueCloseOutRoute,
   postIssuesBulkCloseOutRoute,
   getIssuePrdRoute,
+  getIssueBriefRoute,
   getIssueTasksRoute,
   getIssuePlanningStateRoute,
   postIssueGenerateTasksRoute,
