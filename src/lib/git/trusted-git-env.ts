@@ -26,10 +26,8 @@
  * `GIT_NO_LAZY_FETCH=1` (git 2.39.4, 2.43.4, 2.44.1, 2.45.0 and later) also turns such fetches off, except
  * when the registered checkout is itself a partial clone: its diffs need them.
  */
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
 
 import {
   computeWorkspaceRepoRoots,
@@ -38,11 +36,11 @@ import {
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
 import { originMatchesRepository } from '../workspace-manager/issue-members.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { trustedGitDir } from '../work/branch-push.js';
 import { pinnedGitEnv } from './host-git-dir.js';
 import { assertNoUntrustedNestedRepository, NestedRepositoryError, type NestedRepoGit } from './nested-repositories.js';
 
-const execFileAsync = promisify(execFile);
 /** A listing of every index entry outgrows the 1 MiB default in a large repository. */
 const INDEX_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
@@ -70,7 +68,7 @@ export async function trustedGitEnv(
 ): Promise<NodeJS.ProcessEnv> {
   const gitDir = await resolveGitDir(dir, sourceRepoPath);
   const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
-    (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
+    (await execFileRead('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
   const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
   const commonDir = await real((await sourceGit(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
   const env = await pinnedGitEnv({ gitDir, commonDir, workTree: resolve(dir) });
@@ -98,7 +96,7 @@ export function registeredCheckout(repos: readonly ResolvedProjectRepo[], repoKe
 /** PAN-6944: a member's registered checkout must still point at the repository its membership recorded. */
 async function assertMemberOrigin(repo: ResolvedProjectRepo): Promise<void> {
   if (repo.layout !== 'members' || !repo.repository) return;
-  const url = (await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: repo.repoPath, encoding: 'utf8' })).stdout.trim();
+  const url = (await execFileRead('git', ['remote', 'get-url', 'origin'], { cwd: repo.repoPath, encoding: 'utf8' })).stdout.trim();
   if (!originMatchesRepository(url, repo.repository)) {
     throw new Error(`member ${repo.repoKey}'s registered checkout points at ${url}, not the recorded ${repo.repository}`);
   }
