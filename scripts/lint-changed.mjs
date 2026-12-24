@@ -127,6 +127,16 @@ if (listOnly) {
 const binDir = join(repoRoot, 'node_modules', '.bin');
 const env = { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}` };
 
+/** Runs a package.json command. One without shell syntax needs no shell process around it. */
+function runCommand(command) {
+  if (!/^[\w@%+=:,./ -]+$/.test(command)) return spawnSync(command, { shell: true, stdio: 'inherit', env });
+  const words = command.split(' ').filter(Boolean);
+  const programAt = words.findIndex((word) => !/^\w+=/.test(word));
+  const assigned = Object.fromEntries(words.slice(0, programAt).map((word) => word.split(/=(.*)/s).slice(0, 2)));
+  const [program, ...args] = words.slice(programAt);
+  return spawnSync(program, args, { stdio: 'inherit', env: { ...env, ...assigned } });
+}
+
 if (eslintArgs) {
   console.log(`\n$ ${eslintDisplay}`);
   const result = spawnSync('eslint', eslintArgs, { stdio: 'inherit', env });
@@ -146,6 +156,6 @@ for (const step of restSteps) {
   const name = /^npm run (\S+)$/.exec(step)?.[1];
   const hasHook = `pre${name}` in packageScripts || `post${name}` in packageScripts;
   const command = (!hasHook && packageScripts[name]) || step;
-  const result = spawnSync(command, { shell: true, stdio: 'inherit', env });
+  const result = runCommand(command);
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

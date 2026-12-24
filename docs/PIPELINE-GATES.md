@@ -342,7 +342,8 @@ run, which it skips and why) without running anything.
 
 Every agent runs these guards for every item, so a guard must not start a program for
 each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
-starts about 290 now; the target is under 200). Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
+starts about 180 now; keep it under 200). Count with `strace -f -c -e trace=execve`
+(calls minus errors); lines of a plain `strace` log can be split and are easy to miss. Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
 file contents at a commit with one `git cat-file --batch`.
 `tests/unit/scripts/guard-process-count.test.ts` fails when one of the guards it lists
 starts more programs for 40 files than for 5; add a new per-file guard to that list.

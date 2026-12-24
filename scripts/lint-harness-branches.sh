@@ -20,7 +20,7 @@
 #
 set -euo pipefail
 export LC_ALL=C
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 MODE=check
 if [[ "${1:-}" == "--update" && $# -eq 1 ]]; then
@@ -55,6 +55,9 @@ scan_files() {
 # grep -n names the comment lines to skip and grep -no lists every match, so two
 # greps count the whole tree (PAN-7178) instead of one per matching line.
 current_counts() {
+  local files=()
+  mapfile -d '' -t files < <(scan_files)
+  (( ${#files[@]} > 0 )) || return 0
   awk '
     { match($0, /:[0-9]+:/); at = substr($0, 1, RSTART + RLENGTH - 1) }
     FILENAME == ARGV[1] {
@@ -63,8 +66,8 @@ current_counts() {
     }
     !(at in comment) { file = at; sub(/:.*/, "", file); count[file]++ }
     END { for (file in count) print count[file] " " file }
-  ' <(scan_files | xargs -0 -r grep -HnE -e "$P1" -e "$P2" -- || true) \
-    <(scan_files | xargs -0 -r grep -HnoE -e "$P1" -e "$P2" -- || true) | sort -k2
+  ' <(grep -HnE -e "$P1" -e "$P2" -- "${files[@]}" || true) \
+    <(grep -HnoE -e "$P1" -e "$P2" -- "${files[@]}" || true) | sort -k2
 }
 
 current=$(current_counts)
@@ -93,9 +96,8 @@ if [[ ! -f "$BASELINE_FILE" ]]; then
   exit 0
 fi
 
-base=$(baseline_rows)
-
 if [[ "$MODE" == "update" ]]; then
+  base=$(baseline_rows)
   # Per path: min(baseline, current); rows whose current count is 0 are
   # dropped; paths absent from the baseline are never added.
   lowered=$(awk '
@@ -112,27 +114,33 @@ if [[ "$MODE" == "update" ]]; then
   exit 0
 fi
 
-report=$(awk '
-  NR == FNR { if (NF >= 2) known[$2] = $1; next }
+# One awk compares and counts: a line for each violation, then "<total>|<stale rows>".
+result=$(awk '
+  FILENAME == ARGV[1] {
+    if ($0 !~ /^[[:space:]]*(#|$)/ && NF >= 2) { known[$2] = $1; path[++rows] = $2; allowed[rows] = $1 }
+    next
+  }
   NF >= 2 {
+    cur[$2] = $1; sites += $1; files++
     if (!($2 in known)) print "✖ " $2 ": NEW file with " $1 " harness-name branches"
     else if ($1 + 0 > known[$2] + 0) print "✖ " $2 ": " $1 " harness-name branches (baseline " known[$2] ")"
   }
-' <(printf '%s\n' "$base") <(printf '%s\n' "$current"))
+  END {
+    for (i = 1; i <= rows; i++) if ((cur[path[i]] + 0) < (allowed[i] + 0)) stale++
+    printf "%d in %d files|%d", sites, files, stale
+  }
+' "$BASELINE_FILE" <(printf '%s\n' "$current"))
+summary="${result##*$'\n'}"
+total="${summary%|*}"
+stale="${summary#*|}"
 
-if [[ -n "$report" ]]; then
-  printf '%s\n' "$report" >&2
+if [[ "$result" != "$summary" ]]; then
+  printf '%s\n' "${result%$'\n'*}" >&2
   echo "Replace the branch with a HarnessCapabilities field — see configuration/harnesses.mdx \"Harness capabilities\"." >&2
   exit 1
 fi
 
-stale=$(awk '
-  NR == FNR { if (NF >= 2) cur[$2] = $1; next }
-  NF >= 2 { if ((cur[$2] + 0) < ($1 + 0)) n++ }
-  END { print n + 0 }
-' <(printf '%s\n' "$current") <(printf '%s\n' "$base"))
-
-echo "✓ harness-branch ratchet passed ($(printf '%s\n' "$current" | totals); none new)"
+echo "✓ harness-branch ratchet passed ($total; none new)"
 if (( stale > 0 )); then
   echo "  $stale baseline row(s) are above the current count — lower them with: bash scripts/lint-harness-branches.sh --update"
 fi
