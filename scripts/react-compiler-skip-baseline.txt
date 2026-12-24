@@ -141,7 +141,6 @@
 1 src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx
 1 src/dashboard/frontend/src/components/workspace/new/useWorkspaceCreateIntent.ts
 1 src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts
-1 src/dashboard/frontend/src/components/xbrief/XBriefViewer.tsx
 2 src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts
 1 src/dashboard/frontend/src/lib/uiCommands/useUiCommands.ts
 1 src/dashboard/frontend/src/lib/useChannelMediaSrc.ts

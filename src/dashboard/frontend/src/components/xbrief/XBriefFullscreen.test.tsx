@@ -1,179 +1,105 @@
+/** The full-screen plan viewer: an editable copy whose edits the Plan tab shows too (PAN-7198). */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useWorkspacePlanQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useDashboardStore } from '../../lib/store';
+import { IssuePlanPanel } from './IssuePlanPanel';
 import { XBriefFullscreen } from './XBriefFullscreen';
-import type { XBriefDocument, XBriefInspectionPolicy } from './types';
+import { issueDraftKey, usePlanDrafts } from './planDrafts';
 
-// Load the lazy chunks up front, so the first test does not wait for them on a busy machine.
-await import('./document/DashboardDocument');
+// Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
+await import('./IssuePlanDocument');
 
-vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
-  useWorkspacePlanQuery: vi.fn(),
-}));
+vi.mock('./IssueNoPlan', () => ({ IssueNoPlan: ({ issueId }: { issueId: string }) => <p>No plan for {issueId}</p> }));
 
-vi.mock('./XBriefViewer', () => ({
-  XBriefViewer: ({ doc, activeTab, showTabBar, onInspectionPolicyChange }: {
-    doc: XBriefDocument | null;
-    activeTab?: string;
-    showTabBar?: boolean;
-    onInspectionPolicyChange?: (policy: XBriefInspectionPolicy) => void;
-  }) => (
-    <div
-      data-testid="xbrief-viewer"
-      data-plan-id={doc?.plan.id ?? ''}
-      data-active-tab={activeTab}
-      data-show-tab-bar={String(showTabBar)}
-    >
-      <button type="button" onClick={() => onInspectionPolicyChange?.('never')}>
-        Disable inspection
-      </button>
-    </div>
-  ),
-}));
-
-const doc: XBriefDocument = {
-  xBRIEFInfo: {
-    version: '0.8',
-    created: '2026-07-28T00:00:00Z',
-  },
-  plan: {
-    id: 'pan-3231',
-    title: 'Artifact viewers',
-    status: 'running',
-    items: [
-      { id: 'done', title: 'Done', status: 'completed' },
-      { id: 'running', title: 'Running', status: 'running' },
-      { id: 'ready', title: 'Ready', status: 'pending' },
-      { id: 'waiting', title: 'Waiting', status: 'pending' },
-    ],
-    edges: [{ from: 'running', to: 'waiting', type: 'blocks' }],
-  },
+const doc = {
+  xBRIEFInfo: { version: '0.8' },
+  plan: { title: 'Artifact viewers', status: 'running', items: [{ id: 'a', title: 'Item A', status: 'pending' }] },
 };
+const plan = () => Response.json({ source: JSON.stringify(doc), statuses: { a: 'completed' }, criticalPath: [] });
 
-function installPlanQuery(data: XBriefDocument | null = doc) {
-  vi.mocked(useWorkspacePlanQuery).mockReturnValue({
-    data,
-    isLoading: false,
-    isError: false,
-  } as ReturnType<typeof useWorkspacePlanQuery>);
+function open(answer: () => Response = plan, withTab = false) {
+  const fetchPlan = vi.fn(async (_url: string) => answer());
+  vi.stubGlobal('fetch', fetchPlan);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      {withTab && <IssuePlanPanel issueId="PAN-3231" initialPage="plan" />}
+      <XBriefFullscreen />
+    </QueryClientProvider>,
+  );
+  act(() => useDashboardStore.getState().openXbriefViewer('PAN-3231'));
+  return fetchPlan;
 }
 
-function renderViewer(queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-})) {
-  function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  }
-  return {
-    queryClient,
-    ...render(<XBriefFullscreen />, { wrapper: Wrapper }),
-  };
+async function editor() {
+  const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
+  // The frame puts the viewer in its shadow root one render after the frame itself.
+  const root = await waitFor(() => {
+    const app = host.shadowRoot?.getElementById('app');
+    expect(app?.querySelector('nav')).toBeInTheDocument();
+    return app!;
+  });
+  return Object.assign(within(root), { host, root });
 }
+const openIssue = () => useDashboardStore.getState().xbriefViewerIssueId;
 
-beforeEach(() => {
-  useDashboardStore.setState({ xbriefViewerIssueId: null });
-  installPlanQuery();
-});
-
+beforeEach(() => { useDashboardStore.setState({ xbriefViewerIssueId: null }); });
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  usePlanDrafts.setState({ drafts: {} });
   vi.unstubAllGlobals();
 });
 
 describe('XBriefFullscreen', () => {
-  it('opens an isolated copy of the saved file and returns without mutating the live plan', async () => {
-    const fetchFile = vi.fn(async () => Response.json({ source: JSON.stringify(doc) }));
-    vi.stubGlobal('fetch', fetchFile);
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-    renderViewer();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit a copy' }));
-    const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
-    await waitFor(() => expect(host.shadowRoot?.textContent).toContain('Editing a copy'));
-    expect(fetchFile).toHaveBeenCalledWith('/api/workspaces/PAN-3231/plan?source=file', expect.anything());
-    fireEvent.click(host.shadowRoot!.querySelector('button[aria-label="Close document"]')!);
-    expect(screen.getByTestId('xbrief-viewer')).toHaveAttribute('data-plan-id', 'pan-3231');
-    expect(fetchFile).toHaveBeenCalledTimes(1);
+  it('opens the plan for editing a copy, with its live statuses', async () => {
+    const fetchPlan = open();
+    const { host, root, getByRole } = await editor();
+    expect(host).toHaveAttribute('aria-modal', 'true');
+    expect(root).toHaveTextContent('Editing a copy · export to keep it');
+    expect(root).toHaveTextContent('1 of 1 items complete');
+    expect(getByRole('button', { name: 'Add work item' })).toBeInTheDocument();
+    expect(getByRole('button', { name: 'Export copy' })).toBeInTheDocument();
+    expect(fetchPlan).toHaveBeenCalledWith('/api/workspaces/PAN-3231/plan?source=file');
   });
 
-  it('returns from the editor on Escape without closing the plan', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ source: JSON.stringify(doc) })));
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-    renderViewer();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit a copy' }));
-    const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
-    await waitFor(() => expect(host.shadowRoot?.textContent).toContain('Editing a copy'));
+  it('closes with edits without asking, keeps them, and the Plan tab shows them', async () => {
+    const ask = vi.fn(() => false);
+    open(plan, true);
+    vi.stubGlobal('confirm', ask);
+    const view = await editor();
+    fireEvent.click(view.root.querySelector('nav .item')!);
+    fireEvent.click(view.getByRole('button', { name: 'Edit item' }));
+    fireEvent.change(view.getByLabelText('Title'), { target: { value: 'Mine' } });
+    fireEvent.click(view.getByRole('button', { name: 'Apply changes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close document' }));
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(openIssue()).toBeNull();
+    expect(usePlanDrafts.getState().drafts[issueDraftKey('PAN-3231')]).toBeDefined();
+    const tab = screen.getByRole('region', { name: 'PAN-3231 plan' }).shadowRoot!;
+    await waitFor(() => expect(tab.querySelector('nav .item')).toHaveTextContent('Mine'));
+
+    act(() => useDashboardStore.getState().openXbriefViewer('PAN-3231'));
+    expect((await editor()).root.querySelector('nav .item')).toHaveTextContent('Mine');
+  });
+
+  it('closes on Escape', async () => {
+    open();
+    const { host } = await editor();
     fireEvent.keyDown(host, { key: 'Escape' });
-    expect(await screen.findByTestId('xbrief-viewer')).toBeInTheDocument();
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');
+    expect(openIssue()).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('renders the shared List, DAG, and Raw viewer in a focused modal dialog', () => {
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-
-    renderViewer();
-
-    const dialog = screen.getByRole('dialog', { name: 'PAN-3231 Artifact viewers' });
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(dialog).toHaveFocus();
-    expect(screen.getByText('xBRIEF · active plan')).toBeInTheDocument();
-    expect(screen.getByText('PAN-3231')).toBeInTheDocument();
-    expect(screen.getByText('Artifact viewers')).toBeInTheDocument();
-    expect(screen.getByTestId('xbrief-viewer')).toHaveAttribute('data-plan-id', 'pan-3231');
-    expect(screen.getByTestId('xbrief-viewer')).toHaveAttribute('data-show-tab-bar', 'false');
-    expect(screen.getByRole('tab', { name: 'List' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'DAG' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Raw' })).toBeInTheDocument();
-    expect(screen.getByText('1 / 4')).toBeInTheDocument();
-    expect(screen.getByText(/happening now/)).toHaveTextContent('1 happening now');
-    expect(screen.getByText(/ready/)).toHaveTextContent('1 ready');
-    expect(screen.getByText(/waiting on edges/)).toHaveTextContent('1 waiting on edges');
-    expect(screen.getByText(/execution lanes/)).toHaveTextContent('2 execution lanes');
-    expect(screen.getByText('esc')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'DAG' }));
-    expect(screen.getByTestId('xbrief-viewer')).toHaveAttribute('data-active-tab', 'dag');
-    expect(useWorkspacePlanQuery).toHaveBeenCalledWith('PAN-3231', { enabled: true });
+  it('says why there is no plan, and closes from there', async () => {
+    open(() => Response.json({}, { status: 404 }));
+    expect(await screen.findByText('No plan for PAN-3231')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(openIssue()).toBeNull();
   });
 
-  it('closes from Escape and the scrim but not from clicks inside the panel', () => {
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-    const firstRender = renderViewer();
-
-    fireEvent.click(screen.getByRole('dialog', { name: 'PAN-3231 Artifact viewers' }));
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBeNull();
-
-    firstRender.unmount();
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-    renderViewer();
-    fireEvent.click(screen.getByTestId('xbrief-fullscreen-scrim'));
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBeNull();
-  });
-
-  it('writes inspection-policy updates into the canonical workspace-plan cache key', async () => {
-    const updated = {
-      ...doc,
-      xBRIEFInfo: { ...doc.xBRIEFInfo, inspectionPolicy: 'never' as const },
-    };
-    const fetchMock = vi.fn(async () => Response.json(updated));
-    vi.stubGlobal('fetch', fetchMock);
-    useDashboardStore.getState().openXbriefViewer('PAN-3231');
-    const { queryClient } = renderViewer();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Disable inspection' }));
-
-    await waitFor(() => {
-      expect(queryClient.getQueryData(['workspace-plan', 'PAN-3231'])).toEqual(updated);
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/workspaces/PAN-3231/plan/inspection-policy',
-      expect.objectContaining({ method: 'PATCH' }),
-    );
+  it('says that the plan cannot be read', async () => {
+    open(() => Response.json({}, { status: 500 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load plan.');
   });
 });

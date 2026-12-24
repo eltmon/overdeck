@@ -15,7 +15,7 @@ import { BackendHealthPoller, CliproxyDownBanner } from './AppHealthHosts';
 const ANSWERS: Record<string, unknown> = {
   '/api/version': { version: '1.0.0' },
   '/api/cliproxy/status': { running: true },
-  '/api/resources': { containers: [], agents: [], updatedAt: '' },
+  '/api/resources?view=containers': { containers: [], agents: [], updatedAt: '' },
   '/api/costs/by-issue': { issues: [] },
   '/api/notifications/pause': { paused: false, until: null },
   '/api/conversations/conv-a/scheduled-messages': { supported: true, limit: null, messages: [] },
@@ -61,7 +61,7 @@ describe('requests of an idle tab (PAN-7177)', () => {
       '/api/version': 1,
       '/api/cliproxy/status': 1,
       '/api/costs/by-issue': 1,
-      '/api/resources': 2,
+      '/api/resources?view=containers': 2,
       '/api/notifications/pause': 4,
       '/api/conversations/conv-a/scheduled-messages': 4,
     });

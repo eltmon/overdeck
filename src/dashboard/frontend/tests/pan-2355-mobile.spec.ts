@@ -18,6 +18,7 @@ import { createConversation } from '../../../lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import { claudeProjectDir, claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fakeNeedsYouFeeds } from './fixtures/needs-you-feeds.js';
 import { isGet, nextResponse } from './fixtures/next-response.js';
 import { recordFrames } from './fixtures/event-log.js';
 
@@ -139,7 +140,7 @@ test('the phone shell installs, answers a question in two taps and pairs', async
   try {
     const page = await context.newPage();
     const posts: Array<{ url: string; body: { message?: string } }> = [];
-    await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: PENDING }));
+    await fakeNeedsYouFeeds(page, { pendingInput: PENDING });
     await page.route('**/api/conversations', (route) => route.fulfill({ json: CONVERSATIONS }));
     await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [] }));
     await page.route('**/api/conversations/*/message', async (route) => {

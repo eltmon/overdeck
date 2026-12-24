@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../lib/needsYouPush';
 import { Activity } from 'lucide-react';
 
 import { FlywheelConversationPane } from '../components/flywheel/FlywheelConversationPane';
@@ -72,10 +73,11 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
   const leftWidthRef = useRef(leftWidth);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLElement | null>(null);
+  const polling = useNeedsYouPolling();
   const pendingInputQuery = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: ({ signal }) => fetchConversationPendingInput(signal),
-    refetchInterval: 5_000,
+    ...polling,
   });
 
   const handleNeedsYouClick = useCallback((messageId: string, itemText?: string) => {
