@@ -335,6 +335,12 @@ jobs again once. If they pass, merging goes on, and the test that failed first g
 an issue with a count. A pull request that says "Repairs main", or names the failed
 run, merges meanwhile. You can always merge with the Merge button.
 
+Overdeck does this only in projects where it merges by itself and where no tracker
+owns the ticket status (`status_owner: tracker`). In every other project it changes
+nothing: the activity feed shows the red `main` and the merges since the last green
+run, and no merge waits. It opens at most three flaky-test issues a day in a
+repository, and none when the project's tickets are not on GitHub.
+
 ## Inspecting state
 
 ```bash

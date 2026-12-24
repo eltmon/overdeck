@@ -824,8 +824,20 @@ progress.
 
 Two pull requests can each be green and red together. `main`'s own CI run is the
 check for that, so a red `main` stops the merges that Overdeck starts and names
-the ones that can be the cause. This applies to GitHub projects whose merges
-Overdeck starts by itself (not held for UAT, not polyrepo).
+the ones that can be the cause.
+
+**Where Overdeck acts.** Overdeck writes to a repository or a tracker by itself
+only where it merges by itself anyway. `redMainRole` (`services/red-main.ts`)
+decides that for each project, from what the project says already; there is no
+setting for it:
+
+| Project | Red `main` |
+| --- | --- |
+| Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
+| Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+
+In a project of the first kind that names another tracker than GitHub, no
+flaky-test issue is opened; the activity feed names the test instead.
 
 1. **Red** is the newest push run of `ci.yml` that ended in failure
    (`src/lib/ci/red-main.ts`). A cancelled run is no verdict. While the failed
@@ -840,9 +852,10 @@ Overdeck starts by itself (not held for UAT, not polyrepo).
    lets GitHub run only the failed jobs again, once: the attempt number says that
    it was done. When it fails again, a second entry says that it is no flaky test.
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
-   issue "Flaky on main: …" with a count and the runs. It points at issues
-   that name the test file already. A closed one is opened again. More than five failed tests in one run are reported as a broken run
-   instead.
+   issue "Flaky on main: …" with a count and the runs. It points at issues that
+   name the test file already. A closed one is opened again. A repository gets at
+   most three new ones in 24 hours; after that the activity feed names the test.
+   More than five failed tests in one run are reported as a broken run instead.
 5. **The hold.** `redMainHold` is asked by the auto-merge executor, the batch
    auto-promote and a merge that an agent asks for. An automatic merge keeps its
    row and its head. `pan merge` from an agent's session queues the merge and says

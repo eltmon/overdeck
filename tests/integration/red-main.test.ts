@@ -4,26 +4,22 @@
  * automatic merges, the flaky-test issue and the all-clear.
  *
  * Real: the readers of GitHub's answers, the patrol, the hold, the event store
- * with its say-it-once rule, and the conversation database. Fake: GitHub itself
+ * with its say-it-once rule, the conversation database, and a `projects.yaml`
+ * with one project of each kind. Fake: GitHub itself
  * (`github`, at the `gh` door), whether a session lives, and the message door.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventually } from '../helpers/eventually.js';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../helpers/overdeck-test-db.js';
 
 interface Run { id: number; head_sha: string; status: string; conclusion: string | null; run_attempt: number }
 const github = vi.hoisted(() => ({ runs: [] as Run[], failedAttempts: new Set<string>(), prText: '', calls: [] as string[], issues: [] as Array<{ number: number; title: string; body: string; state: string }> }));
 const messages = vi.hoisted(() => ({ sent: [] as Array<{ to: string; text: string }>, live: new Set<string>() }));
 
-vi.mock('../../src/lib/projects.js', async (importOriginal) => {
-  const config = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'acme/service', auto_merge_default: 'auto' };
-  return {
-    ...(await importOriginal<typeof import('../../src/lib/projects.js')>()),
-    listProjectsSync: () => [{ key: 'overdeck', config }, { key: 'held', config: { ...config, github_repo: 'acme/held', auto_merge_default: 'hold' } }],
-    getProjectSync: (key: string) => (key === 'overdeck' ? config : null),
-    resolveProjectFromIssueSync: () => ({ projectKey: 'overdeck', projectName: 'overdeck', projectPath: '/repos/overdeck' }),
-  };
-});
 vi.mock('../../src/lib/agents/liveness.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/agents/liveness.js')>()), isAlive: async (session: string) => ({ alive: messages.live.has(session) }),
 }));
@@ -34,7 +30,7 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
     const json = (value: unknown) => ({ stdout: JSON.stringify(value) });
     const option = (name: string) => args[args.indexOf(name) + 1]!;
     if (args[0] === 'issue') {
-      github.calls.push(`issue ${args[1]}`);
+      github.calls.push(`issue ${args[1]}${args[1] === 'list' ? '' : ` ${option('--repo')}`}`);
       if (args[1] === 'list') return json(args.some((arg) => arg.includes('Flaky on main')) ? github.issues : [{ number: 7210 }]);
       if (args[1] === 'create') { github.issues.push({ number: 900, title: option('--title'), body: option('--body'), state: 'OPEN' }); return { stdout: '' }; }
       throw new Error(`gh is stubbed: ${args.join(' ')}`);
@@ -47,7 +43,8 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
       Object.assign(run, { status: 'in_progress', conclusion: null, run_attempt: run.run_attempt + 1 });
       return { stdout: '' };
     }
-    if (path.includes('acme/held')) throw new Error('a project that merges by hand is not watched');
+    // A project that Overdeck only shows costs no read and gets no write.
+    if (!path.includes('acme/service') && !path.includes('acme/own-linear')) { github.calls.push(`READ ${path}`); throw new Error('not to be asked'); }
     const attempt = /runs\/(\d+)\/attempts\/(\d+)$/.exec(path);
     if (attempt) return json({ conclusion: github.failedAttempts.has(`${attempt[1]}/${attempt[2]}`) ? 'failure' : 'success' });
     if (path.includes('/workflows/ci.yml/runs')) return json({ workflow_runs: github.runs.map((run) => ({ ...run, html_url: `https://github.com/acme/service/actions/runs/${run.id}`, updated_at: new Date().toISOString() })) });
@@ -64,11 +61,32 @@ vi.mock('../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
   },
 }));
 
+/** One project of each kind. Nothing here is a new setting. */
+const PROJECTS: Record<string, string> = {
+  'overdeck': '{ name: overdeck, path: /repos/overdeck, issue_prefix: PAN, github_repo: acme/service, auto_merge_default: auto }',
+  'own-linear': '{ name: own-linear, path: /repos/own-linear, issue_prefix: OWN, tracker: linear, github_repo: acme/own-linear, auto_merge_default: auto }',
+  'uat': '{ name: uat, path: /repos/uat, issue_prefix: UAT, github_repo: acme/uat, auto_merge_default: hold }',
+  'default-uat': '{ name: default-uat, path: /repos/default-uat, issue_prefix: DEF, github_repo: acme/default-uat }',
+  'jira-team': '{ name: jira-team, path: /repos/jira-team, issue_prefix: JIR, tracker: jira, jira: { site: https://example.atlassian.net }, github_repo: acme/jira-team, auto_merge_default: auto, status_owner: tracker }',
+  'linear-team': '{ name: linear-team, path: /repos/linear-team, issue_prefix: LIN, tracker: linear, github_repo: acme/linear-team, auto_merge_default: auto, status_owner: tracker }',
+  'poly': '{ name: poly, path: /repos/poly, issue_prefix: POL, github_repo: acme/poly, auto_merge_default: auto, workspace: { type: polyrepo, repos: [{ name: a, path: a }] } }',
+  'gitlab': '{ name: gitlab, path: /repos/gitlab, issue_prefix: GLB, gitlab_repo: acme/gitlab, auto_merge_default: auto }',
+};
+const useProjects = (...keys: string[]) => {
+  // The module fixes this path when it loads: the runner's temporary home, never the operator's.
+  if (!PROJECTS_CONFIG_FILE.startsWith(tmpdir())) throw new Error(`refusing to write ${PROJECTS_CONFIG_FILE}`);
+  mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+  writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n${keys.map((key) => `  ${key}: ${PROJECTS[key]}\n`).join('')}`);
+  invalidateProjectsConfigCache();
+};
+
+const { getProjectSync, invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } = await import('../../src/lib/projects.js');
+const { setProjectCiReader } = await import('../../src/dashboard/server/services/github-wait/project-ci-view.js');
 const { createEventStore } = await import('../../src/dashboard/server/event-store.js');
 const { getOverdeckDatabase } = await import('../../src/lib/overdeck/infra.js');
 const { setActivityEventStoreProvider } = await import('../../src/lib/activity-logger.js');
 const { createConversation } = await import('../../src/lib/overdeck/conversations.js');
-const { _resetRedMainForTests, redMainHold, runRedMainTick } = await import('../../src/dashboard/server/services/red-main.js');
+const { _resetRedMainForTests, redMainHold, redMainProjectHold, redMainRole, runRedMainTick } = await import('../../src/dashboard/server/services/red-main.js');
 
 let odb: OverdeckTestDb;
 let store: ReturnType<typeof createEventStore>;
@@ -79,6 +97,8 @@ const look = async () => { vi.setSystemTime(Date.now() + 60_000); await runRedMa
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T05:00:00Z') });
   odb = setupOverdeckTestDb();
+  useProjects('overdeck');
+  setProjectCiReader(() => null);
   store = createEventStore(getOverdeckDatabase() as never);
   setActivityEventStoreProvider(() => store as never);
   for (const name of ['author-11', 'author-12', 'author-13']) createConversation({ name, tmuxSession: `conv-${name}`, cwd: '/w', projectKey: 'overdeck' });
@@ -94,6 +114,8 @@ beforeEach(() => {
 afterEach(() => {
   setActivityEventStoreProvider(null);
   teardownOverdeckTestDb(odb);
+  rmSync(PROJECTS_CONFIG_FILE, { force: true });
+  invalidateProjectsConfigCache();
   vi.useRealTimers();
 });
 
@@ -151,5 +173,104 @@ describe('a red main, from GitHub to the all-clear (PAN-7272)', () => {
     expect(entries()).toEqual([]);
     expect(github.calls).toEqual([]);
     expect(await redMainHold('PAN-9', 9)).toBeNull();
+  });
+});
+
+describe('where Overdeck acts, and where it only shows (PAN-7272)', () => {
+  const suite = (conclusion: string | null) => ({ '1': { status: conclusion ? 'completed' : 'in_progress', conclusion } });
+  const known = (headSha: string, conclusion: string | null) => (projectKey: string) => ({
+    projectKey, repo: `acme/${projectKey}`, branch: 'main', headSha, suites: suite(conclusion), updatedAt: 't',
+  }) as never;
+
+  it.each([
+    ['overdeck', 'act', 'Overdeck merges and owns the status'],
+    ['own-linear', 'act', 'Overdeck merges and still owns the status of the Linear tickets'],
+    ['uat', 'show', 'the project holds its merges for UAT'],
+    ['default-uat', 'show', 'nothing is set, so the global default holds the merges'],
+    ['jira-team', 'show', 'the Jira workflow owns the status'],
+    ['linear-team', 'show', 'it says so, although its code lives on GitHub'],
+    ['poly', 'show', 'a polyrepo merges as a set'],
+    ['gitlab', null, 'there is no GitHub repository'],
+  ] as const)('%s: %s, because %s', (key, role) => {
+    useProjects(key);
+    expect(redMainRole(key, getProjectSync(key)!)).toBe(role);
+  });
+
+  it('acts nowhere while automatic merging is switched off', () => {
+    expect(redMainRole('overdeck', getProjectSync('overdeck')!, { OVERDECK_DISABLE_AUTO_MERGE: '1' })).toBe('show');
+  });
+
+  it('shows a red main of the others once, with no read, no write, no message and no hold', async () => {
+    useProjects(...Object.keys(PROJECTS));
+    github.runs = [{ id: 1, head_sha: 'ok', status: 'completed', conclusion: 'success', run_attempt: 1 }];
+    setProjectCiReader(known('1111111111', 'failure'));
+    await look();
+    await look();
+
+    const shown = entries().map((entry) => entry.message);
+    expect(shown.map((message) => message.split(':')[0]).sort()).toEqual(['default-uat', 'jira-team', 'linear-team', 'poly', 'uat']);
+    for (const entry of entries()) {
+      expect(entry.needsYou).toBeUndefined();
+      expect(entry.message).toContain('main is red at 111111111');
+      expect(entry.message).not.toMatch(/merges wait|checked again|Repairs main/);
+    }
+    expect(github.calls).toEqual([]);
+    expect(messages.sent).toEqual([]);
+    for (const [issue, key] of [['UAT-1', 'uat'], ['DEF-1', 'default-uat'], ['JIR-1', 'jira-team'], ['LIN-1', 'linear-team'], ['POL-1', 'poly']] as const) {
+      expect(await redMainHold(issue, 1)).toBeNull();
+      expect(await redMainProjectHold(key)).toBeNull();
+    }
+  });
+
+  it('lists the merges since the last green commit from the local repository', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'red-main-')));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+    const commit = (subject: string) => { git('commit', '-q', '--allow-empty', '-m', subject); return git('rev-parse', 'HEAD'); };
+    try {
+      git('init', '-q', '-b', 'main');
+      const green = commit('UAT-1: before (#1)');
+      commit('UAT-2: first (#2)');
+      commit('chore: no pull request');
+      const red = commit('UAT-3: second (#3)');
+      useProjects('uat');
+      writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  uat: ${PROJECTS.uat!.replace('/repos/uat', repo)}\n`);
+      invalidateProjectsConfigCache();
+      setProjectCiReader(known(green, 'success'));
+      await look();
+      setProjectCiReader(known(red, 'failure'));
+      await look();
+
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0]!.message).toContain('Merges since the last green run: UAT-3: second (#3); UAT-2: first (#2). https://');
+      // After a restart the last green commit is not known, and the entry says so.
+      _resetRedMainForTests();
+      setProjectCiReader(known(git('rev-parse', 'HEAD~2'), 'failure'));
+      await look();
+      expect(entries()[1]!.message).toContain('The last green run is not known; the newest merge: UAT-2: first (#2).');
+      expect(github.calls).toEqual([]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('does not show a cancelled or running one', async () => {
+    useProjects('uat');
+    github.runs = [{ id: 1, head_sha: 'ok', status: 'completed', conclusion: 'success', run_attempt: 1 }];
+    for (const conclusion of ['cancelled', null]) {
+      setProjectCiReader(known('2222222222', conclusion));
+      await look();
+    }
+    expect(entries()).toEqual([]);
+  });
+
+  it('runs again and holds where the tickets live on Linear, but opens no GitHub issue there', async () => {
+    useProjects('own-linear');
+    await look();
+    expect(github.calls).toEqual(['POST repos/acme/own-linear/actions/runs/77/rerun-failed-jobs']);
+    expect(await redMainHold('OWN-1', 1)).toContain('waits because main is red');
+    Object.assign(github.runs[1]!, { status: 'completed', conclusion: 'success' });
+    await look();
+    expect(github.calls.filter((call) => call.startsWith('issue'))).toEqual([]);
+    expect(entries().map((entry) => entry.message)).toContainEqual(expect.stringMatching(/^own-linear: failed on main and passed when it ran again: .*No issue was opened\./));
   });
 });

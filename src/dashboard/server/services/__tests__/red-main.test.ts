@@ -12,7 +12,7 @@ const peer = vi.hoisted(() => ({ on: false }));
 import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
 import { _resetRedMainForTests, flakyIssueBody, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
-const project = { key: 'overdeck', repo: 'o/r', branch: 'main' };
+const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
 const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, rechecking: false, lastGreenSha: 'aaa' };
 const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
 const merges: MainMerge[] = [
@@ -27,7 +27,7 @@ function deps(state: MainCiState, overrides: Partial<RedMainTickDeps> = {}) {
     projects: () => [project], state: async () => state,
     failedTests: vi.fn(async () => [test]), merges: vi.fn(async () => merges),
     announce: vi.fn(async (id: string): Promise<'new' | 'known' | 'failed'> => (said.has(id) ? 'known' : said.add(id) && 'new')),
-    tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async () => undefined),
+    tell: vi.fn(async () => undefined), rerunFailedJobs: vi.fn(async () => undefined), recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'written'),
     now: () => Date.parse('2026-12-24T06:00:00Z'), ...overrides,
   } satisfies RedMainTickDeps;
 }
@@ -104,6 +104,12 @@ describe('runRedMainTick (PAN-7272)', () => {
     expect(d.recordFlaky).toHaveBeenCalledWith('o/r', recoveredRun, test);
   });
 
+  it('names a flaky test in the feed when no issue may be opened', async () => {
+    const full = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { recordFlaky: vi.fn(async (): Promise<'written' | 'limit'> => 'limit') });
+    await runRedMainTick(full);
+    expect(full.announce).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('No issue was opened, because o/r got 3 such issues today'), expect.objectContaining({ needsYou: false }));
+  });
+
   it('files no issues for an old run, nor for a run in which many tests failed', async () => {
     const old = deps(state({ kind: 'green', sha: 'x' }, [recoveredRun]), { now: () => Date.parse('2026-12-26T06:00:00Z') });
     await runRedMainTick(old);
@@ -174,6 +180,23 @@ describe('recordFlakyTest (PAN-7272)', () => {
     await recordFlakyTest('o/r', { id: 77 }, test, gh);
     expect(bodyOf(gh, 'edit')).toBe(flakyIssueBody(test, 'o/r', ['70', '77'], [7210, 7212]));
     expect(gh).toHaveBeenCalledWith(['issue', 'reopen', '9', '--repo', 'o/r']);
+  });
+
+  it('opens at most three new issues in 24 hours, also while the search is behind, and still counts known ones', async () => {
+    const at = Date.parse('2026-12-24T12:00:00Z');
+    const other = (name: string) => ({ ...test, name });
+    const late = fakeGh([]);
+    for (const [name, answer] of [['a', 'written'], ['b', 'written'], ['c', 'written'], ['d', 'limit']] as const) {
+      await expect(recordFlakyTest('o/r', { id: 77 }, other(name), late, at)).resolves.toBe(answer);
+    }
+    expect(late.mock.calls.filter(([args]) => args[1] === 'create')).toHaveLength(3);
+    // After a restart the dates on GitHub are the count.
+    _resetRedMainForTests();
+    const issue = (n: number, createdAt: string) => ({ number: n, title: `Flaky on main: ${n}`, state: 'OPEN', body: '', createdAt });
+    const today = [1, 2, 3].map((n) => issue(n, '2026-12-24T08:00:00Z'));
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh(today), at)).resolves.toBe('limit');
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh([...today, { ...issue(4, '2026-12-01T08:00:00Z'), title, body: flakyIssueBody(test, 'o/r', ['70']) }]), at)).resolves.toBe('written');
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh([1, 2, 3].map((n) => issue(n, '2026-12-23T08:00:00Z'))), at)).resolves.toBe('written');
   });
 
   it('never counts one run twice', async () => {
