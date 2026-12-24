@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-24T01:37:50.629Z",
+  "updated": "2026-12-24T01:37:51.240Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -606,6 +606,11 @@
     "squash-e2e.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T01:37:50.628Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-24T01:37:51.240Z"
     }
   },
   "agentModel": "claude-opus-5-5"
