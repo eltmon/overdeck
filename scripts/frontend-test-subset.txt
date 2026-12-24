@@ -1159,6 +1159,7 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/IssueNoPlan.test.tsx
 src/components/xbrief/IssuePlanDocument.test.tsx
 src/components/xbrief/IssuePlanPanel.test.tsx
+src/components/xbrief/PlanMapViewer.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/__tests__/DagRenderer.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
