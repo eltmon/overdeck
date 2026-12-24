@@ -27,6 +27,13 @@ describe('CarStatusPill', () => {
     expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Cooling down 0:00');
   });
 
+  it('says what the merge waits for once the countdown is over and CI still runs (PAN-7368)', () => {
+    render(<CarStatusPill car={car({ state: 'cooldown', mergeAt: '2026-11-14T12:00:02.000Z' })} waitsFor="waits for 20 checks of #42" />);
+    expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Cooling down 0:02');
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Waits for 20 checks of #42');
+  });
+
   it('names the merge step out of nine', () => {
     render(<CarStatusPill car={car({ state: 'merging', step: 'rebasing' })} />);
     expect(screen.getByTestId('car-pill-PAN-1').textContent).toBe('Merging · step 4 of 9');

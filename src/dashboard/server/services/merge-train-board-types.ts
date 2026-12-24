@@ -72,6 +72,8 @@ export interface TrainStrike {
   reviewSummary: string | null;
   autoMergeCancelled?: AutoMergeCancelled | null;
   notes: string | null;
+  /** PAN-7368: when a scheduled strike merges at the earliest; only while `queued`. */
+  mergeAt: string | null;
   step: MergeStepKey | null;
   blockers: CarBlocker[];
 }

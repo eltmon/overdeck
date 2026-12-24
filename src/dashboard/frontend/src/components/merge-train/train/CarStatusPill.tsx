@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { TrainCar } from './boardTypes';
-import { FAILED_PILL, HELD_PILL, READY_PILL, blockedPill, cooldownPill, mergingPill, waitingPill } from './trainCopy';
+import { CHECKS_RUN_TITLE, FAILED_PILL, HELD_PILL, READY_PILL, blockedPill, cooldownPill, mergingPill, waitingPill } from './trainCopy';
 import { useNow } from './useMergeTrainBoard';
 
 export type Tone = 'warning' | 'info' | 'destructive' | 'success' | 'muted';
@@ -50,6 +50,10 @@ export function Pill({ tone, spin, testId, title, children }: {
   );
 }
 
+function WaitingPill({ testId, waitsFor }: { testId: string; waitsFor: string }) {
+  return <Pill tone="muted" testId={testId} title={waitsFor}><span className="max-w-[16rem] truncate">{waitingPill(waitsFor)}</span></Pill>;
+}
+
 export function carTone(state: TrainCar['state']): Tone {
   switch (state) {
     case 'cooldown': return 'warning';
@@ -60,18 +64,21 @@ export function carTone(state: TrainCar['state']): Tone {
   }
 }
 
-/** `waitsFor` is what a queued merge waits for (PAN-7238); it replaces the step count, which would read as progress. */
+/**
+ * `waitsFor` is what a scheduled merge waits for. It replaces the step count,
+ * which would read as progress (PAN-7238), and the countdown once that is over
+ * while CI still runs (PAN-7368).
+ */
 export function CarStatusPill({ car, waitsFor }: { car: Pick<TrainCar, 'issueId' | 'state' | 'mergeAt' | 'step' | 'blockers'>; waitsFor?: string | null }) {
   const now = useNow(1000, car.state === 'cooldown');
   const tone = carTone(car.state);
   const testId = `car-pill-${car.issueId}`;
   switch (car.state) {
     case 'cooldown':
-      return <Pill tone={tone} testId={testId}>{cooldownPill(car.mergeAt, now)}</Pill>;
+      if (waitsFor && car.mergeAt && Date.parse(car.mergeAt) <= now) return <WaitingPill testId={testId} waitsFor={waitsFor} />;
+      return <Pill tone={tone} testId={testId} title={waitsFor ? CHECKS_RUN_TITLE : undefined}>{cooldownPill(car.mergeAt, now)}</Pill>;
     case 'merging':
-      if (waitsFor) {
-        return <Pill tone="muted" testId={testId} title={waitsFor}><span className="max-w-[16rem] truncate">{waitingPill(waitsFor)}</span></Pill>;
-      }
+      if (waitsFor) return <WaitingPill testId={testId} waitsFor={waitsFor} />;
       return <Pill tone={tone} spin testId={testId}>{mergingPill(car.step)}</Pill>;
     case 'blocked':
       return (

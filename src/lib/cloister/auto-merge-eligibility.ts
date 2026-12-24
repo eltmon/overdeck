@@ -180,17 +180,23 @@ export async function issueWaitsForBatch(
   return !(deps.droppedFromBatch ?? issueDroppedFromBatch)(issueId);
 }
 
+export interface AutoMergeEligibilityOptions {
+  preferBranch?: string;
+  /** PAN-7368: an approved PR counts while its checks run. The merge itself asks the full gate. */
+  whileChecksRun?: boolean;
+}
+
 /** The one PR's readiness: approved at its head, checks green, mergeable. */
 async function singlePrReadiness(
   issueId: string,
   deps: AutoMergeEligibilityDeps,
-  options: { preferBranch?: string },
+  options: AutoMergeEligibilityOptions,
 ): Promise<MergeReadiness> {
   const branch = options.preferBranch ? { preferBranch: options.preferBranch } : null;
   const read = deps.getFacts
     ? (branch ? deps.getFacts(issueId, branch) : deps.getFacts(issueId))
     : (branch ? getPrFacts(issueId, {}, branch) : getPrFacts(issueId));
-  const facts = await withForgeApprovalAtHead(await read, deps.readReviews, deps.overdeckLogins);
+  const facts = await withForgeApprovalAtHead(await read, deps.readReviews, deps.overdeckLogins, { whileChecksRun: options.whileChecksRun });
   // isAutoMergeEligible applies the UAT policy as the hold itself: an issue that requires
   // UAT is never auto-merged, so a failed UAT verdict (#4036) cannot reach here.
   return evaluateMergeReadiness(facts, {
@@ -208,13 +214,13 @@ async function singlePrReadiness(
 export async function isAutoMergeEligible(
   issueId: string,
   deps: AutoMergeEligibilityDeps = {},
-  options: { preferBranch?: string } = {},
+  options: AutoMergeEligibilityOptions = {},
 ): Promise<AutoMergeEligibility> {
   // PAN-7003: before any forge read, so the scheduler never picks one up.
   const external = options.preferBranch?.startsWith('strike/') ? null : externalMergeRefusal(issueId);
   if (external) return { eligible: false, reason: external };
   const readiness = deps.readiness ? await deps.readiness(issueId) : await singlePrReadiness(issueId, deps, options);
-  if (!readiness.ready) {
+  if (!readiness.ready && !(options.whileChecksRun && readiness.waiting)) {
     return { eligible: false, reason: readiness.reason ?? 'PR is not ready to merge' };
   }
 
