@@ -7,11 +7,11 @@
  *   links it by a closing reference, or when it is the pull request Overdeck
  *   opened for the issue's plan. "Part of #n" never does, and neither does one
  *   that merged before Overdeck last closed the issue out: the issue is open
- *   again for work that came later. For the issue's own pull request the reopen
- *   itself is no sign, because the post-merge step reopens an issue that GitHub
- *   closed at the merge. That step never touches an issue that another issue's
- *   pull request closes, so there a later reopen says the work is not done
- *   (PAN-7265; #243 was reopened after #1406).
+ *   again for work that came later. Nor does one that merged before someone
+ *   reopened the issue: the reopen says the work is not done (PAN-7265; #243 was
+ *   reopened after #1406). The post-merge step also reopens an issue, one that
+ *   GitHub closed at the merge; that reopen follows its label
+ *   `verifying-on-main` within seconds and does not count (#7201).
  *   An issue with registered member projects, or adopted from an existing pull
  *   request, is exempt: its member set says when it is complete, and the merge
  *   read already waits for every member (PAN-7123).
@@ -48,7 +48,7 @@ export interface IssueRepository {
 export interface CloseOutHoldDeps {
   gh: (args: string[]) => Promise<string>;
   listClosingPullRequests: (github: NonNullable<LifecycleContext['github']>) => Promise<ClosingPullRequestRef[]>;
-  /** When Overdeck last closed the issue out, and when anyone last reopened it (epoch ms), or null. */
+  /** When Overdeck last closed the issue out, and when someone last reopened it (epoch ms), or null. */
   readHistory: (github: NonNullable<LifecycleContext['github']>) => Promise<{ closedOutAt: number | null; reopenedAt: number | null }>;
   /** `git ls-remote --heads origin <pattern>` in the checkout. */
   listRemoteBranches: (repoPath: string, pattern: string) => Promise<string>;
@@ -70,9 +70,23 @@ async function defaultRepositories(ctx: LifecycleContext): Promise<IssueReposito
 const HISTORY_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) {
     labeled: timelineItems(last: 100, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
-    reopened: timelineItems(last: 1, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } }
+    reopened: timelineItems(last: 30, itemTypes: [REOPENED_EVENT]) { nodes { ... on ReopenedEvent { createdAt } } }
   } }
 }`;
+
+/** How soon after its label the post-merge step reopens the issue; one label edit and a dozen removals lie between. */
+const POST_MERGE_REOPEN_MS = 5 * 60_000;
+
+interface HistoryEvent { createdAt: string; label?: { name?: string } }
+
+/** The last close-out, and the last reopen that is not the post-merge step's own. */
+export function readIssueHistory(labeled: readonly HistoryEvent[], reopened: readonly HistoryEvent[]): { closedOutAt: number | null; reopenedAt: number | null } {
+  const timesOf = (name: string) => labeled.filter(({ label }) => label?.name === name).map(({ createdAt }) => Date.parse(createdAt));
+  const verifying = timesOf('verifying-on-main');
+  const bySomeone = reopened.map(({ createdAt }) => Date.parse(createdAt))
+    .filter((at) => !verifying.some((labelledAt) => at >= labelledAt && at - labelledAt <= POST_MERGE_REOPEN_MS));
+  return { closedOutAt: timesOf('closed-out').at(-1) ?? null, reopenedAt: bySomeone.at(-1) ?? null };
+}
 
 const defaultDeps: CloseOutHoldDeps = {
   gh: async (args) => (await runGh(args, { fallbackCaller: 'close-out', timeout: 20_000, maxBuffer: 16 * 1024 * 1024 })).stdout,
@@ -81,9 +95,7 @@ const defaultDeps: CloseOutHoldDeps = {
     const stdout = await defaultDeps.gh(['api', 'graphql', '-f', `query=${HISTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]);
     const issue = JSON.parse(stdout)?.data?.repository?.issue;
     if (!Array.isArray(issue?.labeled?.nodes) || !Array.isArray(issue?.reopened?.nodes)) throw new Error('the issue history could not be read');
-    const event = (issue.labeled.nodes as Array<{ createdAt?: string; label?: { name?: string } }>).findLast(({ label }) => label?.name === 'closed-out');
-    const reopened = issue.reopened.nodes[0]?.createdAt as string | undefined;
-    return { closedOutAt: event?.createdAt ? Date.parse(event.createdAt) : null, reopenedAt: reopened ? Date.parse(reopened) : null };
+    return readIssueHistory(issue.labeled.nodes, issue.reopened.nodes);
   },
   listRemoteBranches: async (repoPath, pattern) => {
     const env = await hostGitEnv(repoPath);
@@ -131,17 +143,18 @@ async function partialHold(ctx: LifecycleContext, repositories: IssueRepository[
   if (!github || deps.hasMemberSet(issueId)) return [];
   const { closedOutAt, reopenedAt } = await deps.readHistory(github);
   const counts = (pr: { mergedAt?: string | null }) => closedOutAt === null || Date.parse(pr.mergedAt ?? '') > closedOutAt;
-  const reopenedSince = (ref: ClosingPullRequestRef) => reopenedAt !== null && !branchNamesIssue(ref.headRefName ?? '', issueId)
-    && Date.parse(ref.mergedAt ?? '') < reopenedAt;
-  const merged = closing.filter((ref) => ref.state === 'MERGED' && counts(ref));
-  if (merged.some((ref) => !reopenedSince(ref))) return [];
   const own: PullRequestText[] = [];
   for (const { slug } of repositories) {
     own.push(...await listPullRequests(slug, ['--state', 'merged', '--head', deps.issueBranch(issueId)], deps));
   }
-  if (own.some((pr) => counts(pr) && isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId))) return [];
-  if (merged.length > 0) {
-    return [{ kind: 'partial', text: `${issueId} was reopened after ${merged.map((ref) => `#${ref.number}`).join(', ')} merged, so its work is not done` }];
+  const finishing = [
+    ...closing.filter((ref) => ref.state === 'MERGED'),
+    ...own.filter((pr) => isPlanPullRequestBody(pr.body, issueId) && !saysPartOfIssue(pr.body, issueId)),
+  ].filter(counts);
+  if (finishing.some((pr) => reopenedAt === null || Date.parse(pr.mergedAt ?? '') > reopenedAt)) return [];
+  if (finishing.length > 0) {
+    const numbers = [...new Set(finishing.map((pr) => `#${pr.number}`))].join(', ');
+    return [{ kind: 'partial', text: `${issueId} was reopened after ${numbers} merged, so its work is not done` }];
   }
   const named = own.filter(counts).map((pr) => `#${pr.number}`).join(', ');
   return [{

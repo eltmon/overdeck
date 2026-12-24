@@ -4854,9 +4854,8 @@ running is skipped and logged, never stacked.
       request of PAN-7191; `cloister/closed-by-reference.ts`, PAN-7265). An
       issue with work of its own is left out: an epic, a label such as
       `planned`, `in-progress` or `in-review`, or a workspace. All steps
-      below apply. The delay counts from the merge, the close comment names
-      the pull request, and an issue that someone reopened after that merge
-      stays open.
+      below apply. The delay counts from the merge, and the close comment
+      names the pull request.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
       or cannot read the pause). The pause is read again after the merge
@@ -4897,7 +4896,9 @@ running is skipped and logged, never stacked.
         `**Issue:** #n` (`lib/issue-pr-reference.ts` writes and reads it).
         "Part of #n" never does, and neither does one that merged before
         Overdeck last closed the issue out (its newest `closed-out` label
-        event). An issue with registered member projects, or adopted from an
+        event) or before someone reopened it. A reopen within 5 minutes after
+        the label `verifying-on-main` is the post-merge step's own and does
+        not count. An issue with registered member projects, or adopted from an
         existing pull request, is exempt: its member set says when it is
         complete.
       - Another pull request of the issue is open: its branch or title names

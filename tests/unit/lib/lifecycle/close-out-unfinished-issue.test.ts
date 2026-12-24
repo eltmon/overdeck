@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps } from '../../../../src/lib/cloister/auto-close-out-patrol.js';
 import { closeOutWarnings } from '../../../../src/lib/lifecycle/close-out-warnings.js';
-import { commitIsMerged, readCloseOutHolds, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
+import { commitIsMerged, readCloseOutHolds, readIssueHistory, type CloseOutHoldDeps } from '../../../../src/lib/lifecycle/close-out-holds.js';
 import { conversationOpenWork, readTranscriptWork, type ConversationOpenWorkDeps } from '../../../../src/lib/lifecycle/conversation-open-work.js';
 import { archiveIssueHandoffSuccessors } from '../../../../src/lib/lifecycle/handoff-successors.js';
 import { isPlanPullRequestBody, issueReferenceLine, saysPartOfIssue } from '../../../../src/lib/issue-pr-reference.js';
@@ -236,8 +236,31 @@ describe('which merged pull request finishes an issue', () => {
     const options = { closing: [1406], closingBranch: 'feature/pan-1331', branches: {} };
     expect(await holds([], { ...options, reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual(['partial: PAN-243 was reopened after #1406 merged, so its work is not done']);
     expect(await holds([], { ...options, reopenedAt: at('05:00:00.000') }, 'PAN-243')).toEqual([]);
-    // The post-merge step reopens an issue that GitHub closed when its own pull request merged (#7201).
-    expect(await holds([], { ...options, closingBranch: 'feature/pan-243', reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual([]);
+  });
+
+  it("holds an issue that was reopened after its own pull request finished it, by reference or as the plan's", async () => {
+    const reopenedAt = at('07:00:00.000');
+    const text = ['partial: PAN-7176 was reopened after #7227 merged, so its work is not done'];
+    const plan: Pr = { ...PR_7227, body: issueReferenceLine('PAN-7176') };
+    expect(await holds([PR_7227], { closing: [7227], closingBranch: 'feature/pan-7176', branches, reopenedAt })).toEqual(text);
+    expect(await holds([plan], { branches, reopenedAt })).toEqual(text);
+    // A later pull request finishes the reopened issue.
+    expect(await holds([{ ...plan, mergedAt: at('07:30:00.000') } as Pr], { branches, reopenedAt })).toEqual([]);
+  });
+
+  it('tells a reopen by someone from the one of the post-merge step', () => {
+    const label = (name: string, createdAt: string) => ({ createdAt, label: { name } });
+    const reopen = (createdAt: string) => ({ createdAt });
+    // #7201: GitHub closed it at the merge, the post-merge step labelled and reopened it.
+    expect(readIssueHistory([label('verifying-on-main', '2026-12-24T09:16:31Z')], [reopen('2026-12-24T09:16:44Z')]))
+      .toEqual({ closedOutAt: null, reopenedAt: null });
+    // #7176: closed out by mistake, reopened by the Flywheel.
+    expect(readIssueHistory(
+      [label('verifying-on-main', '2026-12-24T03:44:18Z'), label('closed-out', '2026-12-24T07:52:15Z')], [reopen('2026-12-24T08:00:24Z')],
+    )).toEqual({ closedOutAt: Date.parse('2026-12-24T07:52:15Z'), reopenedAt: Date.parse('2026-12-24T08:00:24Z') });
+    // #243 was never labelled. An own reopen that follows does not hide someone's earlier one.
+    expect(readIssueHistory([label('verifying-on-main', '2026-05-25T10:00:00Z')], [reopen('2026-05-24T04:57:28Z'), reopen('2026-05-25T10:00:15Z')]))
+      .toEqual({ closedOutAt: null, reopenedAt: Date.parse('2026-05-24T04:57:28Z') });
   });
 
   it("does not count a pull request of a stranger's repository", async () => {
