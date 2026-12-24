@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:52:10.977Z",
+  "updated": "2026-12-24T04:56:01.754Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -348,9 +348,26 @@
       "doneAt": "2026-12-24T04:52:10.076Z"
     },
     "remove-old-viewer": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7198",
-      "claimedAt": "2026-12-24T04:52:10.977Z"
+      "claimedAt": "2026-12-24T04:52:10.977Z",
+      "doneAt": "2026-12-24T04:56:01.754Z"
+    },
+    "remove-old-viewer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:56:01.754Z"
+    },
+    "remove-old-viewer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:56:01.754Z"
+    },
+    "remove-old-viewer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:56:01.754Z"
+    },
+    "remove-old-viewer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:56:01.754Z"
     }
   }
 }
