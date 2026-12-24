@@ -358,7 +358,7 @@ After each item, while items remain:
 
 Once, on the final code, {{#LOCAL}}before `pan done`{{/LOCAL}}{{#REMOTE}}before you signal completion{{/REMOTE}}:
 
-- all test files you changed or whose subjects you changed, for the whole issue;
+- all test files you changed or whose subjects you changed, for the whole issue. {{#LOCAL}}Where `pan done` runs the project's related tests (Overdeck: `npm run test:related`), it runs the test files you changed and the nearest tests that import your changes. Then run by hand only what it cannot find: the tests that read a changed file instead of importing it (a prompt, role, skill, script or JSON table). Before `pan review request`, which has no preflight, run that command yourself too{{/LOCAL}}{{#REMOTE}}Where the project has a related-tests command (Overdeck: `npm run test:related`), run that, and the tests that read a changed file instead of importing it{{/REMOTE}};
 - the project's changed-file lint, if its instructions name one (Overdeck: `npm run lint:changed`);
 - the project's full type-check, if it has one.
 
@@ -442,7 +442,7 @@ writes.
 
 **You are NOT done until ALL of these are true:**
 
-1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}
+1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}{{#LOCAL}} Where `pan done` runs the project's related tests, "Local gates" says which ones are left for you.{{/LOCAL}}
 2. **Changed-file lint passes** - Run it once, now, if the project's instructions name one (Overdeck: `npm run lint:changed`). Do not run it per item.
 3. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
 {{^OPERATOR_PUSH}}
@@ -461,7 +461,7 @@ reporting failure. If there are genuinely no anomalies, say "No deviations." fir
 
 **Before declaring work complete, run these as BASH COMMANDS (using the Bash tool):**
 ```bash
-{{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched{{/USES_VITEST}}
+{{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched (see Local gates){{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched (see Local gates){{/USES_VITEST}}
 <changed-file lint>   # once, if the project's instructions name one
 git add -A && git commit -m "feat: description"  # Commit ALL changes
 {{^OPERATOR_PUSH}}
@@ -505,7 +505,7 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for 
 {{#REMOTE}}
 When ALL tasks are complete:
 ```bash
-{{#USES_VITEST}}npx vitest run <changed test files>{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>{{/USES_VITEST}}   # only the tests you touched; the full suite runs {{#TESTS_ON_CI}}on CI{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}in the verification gate{{/TESTS_ON_CI}}
+{{#USES_VITEST}}npx vitest run <changed test files>{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>{{/USES_VITEST}}   # only the tests you touched (see Local gates); the full suite runs {{#TESTS_ON_CI}}on CI{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}in the verification gate{{/TESTS_ON_CI}}
 <changed-file lint>   # once, if the project's instructions name one
 pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 ...   # one call per item, ACs included
 git add -A && git commit -m "feat: description"
