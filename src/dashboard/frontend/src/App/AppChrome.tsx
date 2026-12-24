@@ -115,14 +115,14 @@ export function AppChrome({
           menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
           store selector: every count lives in its own leaf component (E-D1),
           including the shutdown banner and the connection status. */}
-      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-border bg-background px-3">
+      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
         {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"
           aria-label="Open navigation"
           data-testid="topbar-open-navigation"
           onClick={() => window.dispatchEvent(new Event(OPEN_LEFT_COLUMN_EVENT))}
-          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground min-[900px]:hidden"
+          className="chrome-control rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground min-[900px]:hidden"
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -132,7 +132,7 @@ export function AppChrome({
         <button
           type="button"
           onClick={onPaletteOpen}
-          className="mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
+          className="chrome-control bg-chrome-field mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
           title="Search"
           data-testid="topbar-search"
         >
@@ -175,7 +175,7 @@ export function AppChrome({
             aria-pressed={isSessionFeedSidebarOpen}
             title="Activity Feed (])"
             data-testid="topbar-activity-feed"
-            className={`rounded-md p-1.5 transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring ${isSessionFeedSidebarOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`chrome-control rounded-md p-1.5 transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring ${isSessionFeedSidebarOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <History className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -194,7 +194,7 @@ function BrandHome({ onGoHome }: { onGoHome: () => void }) {
       onClick={onGoHome}
       title="Go to Home"
       data-testid="topbar-brand"
-      className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
+      className="chrome-control flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
     >
       <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
       <span className="font-display text-base font-semibold text-foreground max-lg:hidden">Overdeck</span>
@@ -212,7 +212,7 @@ function ThemeToggleButton() {
       aria-label={label}
       title={label}
       data-testid="topbar-theme"
-      className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className="chrome-control rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
     >
       {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
     </button>

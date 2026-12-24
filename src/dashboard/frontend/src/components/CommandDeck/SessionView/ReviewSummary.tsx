@@ -43,7 +43,7 @@ function statusLabel(status: string): string {
 
 function statusColor(status: string): string {
   switch (status) {
-    case 'running': return 'var(--primary)';
+    case 'running': return 'var(--activity)';
     case 'stopped': return 'var(--success)';
     case 'error': return 'var(--destructive)';
     default: return 'var(--muted-foreground)';
@@ -116,7 +116,7 @@ export function ReviewSummary({ session, reviewers, roundData, cwd }: ReviewSumm
     : 'Pending';
   const verdictColor = overallVerdict === 'completed' ? 'var(--success)'
     : overallVerdict === 'issues' ? 'var(--destructive)'
-    : overallVerdict === 'running' ? 'var(--primary)'
+    : overallVerdict === 'running' ? 'var(--activity)'
     : 'var(--muted-foreground)';
 
   return (

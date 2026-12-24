@@ -54,7 +54,7 @@ interface RoleStyle {
 
 const SESSION_STYLE: Record<SessionNodeType, RoleStyle> = {
   planning: { Icon: Brain, ring: 'var(--info)', fg: 'var(--info)' },
-  work: { Icon: Hammer, ring: 'var(--primary)', fg: 'var(--primary)' },
+  work: { Icon: Hammer, ring: 'var(--activity)', fg: 'var(--activity)' },
   knowledge: { Icon: BookOpenCheck, ring: 'var(--info)', fg: 'var(--info)' },
   strike: { Icon: Zap, ring: 'var(--warning)', fg: 'var(--warning)' },
   lint: { Icon: ListChecks, ring: 'var(--info)', fg: 'var(--info)' },

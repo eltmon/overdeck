@@ -15,12 +15,15 @@ import { OverdeckMark } from '../OverdeckMark';
 
 export { Plus as PlusIcon, Settings as SettingsIcon } from 'lucide-react';
 
-/** The control-ring mark's brand colors, light then dark (PAN-5208 D-13). */
+/**
+ * The control-ring mark's brand colors, light then dark (PAN-5208 D-13). Inside a header, a theme
+ * may replace them through `--lockup-mark` and `--lockup-ink`, which `.chrome-control` sets (PAN-7134).
+ */
 export const MARK_CLASSES = {
-  ring: 'stroke-[#4f46e5] dark:stroke-[#6366f1]',
-  hub: 'fill-[#4f46e5] dark:fill-[#6366f1]',
-  satellite: 'fill-[#818cf8] dark:fill-[#a5b4fc]',
-  wordmark: 'text-[#2d2d2d] dark:text-[#f5f0ea]',
+  ring: 'stroke-[color:var(--lockup-mark,#4f46e5)] dark:stroke-[color:var(--lockup-mark,#6366f1)]',
+  hub: 'fill-[var(--lockup-mark,#4f46e5)] dark:fill-[var(--lockup-mark,#6366f1)]',
+  satellite: 'fill-[var(--lockup-mark,#818cf8)] dark:fill-[var(--lockup-mark,#a5b4fc)]',
+  wordmark: 'text-[color:var(--lockup-ink,#2d2d2d)] dark:text-[color:var(--lockup-ink,#f5f0ea)]',
 } as const;
 
 /** The settled mark plus the "Overdeck" wordmark, sized by the height in `className` (for example `h-6`). */
@@ -69,10 +72,10 @@ export const MOBILE_ROW_TITLE_CLASS = 'block truncate text-[15px] font-medium te
 export const MOBILE_ROW_META_CLASS = 'block text-xs text-muted-foreground';
 export const MOBILE_ROW_AGE_CLASS = 'shrink-0 text-xs tabular-nums text-muted-foreground';
 
-/** The phone screens' top bar, with the safe-area inset above it. */
+/** The phone screens' top bar, with the safe-area inset above it. It holds no menu, so it may carry `.chrome-control`. */
 export function MobileScreenHeader({ leading, title, trailing }: { leading?: ReactNode; title?: string; trailing?: ReactNode }) {
   return (
-    <header className="flex min-h-12 shrink-0 items-center gap-3 border-b border-border bg-card px-4 pt-[env(safe-area-inset-top)]">
+    <header className="chrome-control flex min-h-12 shrink-0 items-center gap-3 border-b border-chrome-border bg-chrome-phone text-foreground px-4 pt-[env(safe-area-inset-top)]">
       {leading}
       {title ? <h1 className="text-base font-medium text-foreground">{title}</h1> : null}
       {trailing ? <div className="ml-auto flex items-center gap-1">{trailing}</div> : null}

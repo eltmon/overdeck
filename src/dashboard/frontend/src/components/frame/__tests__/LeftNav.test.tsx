@@ -273,12 +273,12 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
 
   it.each(['kanban', 'pipeline', 'loop', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
     renderNav({ activeTab, experimental: true });
-    expect(screen.getByTestId('sidebar-work').className).toContain('bg-accent');
+    expect(screen.getByTestId('sidebar-work').className).toContain('selected-row');
   });
 
   it('is not active outside Work', () => {
     renderNav({ activeTab: 'flywheel' });
-    expect(screen.getByTestId('sidebar-work').className).not.toContain('bg-accent');
+    expect(screen.getByTestId('sidebar-work').className).not.toContain('selected-row');
   });
 
   it('opens Board when no Work URL is remembered, else the last Work view', () => {

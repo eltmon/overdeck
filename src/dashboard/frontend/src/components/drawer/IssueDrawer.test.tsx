@@ -630,7 +630,7 @@ describe('IssueDrawer', () => {
     expect(within(rail).queryByText('Other issue')).not.toBeInTheDocument();
     expect(within(rail).getByText('Merged branch').compareDocumentPosition(within(rail).getByText('Work started'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(rail).getByTestId('drawer-activity-dot-done')).toHaveClass('bg-success');
-    expect(within(rail).getByTestId('drawer-activity-dot-work')).toHaveClass('bg-primary');
+    expect(within(rail).getByTestId('drawer-activity-dot-work')).toHaveClass('bg-activity');
 
     scrollArea.scrollTop = 120;
     timelineItems = [timelineItem('latest', '2026-05-18T00:06:00.000Z', 'review', 'info', 'Review updated'), ...timelineItems];
