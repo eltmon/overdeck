@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7139",
   "created": "2026-12-24T15:57:08.607Z",
-  "updated": "2026-12-24T16:23:09.936Z",
+  "updated": "2026-12-24T16:23:10.472Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "epic-ways-in.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T16:23:09.935Z"
+    },
+    "epic-proof-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:23:10.471Z"
     }
   }
 }
