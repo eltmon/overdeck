@@ -12,8 +12,8 @@
  *   registered `config`, so every other setting is read live from there.
  * - Every other entry is a link to the registered one.
  * `GIT_DIR` stays the real record, so HEAD, the index, the reflog and an operation in progress are the
- * worktree's own. `worktreeSettings` reads the harmless settings of `config.worktree` once; the caller
- * gives them to git as `GIT_CONFIG_*` entries.
+ * worktree's own. `worktreeSettings` reads the harmless settings of `config.worktree`, again only after the file
+ * changed (PAN-5972); the caller gives them to git as `GIT_CONFIG_*` entries.
  *
  * `git config --local` and `git worktree list` are wrong under this environment: the first reads only
  * the file above, the second shows this folder as the main worktree, and `git worktree add` would write its path into
@@ -138,17 +138,40 @@ const SETTINGS_FILE_MAX = 64 * 1024;
 /** The settings of a record's `config.worktree` that Overdeck and `git sparse-checkout` write and that name no command. */
 const SETTINGS = '^(core\\.(excludesfile|sparsecheckout|sparsecheckoutcone)|index\\.sparse)$';
 
+/** A file changed this recently is read again: a second change in the same clock tick could leave its stamp as it was. */
+const SETTINGS_SETTLE_MS = 2_000;
+const SETTINGS_KEPT_MAX = 1_000;
+
+/** PAN-5972: the settings last read from each `config.worktree`, and the state of the file they were read from. */
+const settingsRead = new Map<string, { stamp: string; entries: Promise<readonly ConfigEntry[]> }>();
+
 /**
  * The harmless settings in the `config.worktree` of the record at `record`, as config entries. The file
- * is read once, by git itself but outside any repository, so nothing in it applies to that git. Host git
+ * is read by git itself but outside any repository, so nothing in it applies to that git. Host git
  * is then told these values and never reads the file. Every other setting is ignored, `core.hooksPath`
  * too: host git runs no hooks in an agent's worktree.
+ *
+ * Every host git call in a worktree asks for them, so the answer is kept until the file changes. The stamp is
+ * taken before the read: a change during the read gives the next caller a new stamp. A failed read is never kept.
  */
-export async function worktreeSettings(record: string): Promise<ConfigEntry[]> {
+export async function worktreeSettings(record: string): Promise<readonly ConfigEntry[]> {
   const file = join(record, 'config.worktree');
-  const info = await lstat(file).catch(() => null);
-  if (!info?.isFile() || info.size > SETTINGS_FILE_MAX) return [];
-  return readConfigFile(file, SETTINGS).catch(() => []);
+  const info = await lstat(file, { bigint: true }).catch(() => null);
+  if (!info?.isFile() || info.size > SETTINGS_FILE_MAX) {
+    settingsRead.delete(file);
+    return [];
+  }
+  const stamp = `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+  const known = settingsRead.get(file);
+  if (known?.stamp === stamp) return known.entries.catch(() => []);
+  const entries = readConfigFile(file, SETTINGS);
+  if (Date.now() - Number(info.ctimeMs) >= SETTINGS_SETTLE_MS) {
+    if (settingsRead.size >= SETTINGS_KEPT_MAX) settingsRead.clear();
+    const kept = { stamp, entries };
+    settingsRead.set(file, kept);
+    entries.catch(() => { if (settingsRead.get(file) === kept) settingsRead.delete(file); });
+  }
+  return entries.catch(() => []);
 }
 
 /**

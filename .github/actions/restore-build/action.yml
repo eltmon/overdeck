@@ -1,0 +1,15 @@
+# PAN-7199: unpack the build the `dist` job made, instead of running
+# `npm run build` again in every job. Run it after checkout and install.
+name: Restore the shared build
+description: Download the dist job's build output and unpack it into the checkout
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: build-output
+        path: ${{ runner.temp }}/build-output
+
+    # -m stamps the files now, so the build is newer than the checked-out sources.
+    - shell: bash
+      run: tar --zstd -xmf "$RUNNER_TEMP/build-output/build-output.tar.zst"

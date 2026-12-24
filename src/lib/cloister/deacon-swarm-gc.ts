@@ -12,6 +12,7 @@ import { stopAgent } from '../agents/termination.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { mergeBranchIntoWorkspace } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import {
   resolveSlotWorkspaceWorktrees,
   resolveWorkspaceRepoRoots,
@@ -491,6 +492,8 @@ async function mergeNestedSlotBranches(
     // (MIN-888 needed manual pushes). This also retries a push that failed on
     // an earlier pass: the local merge is already an ancestor, but the
     // origin..feature count still shows the unpushed commits.
+    // PAN-7128: only the operator pushes an operator-push branch; the merged slot work stays local.
+    if (operatorPushRefusal(issueId)) continue;
     const unpushed = await countCommitsAhead(deps.runGitCommand, baseRoot.dir, `origin/${worktree.featureBranch}`, worktree.featureBranch, env);
     if (ahead > 0 || unpushed === null || unpushed > 0) {
       try {

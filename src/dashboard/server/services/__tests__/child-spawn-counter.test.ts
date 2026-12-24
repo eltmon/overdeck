@@ -12,6 +12,7 @@ import {
   _resetChildSpawnCounterForTests,
   attributeSpawnCaller,
   classifyChildSpawn,
+  formatChildSpawnCallers,
   formatChildSpawnCounts,
   spawnCommandName,
   spawnSubcommand,
@@ -154,6 +155,13 @@ describe('recordCaller cap and ranking (PAN-6174, ac4)', () => {
     const taken = takeChildSpawnCallers(500);
     expect(taken.find((entry) => entry.caller === 'caller-200')).toBeUndefined();
     expect(taken.find((entry) => entry.caller === '(other callers)')).toEqual({ caller: '(other callers)', count: 1 });
+  });
+
+  it('names 60 callers for the metrics and 8 in the warning (PAN-5972)', () => {
+    for (let i = 0; i < 70; i += 1) _recordChildSpawnCallerForTests(`git log caller${i}`);
+    const taken = takeChildSpawnCallers();
+    expect(taken).toHaveLength(60);
+    expect(formatChildSpawnCallers(taken).split(', ')).toHaveLength(8);
   });
 
   it('ranks by count descending, then caller name ascending', () => {

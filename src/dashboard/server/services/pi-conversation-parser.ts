@@ -26,6 +26,7 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
 import { piSkillCommandText } from '../../../lib/transcript-slash-commands.js';
 import type { ParseResult } from './conversation-service.js';
@@ -198,6 +199,7 @@ const STREAMING_RECENT_MS = 5_000;
 export async function parsePiConversationMessages(sessionFile: string, options: PiParseOptions = {}): Promise<ParseResult> {
   const fileStats = await stat(sessionFile);
   const raw = await readFile(sessionFile, 'utf-8');
+  const endWork = startConversationWork('parsePiConversationMessages', sessionFile);
 
   const lines = raw.split('\n').filter((line) => line.trim().length > 0);
   const prime = options.dialect === 'prime-agent';
@@ -382,6 +384,7 @@ export async function parsePiConversationMessages(sessionFile: string, options: 
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
   const streaming = !!lastAssistant && Date.now() - fileStats.mtimeMs < STREAMING_RECENT_MS && lastAssistant.streaming === true;
 
+  endWork();
   return {
     messages,
     workLog,

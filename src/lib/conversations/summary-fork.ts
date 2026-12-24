@@ -31,6 +31,7 @@ import { loadConfigSync } from '../config-yaml.js';
 import { resolveHandoffAuthorModel } from './handoff-author-model.js';
 import { deliverAgentMessage } from '../agents.js';
 import { runModelSummary } from './smart-compaction.js';
+import { streamAllLines } from '../costs/transcript-line-stream.js';
 import { getTranscriptAdapter } from './transcript-adapter.js';
 import { createHandoffPaths, ensureHandoffsDir, type HandoffPaths } from './handoff-paths.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -437,21 +438,17 @@ export async function generateFallbackSummary(jsonlPath: string, harness?: Runti
     return buildFallbackSummary(userMessages, filesModified, toolsUsed);
   }
 
-  const { readFile } = await import('node:fs/promises');
-  const lines = (await readFile(jsonlPath, 'utf-8'))
-    .split('\n')
-    .filter((l) => l.trim());
-
   const userMessages: string[] = [];
   const filesModified = new Set<string>();
   const toolsUsed = new Set<string>();
 
-  for (const line of lines) {
+  // PAN-7161: line by line, because a transcript can be longer than a string can be.
+  await streamAllLines(jsonlPath, (line) => {
     let entry: any;
     try {
       entry = JSON.parse(line);
     } catch {
-      continue;
+      return;
     }
 
     if (entry.type === 'user' && entry.message) {
@@ -483,7 +480,7 @@ export async function generateFallbackSummary(jsonlPath: string, harness?: Runti
         }
       }
     }
-  }
+  });
 
   return buildFallbackSummary(userMessages, filesModified, toolsUsed);
 }
