@@ -24,6 +24,11 @@ vi.mock('../../tmux.js', async (importOriginal) => ({
   isPaneDead: () => Effect.succeed(false),
   sendKeys: (agentId: string, text: string) => Effect.sync(() => mocks.sendKeys(agentId, text)),
 }));
+vi.mock('../../tmux-dedup.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  sendKeysDedup: vi.fn(async () => 'pasted'),
+  completeKeyedSubmit: vi.fn(async () => undefined),
+}));
 vi.mock('../../operator-interventions.js', () => ({ appendOperatorInterventionEvent: vi.fn(async () => undefined), operatorInterventionEvent: vi.fn() }));
 vi.mock('../../persistent-logger.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), logAgentLifecycle: vi.fn() }));
 vi.mock('../../runtimes/ohmypi-fifo.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), writeOhmypiCommandSync: vi.fn() }));
