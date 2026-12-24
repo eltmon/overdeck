@@ -176,7 +176,7 @@ describe('handleConversationMessage steer delivery (PAN-4292)', () => {
     const { response, deliver } = await sendAs('claude-code', {}, { ok: true, path: 'tmux' });
     expect(response.status).toBe(200);
     expect(deliver).toHaveBeenCalledWith('conv-steer-claude-code', 'change course now', 'conversation-message', expect.anything(), { origin: 'system' });
-    expect(deliver.mock.calls[0]).toHaveLength(4);
+    expect((deliver.mock.calls as unknown[][])[0]?.[4]).not.toHaveProperty('submit');
   });
 
   it('reports steerDegraded when the delivery fell back to a normal submit', async () => {

@@ -655,7 +655,7 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     const session = created['tmuxSession'] as string;
 
     await vi.waitFor(() => {
-      expect(vi.mocked(agents.deliverAgentMessage)).toHaveBeenCalledWith(session, expect.stringContaining('start the Prime conversation'), 'conversation-message', 'auto', { origin: 'typed' });
+      expect(vi.mocked(agents.deliverAgentMessage)).toHaveBeenCalledWith(session, expect.stringContaining('start the Prime conversation'), 'conversation-message', 'auto', { origin: 'system' });
     });
     expect(conversations.getConversationByName(created['name'] as string)?.spawnError ?? null).toBeNull();
     expect(launcherFor(session)).toMatch(/node '.+\/dist\/prime-agent-host\.js' --agent '/);

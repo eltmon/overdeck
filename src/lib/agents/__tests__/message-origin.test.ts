@@ -27,7 +27,7 @@ vi.mock('../../tmux.js', async (importOriginal) => ({
 vi.mock('../../operator-interventions.js', () => ({ appendOperatorInterventionEvent: vi.fn(async () => undefined), operatorInterventionEvent: vi.fn() }));
 vi.mock('../../persistent-logger.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), logAgentLifecycle: vi.fn() }));
 vi.mock('../../runtimes/ohmypi-fifo.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), writeOhmypiCommandSync: vi.fn() }));
-vi.mock('../../agents.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), resumeAgent: mocks.resumeAgent }));
+vi.mock('../resume.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), resumeAgent: mocks.resumeAgent }));
 vi.mock('../../overdeck/message-origins.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../overdeck/message-origins.js')>();
   return {
