@@ -15,9 +15,9 @@ import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 
 const SAFE_SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_DIR_PATTERN = /^[a-zA-Z0-9_.-]+$/;
-const STAT_BATCH_SIZE = 50;
+const READDIR_BATCH_SIZE = 50;
 
-// PAN-2220: memoize by-id lookups. The sweeps below stat <sessionId>.jsonl in
+// PAN-2220: memoize by-id lookups. A lookup reads
 // EVERY project dir (~2,200 on this machine), and the conversation-list
 // enrichment resolves session files per row per request — for each stale-cwd
 // conversation that meant a full sweep on every list build (~1.7s of
@@ -39,23 +39,59 @@ function cachedLookup(id: string): string | null | undefined {
   return undefined;
 }
 
-async function firstExisting(candidates: string[]): Promise<string | null> {
-  for (let i = 0; i < candidates.length; i += STAT_BATCH_SIZE) {
-    const batch = candidates.slice(i, i + STAT_BATCH_SIZE);
-    const checks = await Promise.all(
-      batch.map(async (candidate) => {
-        try {
-          await stat(candidate);
-          return candidate;
-        } catch {
-          return null;
-        }
-      }),
-    );
-    const found = checks.find((c): c is string => c !== null);
-    if (found) return found;
+/** How long one listing answers further lookups, so a burst of unknown ids costs one listing. */
+const LISTING_REUSE_MS = 2_000;
+type SessionFileListing = { startedAt: number; paths: Promise<ReadonlyMap<string, readonly string[]>> };
+let listing: SessionFileListing | null = null;
+
+/** Session id → its transcript paths in project dir order, from one read of each project dir. A path can be a dangling link. */
+async function readSessionFiles(): Promise<ReadonlyMap<string, readonly string[]>> {
+  const root = claudeProjectsRoot();
+  const dirs = (await readdir(root)).filter((dir) => SAFE_DIR_PATTERN.test(dir));
+  const paths = new Map<string, string[]>();
+  for (let i = 0; i < dirs.length; i += READDIR_BATCH_SIZE) {
+    const batch = dirs.slice(i, i + READDIR_BATCH_SIZE);
+    const listed = await Promise.all(batch.map((dir) => readdir(join(root, dir)).catch(() => [] as string[])));
+    listed.forEach((names, index) => {
+      for (const name of names) {
+        if (!name.endsWith('.jsonl')) continue;
+        const id = name.slice(0, -'.jsonl'.length);
+        const path = join(root, batch[index]!, name);
+        const known = paths.get(id);
+        if (known) known.push(path); else paths.set(id, [path]);
+      }
+    });
+  }
+  return paths;
+}
+
+async function firstExisting(candidates: readonly string[] | undefined): Promise<string | null> {
+  for (const candidate of candidates ?? []) {
+    if (await stat(candidate).then(() => true, () => false)) return candidate;
   }
   return null;
+}
+
+/**
+ * PAN-7176: every lookup shares one listing. A sweep per id checked one path in
+ * each project dir, and every missing id repeated it when its miss expired. A
+ * finished listing also answers for every known miss, so they expire together.
+ */
+function currentSessionFiles(): Promise<ReadonlyMap<string, readonly string[]>> {
+  const now = Date.now();
+  if (listing && now - listing.startedAt < LISTING_REUSE_MS) return listing.paths;
+  const next: SessionFileListing = {
+    startedAt: now,
+    paths: readSessionFiles().then(async (paths) => {
+      for (const [id, cached] of [...sessionFileByIdCache]) {
+        if (cached.path === null) sessionFileByIdCache.set(id, { path: await firstExisting(paths.get(id)), ts: now });
+      }
+      return paths;
+    }),
+  };
+  listing = next;
+  next.paths.catch(() => { if (listing === next) listing = null; });
+  return next.paths;
 }
 
 /** Find a main-session JSONL `<project-dir>/<session-id>.jsonl` by session id. */
@@ -64,12 +100,7 @@ export async function findClaudeSessionFileById(sessionId: string): Promise<stri
   const cached = cachedLookup(sessionId);
   if (cached !== undefined) return cached;
   try {
-    const claudeProjects = claudeProjectsRoot();
-    const dirs = await readdir(claudeProjects);
-    const candidates = dirs
-      .filter((dir) => SAFE_DIR_PATTERN.test(dir))
-      .map((dir) => join(claudeProjects, dir, `${sessionId}.jsonl`));
-    const found = await firstExisting(candidates);
+    const found = await firstExisting((await currentSessionFiles()).get(sessionId));
     if (found) {
       sessionFileByIdCache.set(sessionId, { path: found, ts: Date.now() });
       return found;
