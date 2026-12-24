@@ -244,6 +244,14 @@ request, or `pan ci wait <branch> --commit <sha>` for CI. These wait for GitHub'
 something, such as `gh pr comment`, and log reads (`gh run view --log`) are never limited. A session that is
 already running keeps its old shim until it restarts.
 
+## What a reviewer reads from GitHub
+
+Anyone can comment on a public repository, and a reviewer's verdict merges code. So a reviewer cannot read comments,
+reviews or issue text with `gh`. It reads them with `pan review discussion <number>`, which shows only what you,
+Overdeck's GitHub App, CodeRabbit and the pull request's own author wrote, and says how much it left out. If someone
+else opened the issue, the reviewer does not see its text and judges by the plan's acceptance criteria. Like the
+limits above, this guides an agent; it is not a sandbox.
+
 ## Each harness
 
 `pan doctor` prints one warning for each harness you configure that cannot fully isolate an agent.

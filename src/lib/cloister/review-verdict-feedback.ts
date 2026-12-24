@@ -99,10 +99,14 @@ function parseGitHubPrUrl(prUrl: string | undefined): { owner: string; repo: str
 }
 
 /** What the author reads when a blocker came back that they were told about, or nothing. */
-function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker[]): string | undefined {
+function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker[], prUrl: string | undefined): string | undefined {
   if (repeated.length === 0) return undefined;
   const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
-  return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, say why in a comment on the pull request, which the next reviewer reads. Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
+  // Replies are read from GitHub only (`author-replies.ts`).
+  const disagree = prUrl?.includes('/-/merge_requests/')
+    ? 'ask the operator with `pan ask`: the next reviewer does not see comments on a merge request.'
+    : 'say why in a comment on the pull request, which the next reviewer reads.';
+  return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, ${disagree} Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
 }
 
 function buildReviewFeedbackBody(opts: {
@@ -202,7 +206,7 @@ export async function deliverReviewVerdictFeedback(
       : undefined;
   // PAN-3151, PAN-7298: did a blocker come back that the author was told about?
   const { blockers, repeated } = judgeReviewRound(workspacePath, opts.runId, dedupKey);
-  const repeatedNote = repeatedBlockerNote(issueId, repeated);
+  const repeatedNote = repeatedBlockerNote(issueId, repeated, opts.prUrl ?? facts.url ?? undefined);
   // What the next round is compared with, and what stops automatic rounds and tells the Flywheel.
   const blockerData = {
     ...(blockers.length > 0 ? { blockers } : {}),

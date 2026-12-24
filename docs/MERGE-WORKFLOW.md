@@ -1568,8 +1568,10 @@ and the activity feed names the workspace that was kept, and why.
 | "Clean up now" (`cleanupClosedIssueWorkspaces`) | yes | yes |
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
-| Strike completion and its fallback patrol | no, the merged strike branch decides | yes |
-| Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes |
+| Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
+| "Reap workspace" (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
+| Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
 
 **Deleted without a question**, because it can be made again or nobody can tell:

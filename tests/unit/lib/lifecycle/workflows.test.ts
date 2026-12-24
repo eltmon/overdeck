@@ -81,7 +81,7 @@ vi.mock('../../../../src/lib/lifecycle/dod-forge-merge.js', async (importOrigina
 vi.mock('../../../../src/lib/cloister/issue-closed.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/cloister/issue-closed.js')>()), readLiveTrackerIssueState: async () => 'open',
 }));
-// PAN-7304: the workspaces here are plain folders; removal-guard.test.ts has the real ones.
+// PAN-7304: the workspaces here are plain folders; tests/integration/workspace-removal.test.ts has the real ones.
 vi.mock('../../../../src/lib/workspaces/removal-guard.js', () => ({ workLostByRemoval: async () => null, commitsLostByBranchRemoval: async () => null, reportKeptWorkspace: async () => undefined }));
 
 vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
