@@ -161,6 +161,13 @@ export function registerResourceActionCommands(resources: Command): void {
     .option('--json', 'Output as JSON')
     .action((target: string, options: ResourceActionOptions) => run([{ action: 'reclaim-venv', target }], options));
 
+  resources
+    .command(`${verbName(RESOURCE_ACTION_CATALOG['remove-kept-volume'].panVerb)} <target>`)
+    .description('Remove a Docker volume that Overdeck kept after a clean-up; target is an entry id or volume name shown on the Resources page (preview; --yes to run)')
+    .option('--yes', 'Run the action after the preview')
+    .option('--json', 'Output as JSON')
+    .action((target: string, options: ResourceActionOptions) => run([{ action: 'remove-kept-volume', target }], options));
+
   for (const { action, description } of untargeted) {
     resources
       .command(verbName(RESOURCE_ACTION_CATALOG[action].panVerb))

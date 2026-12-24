@@ -25,6 +25,8 @@ export interface DiskBreakdownEntry {
   protectedReason: string | null
   actionId: ResourceActionId | null
   issueId: string | null
+  /** PAN-7308: ISO time at which Overdeck removes a Docker volume that outlived its workspace. */
+  keptUntil?: string | null
   closedIssue: boolean
   /** Bytes the entry's action frees: `bytes` for Docker, link-count-1 bytes for .venv and npm/bun/uv caches; null without an action. */
   reclaimBytes: number | null
@@ -57,7 +59,7 @@ export interface DiskBreakdownSnapshot {
   entries: DiskBreakdownEntry[]
   /** Sum of entry bytes, excluding `venv` entries (they are inside their workspace). */
   measuredBytes: number
-  /** Sum of reclaimBytes of entries with a non-null actionId. */
+  /** Sum of reclaimBytes of entries with a non-null actionId, without the volumes kept for their data. */
   reclaimableBytes: number
   collectors: { filesystem: DiskBreakdownCollectorStatus; docker: DiskBreakdownCollectorStatus }
   updatedAt: string

@@ -62,12 +62,26 @@ export interface WorkspaceRemoveOptions {
   projectConfig: ProjectConfig;
   featureName: string;
   dryRun?: boolean;
+  /** PAN-7308: `'caches'` keeps a database for 7 days. Default `'all'`: a person deletes the workspace. */
+  wipeVolumes?: 'caches' | 'all';
 }
 
 export interface WorkspaceRemoveResult {
   success: boolean;
   errors: string[];
   steps: string[];
+}
+
+/** PAN-7308: a Docker volume with data that outlives its workspace for 7 days (`kept-volumes.ts`). */
+export interface KeptVolume {
+  volume: string;
+  project: string;
+  /** Null for a stack whose name holds no issue. */
+  issueId: string | null;
+  /** Such as "Postgres data". */
+  what: string;
+  /** ISO time from which the 7 days count. */
+  keptAt: string;
 }
 
 /**
@@ -78,6 +92,8 @@ export interface DockerCleanupResult {
   containersFound: boolean;
   /** Human-readable log of cleanup steps taken */
   steps: string[];
+  /** PAN-7308: volumes with data that stay for 7 days. */
+  keptVolumes?: KeptVolume[];
 }
 
 /**
@@ -91,4 +107,6 @@ export interface WorkspaceDockerTeardownResult {
   steps: string[];
   /** Devnet network names still present after teardown, if any (PAN-3049). */
   remainingNetworks?: string[];
+  /** PAN-7308: volumes with data that stay for 7 days. */
+  keptVolumes?: KeptVolume[];
 }

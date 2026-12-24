@@ -55,9 +55,9 @@ describe('teardownWorkspaceDockerByName', () => {
     expect(commands.some((command: string) => command.includes(' down -v'))).toBe(false);
   });
 
-  it('wipes the named project volumes only with wipeVolumes (PAN-5959)', async () => {
+  it('deletes every volume of the project only with "all" (PAN-5959)', async () => {
     const teardown = await loadTeardown();
-    await teardown('pan-9999', { wipeVolumes: true });
+    await teardown('pan-9999', { wipeVolumes: 'all' });
 
     const commands = mockExecAsync.mock.calls.map(([call]) =>
       typeof call === 'string' ? call : call.cmd,
@@ -76,7 +76,7 @@ describe('teardownWorkspaceDockerByName', () => {
         : { stdout: '', stderr: '' }
     ));
     const teardown = await loadTeardown();
-    await teardown('pan-9999', { wipeVolumes: true });
+    await teardown('pan-9999', { wipeVolumes: 'all' });
 
     const commands = mockExecAsync.mock.calls.map(([call]) =>
       typeof call === 'string' ? call : call.cmd,
@@ -479,10 +479,10 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
     expect(rootFileSweeps()).toEqual([]);
   });
 
-  it('compose files present, wipeVolumes: runs down -v, with --profile ui before down, and sweeps root-owned files', async () => {
+  it('compose files present, "all": runs down -v, with --profile ui before down, and sweeps root-owned files', async () => {
     withComposeFile();
     const stop = await loadStop();
-    await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
+    await stop(workspacePath, 'pan-9999', { wipeVolumes: 'all' });
 
     const calls = composeDownCalls();
     expect(calls).toHaveLength(1);
@@ -504,12 +504,67 @@ describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)
     expect(rootFileSweeps()).toEqual([]);
   });
 
-  it('orphaned containers, wipeVolumes: runs down -v by project name', async () => {
+  it('orphaned containers, "all": runs down -v by project name', async () => {
     withOrphanedContainer();
     const stop = await loadStop();
-    await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
+    await stop(workspacePath, 'pan-9999', { wipeVolumes: 'all' });
 
     expect(composeDownCalls()).toEqual([['compose', '-p', 'overdeck-feature-pan-9999', 'down', '-v', '--remove-orphans']]);
+  });
+});
+
+describe("'caches' (PAN-7308): the workspace goes, a database stays", () => {
+  const project = 'overdeck-feature-pan-9999';
+  let root: string;
+  let calls: string[];
+
+  beforeEach(() => {
+    vi.resetModules();
+    root = mkdtempSync(join(tmpdir(), 'pan-7308-'));
+    vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
+    calls = [];
+    let up = true;
+    mockExecAsync.mockReset();
+    mockExecAsync.mockImplementation(async (command: string, args?: unknown) => {
+      const line = Array.isArray(args) ? [command, ...args].join(' ') : command;
+      calls.push(line);
+      if (line.includes(' down ')) up = false;
+      if (line.startsWith('docker ps -a -q --no-trunc')) return { stdout: up ? 'c1\nc2\n' : '' };
+      if (line.startsWith('docker inspect')) {
+        return { stdout: JSON.stringify([['postgres:16', 'pgdata', '/var/lib/postgresql/data'], ['app', 'node_modules', '/work/node_modules']].map(([Image, label, Destination]) => ({
+          Config: { Image, Labels: { 'com.docker.compose.project': project } }, Mounts: [{ Type: 'volume', Name: `${project}_${label}`, Destination }],
+        }))) };
+      }
+      if (line.startsWith('docker volume ls') && line.includes('{{.Name}}')) return { stdout: ['pgdata', 'node_modules'].map((label) => `${project}_${label}\t${project}\t${label}`).join('\n') };
+      return { stdout: '', stderr: '' };
+    });
+  });
+  afterEach(() => { vi.unstubAllEnvs(); rmSync(root, { recursive: true, force: true }); });
+
+  const stop = async () => {
+    const path = join(root, 'feature-pan-9999');
+    mkdirSync(join(path, '.devcontainer'), { recursive: true });
+    writeFileSync(join(path, '.devcontainer', 'docker-compose.devcontainer.yml'), `name: ${project}\nservices: {}\n`);
+    return (await import('../docker.js')).stopWorkspaceDocker(path, 'pan-9999', { wipeVolumes: 'caches' });
+  };
+  const byName = async () => (await import('../docker.js')).teardownWorkspaceDockerByName('pan-9999', { wipeVolumes: 'caches' });
+
+  it.each([['with its folder', stop], ['by name', byName]])('%s: asks what is in the volumes before it takes the stack down, and removes only the cache', async (_name, teardown) => {
+    const { keptVolumes } = await teardown();
+    const at = (part: string) => calls.findIndex((line) => line.includes(part));
+    expect(at('docker inspect')).toBeGreaterThanOrEqual(0);
+    expect(at('docker inspect')).toBeLessThan(at(' down '));
+    expect(calls.filter((line) => /down -v|--volumes|prune/.test(line))).toEqual([]);
+    expect(calls.filter((line) => line.startsWith('docker volume rm'))).toEqual([`docker volume rm ${project}_node_modules`]);
+    expect(at('docker volume rm')).toBeGreaterThan(at(' down '));
+    expect(keptVolumes).toMatchObject([{ volume: `${project}_pgdata`, issueId: 'PAN-9999', what: 'Postgres data' }]);
+  });
+
+  it('a second clean-up, with the containers gone, still deletes no database', async () => {
+    await stop();
+    calls = [];
+    await byName();
+    expect(calls.filter((line) => /volume rm .*pgdata|down -v/.test(line))).toEqual([]);
   });
 });
 

@@ -72,8 +72,8 @@ async function drainQueue(): Promise<void> {
       continue;
     }
     try {
-      // Only reached once the merge is verified, so the volumes go too (PAN-5959).
-      const result = await teardownWorkspaceDockerByName(entry.issueId.toLowerCase(), { wipeVolumes: true });
+      // Only reached once the merge is verified, so the caches go too (PAN-5959, PAN-7308).
+      const result = await teardownWorkspaceDockerByName(entry.issueId.toLowerCase(), { wipeVolumes: 'caches' });
       if (result.networkRemoved) {
         queue.delete(entry.issueId);
         recordSuccess(entry.issueId, result.steps);

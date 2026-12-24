@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 
 import { AGENTS_DIR } from '../paths.js';
+import { listKeptVolumes } from '../workspace-manager/kept-volumes.js';
 import { listSessionNames } from '../tmux.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 
@@ -24,7 +25,7 @@ interface DockerObject {
 export interface IssueDockerResidue {
   /** A container or network of the issue's compose project exists. */
   stack: boolean;
-  /** A volume labeled with the issue's compose project exists. */
+  /** A volume of the issue's compose project exists that no clean-up has decided about. */
   volumes: boolean;
 }
 
@@ -58,12 +59,17 @@ export async function collectClosedIssueResidueSnapshot(
     const [containerLines, networkLines, volumeLines] = await Promise.all([
       dockerLines(['ps', '-a', '--format', '{{.Names}}\t{{.Label "com.docker.compose.project"}}']),
       dockerLines(['network', 'ls', '--format', '{{.Name}}\t{{.Label "com.docker.compose.project"}}']),
-      dockerLines(['volume', 'ls', '--filter', 'label=com.docker.compose.project', '--format', '{{.Label "com.docker.compose.project"}}']),
+      dockerLines(['volume', 'ls', '--filter', 'label=com.docker.compose.project', '--format', '{{.Name}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.volume"}}']),
     ]);
+    const kept = new Set((await listKeptVolumes()).map((volume) => volume.volume));
     docker = {
       containers: containerLines.map(parseDockerObjectLine),
       networks: networkLines.map(parseDockerObjectLine),
-      volumeProjects: volumeLines,
+      // PAN-7308: a volume that has its date, or that is never removed, is no reason to look at the issue again.
+      volumeProjects: volumeLines.flatMap((line) => {
+        const [name = '', project = '', label = ''] = line.split('\t');
+        return kept.has(name) || name !== `${project}_${label}` ? [] : [project];
+      }),
     };
   } catch {
     docker = null;

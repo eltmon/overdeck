@@ -725,10 +725,12 @@ frees, and nothing changes until you confirm. The bytes count only what the acti
 file that a workspace hard-links stays on disk, so it is left out. Workspaces of open issues fold
 into one row and have no button; removing a closed issue's workspace comes with
 [#5921](https://github.com/eltmon/overdeck/issues/5921). Closed-issue Docker stacks are listed below
-the ranked list with a **Tear down** button. An "Everything else on /" row shows the used space the
+the ranked list with a **Tear down** button. **Kept after a clean-up** lists the Docker volumes that
+may hold data, such as a database: Overdeck keeps them for 7 days after it cleans up a workspace, shows
+the date, and **Remove now** deletes one earlier. They do not count as reclaimable. An "Everything else on /" row shows the used space the
 list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
 shows "Measuring disk…". The same actions run from the CLI as `pan resources prune-volumes`,
-`prune-images`, `prune-build-cache`, `delete-venv <target>`, `clean-npm-cache`, `clean-bun-cache`
+`prune-images`, `prune-build-cache`, `delete-venv <target>`, `remove-kept-volume <target>`, `clean-npm-cache`, `clean-bun-cache`
 and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view
