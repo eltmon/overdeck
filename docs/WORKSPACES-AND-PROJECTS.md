@@ -1041,6 +1041,9 @@ and answers a longer query with zero results and no error, which looks like
 "nothing found"; the source refuses such a query. GitLab is asked for one key
 at a time and its commit messages are not read, to stay inside its request
 limit, so a merge request that names a key only in a commit is not listed.
+The search also stops while less than 30% of GitLab's budget is left, so that
+merges keep the rest. A large epic over many GitLab repositories can reach that
+limit; those repositories then show an error in `prSearch.errors`.
 
 **Holds.** Everything is held in memory, for at most 50 epics, and a restart
 drops it:
