@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const fixture = join(import.meta.dirname, '../../../fixtures/dropped-connection-child.ts');
 
-async function runChild(mode: 'stdout' | 'stderr' | 'child' | 'bug' | 'reset'): Promise<{ code: number | null; log: string; stderr: string; crash: Record<string, unknown> | null }> {
+async function runChild(mode: 'stdout' | 'stderr' | 'direct' | 'child' | 'bug' | 'reset'): Promise<{ code: number | null; log: string; stderr: string; crash: Record<string, unknown> | null }> {
   const home = await mkdtemp(join(tmpdir(), 'pan-7249-child-'));
   const logPath = join(home, 'logs', 'dashboard.log');
   let stderr = '';
@@ -22,7 +22,7 @@ async function runChild(mode: 'stdout' | 'stderr' | 'child' | 'bug' | 'reset'): 
       child.once('close', resolve);
       child.stderr!.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
       child.once('message', () => {
-        const readers = mode !== 'stdout' && mode !== 'stderr' ? [] : [child.stdout!, child.stderr!];
+        const readers = mode === 'reset' || mode === 'child' || mode === 'bug' ? [] : [child.stdout!, child.stderr!];
         child.stdout!.resume();
         child.stderr!.resume();
         void Promise.all(readers.map((reader) => new Promise<void>((done) => { reader.once('close', () => done()); reader.destroy(); })))
@@ -45,7 +45,7 @@ describe('the exception handlers in a real process (PAN-7249)', () => {
     expect(log).toContain('ECONNRESET');
   }, 20_000);
 
-  it.each(['stdout', 'stderr'] as const)('ends with code 1 when the reader of its %s is gone, without a flood in the log', async (mode) => {
+  it.each(['stdout', 'stderr', 'direct'] as const)('ends with code 1 when the readers of its output are gone (%s), without a flood in the log', async (mode) => {
     const { code, log, crash } = await runChild(mode);
     expect(code).toBe(1);
     expect(log).toContain('write EPIPE');

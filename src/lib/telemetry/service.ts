@@ -286,7 +286,11 @@ export class AnalyticsService {
     } catch {
       // Local logging failure must not prevent the bounded fatal flush and exit.
     }
-    this.captureException(error, { action });
+    try {
+      this.captureException(error, { action });
+    } catch {
+      // Nothing here may throw: Node would end the process with its own code 7 and no report.
+    }
     void this.shutdown().finally(() => {
       const exit = this.options.fatalProcessExit ?? process.exit;
       exit(1);
