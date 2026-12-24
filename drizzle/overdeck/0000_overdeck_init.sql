@@ -81,6 +81,25 @@ CREATE TABLE `conversation_pull_requests` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_conversation_pull_requests_key` ON `conversation_pull_requests` (`host`, `repository`, `number`);--> statement-breakpoint
+CREATE TABLE `transcript_index` (
+	`path` text PRIMARY KEY NOT NULL,
+	`dev` integer NOT NULL,
+	`ino` integer NOT NULL,
+	`byte_offset` integer NOT NULL,
+	`prefix_hash` text,
+	`version` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `transcript_outline` (
+	`path` text NOT NULL,
+	`position` integer NOT NULL,
+	`message_id` text NOT NULL,
+	`at` text,
+	`kind` text NOT NULL,
+	`preview` text NOT NULL,
+	PRIMARY KEY(`path`, `position`)
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `conversation_bookmarks` (
 	`conversation_id` text NOT NULL,
 	`message_id` text NOT NULL,

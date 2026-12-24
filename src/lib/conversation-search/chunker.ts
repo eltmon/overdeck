@@ -85,7 +85,7 @@ interface TranscriptEntry {
   };
 }
 
-interface OriginRecordFields {
+export interface OriginRecordFields {
   isMeta?: unknown;
   isSidechain?: unknown;
   origin?: unknown;
@@ -256,7 +256,7 @@ function extractQueuedPromptPayloads(rawLine: string): TextPayload[] {
  * whitespace plus every leading line that is only an absolute attachment
  * reference (`@/home/.../a.png`) and the whitespace after it (FR-3a).
  */
-function skipLeadingAttachmentLines(text: string): number {
+export function skipLeadingAttachmentLines(text: string): number {
   let skip = text.length - text.trimStart().length;
   for (;;) {
     const newline = text.indexOf('\n', skip);

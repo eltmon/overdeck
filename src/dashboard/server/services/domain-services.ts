@@ -18,11 +18,12 @@ import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
+import { workingTreeStamp } from '../../../lib/checkpoint/working-tree-stamp.js';
 import { handleConversationActivityForSnapshots } from '../../../lib/conversations/turn-snapshots.js';
 import { findFolderToplevel } from '../../../lib/git/folder-git.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 
 // ─── EventStoreService ────────────────────────────────────────────────────────
 
@@ -217,7 +218,8 @@ export function capTurnDiffFiles<T>(files: readonly T[]): { files: T[]; totalFil
  *
  * Fires async (non-blocking) on every agent.activity_changed event for agents
  * with a workspace. Creates a git checkpoint, computes file changes since the
- * previous checkpoint, and emits agent.turn_diff_completed. Returns the
+ * previous checkpoint, and emits agent.turn_diff_completed. Takes none while the
+ * working tree is as the agent's last checkpoint left it (PAN-5972). Returns the
  * unsubscribe function.
  */
 export function startCheckpointCaptureOnActivity(
@@ -226,6 +228,7 @@ export function startCheckpointCaptureOnActivity(
 ): () => void {
   const checkpointCooldown = new Map<string, number>(); // agentId → last checkpoint timestamp
   const inFlight = new Set<string>(); // agentIds whose capture has not settled (PAN-6483)
+  const captured = new Map<string, string>(); // agentId → hash of the working tree at its last checkpoint
   return store.subscribe((event) => {
     if (event.type !== 'agent.activity_changed') return;
     const p = (event.payload ?? {}) as Record<string, unknown>;
@@ -249,11 +252,18 @@ export function startCheckpointCaptureOnActivity(
         if (inFlight.has(agentId)) return;
         inFlight.add(agentId);
         try {
-          if ((await findFolderToplevel(workspace)) === null) return;
+          const toplevel = await findFolderToplevel(workspace);
+          if (toplevel === null) return;
+          // Taken before the checkpoint, so a change during it asks for another.
+          const stamp = await workingTreeStamp(toplevel);
+          const tree = stamp === null ? null : createHash('sha256').update(`${toplevel}\0${stamp}`).digest('hex');
+          if (tree !== null && captured.get(agentId) === tree) return;
           const turnId = `turn-${Date.now()}-${randomUUID().slice(0, 8)}`;
 
           // Capture checkpoint (git tag at current working tree state)
           await Effect.runPromise(captureCheckpoint(workspace, agentId, turnId));
+          if (tree === null) captured.delete(agentId);
+          else captured.set(agentId, tree);
 
           // Compute file changes from previous checkpoint
           const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agentId));

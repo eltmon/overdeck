@@ -191,6 +191,7 @@ import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
 import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
+import { conversationOutlineRouteLayer } from './routes/conversation-outline.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
@@ -583,6 +584,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationPreviewPortsRouteLayer,
   linkedOpenRouteLayer,
   conversationBookmarksRouteLayer,
+  conversationOutlineRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,

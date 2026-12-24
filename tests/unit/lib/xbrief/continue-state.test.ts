@@ -120,6 +120,16 @@ describe('markItemsDone', () => {
     expect(existsSync(continueStatePath(planHome, ISSUE))).toBe(false);
   });
 
+  it('PAN-6114: asks for no push while only bookkeeping commits are unpushed', async () => {
+    commitWithItemTrailer(planHome, ITEM, 'work.ts');
+    git(planHome, 'push', '-q', 'origin', BRANCH);
+    mkdirSync(join(planHome, '.pan', 'continues'), { recursive: true });
+    commitWithItemTrailer(planHome, 'claim', '.pan/continues/PAN-3917.xbrief.json');
+    rmSync(join(planHome, '.pan'), { recursive: true });
+
+    expect((await markItemsDone(planHome, ISSUE, [ITEM], options))[ITEM]!.status).toBe('completed');
+  });
+
   it('refuses when the branch has no upstream at all', async () => {
     git(planHome, 'checkout', '-q', '-b', 'cut/w1');
     commitWithItemTrailer(planHome, ITEM, 'work.ts');
