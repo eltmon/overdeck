@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/xbrief",
-  "version": "0.100.0",
+  "version": "0.101.0",
   "description": "Read or edit a local xBRIEF plan in your browser",
   "type": "module",
   "license": "MIT",
