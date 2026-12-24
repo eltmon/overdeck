@@ -17,6 +17,7 @@ import {
   workerLane,
 } from '../../../src/dashboard/server/services/dashboard-db-task.js';
 import { parsePiConversationMessages } from '../../../src/dashboard/server/services/pi-conversation-parser.js';
+import { readTranscriptActivity } from '../../../src/lib/cloister/transcript-activity.js';
 import { closeChunkSearchHandles } from '../../../src/lib/conversation-search/chunk-search-jobs.js';
 import { dimensionsForModel, openEmbeddingsDb } from '../../../src/lib/overdeck/conversations-search.js';
 
@@ -42,6 +43,7 @@ describe('dashboard database worker lanes', () => {
     'embedSessions',
     'costReconcileSweep',
     'reclassifyUnknownCostEvents',
+    'readTranscriptActivity',
   ] satisfies DashboardDbOperation[])('routes bulk operation %s to long', operation => {
     expect(workerLane(operation)).toBe('long');
   });
@@ -80,6 +82,22 @@ describe('dashboard database worker lanes', () => {
       sessionFile: piFixture.pathname,
       parser: 'pi',
     })).resolves.toEqual(expected);
+  });
+
+  it('returns what readTranscriptActivity returns for the same query (PAN-7338)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-db-task-activity-'));
+    try {
+      const path = join(dir, 'session.jsonl');
+      const record = (type: string, timestamp: string) => JSON.stringify({ type, timestamp, cwd: '/work', message: { content: 'x' } });
+      writeFileSync(path, [record('user', '2026-12-20T10:00:00.000Z'), record('assistant', '2026-12-20T10:00:05.000Z')].join('\n'));
+      const query = { path, kind: 'claude' as const, branch: null, sinceMs: 0, untilMs: Date.parse('2026-12-21T00:00:00.000Z') };
+      const expected = await readTranscriptActivity(query);
+      expect(expected?.model).toHaveLength(1);
+
+      await expect(runDashboardDbJob('readTranscriptActivity', query)).resolves.toEqual(expected);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('rejects unknown transcript parsers', async () => {

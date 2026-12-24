@@ -1,0 +1,354 @@
+{
+  "version": "1",
+  "issueId": "PAN-7338",
+  "created": "2026-12-24T14:43:06.778Z",
+  "updated": "2026-12-24T15:36:02.856Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T15:36Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T15:36:02.856Z"
+    }
+  ],
+  "items": {
+    "gate-log": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:43:06.778Z",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "gate-log.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "gate-log.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "gate-log.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "gate-log.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "gate-log.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:45:30.204Z"
+    },
+    "timeline-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:45:30.740Z",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "timeline-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "timeline-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "timeline-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "timeline-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "timeline-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:50:18.464Z"
+    },
+    "step-split": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:50:18.894Z",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "step-split.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "step-split.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "step-split.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "step-split.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "step-split.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:51:10.722Z"
+    },
+    "transcript-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:51:11.597Z",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "timeline-github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:51:12.530Z",
+      "doneAt": "2026-12-24T14:53:12.616Z"
+    },
+    "transcript-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "transcript-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:11.940Z"
+    },
+    "timeline-github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:12.616Z"
+    },
+    "timeline-github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:12.616Z"
+    },
+    "timeline-github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:12.616Z"
+    },
+    "timeline-github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:53:12.616Z"
+    },
+    "transcript-worker-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:53:13.127Z",
+      "doneAt": "2026-12-24T15:01:00.654Z"
+    },
+    "timeline-recorder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T14:53:13.686Z",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "transcript-worker-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:01:00.654Z"
+    },
+    "transcript-worker-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:01:00.654Z"
+    },
+    "timeline-recorder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "timeline-recorder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "timeline-recorder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "timeline-recorder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "timeline-recorder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:10.586Z"
+    },
+    "timeline-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:02:11.274Z",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-builder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:02:12.401Z"
+    },
+    "timeline-startup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:02:13.162Z",
+      "doneAt": "2026-12-24T15:10:34.608Z"
+    },
+    "attempts-response": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:02:14.045Z",
+      "doneAt": "2026-12-24T15:10:35.219Z"
+    },
+    "steps-by-week": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:02:14.852Z",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "timeline-startup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:34.608Z"
+    },
+    "timeline-startup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:34.608Z"
+    },
+    "timeline-startup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:34.608Z"
+    },
+    "attempts-response.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.219Z"
+    },
+    "attempts-response.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.219Z"
+    },
+    "attempts-response.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.219Z"
+    },
+    "steps-by-week.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-by-week.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-by-week.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-by-week.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-by-week.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:10:35.968Z"
+    },
+    "steps-of-one-issue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:10:36.702Z",
+      "doneAt": "2026-12-24T15:11:30.826Z"
+    },
+    "docs-developer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:10:37.571Z",
+      "doneAt": "2026-12-24T15:16:49.080Z"
+    },
+    "steps-of-one-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:11:30.826Z"
+    },
+    "steps-of-one-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:11:30.826Z"
+    },
+    "steps-of-one-issue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:11:30.826Z"
+    },
+    "steps-of-one-issue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:11:30.826Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:11:31.293Z",
+      "doneAt": "2026-12-24T15:16:48.501Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7338",
+      "claimedAt": "2026-12-24T15:11:31.830Z",
+      "doneAt": "2026-12-24T15:16:49.608Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:48.501Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:48.501Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:48.501Z"
+    },
+    "docs-developer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:49.080Z"
+    },
+    "docs-developer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:49.080Z"
+    },
+    "docs-developer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:49.080Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:49.608Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T15:16:49.608Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T15:36:02Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7338\n\n# Review — PAN-7338\n## Verdict: CHANGES REQUESTED — an unreadable planner or earlier work session is dropped, so Planning shows 0.0 and wrong totals are stored as known\n## Context\n- Run ID: agent-pan-7338-review-61771498\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7338/.pan/review/agent-pan-7338-review-61771498/context.json\n- Branch / workspace: feature/pan-7338, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7338 (PR #7350)\n- HEAD reviewed: 6177149867fe9289831e0579824047478748a935\n- Base / prior cycle SHA: ee852f663d6e6b49b1e19911257ccd859b226300 / none\n\n## Blocking Findings\n### [correctness] Author time in a harness without a reader is dropped instead of Unknown — `src/dashboard/server/services/delivery-timeline-builder.ts` (`authorKnown`, `hides`, `builtByPipeline`)\n- Severity: !\n- Classification / requirement scope: specification defect; in_pr_scope. The code follows D-2 literally: an unreadable session counts only when \"the file was modified at or after the window start\". D-3 defines that start as \"the first author record after the previous merge\", which cannot be known while an author file is unreadable. The result breaks FR-7 (\"Unknown is stored as NULL and shown as \"Unknown\", never as 0\") and the sentence in `features/dashboard-views.mdx` that a step is Unknown when Overdeck could not read \"the transcript of an agent that runs in a harness other than Claude Code or Codex\".\n- Trigger and changed-code connection: `firstAuthorAt` is the first author record that *could be read*. `authorKnown` then asks `hides(session, firstAuthorAt)`, which counts an unreadable transcript only when it was modified at or after that moment. A planner on pi, kimi-code, opencode, grok or muse that finished before a Claude Code or Codex work agent started is therefore judged \"before the window\". The window start is computed without the session that would have moved it. The same happens when a work agent changes from such a harness to Claude Code. Both are supported setups: roles choose models separately, and pi is the default harness for many providers.\n- Expected / observed / impact: `started_at` and steps 2 to 9 should be NULL. Observed, by calling the real `buildDeliveryTimeline` with injected sources (opened T0+60 min, merged T0+120 min):\n\n  | Case | Planning | Building | Start to merge | Model |\n  | --- | --- | --- | --- | --- |\n  | Claude planner T0-60 to T0-1, Claude work from T0 (control) | 60.0 | 60.0 | 180.0 | 69 |\n  | **A** the same planner on pi | **0.0** | 60.0 | **120.0** | **10** |\n  | **D** work on pi T0 to T0+30, then Claude from T0+31 | **0.0** | **29.0** | **89.0** | **10** |\n  | **C** pi planner, then a Claude conversation builds it | **None**, way `conversation` | 60.0 | **120.0** | **10** |\n  | Claude planner whose file is missing (control) | Unknown | 60.0 | Unknown | Unknown |\n\n  FR-7 says unknown is \"never 0\", and `features/dashboard-views.mdx` tells users that such a transcript makes the step Unknown. The numbers look complete and enter the weekly medians. Rows are never updated, so a later fix does not repair stored ones. In case C the way is wrong too: D-3 says `pipeline` when a plan agent was active after the previous merge.\n- Evidence: probes run at this HEAD with injected sources; no live database was opened by branch code. The production path reaches this state: the real `listAgentTranscriptCandidates` returns existing files without a reader, for example kind `acp` for the opencode agent `strike-pan-3887` and kind `pi` for `conv-20261114-5412`. Limit: of the 491 issues on this machine with a plan agent started since 2026-12-01, none used a harness without a reader, so this dashboard would not show it today; other installations can.\n- Specification correction: D-2 says an unreadable file counts when it \"was modified at or after the window start\", but the window start depends on that file. For authors it must say \"after the previous merge\".\n- Fix:\n  1. Use `hides(session, previousMergeAt)` for authors. `readSession` already skips files modified before the previous merge, so every unreadable file that is left belongs to this pull request.\n  2. Use the same lower bound in `builtByPipeline`, so an unreadable planner still gives `pipeline` (case C).\n  3. Store `work_started_at` as NULL when a work or strike session after the previous merge is unreadable. With a Claude planner and case D's work agent, Building shows 29.0 instead of Unknown, although the author is already unknown.\n  4. Add tests for cases A, C and D. The existing case \"ignores an unreadable session from before the window\" uses `T0 - 1` with no previous merge, so it asserts the defect; give it a previous merge after the file's modification time.\n  5. Correct the D-2 text and the matching rows in `docs/DASHBOARD-ARCHITECTURE.md`.\n\n## Non-blocking Findings\n- `?` `src/dashboard/server/services/delivery-timeline-recorder.ts`: one build that never settles stops the queue until a restart, because `running` stays true. GitHub reads have a 15 s limit; the `readTranscriptActivity` worker job has none. I found no input that hangs it.\n- `~` `src/dashboard/server/services/delivery-timeline-builder.ts`: `recordDeliveryTimeline` returns false both for an existing row and for a failed write, and both become `skipped`. A failed write is not tried again until the next dashboard start.\n- `?` `src/dashboard/frontend/src/components/delivery-steps.tsx`: `aria-controls` names an element that exists only while the steps are open.\n- Stub UI findings (manifest, `delivery-steps.tsx:171` and `:207`): false positives. Both states have a button that sets them, and tests cover both.\n- CodeRabbit: no findings (skipped). Semgrep: absent.\n\n## Coverage\nChanged files, all reviewed:\n- Gate log: `gate-admission-log.ts`, `quality-gate-admission.ts` and its test. The line is written after the slot file is removed, and errors are swallowed.\n- Store: `delivery-timelines.ts`, `delivery-timelines-schema.ts`, `infra.ts`, and the store and `schema-topups` tests.\n- Split and reader: `delivery-timeline-steps.ts`, `transcript-activity.ts`, and their tests.\n- Server: `delivery-timeline-{builder,github,recorder}.ts`, `issue-pr-refresh.ts`, `dashboard-db-{task,worker}.ts`, `delivery-attempts.ts`, `main.ts`, and their tests, the route test and `db-task-lanes.test.ts`.\n- Contract and view: `delivery-metrics.ts`, `DeliveryMetricsPanel.tsx`, `delivery-steps.tsx`, two unit test files and the Playwright spec.\n- Docs: `CLAUDE.md`, `architecture.md`, `DASHBOARD-ARCHITECTURE.md`, `PIPELINE-GATES.md`, `dashboard-views.mdx`, `changelog.d/pan-7338.md`.\n- Planning artifacts: the draft was read in full. The continue file and the xBRIEF were not read line by line; their acceptance criteria were taken from the manifest.\n\nDimensions:\n- Correctness: the blocking finding. Checked without a defect: overlap split, journal intervals, event payload shape against live events, retry and spacing.\n- Security: no new route or input. SQL values are bound, and the GitHub branch is URL-encoded. The export carries no timelines.\n- Performance: transcripts are streamed on the worker's `long` lane. 14 live merges took 2 to 10 s each, nearly all of it GitHub reads; transcript reads took 10 to 125 ms per merge.\n- Requirements: below.\n\n| Work item | Criteria | Evidence |\n| --- | --- | --- |\n| gate-log | met | `gate-admission-log.test.ts` |\n| timeline-store | met | `delivery-timelines.test.ts`, `schema-topups.test.ts` |\n| step-split | met | `delivery-timeline-steps.test.ts` |\n| transcript-reader | met | `transcript-activity.test.ts` |\n| transcript-worker-job | met | `db-task-lanes.test.ts` |\n| timeline-github | met | `delivery-timeline-github.test.ts` |\n| timeline-builder | **partly unmet**: an author session without a reader is Unknown only when it ends after the first readable record | probes above; its other criteria pass |\n| timeline-recorder | met | recorder test, `issue-pr-refresh.test.ts` |\n| timeline-startup | met | `delivery-timeline-builder.test.ts` |\n| attempts-response | met | `delivery-attempts.test.ts`, `delivery-metrics-route.test.ts` |\n| steps-by-week, steps-of-one-issue | met | `delivery-steps.test.tsx`, `DeliveryMetricsPanel.test.tsx` |\n| browser-check | met | Playwright spec read; run on CI by `test-e2e-shard`, which passed |\n| docs-developer, docs-user | met | text read; the Unknown rule needs the correction above |\n\n## Verification\n- `npx vitest run` on 9 server and library files: 119 passed. Four more (`schema-topups`, `db-task-lanes`, `issue-pr-refresh`, `quality-gate-admission`): 166 passed. Two frontend files: 28 passed. The admission FIFO and queue-board tests were not run here.\n- Conversation path: for 8 links between a conversation and a recent merge, taken from a read-only `sqlite3`, the real resolver found the transcript every time. Three had records on the branch and gave model, tool and gate times (#7332: 32.0, 35.1 and 23.8 min). Five had none on the branch, which is the documented limit. `listConversationsOnIssue` itself was read, not run.\n- Live check: the builder ran on the last 14 merges, with events from a read-only `sqlite3`, no conversations and a stub recorder. All 14 returned `recorded`. The three pipeline merges had plausible steps; the 11 others have Unknown author steps because conversations were left out.\n- CI on this HEAD: every check run is complete with `success` or `skipped`, except CodeRabbit, which is `neutral`. This includes test-shard 1 to 4, test-frontend 1 to 3, test-e2e-shard 1 to 4, build and all lint groups.\n- `npm run lint:effect-diagnostics`: not run locally; the CI job `lint-group (effect)` passed on this HEAD.\n- `overdeck/test` passed: install and typecheck only.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7338/.pan/review/agent-pan-7338-review-61771498/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7338 -m \"Fixed review issues\"`"
+    }
+  ]
+}
