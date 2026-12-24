@@ -963,6 +963,7 @@ src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
+src/hooks/__tests__/useDesignLanguage.test.ts
 src/hooks/__tests__/useRollingSpend.test.tsx
 src/hooks/__tests__/useSearch.test.ts
 src/hooks/__tests__/useTheme.test.ts

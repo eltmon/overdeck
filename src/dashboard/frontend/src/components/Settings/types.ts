@@ -1,4 +1,4 @@
-import type { EffortLevel } from '@overdeck/contracts';
+import type { DesignLanguage, EffortLevel } from '@overdeck/contracts';
 import type { ConfigurableProvider } from '../../../../../lib/configurable-providers.js';
 // Settings data types matching the new config.yaml structure
 // Now uses smart (capability-based) model selection instead of static presets
@@ -298,7 +298,7 @@ export interface SettingsConfig {
   };
   /** Overdeck Theme design language (PAN-3410). Owned by useDesignLanguage, not the Settings form — see saveSettings' pre-save refetch. */
   ui?: {
-    theme?: 'ledger' | 'broadsheet';
+    theme?: DesignLanguage;
   };
   conversations?: {
     compaction_model?: ModelId;
