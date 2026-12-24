@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:40:17.047Z",
+  "updated": "2026-12-24T12:40:18.351Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,6 +310,11 @@
     "epic-deploy-confirm.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T12:40:17.046Z"
+    },
+    "epic-item-remove": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7138",
+      "claimedAt": "2026-12-24T12:40:18.351Z"
     }
   }
 }
