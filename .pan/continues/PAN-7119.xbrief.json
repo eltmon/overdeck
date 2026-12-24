@@ -1,0 +1,511 @@
+{
+  "version": "1",
+  "issueId": "PAN-7119",
+  "created": "2026-12-23T20:47:10.486Z",
+  "updated": "2026-12-24T00:51:10.613Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-23T22:24:56.398Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T23:53Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-23T23:53:28.592Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:00Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-24T00:00:01.388Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:00Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-24T00:00:51.467Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:07Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-24T00:07:04.211Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:07Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-24T00:07:45.948Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:22Z] ci-monitor → FAILED — seq 6",
+      "timestamp": "2026-12-24T00:22:57.207Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-24T00:41:13.352Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T00:51Z] review-agent → CHANGES-REQUESTED — seq 7",
+      "timestamp": "2026-12-24T00:51:10.613Z"
+    }
+  ],
+  "items": {
+    "copy-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T20:47:10.486Z",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "copy-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "copy-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "copy-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "copy-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "copy-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:04:11.284Z"
+    },
+    "launch-reexec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T21:04:21.817Z",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "launch-reexec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "launch-reexec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "launch-reexec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "launch-reexec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "launch-reexec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:25:55.539Z"
+    },
+    "other-version-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T21:25:56.463Z",
+      "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "other-version-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "other-version-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "other-version-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "other-version-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:26:14.913Z"
+    },
+    "health-version": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T21:26:16.310Z",
+      "doneAt": "2026-12-23T21:32:20.191Z"
+    },
+    "health-version.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:32:20.191Z"
+    },
+    "health-version.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T21:32:20.191Z"
+    },
+    "stable-identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T21:32:21.302Z",
+      "doneAt": "2026-12-23T22:33:53.495Z"
+    },
+    "retarget-working-directory": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:33:47.696Z",
+      "doneAt": "2026-12-23T22:34:02.908Z"
+    },
+    "stable-identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:33:53.495Z"
+    },
+    "stable-identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:33:53.495Z"
+    },
+    "stable-identity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:33:53.495Z"
+    },
+    "retarget-working-directory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:34:02.908Z"
+    },
+    "retarget-working-directory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:34:02.908Z"
+    },
+    "retarget-working-directory.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:34:02.908Z"
+    },
+    "move-supervisor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:34:04.041Z",
+      "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "move-supervisor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "move-supervisor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "move-supervisor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "move-supervisor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:38:13.977Z"
+    },
+    "copy-cleanup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:38:18.316Z",
+      "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "copy-cleanup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "copy-cleanup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "copy-cleanup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "copy-cleanup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:10.120Z"
+    },
+    "cleanup-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:42:11.394Z",
+      "doneAt": "2026-12-23T22:42:16.776Z"
+    },
+    "cleanup-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:16.776Z"
+    },
+    "cleanup-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:16.776Z"
+    },
+    "cleanup-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:16.776Z"
+    },
+    "cleanup-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:42:16.776Z"
+    },
+    "update-roots": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:42:21.840Z",
+      "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-roots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-roots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-roots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-roots.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:46:42.165Z"
+    },
+    "update-restart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:46:46.652Z",
+      "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "update-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "update-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "update-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "update-restart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:53:34.039Z"
+    },
+    "connect-copy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:53:37.926Z",
+      "doneAt": "2026-12-23T22:56:30.982Z"
+    },
+    "connect-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:56:30.982Z"
+    },
+    "connect-copy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:56:30.982Z"
+    },
+    "connect-copy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T22:56:30.982Z"
+    },
+    "coherence-lib": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T22:56:35.602Z",
+      "doneAt": "2026-12-23T23:03:44.595Z"
+    },
+    "coherence-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:44.595Z"
+    },
+    "coherence-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:44.595Z"
+    },
+    "coherence-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:44.595Z"
+    },
+    "coherence-layer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:03:49.087Z",
+      "doneAt": "2026-12-23T23:03:56.866Z"
+    },
+    "coherence-layer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:56.866Z"
+    },
+    "coherence-layer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:56.866Z"
+    },
+    "coherence-layer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:56.866Z"
+    },
+    "coherence-layer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:03:56.866Z"
+    },
+    "error-surfaces": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:04:01.184Z",
+      "doneAt": "2026-12-23T23:07:53.907Z"
+    },
+    "error-surfaces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:07:53.907Z"
+    },
+    "error-surfaces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:07:53.907Z"
+    },
+    "background-failures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:07:58.295Z",
+      "doneAt": "2026-12-23T23:08:04.242Z"
+    },
+    "background-failures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:04.242Z"
+    },
+    "background-failures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:04.242Z"
+    },
+    "background-failures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:04.242Z"
+    },
+    "smoke-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:08:09.075Z",
+      "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:08:42.469Z"
+    },
+    "smoke-ci": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:08:46.289Z",
+      "doneAt": "2026-12-23T23:09:16.401Z"
+    },
+    "smoke-ci.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:09:16.401Z"
+    },
+    "smoke-ci.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:09:16.401Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:09:20.645Z",
+      "doneAt": "2026-12-23T23:13:01.082Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:13:01.082Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:13:01.082Z"
+    },
+    "docs-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:13:01.082Z"
+    },
+    "docs-dev": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7119",
+      "claimedAt": "2026-12-23T23:13:06.067Z",
+      "doneAt": "2026-12-23T23:16:13.116Z"
+    },
+    "docs-dev.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:16:13.116Z"
+    },
+    "docs-dev.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:16:13.116Z"
+    },
+    "docs-dev.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:16:13.116Z"
+    },
+    "docs-dev.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T23:16:13.116Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T23:53:28Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7119\n\nPull request: https://github.com/eltmon/overdeck/pull/7153 (head `622e42f0`)\n\nSource: check_run:npx-replace-linux\n\n## Failing checks (1)\n\n### npx-replace-linux\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159047083514/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51466224385/job/159047083514  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T00:00:01Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7119\n\nPull request: https://github.com/eltmon/overdeck/pull/7153 (head `622e42f0`)\n\nSource: check_run:test-shard (1/4)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: npx-replace-linux.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159043709675/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51466224385/job/159043709675  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T00:00:51Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7119\n\nPull request: https://github.com/eltmon/overdeck/pull/7153 (head `c96a083b`)\n\nSource: check_run:test-frontend\n\n## Failing checks (1)\n\n### mobile-android\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159049575969/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51467893702/job/159049575969  \n```\n]Environment details\nnode: v22.24.0\nnpm: 10.9.9\nyarn: 1.22.22\n##[endgroup]\n##[group]Run oven-sh/setup-bun@v2\nwith:\n  bun-version: latest\n  no-cache: false\n  token: ***\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nDownloading a new version of Bun: https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip\n##[error]Error: Unexpected HTTP response: 403\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f651a80a-d53b-4de5-a55a-5402fe624003' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T00:07:04Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7119\n\n# Review — PAN-7119\n## Verdict: CHANGES REQUESTED — no published install can make a dashboard copy: the boot check rejects it because the dev-only package `playwright` does not resolve, so the dashboard still runs in place\n\n## Context\n- Run ID: agent-pan-7119-review-622e42f0\n- Manifest: .pan/review/agent-pan-7119-review-622e42f0/context.json\n- Branch / workspace: feature/pan-7119, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7119 (PR #7153)\n- HEAD reviewed: 622e42f0f769376c8af591d3ab2f78997aa765b7\n- Base / prior cycle SHA: d872d58ee75 / none (first cycle)\n- The branch moved during the review: `c96a083b` (smoke packing) and `cea3bead` (doc wording). I read both diffs. They fix findings 2 and 3 below. Neither touches finding 1.\n\n## Blocking Findings\n\n### [correctness] 1. Every real copy fails its boot check, so the feature never takes effect — `src/lib/deploy/dashboard-copy.ts`, `ensureDashboardCopy` (`bootFailure`) and `finishedCopyFailure`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-1, FR-2, FR-4; launch-reexec, smoke-script ACs; PRD AC 10)\n- Trigger and changed-code connection: `ensureDashboardCopy` calls `dashboardServerBootFailure` on the new copy. That uses `unresolvedBundleImports` (`src/lib/bundle-imports.ts`), which counts dynamic imports with a literal specifier as well as static ones. The built `server.js` contains one `import(\"playwright\")`, from `renderArtifactThumbnailWithPlaywright` (`src/lib/artifacts/thumbnails.ts`, line 85). `playwright` is only a devDependency; published installs get `playwright-core`. The helper and the import are older than this PR, but until now the check ran on `pan reload` generations, which have dev dependencies. This PR is what applies it to npm installs.\n- Expected: `serve`, `up`, `restart`, `connect` and `join` from an npm-managed root run the dashboard from `~/.overdeck/dashboard-copies`.\n- Observed: the copy is built, rejected and deleted, then the command prints this and runs in place:\n  `Overdeck could not make its own copy of the dashboard (Deployment cannot resolve playwright from …/.tmp-…/dist/dashboard/server.js — the dashboard server would die on ERR_MODULE_NOT_FOUND at boot. Run `bun install` in the deployment root, then reload again), so it runs from …/_npx/smoke/…`\n- Impact: every npx, global and runtime user stays exposed to the bug this issue fixes. Each launch also builds and throws away a full copy.\n- Evidence:\n  - Ran this head's CI tarball (`bare-host-subject`, run 51466224385) through the smoke in an isolated `node:22` container, with only the packing defect (finding 2) removed. It failed at \"not from a dashboard copy\" and logged the text above.\n  - CI job `npx-replace-linux` on `c96a083b` (job 159053316984) fails at the same check.\n  - Control: replacing that one string with `import(\"playwright-core\")` in a scratch tarball made every smoke check pass. A global install also passed: A to B with a live supervisor, both moved to B, no eviction in the next 20 s.\n- Fix: make the check ask what Node asks at boot, so an unresolved *dynamic* import does not reject a copy (es-module-lexer marks static imports with `d === -1`). Alternatively, import `chromium` from `playwright-core` in `thumbnails.ts`; that also repairs thumbnails in published installs, which today always fall back to a placeholder. Doing both is safest, because the next optional lazy import would break copies again. Add a case to `dashboard-copy.test.ts` whose fixture `server.js` lazily imports a package that is not installed; the current fixture has no bare import, which is why 100+ unit tests pass.\n\n### [requirements] 2. The smoke never got past setup, so its CI job was red with no behaviour checked — `scripts/npx-replace-smoke.mjs`, `makeVersionB`\n- Severity: ! at the reviewed head; **fixed in `c96a083b`**, no further action\n- Classification / requirement scope: implementation defect in the validation; in_pr_scope (smoke-ci, PRD AC 10)\n- Trigger / observed: `npm pack <dir> --ignore-scripts` still runs `prepare` (`husky && …`). Job 159047083514 exits 2 with `sh: 1: husky: not found`.\n- Evidence: CI log; reproduced with npm 10.9.4 on a two-line fixture package. The author's fix packs with `tar`.\n\n### [requirements] 3. The new docs break a repo contract test — `reference/troubleshooting.mdx`, `sync-sources/skills/pan-diagnose/SKILL.md`, `sync-sources/skills/pan-install/SKILL.md`\n- Severity: ! at the reviewed head; **addressed in `cea3bead`**, whose CI had not finished when I wrote this\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Observed: `test-shard (1/4)` (job 159043709675) fails in `src/lib/__tests__/agent-text-cli-verbs.test.ts`: 4 unregistered `pan` commands. The follow-up commit rewords the \"pan installed\" and \"pan is not\" phrases in those three files.\n\n## Non-blocking Findings\n- **~ `pan update` from a copy syncs with the old version** — `src/cli/commands/update.ts`, `updateCommand`. After installing into another root it still calls `syncCommand({})` in process, so it distributes the copy's own old `sync-sources`. D-12, PRD AC 6 and `docs/DASHBOARD-ARCHITECTURE.md` say the updated CLI runs that sync; only `UpdateManager` does. Advisory because `sync.auto_sync` is off by default, the item-level ACs name only `UpdateManager`, and the dashboard's own auto sync should correct it after the restart (static reading). Fix: run `panCliInvocation(['sync'], { root: updatedPackageRoot() })` when `readDashboardCopy()` is non-null. The test sets `auto_sync: false`, so it does not cover this.\n- **~ A damaged copy is never repaired** — `ensureDashboardCopy`. If the target folder exists but fails `finishedCopyFailure`, each launch rebuilds the whole tree, gets `ENOTEMPTY` on the rename, throws, and runs in place. Renaming an unfinished target to `.trash-…` first would recover. Static trace; I did not find a normal path that produces a damaged target.\n- **~ The disk-space statement is wrong for root-owned installs** — `reference/troubleshooting.mdx` says a copy costs no extra space on the same disk. With `sudo npm install -g`, hard links are refused and each version is a real copy: 1.6 GB measured in the container on overlayfs. A filesystem with reflinks would avoid that.\n- **? Some failed supervisor moves are silent** — `moveSupervisorToCopy` turns a thrown error into `skipped`, and callers warn only on `failed`. The real `redeploySupervisor` returns `failed` for its own errors, so I found no reachable case.\n- **? `/api/health` `version` is read on first use**, not at boot. An in-place dashboard whose first health read comes after the replace would report the new version. It affects only the in-place fallback.\n- **Pre-existing:** artifact thumbnails cannot render in any published install, for the same `playwright` reason.\n\n## Coverage\n\n### Changed files (68, all reviewed)\n| Files | Result |\n| --- | --- |\n| `src/lib/deploy/dashboard-copy.ts` | Finding 1; two advisories |\n| `src/cli/dashboard-copy-reexec.ts`, `cli-preflight.ts`, `index.ts` | Verb table, exit codes, signals, version line traced. No defect. `index.ts` stays at 1093 lines |\n| `src/cli/commands/{connect,restart,serve,update}.ts`, `src/cli/up-sidecars.ts` | Order is gate, lock, supervisor, dashboard. `update.ts` advisory |\n| `src/lib/deploy/{copy-supervisor,supervisor-redeploy}.ts`, `src/lib/{systemd,launchd,supervisor}.ts` | Retarget rewrites only the bundle and working directory. No defect |\n| `src/lib/deploy/dashboard-copy-cleanup.ts`, `services/dashboard-copy-service.ts` | Keep rules fail safe; no `process.title` use hides a command line. No defect |\n| `src/lib/deploy/deployment-coherence.ts`, `deployment-coherence-layer.ts`, `server.ts`, `health-response.ts` | First layer; 404/409/503/health unchanged. No defect |\n| `routes/misc/{meta,updates}.ts`, `services/{dashboard-restart,fleet-update-service}.ts`, `src/lib/update-manager.ts` | Updated root used only once phase is `ready`. No defect |\n| `src/lib/anywhere/{connect-runtime,runtime-paths}.ts` | Pure move with re-exports |\n| `src/lib/overdeck/{conversation-forks,conversation-runtime}.ts` | Message helper only; line limits kept |\n| `scripts/npx-replace-smoke.mjs`, `.github/workflows/ci.yml` | Finding 2; job wiring correct |\n| 21 test files | Read or run; gap named in finding 1 |\n| `cli/*.mdx`, `reference/troubleshooting.mdx`, `docs/*`, 2 skills, codebase map, changelog | Finding 3; disk-space advisory |\n| `.pan/continues`, `.pan/drafts`, `.pan/specs` | Planning artifacts; PRD used as the requirement source |\n\n### Dimensions\n- **Correctness:** finding 1.\n- **Security:** no new route or trust boundary. The version line and the typed error expose only version, path-free text and the error's own message to callers past the existing gates. No finding.\n- **Performance:** copy work is async and limited to 64 files in flight; health is read only on a 500; the cleanup scan runs once a day. No finding beyond finding 1's repeated rebuild.\n- **Requirements / UX:** findings 1 to 3. No NonGoal was violated: no off switch, no banner, no change for source checkouts.\n\n### Acceptance criteria\n| Item | Status | Evidence |\n| --- | --- | --- |\n| copy-module (5) | Met on fixtures; **fails on the real package** | `dashboard-copy.test.ts`; finding 1 |\n| launch-reexec (5) | Met on fixtures; **the re-run never happens with the real package** | `dashboard-copy-reexec.test.ts`; finding 1 |\n| other-version-line (4) | Met | Unit tests; both container probes |\n| health-version, stable-identity | Met | Unit tests; probe shows `repoRoot` = home for A and B |\n| retarget-working-directory | Met | `systemd.test.ts`, `launchd.test.ts` |\n| move-supervisor (4) | Met; the process manager checked live only with the patched tarball, systemd and launchd by unit tests | Unit tests; global-install probe |\n| copy-cleanup, cleanup-service | Met | Unit tests |\n| update-roots, update-restart | Met as written; see the `pan update` advisory for PRD AC 6 | Unit tests |\n| connect-copy | Met | `connect.test.ts` |\n| coherence-lib, coherence-layer, error-surfaces, background-failures | Met | Unit tests; the in-place control returned the typed 500 |\n| smoke-script, smoke-ci | **Unmet** | CI jobs 159047083514 and 159053316984 |\n| docs-user, docs-dev | Content met; finding 3 at this head | Diff; CI |\n\n## Verification\n- Focused Vitest, 24 files, 281 tests, all passed. The first 9 files (106 tests) ran at 18:50, before the branch moved. The other 15 (175 tests) ran at 19:04, with the author's doc-wording edits in the tree and no product code changed.\n- CI on `622e42f0` (run 51466224385, cancelled by the next push): passed build, lint (including `lint-group (effect)`), browser, integrations and shard 2/4; failed `npx-replace-linux` and shard 1/4; cancelled shards 3/4 and 4/4, frontend, e2e and the bare-host jobs. Those cancelled jobs are unverified at this head.\n- CI on `c96a083b`: shards 2, 3 and 4 passed; `npx-replace-linux` failed on finding 1; `mobile-android` failed with an HTTP 403, and this PR changes no mobile file.\n- Container probes used throwaway containers with no published ports; the host dashboard was not touched. An early restart failure there came from the image lacking `lsof`, not from the change; it passed once `lsof` was installed.\n- Not checked: macOS, launchd and a real systemd user unit end to end.\n- CodeRabbit: rate-limited, no findings. Semgrep: absent.\n\n## Scope Note\nThe remaining work is small. Finding 1 is the only open product defect, and with it patched the whole smoke passes. The next cycle should require a green `npx-replace-linux`.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7119/.pan/review/agent-pan-7119-review-622e42f0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7119 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T00:07:45Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7119\n\nPull request: https://github.com/eltmon/overdeck/pull/7153 (head `c96a083b`)\n\nSource: check_run:npx-replace-linux\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: mobile-android.\n\n## Failing checks (1)\n\n### npx-replace-linux\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159053316984/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51467893702/job/159053316984  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 6,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T00:22:57Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7119\n\nPull request: https://github.com/eltmon/overdeck/pull/7153 (head `c0159e0e`)\n\nSource: check_run:build (22)\n\n## Failing checks (2)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159060649065/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51471161161/job/159060649065  \n*(No log excerpt available.)*\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159060648983/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51471161161/job/159060648983  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 7,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T00:51:10Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7119\n\n# Review — PAN-7119\n## Verdict: CHANGES REQUESTED — a global install and an npx or `pan connect` install of the same version share one copy, so updates go to whichever install ran first\n\n## Context\n- Run ID: agent-pan-7119-review-65de5599\n- Manifest: .pan/review/agent-pan-7119-review-65de5599/context.json\n- Branch / workspace: feature/pan-7119, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7119 (PR #7153)\n- HEAD reviewed: 65de55996f62f0f8f793f9c3672ea1056e518b4c\n- Base / prior cycle SHA: merge base with origin/main / 622e42f0\n- **Prior blockers: all three fixed.** Copies pass the boot check (`staticOnly`, `playwright-core`), the smoke packs with `tar`, and the doc wording passes the verb test. The `pan update` sync advisory is fixed too.\n\nBoth blockers below were already present at 622e42f0. I missed them there because I checked each install kind alone and did not test a non-default home on macOS. CodeRabbit raised both; I confirmed them against the code.\n\n## Blocking Findings\n\n### [correctness] 1. The copy record keeps the first install's origin, so updates go to the wrong install — `src/lib/deploy/dashboard-copy.ts`, `ensureDashboardCopy` (target path), read by `updateRuntimeHome` and `updatedPackageRoot`\n- Severity: !\n- Classification / requirement scope: specification defect that the code follows; in_pr_scope (FR-5, D-12, update-roots ac1 and ac2). PRD WI-1 step 4.2 says: \"Target `<copiesDir>/<version>-<fingerprint>`. If its `copy.json` exists and [it boots], return it with `created: false`.\" Neither the kind nor the source is part of that name, but D-12 routes updates by the kind stored inside.\n- Trigger: two installs of the same version under one home. The README Quick Start leads there: \"Try it once: `npx @overdeck/core`\", then \"Or install the commands\".\n- Observed, from calling this head's functions on fixture packages:\n  - npx, then global: the global launch gets `created=false`, `record=npx`, and updates go to the connect runtime.\n  - global, then runtime: the runtime launch gets `created=false`, `record=npm-global`, and updates run `npm install --global`.\n- Impact (static trace from those results):\n  - npx then global: the in-dashboard update installs the new version in `~/.overdeck/runtime`. The `pan` on PATH stays old, so the next `pan restart` moves the dashboard back to the old version.\n  - Root-owned global then `npx @overdeck/core connect`: Update and Update all run `npm install --global` without sudo and fail. Before this PR, a dashboard run from the runtime updated the runtime.\n- Evidence limit: I had started an end-to-end run of the second case and stopped it on the Flywheel's instruction, so the user-visible result was not observed.\n- Fix: put the origin in the copy's identity, for example by hashing `sourceKind` and `sourceRoot` into the folder's fingerprint. Do not rewrite an existing `copy.json`, because a running copy uses it. Correct PRD WI-1 step 4 and the fingerprint text in `docs/DASHBOARD-ARCHITECTURE.md`. Add a test that copies the same package as two kinds, in both orders.\n\n### [correctness] 2. On macOS, launching from a non-default home rewrites and restarts the operator's real supervisor agent — `src/lib/deploy/copy-supervisor.ts`, `moveSupervisorToCopy`, through `redeploySupervisor`'s launchd branch\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (move-supervisor, FR-3)\n- Trigger and changed-code connection: a Mac with the `pan connect` agent loaded, and `up`, `restart` or `connect` run from a copy with another `OVERDECK_HOME`. This PR adds the call for all three. On main, `pan up` left a loaded agent alone. The systemd branch is protected by `supervisorUnitAllowed`, whose comment describes this exact case (\"a shell with a throwaway `OVERDECK_HOME` rewrites the real unit on `pan up`\"). The launchd branch has no such check.\n- Observed: I ran `moveSupervisorToCopy` with the real `redeploySupervisor`, `OVERDECK_HOME=/tmp/throwaway`, platform `darwin` and a fake launchd. The systemd guard refused that home, and the launch agent was still retargeted to `/tmp/throwaway/dashboard-copies/…` with `/tmp/throwaway` as its working directory.\n- Impact: the plist keeps its real `OVERDECK_HOME` and port but names a bundle in the throwaway home. That supervisor no longer finds itself in a copy of its own home, so it expects a different `repoRoot`, treats the real dashboard as foreign and evicts it. The change survives a reboot, and the agent breaks when the throwaway home is deleted.\n- Evidence limit: not run on a Mac.\n- Fix: apply the same home rule to the launchd branch, or compare the plist's `OVERDECK_HOME` with the current home, and leave a foreign agent alone. Add a test for it.\n\n## Non-blocking Findings\n- **~ A same-build supervisor that runs in place is never moved** — `moveSupervisorToCopy` returns `current` on a matching commit. Suppose a copy fails once (low disk, for example), so the supervisor starts in place under systemd, and a later launch of the same version succeeds. The dashboard then reports `OVERDECK_HOME` while the supervisor expects the old root. The watchdog evicts it, restarts it from a copy, and evicts it again; the foreign path skips the restart limit. Rare, but worth fixing with finding 2: also check that the unit or plist already names this copy. Static trace.\n- **~ A later update check forgets an installed update** — `UpdateManager.installedRoot()`. Reopening the update dialog runs a check, which changes `ready` to `available`. A restart from elsewhere, such as another tab, then relaunches the old version. Installing again recovers. Keep the installed root separately from the phase.\n- **~ A damaged copy is never rebuilt** — carried over from the last cycle. Each launch rebuilds, hits `ENOTEMPTY`, and runs in place.\n- **~ Doc accuracy** — both skill files say a dashboard started before PAN-7119 answers with `dashboard-files-changed`; it cannot, because it lacks the middleware. They should also say that the \"could not make its own copy\" warning means the dashboard is unprotected. `reference/troubleshooting.mdx` still says a copy is free on the same disk, which is untrue for root-owned installs.\n- **? Cleanup against a simultaneous launch** — a copy over an hour old could be reused between the process scan and its deletion. The window is short and occurs once a day.\n- **? Escaped paths in reference files** — a home containing `&` or `'` is escaped in the plist or shim, so that file no longer protects the copy. A running supervisor's command line still does.\n- **? PID-directed SIGINT or SIGHUP to the launcher is ignored** — the PRD asks for this (WI-2 step 3.4).\n- **? Smoke cleanup** — Ctrl+C, or a restarted dashboard that never answers health, can leave a process behind. CI runners are discarded.\n- **? The connect runtime can change between install and restart** — needs a `pan connect` of another release in that gap.\n- **Pre-existing:** the global updater runs `npm install --global` against npm's default prefix, while `scripts/install.sh` installs into `~/.local`. Those users' in-app update can install somewhere the restart does not use. Main does the same; it deserves its own issue.\n\n## Coverage\n\n### Changed files (75, all reviewed)\nAll 68 files from the last cycle were reviewed then; its ledger is in `.pan/review/agent-pan-7119-review-622e42f0/review.md`. I read the whole diff from 622e42f0 to this head, and re-read the files CodeRabbit named.\n| Files | Result |\n| --- | --- |\n| `src/lib/deploy/dashboard-copy.ts` | Finding 1; damaged-copy advisory |\n| `src/lib/deploy/{copy-supervisor,supervisor-redeploy}.ts`, `src/lib/launchd.ts` | Finding 2; same-build advisory |\n| `src/lib/bundle-imports.ts`, `src/lib/deploy/dashboard-bundle-integrity.ts` | Correct. The PTY supervisor check still counts dynamic imports. The last build I inspected still imports `effect`, `@lydell/node-pty` and `jsonc-parser` statically, so a stranded `pan reload` generation is still rejected |\n| `src/lib/artifacts/thumbnails.ts`, `src/dashboard/server/tsdown.config.ts`, `scripts/dist-externals-allowlist.txt` | Correct; `playwright-core` is a published dependency |\n| `src/cli/commands/update.ts` | Correct; the updated CLI now runs the sync |\n| `scripts/npx-replace-smoke.mjs` | Correct; cleanup advisory |\n| `src/lib/update-manager.ts`, `routes/misc/{meta,updates}.ts` | Update-check advisory |\n| `src/lib/deploy/dashboard-copy-cleanup.ts` | Two low-risk notes |\n| `src/cli/dashboard-copy-reexec.ts` and the remaining source files | No new finding |\n| Test files | New cases cover the three fixes; none covers finding 1 or 2 |\n| Docs, skills, changelog, `.pan` artifacts | Doc-accuracy advisory |\n\n### Dimensions\n- **Correctness:** findings 1 and 2.\n- **Security:** no new route or trust boundary. No finding.\n- **Performance:** the static-only check does less work than before. No finding.\n- **Requirements / UX:** finding 1 breaks FR-5 for two documented install orders. No NonGoal was violated.\n\n### Acceptance criteria\n| Item | Status | Evidence |\n| --- | --- | --- |\n| copy-module, launch-reexec | Met | Unit tests; CI smoke on the real package |\n| other-version-line, health-version, stable-identity | Met | Unit tests; CI smoke |\n| retarget-working-directory | Met | Unit tests |\n| move-supervisor | Met as written; finding 2 is a missing guard | Unit tests |\n| copy-cleanup, cleanup-service, connect-copy | Met | Unit tests |\n| update-roots | **Unmet when two kinds share a version** | Finding 1 |\n| update-restart | Met as written; depends on finding 1's record | Unit tests |\n| coherence-lib, coherence-layer, error-surfaces, background-failures | Met | Unit tests; the smoke's in-place control |\n| smoke-script, smoke-ci | Met | CI job 159069456033 |\n| docs-user, docs-dev | Met, with the accuracy advisory | Diff; `lint` green |\n\n## Verification\n- CI on this head (run 51472781989): all jobs green, including `test`, `lint`, `lint-group (effect)`, `npx-replace-linux`, `bare-host-linux` and `bare-host-macos`. The smoke log shows every check passing.\n- Focused Vitest on this head: 8 files, 90 tests passed, covering the changed import check, copy, update, reload and restart code.\n- Two in-memory probes on fixture data, for findings 1 and 2.\n- I started three local install probes this cycle and stopped them on the Flywheel's instruction. None finished, and no result here depends on them. I deleted their containers, image and downloads.\n- Not verified: moving a supervisor from the currently published release to this build, a live systemd unit or launch agent, and the update flow against the real registry.\n- CodeRabbit: every finding is confirmed or listed above with a reason. Semgrep: absent.\n\n## Scope Note\nThe main feature now works on the real package. Both blockers have small, local fixes, so the next cycle can be limited to those changes and their tests.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7119/.pan/review/agent-pan-7119-review-65de5599/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7119 -m \"Fixed review issues\"`"
+    }
+  ]
+}

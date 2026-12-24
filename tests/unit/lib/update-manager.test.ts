@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../helpers/eventually.js';
 import { packageRoot } from '../../../src/lib/paths.js';
 import { isVersionNewer, UpdateManager, updateChannelForVersion, type UpdateInstallDeps } from '../../../src/lib/update-manager.js';
 
@@ -127,5 +128,39 @@ describe('install', () => {
     const snapshot = manager.getSnapshot();
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.error).toMatch(/^Installed 1\.2\.4, but pan sync failed:/);
+  });
+});
+
+describe('update from a dashboard copy (PAN-7119 D-12)', () => {
+  const UPDATED_ROOT = '/h/.overdeck/runtime/node_modules/@overdeck/core';
+
+  it('syncs with the updated CLI and names it for the restart once ready', async () => {
+    const execFile = vi.fn(async () => undefined);
+    const installDeps: Partial<UpdateInstallDeps> = { execFile, ensureDurableRuntime: vi.fn(async () => ({ root: UPDATED_ROOT, installed: true })) };
+    const manager = new UpdateManager({
+      currentVersion: '1.2.3', installMode: 'npm-global', fetchImpl: availableFetchImpl(), runtimeHome: '/h/.overdeck', updatedRoot: UPDATED_ROOT, installDeps,
+    });
+    await manager.check();
+    expect(manager.installedRoot()).toBeNull();
+
+    manager.install();
+    expect(manager.installedRoot()).toBeNull();
+    await eventually(() => expect(manager.getSnapshot().phase).toBe('ready'));
+
+    expect(execFile).toHaveBeenCalledWith(process.execPath, [join(UPDATED_ROOT, 'dist', 'cli', 'index.js'), 'sync']);
+    expect(manager.installedRoot()).toBe(UPDATED_ROOT);
+  });
+
+  it('keeps its own CLI when no updated root is given', async () => {
+    const execFile = vi.fn(async () => undefined);
+    const manager = new UpdateManager({ currentVersion: '1.2.3', installMode: 'npm-global', fetchImpl: availableFetchImpl(), installDeps: { execFile } });
+    await manager.check();
+
+    manager.install();
+    await eventually(() => expect(manager.getSnapshot().phase).toBe('ready'));
+
+    expect(execFile).toHaveBeenCalledWith('npm', ['install', '--global', '@overdeck/core@1.2.4']);
+    expect(execFile).toHaveBeenCalledWith(process.execPath, [join(packageRoot, 'dist', 'cli', 'index.js'), 'sync']);
+    expect(manager.installedRoot()).toBeNull();
   });
 });

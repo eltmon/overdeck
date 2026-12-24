@@ -15,6 +15,7 @@ import { getIssuePrefix, listProjectsSync } from '../../../../lib/projects.js';
 import { projectIssuePrefixes, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { sendKeys } from '../../../../lib/tmux.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
+import { getUpdateManager } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
 import { jsonResponse } from '../../http-helpers.js';
 import {
@@ -415,7 +416,8 @@ const postRestartDashboardRoute = HttpRouter.add(
   'POST',
   '/api/system/restart-dashboard',
   Effect.promise(async () => {
-    const result = await restartDashboardDetached(`dashboard-ui:${process.pid}`);
+    // PAN-7119: after an update from a dashboard copy, restart the updated CLI.
+    const result = await restartDashboardDetached(`dashboard-ui:${process.pid}`, (await getUpdateManager()).installedRoot() ?? undefined);
     return result.ok
       ? jsonResponse(result, { status: 202 })
       : jsonResponse({ error: 'Restart failed: ' + result.error }, { status: result.held ? 409 : 500 });

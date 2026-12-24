@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forkConversationViaServer, isForkResultInProgress } from '../../../src/cli/commands/fork-client.js';
+import { dashboardFilesChangedMessage } from '../../../src/lib/deploy/deployment-coherence.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -182,5 +183,28 @@ describe('forkConversationViaServer', () => {
     const init = fetchMock.mock.calls[0][1] as { body: string };
     const body = JSON.parse(init.body);
     expect(body).toMatchObject({ forkMode: 'handoff', fresh: true });
+  });
+});
+
+describe('forkConversationViaServer and a dashboard whose files changed (PAN-7119)', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    delete process.env['OVERDECK_DASHBOARD_URL'];
+  });
+
+  it('rejects with the cause and pan restart from the typed 500 body', async () => {
+    process.env['OVERDECK_DASHBOARD_URL'] = 'http://127.0.0.1:3011';
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonResponse({
+      error: dashboardFilesChangedMessage({}),
+      code: 'dashboard-files-changed',
+      detail: "Cannot find module '/srv/overdeck/dist/dashboard/session-fork-C1k1Tlfq.js'",
+    }, 500)) as typeof fetch;
+
+    const error = await forkConversationViaServer('source', { forkMode: 'summary' }).then(() => null, (err: unknown) => err);
+
+    expect(String((error as Error).message)).toContain("The dashboard's files were replaced on disk after it started");
+    expect(String((error as Error).message)).toContain('pan restart');
   });
 });

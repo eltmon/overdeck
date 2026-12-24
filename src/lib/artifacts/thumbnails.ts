@@ -82,7 +82,8 @@ async function renderArtifactThumbnailWithPlaywright(input: {
   height: number;
   timeoutMs: number;
 }): Promise<void> {
-  const { chromium } = await import('playwright');
+  // playwright-core: published installs ship it; playwright is a dev dependency (PAN-7119).
+  const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({

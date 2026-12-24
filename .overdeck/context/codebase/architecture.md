@@ -205,6 +205,16 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 
+- Dashboard copies (PAN-7119): `src/lib/deploy/dashboard-copy.ts` (`installKindOf`, `ensureDashboardCopy`,
+  `readDashboardCopy`, `dashboardCopyWorkingDirectory`, `updateRuntimeHome`, `updatedPackageRoot`),
+  `src/lib/deploy/copy-supervisor.ts` (`moveSupervisorToCopy`), `src/lib/deploy/dashboard-copy-cleanup.ts`
+  (`removeUnusedDashboardCopies`, run by `dashboard/server/services/dashboard-copy-service.ts`),
+  `src/lib/deploy/deployment-coherence.ts` (the files-changed message, `isMissingOwnChunk`,
+  `startFailureMessage`) and `src/lib/anywhere/runtime-paths.ts` (pure runtime path helpers);
+  `src/cli/dashboard-copy-reexec.ts` re-runs launch verbs from the copy and
+  `dashboard/server/deployment-coherence-layer.ts` types the 500s. See `docs/DASHBOARD-ARCHITECTURE.md`
+  "Dashboard copies (PAN-7119)".
+
 - Delivery metrics (PAN-6519): `src/lib/cloister/delivery-facts.ts` (append-only `delivery_facts` in `overdeck.db`: reopens, interventions, answered decisions, review minutes) and `src/dashboard/server/services/delivery-attempts.ts` (per-project attempts for `GET /api/projects/:projectKey/delivery-metrics`). See `docs/DASHBOARD-ARCHITECTURE.md` "Delivery metrics in Work".
 
 ## Agent pipeline
