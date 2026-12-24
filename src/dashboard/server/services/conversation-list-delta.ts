@@ -10,6 +10,10 @@
  *
  * Rows are compared field by field, not as JSON: that is what the answer costs
  * the main thread. A mark from another server run, or none, gets the whole list.
+ *
+ * The kept copy of a row is shallow. An object inside a row (`changeTotals`,
+ * `pullRequest`) must be replaced when it changes, never edited in place: an
+ * edited one is compared with itself, and no page hears of the change.
  */
 import { randomUUID } from 'node:crypto';
 
