@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7130",
   "created": "2026-12-23T20:10:13.696Z",
-  "updated": "2026-12-24T00:22:24.519Z",
+  "updated": "2026-12-24T00:41:13.240Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
       "reason": "feedback",
       "note": "[2026-12-24T00:22Z] ci-monitor → FAILED — seq 4",
       "timestamp": "2026-12-24T00:22:24.519Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-24T00:41:13.240Z"
     }
   ],
   "items": {
