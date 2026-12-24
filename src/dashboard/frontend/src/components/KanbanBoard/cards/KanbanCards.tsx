@@ -238,7 +238,7 @@ export function CompactChildCard({
         <span className="text-xs text-foreground truncate flex-1">{issue.title}</span>
         <TrackerShadowBadges issue={issue} compact />
         {hasAgent && (
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" title="Agent running" />
+          <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
         )}
       </div>
     </IssueCardPrimitive>
@@ -394,7 +394,7 @@ export function ListIssueRow({
 
         {/* Running agent indicator */}
         {isRunning && (
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" title="Agent running" />
+          <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
         )}
         {hasMultipleWorkAgents && (
           <span className="rounded-full border border-border/70 bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">

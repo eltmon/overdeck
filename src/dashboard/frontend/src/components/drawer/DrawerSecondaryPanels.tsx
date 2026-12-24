@@ -6,7 +6,7 @@ import { IssueViewFullscreenButton } from '../issue-view/IssueView';
 import { useDashboardStore } from '../../lib/store';
 import { useIssueData, type DrawerActivityPhase } from './useDrawerData';
 
-const DOT_CLASSES = { work: 'bg-primary', review: 'bg-signal-review', ship: 'bg-warning', done: 'bg-success', info: 'bg-info' } satisfies Record<DrawerActivityPhase, string>;
+const DOT_CLASSES = { work: 'bg-activity', review: 'bg-signal-review', ship: 'bg-warning', done: 'bg-success', info: 'bg-info' } satisfies Record<DrawerActivityPhase, string>;
 
 export function DrawerActivityPanel({ issueId }: { issueId?: string | null }) {
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);

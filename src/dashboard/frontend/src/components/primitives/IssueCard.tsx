@@ -62,7 +62,7 @@ const IssueCard = forwardRef<HTMLDivElement, IssueCardProps>(function IssueCard(
       : mergeReadyCard
         ? 'bg-success'
         : runningCard
-          ? 'bg-primary'
+          ? 'bg-activity'
           : (PRIORITY_ACCENT_CLASSES[priority] || 'bg-muted-foreground');
 
   return (

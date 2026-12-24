@@ -5,7 +5,7 @@ const STATUS_BADGE: Record<string, string> = {
   proposed: 'badge-bg-primary text-primary',
   approved: 'badge-bg-success text-success',
   pending: 'badge-bg-warning text-warning',
-  running: 'badge-bg-primary text-primary',
+  running: 'badge-bg-activity text-activity',
   completed: 'badge-bg-success text-success',
   blocked: 'badge-bg-destructive text-destructive',
   failed: 'badge-bg-destructive text-destructive',

@@ -4,8 +4,8 @@ import type { XBriefItem, XBriefSubItem } from './types';
 
 const STATUS_COLORS: Record<string, string> = {
   completed: 'text-success border-success/50',
-  running: 'text-primary border-primary/50',
-  in_progress: 'text-primary border-primary/50',
+  running: 'text-activity border-activity/50',
+  in_progress: 'text-activity border-activity/50',
   blocked: 'text-destructive border-destructive/50',
   failed: 'text-destructive border-destructive/50',
   cancelled: 'text-muted-foreground border-border',
@@ -31,7 +31,7 @@ const DIFFICULTY_COLORS: Record<string, string> = {
 function ACIcon({ sub }: { sub: XBriefSubItem }) {
   if (sub.status === 'completed') return <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />;
   if (sub.status === 'blocked' || sub.status === 'failed') return <XCircle className="w-3.5 h-3.5 text-destructive shrink-0" />;
-  if (sub.status === 'running' || sub.status === 'in_progress') return <Clock className="w-3.5 h-3.5 text-primary shrink-0" />;
+  if (sub.status === 'running' || sub.status === 'in_progress') return <Clock className="w-3.5 h-3.5 text-activity shrink-0" />;
   return <Circle className="w-3.5 h-3.5 text-muted-foreground shrink-0" />;
 }
 

@@ -234,7 +234,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
       data-status-bucket={statusBucket}
       className={`rounded border text-xs ${
         statusBucket === 'working'
-          ? 'border-primary/40 bg-primary/5'
+          ? 'border-activity/40 bg-activity/5'
           : statusBucket === 'done'
             ? 'border-border bg-card/50 opacity-60'
             : 'border-border bg-card/50'
@@ -242,7 +242,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
     >
       <div className="flex items-start gap-2 p-2">
         {statusBucket === 'working' ? (
-          <Loader2 className="w-3.5 h-3.5 text-primary animate-spin mt-0.5 shrink-0" />
+          <Loader2 className="w-3.5 h-3.5 text-activity animate-spin mt-0.5 shrink-0" />
         ) : statusBucket === 'done' ? (
           <CheckCircle2 className="w-3.5 h-3.5 text-success mt-0.5 shrink-0" />
         ) : (
