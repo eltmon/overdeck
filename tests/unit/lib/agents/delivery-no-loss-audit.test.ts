@@ -33,7 +33,7 @@ const KNOWN_CALL_SITES = new Set([
   'cli/commands/unpause.ts|const result = await resumeAgent(agentId);',
   'dashboard/server/pending-feedback.ts|* dies after writing feedback and before messageAgent() completes, startup',
   'dashboard/server/routes/agents/lifecycle-restart.ts|console.log(`[agents/resume] ${id} dispatching resumeAgent() with opts=${JSON.stringify(resumeOpts)}`);',
-  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));',
+  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => origin.run(() => resumeAgent(id, message, resumeOpts)));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
   // PAN-4292: a dashboard steer passes { steer: true }
   'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',

@@ -13,6 +13,9 @@ export type OutlineKind = "typed" | "agent" | "handoff" | "injected" | "compacti
 
 export const OUTLINE_PREVIEW_CHARS = 120
 
+/** What a Resume button sends to a stopped agent. It is Overdeck's text, not the operator's. */
+export const DASHBOARD_RESUME_NOTE = "Resumed from dashboard"
+
 /** One message of the user side, or one compaction, of the stored transcript index (PAN-7161). */
 export interface OutlineRow {
   /** Byte offset of the record: the `sequence` of its message. */
