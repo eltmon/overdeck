@@ -1138,3 +1138,4 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx
+src/lib/conversationReadReports.test.tsx

@@ -1,9 +1,10 @@
-/** PAN-7135 WI-6: marks in the desktop list and in folded groups and sections. */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+/** PAN-7135 WI-6, WI-7: marks in the desktop list, in folded sections, and for a conversation in view. */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationList, type Conversation } from '../ConversationList';
+import { _resetReadReportsForTests, useViewedConversations } from '../../../lib/conversationReadReports';
 import { rowByName } from './threadRowFixture';
 
 // The machine list and the shared request feeds stay off the network in these tests.
@@ -39,12 +40,13 @@ function renderList(rows: Conversation[]) {
       <ConversationList selectedConversation={null} onSelectConversation={vi.fn()} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const markOf = (name: string) => within(rowByName(name)).queryByTestId('unread-mark');
 const insideMarkOf = (name: string) => within(rowByName(name)).queryByTestId('unread-inside-mark');
 
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); _resetReadReportsForTests(); });
 
 describe('folded groups and sections', () => {
   it('a closed member shows the mark for a hidden successor, and the successor shows its own when it opens', () => {
@@ -72,4 +74,13 @@ describe('folded groups and sections', () => {
     renderList([conv(1, 'parked', { settledAt: '2026-10-20T00:00:00Z', unread: false })]);
     expect(screen.queryByTestId('unread-inside-mark')).toBeNull();
   });
+});
+
+it('hides the mark of a conversation in view, but not one the operator marked unread', async () => {
+  renderList([conv(1, 'open', { unread: true }), conv(2, 'marked', { unread: true, markedUnread: true }), conv(3, 'other', { unread: true })]);
+  useViewedConversations.getState().enter('open');
+  useViewedConversations.getState().enter('marked');
+  await waitFor(() => expect(markOf('open')).toBeNull());
+  expect(markOf('marked')).not.toBeNull();
+  expect(markOf('other')).not.toBeNull();
 });
