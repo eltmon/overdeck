@@ -3,18 +3,18 @@
  * DagRenderer. Replaces the ReactFlow-based PlanDAGViewer (broken zoom,
  * missing arrows) with the tested layered renderer.
  *
- * Same data contract as the component it replaces: react-query on
- * ['plan', issueId] against /api/workspaces/:issueId/plan, throttled
+ * Same data contract as the component it replaces: `usePlanQuery`, throttled
  * event-driven refetch, and onNodeClick returning the full xBRIEF ITEM so
  * existing detail panels keep working.
  */
 
 import { useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '../../lib/store';
 import DagRenderer, { type DagEdge, type DagNode } from './DagRenderer';
 import { assigneeOf, mapStatusOf, mapTitleOf } from './document/planMap';
 import type { XBriefDocument, XBriefItem } from './types';
+import { usePlanQuery } from './usePlanQuery';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 
 export interface PlanMapViewerProps {
@@ -40,14 +40,7 @@ export function docToDag(doc: XBriefDocument): { nodes: DagNode[]; edges: DagEdg
 
 export function PlanMapViewer({ issueId, onNodeClick, className, compact }: PlanMapViewerProps) {
   const queryClient = useQueryClient();
-  const { data: doc, isLoading, isError } = useQuery<XBriefDocument>({
-    queryKey: ['plan', issueId],
-    queryFn: async () => {
-      const res = await fetch(`/api/workspaces/${issueId}/plan`);
-      if (!res.ok) throw new Error(`plan fetch failed: ${res.status}`);
-      return res.json();
-    },
-  });
+  const { data: doc, isLoading, isError } = usePlanQuery(issueId);
 
   // Refetch when domain events land (plan.item_status_changed etc.),
   // throttled to once per 5s — same behavior the old viewer had.

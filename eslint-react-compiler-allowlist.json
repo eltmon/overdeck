@@ -19,7 +19,6 @@
   "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/DiscussionsTab.tsx",
   "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/PrDiffTab.tsx",
   "src/dashboard/frontend/src/components/CommandPalette.tsx",
-  "src/dashboard/frontend/src/components/DegradedModeBanner.tsx",
   "src/dashboard/frontend/src/components/DiffCompareBar.tsx",
   "src/dashboard/frontend/src/components/FreshnessIndicator.tsx",
   "src/dashboard/frontend/src/components/GodView/AgentCard.tsx",
