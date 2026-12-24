@@ -820,6 +820,63 @@ or a merge set, and when the next try could not simply land the pushed head:
 `pan merge cancel` cannot end a wait in place; it answers that the merge is in
 progress.
 
+## While main is red (PAN-7272)
+
+Two pull requests can each be green and red together. `main`'s own CI run is the
+check for that, so a red `main` stops the merges that Overdeck starts and names
+the ones that can be the cause.
+
+**Where Overdeck acts.** Overdeck writes to a repository or a tracker by itself
+only where it merges by itself anyway. `redMainRole` (`services/red-main.ts`)
+decides that for each project, from what the project says already; there is no
+setting for it:
+
+| Project | Red `main` |
+| --- | --- |
+| Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
+| Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+
+In a project of the first kind that names another tracker than GitHub, no
+flaky-test issue is opened; the activity feed names the test instead.
+
+1. **Red** is the newest push run of `ci.yml` that ended in failure
+   (`src/lib/ci/red-main.ts`). A cancelled run is no verdict. While the failed
+   jobs run again GitHub clears the conclusion of the run, so the attempt before
+   decides. A verdict that cannot be read holds nothing.
+2. **The names go out at the first red**, marked "being checked again": one
+   "Needs you" entry with the failed tests and the merges since the last green
+   commit. Merges that changed the failed test come first, then those that
+   changed files near it, then the newest. The author conversation of each merge
+   gets the same text.
+3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
+   lets GitHub run only the failed jobs again, once: the newest attempt number of
+   the run says that it was done. When it fails again, a second entry says that it
+   is no flaky test. Nothing runs again while a newer run of `main` is unfinished:
+   all runs share one concurrency group, so a re-run would cancel the newer run
+   that waits, and that one holds the red commit too and gives the verdict. When
+   the re-run was cancelled and no newer run is left, or GitHub refused it three
+   times, a "Needs you" entry says that a person must start it. The entries leave
+   "Needs you" when `main` is green.
+4. **Flaky tests.** When the re-run is green, each test that failed first gets an
+   issue "Flaky on main: …" with a count and the runs. It points at issues that
+   name the test file already. A closed one is opened again. A repository gets at
+   most three new ones in 24 hours; after that the activity feed names the test.
+   More than five failed tests in one run are reported as a broken run instead.
+5. **The hold.** `redMainHold` is asked by the auto-merge executor, the batch
+   auto-promote and a merge that an agent asks for. An automatic merge keeps its
+   row and its head. `pan merge` from an agent's session queues the merge and says
+   why it waits. Both go on by themselves when `main` is green.
+6. **What still merges.** A pull request that names the run (its number or URL) or
+   says "Repairs main" in its title or text, and every merge the operator starts:
+   the Merge button in the project tree, or `pan merge` from the operator's own
+   shell. A merge asked for with an API token counts as an agent's. A held car on
+   the merge train card offers only **Cancel**. The hold is a rule for the
+   pipeline, not an access check. With the merge train on, a repair leaves the
+   batch path: the patrol notes the open repairs at every look
+   (`src/lib/ci/red-main-repairs.ts`), and the merge route rule asks that note.
+   An operator's merge that waits in the queue loses its exemption when the
+   dashboard restarts; asking again merges it.
+
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 
 The merge train card shows the same readiness per car; see

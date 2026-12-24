@@ -95,6 +95,8 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/undelivered-feedback-patrol.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
+  // PAN-7272: tells the author of a merge that main is red; undelivered, the merge is still named in the Needs you entry.
+  "dashboard/server/services/red-main.ts|await (await messaging).messageAgent(session, message, 'red-main');",
   // PAN-7222: tells the live conversation in a worktree why its pull request gets no review; undelivered, it is a PR comment and a Needs you.
   "lib/cloister/follow-up-pr.ts|if ((await messageAgent(session, text, 'pr-adoption')).delivered) return conversation.name;",
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',
