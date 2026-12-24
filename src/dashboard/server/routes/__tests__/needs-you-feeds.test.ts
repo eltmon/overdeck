@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NEEDS_YOU_FEEDS } from '../../services/needs-you-state.js';
 import { needsYouFeedsFor } from '../needs-you.js';
 
-const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])) };
+const ALL = { revision: 4, feeds: Object.fromEntries(NEEDS_YOU_FEEDS.map((name) => [name, []])), unanswered: [...NEEDS_YOU_FEEDS] };
 const SHARED = ['pendingInput', 'agentRequests', 'usageLimitHold', 'backendRestart'];
 const feedsFor = (kind: string | undefined, viaChannel = false) => Object.keys(needsYouFeedsFor(ALL, { kind, viaChannel }).feeds);
 
@@ -20,6 +20,11 @@ describe('needsYouFeedsFor', () => {
   it('leaves the other machines out for a linked machine and a connector', () => {
     expect(feedsFor('machine', true)).toEqual(SHARED);
     expect(feedsFor('connector', true)).toEqual(SHARED);
+  });
+
+  it('names an unanswered feed only to a caller that may read it', () => {
+    expect(needsYouFeedsFor(ALL, { kind: 'machine', viaChannel: true }).unanswered).toEqual(SHARED);
+    expect(needsYouFeedsFor(ALL, { kind: 'root-session', viaChannel: false }).unanswered).toEqual([...NEEDS_YOU_FEEDS]);
   });
 
   it('gives an unknown caller no operator-only feed', () => {

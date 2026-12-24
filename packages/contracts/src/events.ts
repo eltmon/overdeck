@@ -155,6 +155,7 @@ export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
 /**
  * One of the nine feeds behind "Needs you" changed (PAN-7177). The page reads
  * `GET /api/needs-you/feeds?revision=N` for the answers. Emitted in memory only.
+ * The server's internal event feed carries it too; nothing there uses it.
  */
 export const NeedsYouChangedEvent = Schema.Struct({
   type: Schema.Literal("needs_you.changed"),

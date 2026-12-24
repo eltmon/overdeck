@@ -17,11 +17,11 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { appendBudgetAudit, type BudgetAuditAdd } from '../../../lib/cloister/budget-audit.js';
-import { type Grant, type HoldReason, parseProjectBudget, periodStart } from '../../../lib/cloister/factory-limits.js';
-import { projectBudgetPeriod } from '../../../lib/cloister/factory-limits-gate.js';
-import { getHold, type HoldRow, listOpenHolds, resolveHold } from '../../../lib/cloister/factory-limits-store.js';
-import { getProjectSync } from '../../../lib/projects.js';
+import type { Grant, HoldReason } from '../../../lib/cloister/factory-limits.js';
+import { getHold, resolveHold } from '../../../lib/cloister/factory-limits-store.js';
 import { jsonResponse } from '../http-helpers.js';
+import { listedBudgetHolds } from '../services/budget-hold-list.js';
+import { wakeNeedsYouWatch } from '../services/needs-you-state.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -42,41 +42,6 @@ function rejectRequest(request: HttpServerRequest.HttpServerRequest, mutation: b
   if (authError) return noStore(authError);
   const kind = resolveRequestCredential(request)?.kind;
   return kind === 'internal-token' || kind === 'root-session' ? null : json({ error: ROOT_ONLY }, 403);
-}
-
-/**
- * D-14: a project hold is listed only while its period is current and the
- * project still has a budget block. An unreadable block keeps its holds listed
- * (they still block launches under the fallback period).
- */
-export function isListedHold(hold: Pick<HoldRow, 'kind' | 'scopeKey'>, now: number, projectBudget: unknown): boolean {
-  if (hold.kind !== 'project') return true;
-  if (projectBudget === undefined) return false;
-  const parsed = parseProjectBudget(projectBudget);
-  const period = parsed.ok ? parsed.limits.period : projectBudgetPeriod(projectBudget);
-  const keyDate = hold.scopeKey.slice(hold.scopeKey.lastIndexOf(':') + 1);
-  return keyDate >= new Date(periodStart(period, now)).toISOString().slice(0, 10);
-}
-
-function wireHold(hold: HoldRow) {
-  return {
-    id: hold.id,
-    issueId: hold.issueId,
-    projectKey: hold.projectKey,
-    scope: hold.kind,
-    scopeKey: hold.scopeKey,
-    reason: hold.reason,
-    detail: hold.detail,
-    createdAt: new Date(hold.createdAt).toISOString(),
-  };
-}
-
-/** The rows `GET /api/budgets/holds` answers. */
-export function listedBudgetHolds() {
-  const now = Date.now();
-  return listOpenHolds()
-    .filter((hold) => isListedHold(hold, now, hold.kind === 'project' ? getProjectSync(hold.projectKey)?.budget : undefined))
-    .map(wireHold);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -174,6 +139,7 @@ const resumeHoldRoute = HttpRouter.add('POST', '/api/budgets/holds/:id/resume', 
   const result = yield* Effect.sync(() => resolveHold(hold.id, grantsFor(body), by, body.reason, Date.now()));
   if (result.status === 'not-found') return json({ error: `Unknown budget hold ${id}` }, 404);
   if (result.status === 'already-resolved') return json({ error: `Budget hold ${id} is already resolved` }, 409);
+  wakeNeedsYouWatch('budgetHolds');
   return json({ resolved: result.resolved, grants: result.grants });
 })));
 

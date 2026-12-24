@@ -31,6 +31,11 @@ const QUESTION = {
 };
 
 let supported = true;
+let unanswered: string[] = [];
+let answerRevision = 1;
+/** Set to hold the next combined answer back until it is called. */
+let release: (() => void) | null = null;
+let holdNext = false;
 let questions: unknown[] = [];
 let requests: unknown[] = [];
 let ownRequests: unknown[] = [];
@@ -38,13 +43,19 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   const path = String(input).split('?')[0]!;
   if (path === COMBINED) {
     if (!supported) return new Response('{}', { status: 404 });
-    return Response.json({
-      revision: 1,
+    const body = {
+      revision: answerRevision,
+      unanswered,
       feeds: {
         pendingInput: questions, agentRequests: { requests }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
       },
-    });
+    };
+    if (holdNext) {
+      holdNext = false;
+      await new Promise<void>((resolve) => { release = resolve; });
+    }
+    return Response.json(body);
   }
   if (path === '/api/conversations/pending-input') return Response.json(questions);
   if (path === '/api/agent-requests') return Response.json({ requests: ownRequests });
@@ -76,6 +87,9 @@ describe('NeedsYouSync (PAN-7177)', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', fetchMock);
     supported = true;
+    unanswered = [];
+    answerRevision = 1;
+    holdNext = false;
     requests = [];
     questions = [];
     ownRequests = [];
@@ -156,6 +170,40 @@ describe('NeedsYouSync (PAN-7177)', () => {
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
     await wait(120_000);
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
+  });
+
+  it('reads again when a change is announced while the first read is still under way', async () => {
+    holdNext = true;
+    await open();
+    requests = [SECRET];
+    answerRevision = 2;
+    changed(2);
+    await wait(100);
+    expect(shown).not.toContain('req-1');
+    release!();
+    await wait(100);
+    expect(shown).toContain('req-1');
+    fetchMock.mockClear();
+    await wait(30_000);
+    expect(toCombined()).toEqual([]);
+  });
+
+  it('polls the feeds itself while the server cannot answer one of them, and stops when it can', async () => {
+    unanswered = ['agentRequests'];
+    await open();
+    ownRequests = [SECRET];
+    await wait(5_100);
+    expect(shown).toContain('req-1');
+
+    unanswered = [];
+    requests = [SECRET];
+    answerRevision = 5;
+    changed(5);
+    await wait(100);
+    fetchMock.mockClear();
+    await wait(30_000);
+    expect(toOwnRoutes()).toEqual([]);
+    expect(shown).toContain('req-1');
   });
 
   it('polls as before against an older server that lacks the route', async () => {

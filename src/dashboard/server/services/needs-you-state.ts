@@ -12,9 +12,10 @@
  * already computed. A read without a revision, or with one from before this
  * server run, always reads the sources again.
  *
- * Sources are independent. One that fails or hangs keeps its last good answer
- * and never delays another source's event; a read waits `READ_WAIT_MS` for it
- * at most. A source that has no good answer yet is absent from the read.
+ * Sources are independent. One that fails or hangs never delays another source's
+ * event; a read waits `READ_WAIT_MS` for it at most. A source whose last read
+ * failed, or that has not answered yet, is left out of `feeds` and named in
+ * `unanswered`, so that a page polls the feeds' own routes until it is back.
  */
 import { settleWithin } from '../../../lib/time-limit.js';
 import { getEventStore } from '../event-store.js';
@@ -31,16 +32,19 @@ export type NeedsYouSources = Record<NeedsYouFeedName, () => unknown>;
 export interface NeedsYouFeeds {
   revision: number;
   feeds: Partial<Record<NeedsYouFeedName, unknown>>;
+  /** Feeds without a current answer: the last read failed, or none has finished yet. */
+  unanswered: NeedsYouFeedName[];
 }
 
 export const CHECK_INTERVAL_MS = 5_000;
 export const WAKE_DELAY_MS = 500;
 export const READ_WAIT_MS = 3_000;
-export const SOURCE_LIMIT_MS = 60_000;
+export const SOURCE_LIMIT_MS = 20_000;
 /** Changes that land together go out as one event. */
 export const EMIT_DELAY_MS = 50;
 
 interface Slot {
+  /** Absent before the first answer, and after a failed read. */
   answer?: { data: unknown; key: string };
   running?: Promise<void>;
   /** The read that starts when `running` ends: its callers asked after `running` began. */
@@ -86,7 +90,10 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
       slots[name].answer = { data, key };
       if (key !== before) changed();
     } catch (error) {
-      console.warn(`[needs-you] ${name} could not be read; its last answer stays:`, error instanceof Error ? error.message : error);
+      console.warn(`[needs-you] ${name} could not be read; pages poll it themselves:`, error instanceof Error ? error.message : error);
+      if (!slots[name].answer) return;
+      slots[name].answer = undefined;
+      changed();
     }
   };
 
@@ -113,6 +120,7 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
       const answer = slots[name].answer;
       return answer ? [[name, answer.data]] : [];
     })),
+    unanswered: NEEDS_YOU_FEEDS.filter((name) => !slots[name].answer),
   });
 
   return {
@@ -166,7 +174,7 @@ const defaultSources: NeedsYouSources = {
   mcpSignIns: async () => ({ approvals: (await import('../../../lib/mcp/oauth-service.js')).mcpOAuthService.listApprovals() }),
   connectorRequests: async () => ({ requests: (await import('../connector-access-requests.js')).listPendingConnectorAccessRequests() }),
   connectorNotices: async () => ({ notices: (await import('../routes/connectors.js')).activeConnectorNotices() }),
-  budgetHolds: async () => ({ holds: (await import('../routes/budgets.js')).listedBudgetHolds() }),
+  budgetHolds: async () => ({ holds: (await import('./budget-hold-list.js')).listedBudgetHolds() }),
   usageLimitHold: async () => (await import('./usage-limit-hold.js')).getUsageLimitHoldSnapshot(),
   backendRestart: async () => (await import('./backend-restart-recovery.js')).getBackendRestartRecoverySnapshot(),
   fleet: async () => (await import('../routes/fleet-awareness.js')).buildFleetNeedsYou(),

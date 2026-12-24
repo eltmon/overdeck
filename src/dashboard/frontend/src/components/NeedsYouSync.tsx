@@ -41,12 +41,14 @@ const FEEDS: Record<string, { queryKey: readonly string[]; pick: (body: unknown)
 /** The last revision this page asked for. A read for any other reason asks for new answers. */
 let askedRevision: number | null = null;
 
-async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<number> {
+interface Answered { revision: number; /** Every feed that this page may read has a current answer. */ complete: boolean }
+
+async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<Answered> {
   const revision = useDashboardStore.getState().needsYouRevision;
   const query = revision === askedRevision ? '' : `?revision=${revision}`;
   const res = await fetchWithTimeout(`/api/needs-you/feeds${query}`, { signal });
   if (!res.ok) throw new Error(`GET /api/needs-you/feeds failed: ${res.status}`);
-  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown> };
+  const body = await res.json() as { revision?: unknown; feeds?: Record<string, unknown>; unanswered?: unknown[] };
   if (typeof body?.revision !== 'number' || typeof body.feeds !== 'object' || body.feeds === null) {
     throw new Error('GET /api/needs-you/feeds: malformed body');
   }
@@ -60,14 +62,14 @@ async function readFeeds(client: QueryClient, signal: AbortSignal): Promise<numb
     client.setQueryData(feed.queryKey, data);
   }
   askedRevision = revision;
-  return body.revision;
+  return { revision: body.revision, complete: !body.unanswered?.length };
 }
 
 export function NeedsYouSync() {
   const client = useQueryClient();
   const streamLive = useConnectionState((state) => state.streamLive);
   const revision = useDashboardStore((state) => state.needsYouRevision);
-  const { status } = useQuery({
+  const { status, data } = useQuery({
     queryKey: NEEDS_YOU_FEEDS_QUERY_KEY,
     queryFn: ({ signal }) => readFeeds(client, signal),
     enabled: streamLive,
@@ -75,10 +77,12 @@ export function NeedsYouSync() {
     staleTime: 0,
     retry: false,
   });
+  const answered = data?.revision ?? 0;
   useEffect(() => {
-    if (revision !== null) void client.invalidateQueries({ queryKey: NEEDS_YOU_FEEDS_QUERY_KEY, exact: true });
-  }, [client, revision]);
-  const pushed = streamLive && status === 'success';
+    // Runs after each answer too: an event during the first read cannot restart that read, whose answer may be older.
+    if (revision !== null && revision > answered) void client.invalidateQueries({ queryKey: NEEDS_YOU_FEEDS_QUERY_KEY, exact: true });
+  }, [client, revision, answered]);
+  const pushed = streamLive && status === 'success' && data.complete;
   useEffect(() => {
     useNeedsYouPush.setState({ pushed });
     return () => useNeedsYouPush.setState({ pushed: false });

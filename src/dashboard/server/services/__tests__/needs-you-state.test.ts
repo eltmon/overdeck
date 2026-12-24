@@ -118,13 +118,23 @@ describe('needs-you state (PAN-7177)', () => {
     expect(reads.pendingInput).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the last answer of a feed that fails, and still announces the others', async () => {
+  it('names a feed that fails instead of its old answer, announces it, and takes it back', async () => {
     const { answers, reads, emit, state } = await watched();
     reads.budgetHolds.mockImplementation(() => { throw new Error('busy'); });
     answers.fleet = { machines: ['desk'] };
     await nextCheck();
     expect(emit).toHaveBeenCalledTimes(1);
-    expect((await state.read()).feeds.budgetHolds).toEqual({ rows: [] });
+    const failing = await state.read();
+    expect(failing.feeds).not.toHaveProperty('budgetHolds');
+    expect(failing.unanswered).toEqual(['budgetHolds']);
+    expect(failing.feeds.fleet).toEqual({ machines: ['desk'] });
+    await nextCheck();
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    reads.budgetHolds.mockImplementation(() => ({ rows: [] }));
+    await nextCheck();
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect((await state.read()).unanswered).toEqual([]);
   });
 
   it('never waits long for a feed that hangs, never holds up the others, and reads it again later', async () => {
@@ -159,7 +169,8 @@ describe('needs-you state (PAN-7177)', () => {
   it('leaves out a feed that has never answered', async () => {
     const { state, reads } = setup();
     reads.usageLimitHold.mockImplementation(() => { throw new Error('not ready'); });
-    const { feeds } = await state.read();
+    const { feeds, unanswered } = await state.read();
+    expect(unanswered).toEqual(['usageLimitHold']);
     expect(feeds).not.toHaveProperty('usageLimitHold');
     expect(Object.keys(feeds)).toHaveLength(8);
   });

@@ -148,9 +148,12 @@ const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connec
 export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string | undefined; viaChannel: boolean }): NeedsYouFeeds {
   const root = caller.kind === 'root-session' || caller.kind === 'internal-token';
   const mayReadFleet = !caller.viaChannel || caller.kind === 'phone';
-  const feeds = Object.fromEntries(Object.entries(answer.feeds)
-    .filter(([name]) => (name === 'fleet' ? mayReadFleet : root || !ROOT_FEEDS.has(name as NeedsYouFeedName))));
-  return { revision: answer.revision, feeds };
+  const mayRead = (name: NeedsYouFeedName): boolean => (name === 'fleet' ? mayReadFleet : root || !ROOT_FEEDS.has(name));
+  return {
+    revision: answer.revision,
+    feeds: Object.fromEntries(Object.entries(answer.feeds).filter(([name]) => mayRead(name as NeedsYouFeedName))),
+    unanswered: answer.unanswered.filter(mayRead),
+  };
 }
 
 /** PAN-7177: the nine feeds behind "Needs you" in one read. `revision` is the one a `needs_you.changed` event named. */
