@@ -1,0 +1,13 @@
+plan-digest: 941fb79758936389c1aefce6ee6f3e29952b0de274d5eaef05d09fbe5fb8341e
+
+## blocks-the-design: Removal leaves a cached agent visible
+
+The PRD promises a fresh answer after removal (FR-2, `.pan/drafts/pan-7379.md`, line 63), but its list only rechecks noted agents, living agents, or names when the root `agents/` directory changes (lines 39–42). `removeAgent` calls `removeAgentStateDir` (`src/lib/agents/removal.ts`, lines 19–24). That function deletes `state.json` while preserving `.jsonl` transcripts and their directory (`src/lib/agents/state-dir-removal.ts`, lines 161–186). The root directory's entries and mtime therefore need not change; a stopped agent remains in the shared map until the slow scan. The smallest fix is to emit a removal note from the sanctioned deletion door and make both lists evict that id when its file is absent. Add an acceptance case with a retained transcript, since deleting an entire folder would conceal the defect.
+
+## blocks-the-design: Full look cannot discover a new file in an old folder
+
+FR-4 promises to find any unnoted change within five minutes (`.pan/drafts/pan-7379.md`, line 65). The draft full look checks only **kept state files**; the remote list similarly revisits folders already known to have a remote file, noted folders, and new folders. `saveRemoteAgentState` can create `remote-state.json` inside an existing agent directory (`src/lib/remote/remote-agents.ts`, lines 330–335), and remote relaunch can write only that file (`src/dashboard/server/routes/agents/listing.ts`, lines 167–169). If the note fails, as D4 explicitly allows, the root folder's mtime does not change and neither scan includes this file. It remains invisible indefinitely. Sweep previously known folders that lack each state file as well, in bounded batches, and test creation in an old folder with note writing unavailable.
+
+## sharpens-framing: The remote writer uses a different home path
+
+The plan says all processes share `~/.overdeck/agent-state-changes.log` (`.pan/drafts/pan-7379.md`, lines 29–40). Local state readers and writers use dynamic `getOverdeckHome()` (`src/lib/agents/agent-state-read.ts`, lines 276–281; `src/lib/agents/agent-state.ts`, lines 151–154), which honors `OVERDECK_HOME` (`src/lib/paths.ts`, lines 6–12). The remote writer and list instead freeze `join(homedir(), '.overdeck', 'agents')` (`src/lib/remote/remote-agents.ts`, lines 46 and 323–335). With an override, the new note may be written under one home while the remote file lives under another, so a different process can miss a notified write. Specify one home resolver for both state files and notes, and cover an overridden home in the remote-list test.
