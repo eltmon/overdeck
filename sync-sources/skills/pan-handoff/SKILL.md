@@ -175,6 +175,12 @@ Common fallback reasons:
 
 ## Output
 
+`pan handoff` prints the new conversation's id and link as soon as the server creates it, then waits for the session. Waiting can take minutes, so run the command once and keep that id.
+
+While a handoff is in progress, a repeat with the same source conversation, working directory and focus is refused (`handoff-in-progress`). No new conversation is created, and the message names the running one: wait for it. A different focus or directory is accepted.
+
+To see whether a handoff is still running, look at the printed conversation. Do not use `pgrep -f "pan handoff"`: it cannot match, because the process is `node …/dist/cli/index.js handoff`.
+
 Successful handoffs print the new conversation id, tmux session, model, harness, dashboard link, and handoff doc path. An external handoff also prints `Author model: <model> (<why>)`, where `<why>` is `--author-model`, `conversations.handoff_author_model` or the source conversation's model. Fallbacks print the same new conversation details plus a yellow fallback notice.
 
 If the new session cannot start and nothing ran or was written for it, Overdeck removes the new conversation: `pan handoff` prints `Handoff failed: <reason>` and `No conversation was kept.`, names a handoff document that was already written, and exits 1.
