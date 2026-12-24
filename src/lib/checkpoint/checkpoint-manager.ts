@@ -130,6 +130,21 @@ async function resolveCheckpointCommit(cwd: string, agentId: string, turnId: str
   }
 }
 
+/** Both commits of a checkpoint diff, in one git (PAN-5972). Throws, naming the missing one, when a ref is gone. */
+async function resolveCheckpointPair(cwd: string, agentId: string, fromTurnId: string, toTurnId: string): Promise<{ fromCommit: string; toCommit: string }> {
+  const both = await git(['rev-parse', ...[fromTurnId, toTurnId].map((turnId) => `${checkpointRef(agentId, turnId)}^{commit}`)], {
+    cwd,
+    encoding: 'utf-8',
+  }).then(({ stdout }) => stdout.split('\n').filter(Boolean), () => [])
+  if (both.length === 2) return { fromCommit: both[0]!, toCommit: both[1]! }
+  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
+  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
+  if (!fromCommit || !toCommit) {
+    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
+  }
+  return { fromCommit, toCommit }
+}
+
 async function captureCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
   assertSafeAgentId(agentId)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
@@ -225,12 +240,7 @@ async function diffCheckpointsBody(
   options: DiffOptions = {},
 ): Promise<string> {
   assertSafeAgentId(agentId)
-  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
-  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
-
-  if (!fromCommit || !toCommit) {
-    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
-  }
+  const { fromCommit, toCommit } = await resolveCheckpointPair(cwd, agentId, fromTurnId, toTurnId)
 
   const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit]
   if (filePath) args.push('--', filePath)
@@ -240,6 +250,10 @@ async function diffCheckpointsBody(
   return stdout
 }
 
+/** PAN-5972: the changed files between two commits never change, and a turn's row is asked for again and again. */
+const FILE_DIFFS_KEPT_MAX = 500
+const fileDiffs = new Map<string, readonly TurnDiffFileChange[]>()
+
 async function diffCheckpointFilesBody(
   cwd: string,
   agentId: string,
@@ -248,12 +262,11 @@ async function diffCheckpointFilesBody(
   options: DiffOptions = {},
 ): Promise<TurnDiffFileChange[]> {
   assertSafeAgentId(agentId)
-  const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
-  const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
+  const { fromCommit, toCommit } = await resolveCheckpointPair(cwd, agentId, fromTurnId, toTurnId)
 
-  if (!fromCommit || !toCommit) {
-    throw new Error(`Checkpoint ref unavailable for diff: from=${fromTurnId}(${fromCommit}) to=${toTurnId}(${toCommit})`)
-  }
+  const key = [cwd, fromCommit, toCommit, ...diffOptionArgs(options)].join('\0')
+  const known = fileDiffs.get(key)
+  if (known) return known.map((file) => ({ ...file }))
 
   // Get additions/deletions per file
   const { stdout: numstat } = await git([
@@ -290,7 +303,10 @@ async function diffCheckpointFilesBody(
     })
   }
 
-  return files.sort((a, b) => a.path.localeCompare(b.path))
+  files.sort((a, b) => a.path.localeCompare(b.path))
+  if (fileDiffs.size >= FILE_DIFFS_KEPT_MAX) fileDiffs.clear()
+  fileDiffs.set(key, files)
+  return files.map((file) => ({ ...file }))
 }
 
 async function listCheckpointsBody(cwd: string, agentId: string): Promise<string[]> {
