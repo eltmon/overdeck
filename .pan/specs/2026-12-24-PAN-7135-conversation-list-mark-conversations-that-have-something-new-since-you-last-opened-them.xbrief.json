@@ -4,17 +4,17 @@
     "created": "2026-12-24T03:56:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7135: Conversation list: mark conversations that have something new since you last opened them",
-    "updated": "2026-12-24T03:57:17.051Z"
+    "updated": "2026-12-24T03:57:56.762Z"
   },
   "plan": {
     "id": "pan-7135",
     "title": "Conversation list: mark conversations that have something new since you last opened them",
-    "status": "proposed",
+    "status": "running",
     "uid": "b6aa5d54-e4de-4973-ba9c-6e7fe1c8bca5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T03:56:00Z",
-    "updated": "2026-12-24T03:57:17.051Z",
+    "updated": "2026-12-24T03:57:56.762Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7135",
@@ -904,5 +904,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
