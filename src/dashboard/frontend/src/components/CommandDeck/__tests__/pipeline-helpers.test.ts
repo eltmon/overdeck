@@ -9,6 +9,7 @@ import {
   homeWhoFor,
   isNeedsYouFeature,
   isStalledFeature,
+  laneByIssue,
   lastActivityAt,
   pipelineChipFor,
   pipelineRowStatus,
@@ -423,19 +424,33 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     });
 
     it.each([
-      ['an agent', () => started(48, { agentStatus: 'idle' })],
-      ['a live pane', () => started(48, {}, { agentLive: true })],
-      ['a live conversation', () => started(48, details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }))],
-      ['an open pull request', () => started(48, details({ prs: [{ number: 1, title: 't', state: 'OPEN', isDraft: false }] }))],
-    ])('stays in Building after 24 hours with %s', (_name, build) => {
+      ['an agent', () => started(48, { agentStatus: 'idle' }), 'live', ': sonnet-5'],
+      ['a live pane', () => started(48, {}, { agentLive: true }), 'live', ': sonnet-5'],
+      ['a live conversation', () => started(48, details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] })), 'live', ': in a conversation'],
+      ['an open pull request', () => started(48, details({ prs: [{ number: 1, title: 't', state: 'open', isDraft: false }] })), 'wait', ': no agent working'],
+    ] as const)('stays in Building after 24 hours with %s', (_name, build, tone, rest) => {
       const entry = build();
       expect(laneOf(entry)).toBe('building');
-      expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'live' });
+      expect(pipelineRowStatus(entry, false)).toEqual({ tone, headline: 'Building', rest });
     });
 
-    it('does not count an ended conversation or a merged pull request', () => {
+    it('counts a live conversation also when the issue never had an agent of its own', () => {
+      const entry = started(48, { sessions: [], ...details({ conversations: [{ id: 1, name: 'c', title: null, status: 'active' }] }) });
+      expect(laneOf(entry)).toBe('building');
+      expect(pipelineRowStatus(entry, false)).toEqual({ tone: 'live', headline: 'Building', rest: ': in a conversation' });
+    });
+
+    it('uses the same words in the tooltip and for the backlog, and names no ended model once stalled', () => {
+      const recent = started(1);
+      expect(sublineFor(recent)).toBe('started, but no agent is working on it');
+      expect(laneByIssue(groupPipelineEntries([recent])).get('PAN-1')).toBe('unattended');
+      expect(laneByIssue(groupPipelineEntries([recent], { agentsPending: true }), { agentsPending: true }).get('PAN-1')).toBe('building');
+      expect(pipelineRowStatus(started(48), false)).toMatchObject({ headline: 'Stalled', rest: ': no agent' });
+    });
+
+    it('does not count an ended conversation or a closed pull request', () => {
       expect(laneOf(started(48, details({
-        conversations: [{ id: 1, name: 'c', title: null, status: 'ended' }], prs: [{ number: 1, title: 't', state: 'MERGED', isDraft: false }],
+        conversations: [{ id: 1, name: 'c', title: null, status: 'ended' }], prs: [{ number: 1, title: 't', state: 'closed', isDraft: false }],
       })))).toBe('stalled');
     });
 
