@@ -157,6 +157,7 @@ describe('serveCommand', () => {
     expect(openBrowser).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
     expect(calls[0]?.env?.PORT).toBe('39104');
+    expect(calls[0]?.env?.MALLOC_MMAP_THRESHOLD_).toBe('131072'); // PAN-7253
   });
 
   it('calls ensurePanCommand once, after spawn, and still opens the browser after openDelayMs', async () => {
