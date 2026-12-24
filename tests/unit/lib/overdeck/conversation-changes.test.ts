@@ -456,33 +456,6 @@ describe('stampChangeTotals', () => {
     expect(state.calls).toEqual(expect.arrayContaining(['idle-dead', 'idle-ended', 'idle-child']));
   });
 
-  it('computes no background totals until the conversation, HEAD or a remote ref changes (PAN-7159)', async () => {
-    const parse = vi.fn(getCachedMessages);
-    const counted = deps({ getCachedMessages: parse });
-    const conv = listConversations().find((c) => c.name === 'fixture-1')!;
-    const refresh = async (): Promise<number> => {
-      clock += 35_000;
-      const before = parse.mock.calls.length;
-      stampChangeTotals([{ name: 'fixture-1', lastActivityAt: iso(clock) }], counted);
-      await whenChangeTotalsIdle();
-      return parse.mock.calls.length - before;
-    };
-    await refresh();
-    const totals = getChangeTotals('fixture-1')!;
-
-    expect([await refresh(), await refresh()]).toEqual([0, 0]);
-    expect(getChangeTotals('fixture-1')).toEqual({ totals: totals.totals, at: clock });
-
-    const later = new Date(Date.now() + 60_000);
-    utimesSync(transcriptPath(conv)!, later, later);
-    expect(await refresh()).toBe(1);
-    expect(await refresh()).toBe(0);
-
-    utimesSync(join(seed.repoPath, '.git', 'config'), later, later);
-    expect(await refresh()).toBe(1);
-    expect(await refresh()).toBe(0);
-  });
-
   it('computes at most 20 rows per call with at most 2 running at once', async () => {
     const { state, compute, release } = deferredCompute();
     const rows = Array.from({ length: 30 }, (_, i) => ({ name: `bulk-${i}`, lastActivityAt: iso(clock) }));
@@ -531,5 +504,58 @@ describe('getConversationChanges warm path and main batch (PAN-6185)', () => {
     const after = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
     expect(first.commits.map((c) => c.sha)).not.toContain(newSha);
     expect(after.commits.map((c) => c.sha)).toContain(newSha);
+  });
+});
+
+// Also last: it changes the fixture repository's config and adds a commit.
+describe('background totals of an unchanged conversation (PAN-7159)', () => {
+  const parse = vi.fn(getCachedMessages);
+  const counted = (): ConversationChangesDependencies => deps({ getCachedMessages: parse });
+  /** Runs one due background refresh and returns how many computations it took. */
+  async function refresh(): Promise<number> {
+    clock += 35_000;
+    parse.mockClear();
+    stampChangeTotals([{ name: 'fixture-1', lastActivityAt: new Date(clock).toISOString() }], counted());
+    await whenChangeTotalsIdle();
+    return parse.mock.calls.length;
+  }
+  const session = () => listConversations().find((c) => c.name === 'fixture-1')!;
+
+  it('computes nothing until the transcript or HEAD changes, also with extensions.worktreeConfig on', async () => {
+    // Overdeck turns this on when it manages worktrees.
+    git(['config', 'extensions.worktreeConfig', 'true']);
+    await refresh();
+    const totals = getChangeTotals('fixture-1')!.totals;
+    expect([await refresh(), await refresh()]).toEqual([0, 0]);
+    expect(getChangeTotals('fixture-1')).toEqual({ totals, at: clock });
+
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(transcriptPath(session())!, later, later);
+    expect([await refresh(), await refresh()]).toEqual([1, 0]);
+
+    git(['commit', '--quiet', '--allow-empty', '-m', 'chore: move HEAD']);
+    expect([await refresh(), await refresh()]).toEqual([1, 0]);
+  });
+
+  it('tries again after a transcript that could not be read', async () => {
+    const later = new Date(Date.now() + 120_000);
+    utimesSync(transcriptPath(session())!, later, later);
+    parse.mockRejectedValueOnce(new Error('read failed'));
+    expect([await refresh(), await refresh(), await refresh()]).toEqual([1, 1, 0]);
+  });
+
+  it('keeps newer totals that a request stored during the check', async () => {
+    await refresh();
+    const newer = { files: 9, additions: 9, deletions: 9, uncommittedFiles: 9, commitsLocal: 9 };
+    clock += 35_000;
+    stampChangeTotals([{ name: 'fixture-1', lastActivityAt: new Date(clock).toISOString() }], deps({
+      getCachedMessages: parse,
+      resolveSessionFile: async (conv) => {
+        __setChangeTotalsForTests('fixture-1', newer, clock);
+        return transcriptPath(conv);
+      },
+    }));
+    await whenChangeTotalsIdle();
+    expect(getChangeTotals('fixture-1')?.totals).toEqual(newer);
   });
 });
