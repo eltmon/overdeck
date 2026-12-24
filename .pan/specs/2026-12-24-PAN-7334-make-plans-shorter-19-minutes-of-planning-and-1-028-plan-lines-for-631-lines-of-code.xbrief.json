@@ -1,0 +1,202 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T15:50:00Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7334: Make plans shorter: 19 minutes of planning and 1,028 plan lines for 631 lines of code",
+    "updated": "2026-12-24T15:50:13.211Z"
+  },
+  "plan": {
+    "id": "pan-7334",
+    "title": "Make plans shorter: 19 minutes of planning and 1,028 plan lines for 631 lines of code",
+    "status": "proposed",
+    "uid": "830bcbc8-3896-4515-ba7e-f7248cdb61c9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 3,
+    "created": "2026-12-24T15:50:00Z",
+    "updated": "2026-12-24T15:50:13.211Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7334",
+        "label": "PAN-7334",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-7334.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "planning",
+      "prompts",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Planners write a long PRD at every size of change and then say much of it again in the xBRIEF, because the instructions ask for full detail and name no length.",
+      "Proposal": "State a PRD line limit per size of change before writing, give each fact one home, and point from the xBRIEF to the PRD.",
+      "NonGoals": "- Do not add, remove or change a finalize check, the 20-line PRD minimum, the plan critic or the probe pass.\n- Do not shorten or loosen acceptance criteria or NonGoals, or change what review reads.\n- Do not widen the small path or its limit of 3 items and 6 files.\n- Do not add an xBRIEF field, stamp default values in finalize, or change how plan and continue files are formatted.\n- Do not shorten PRDs that already exist.\n- Do not change the planner's model, default effort or research steps."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The limits are 80, 140 and 200 non-blank PRD lines, stated before writing and not checked by finalize.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "The how lives in the PRD; acceptance criteria and NonGoals live only in the xBRIEF.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The local work prompt is in scope: it gains one line with the path of the PRD.",
+        "rationale": "The plan now points to the PRD, and only the remote prompt names it today (PRD WI-2)."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-length",
+        "title": "Give planners a PRD length per size of change and one home per fact",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7334",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/planning.md",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/planning/__tests__/spawn-planning-session.test.ts",
+            "roles/plan.md",
+            "sync-sources/rules/prd-authoring.md",
+            "sync-sources/skills/write-xbrief/SKILL.md",
+            "features/planning.mdx",
+            "changelog.d/pan-7334.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/planning/__tests__/planner-context-no-duplicates.test.ts",
+            "bash scripts/lint-prompts.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files report no failed test",
+            "lint-prompts.sh exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7334.md: add the length column and the Plan Length section to the planning message, and bring the role, the PRD rule, the write-xbrief skill and the docs in line with it."
+        },
+        "items": [
+          {
+            "id": "plan-length.ac1",
+            "title": "When a planning message is rendered, then its size table shows at most 80 non-blank PRD lines under 300 changed lines, 140 for 300 to 899 and 200 for 900 and more, and still shows the same item counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-length.ac2",
+            "title": "When a planning message is rendered, then it contains the Action form \"Follow WI-2 of .pan/drafts/\", says that acceptance criteria and NonGoals go only in the xBRIEF, and says never to shorten them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-length.ac3",
+            "title": "Given high effort, when the planning message is rendered, then it contains \"not more items and not a longer PRD\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-length.ac4",
+            "title": "Given the codex harness, which receives roles/plan.md inside the message, when it is rendered, then the text contains neither \"glossary first\" nor \"before/after snippets\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-length.ac5",
+            "title": "features/planning.mdx, the prd-authoring rule and the write-xbrief skill each show the limits 80, 140 and 200; the rule no longer contains \"Before/after snippets for each non-trivial change\" or \"step-by-step changes\", and its numbered-requirements bullet is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-prompt-prd-path",
+        "title": "Name the PRD path in the local work prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T15:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-7334",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/work.md",
+            "src/lib/cloister/__tests__/work-agent-prompt-remote.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/work-agent-prompt-remote.test.ts src/lib/cloister/__tests__/work-agent-prompt-inline.test.ts",
+            "bash scripts/lint-prompts.sh"
+          ],
+          "expected_outputs": [
+            "Both test files report no failed test",
+            "lint-prompts.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7334.md: add the PRD path to the list of context files a local work agent reads first."
+        },
+        "items": [
+          {
+            "id": "work-prompt-prd-path.ac1",
+            "title": "When a LOCAL work prompt is rendered for PAN-1, then \"Read Context Files First\" contains the workspace path of .pan/drafts/pan-1.md and says that an item's Action names a work item in it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-prompt-prd-path.ac2",
+            "title": "When a REMOTE work prompt is rendered, then it contains the same PRD line as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7334-make-plans-shorter-19-minutes-of-planning-and-1-028-plan-lines-for-631-lines-of-code.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
