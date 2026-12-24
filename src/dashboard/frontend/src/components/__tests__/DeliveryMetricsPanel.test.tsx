@@ -98,6 +98,20 @@ describe('DeliveryMetricsPanel', () => {
     expect(screen.getByTestId('delivery-cost-per-verified')).toHaveTextContent('No verified outcomes yet');
   });
 
+  it('shows only the timelines of the searched issue (PAN-7338)', async () => {
+    const steps = { reviewer: 0, model: 60_000, tool: 0, gateRunning: 0, gateWaiting: 0, ciRunning: 0, runnerWait: 0, reviewWait: 0, still: 0 };
+    const merged = (prNumber: number) => [{ prNumber, way: 'pipeline' as const, startedAt: NOW - DAY, workStartedAt: null, openedAt: NOW - 2, mergedAt: NOW - 1, gateMs: 0, steps }];
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', [
+      attempt('STO-12', { timelines: merged(1) }), attempt('STO-13', { timelines: merged(2) }),
+    ]));
+    renderPanel('store', 'sto-13');
+    const weeks = await screen.findByTestId('delivery-steps-weeks');
+    expect(within(weeks).getAllByRole('columnheader')[1]).toHaveTextContent('1 pull request');
+    const [row, ...others] = screen.getAllByTestId('delivery-steps-pr');
+    expect(row).toHaveTextContent('STO-13#2');
+    expect(others).toEqual([]);
+  });
+
   it('reads every registered project when none is selected', async () => {
     routes['/api/registered-projects'] = () => json([{ key: 'store', name: 'Store' }, { key: 'myn', name: 'MYN' }]);
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));

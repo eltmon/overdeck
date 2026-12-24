@@ -1,19 +1,22 @@
 /**
  * PAN-7338: "Where the time goes" in Work → Analytics, below the delivery
  * groups: the median minutes of each step of a merged pull request, per ISO
- * week of the merge.
+ * week of the merge, and the steps of each pull request.
  *
  * The rows come with the delivery-metrics response (`DeliveryAttempt.timelines`)
  * and were computed once, when the pull request merged. The steps never
  * overlap: a number is what is left after the steps above it. A value that is
  * not known is shown as Unknown and never counts as 0.
  */
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { DELIVERY_STEPS, type DeliveryAttempt, type DeliveryStep, type DeliveryTimeline, type DeliveryWay } from '@overdeck/contracts';
 
+import { workLink } from '../lib/work/workRoute';
 import { dedupeAttempts, isoWeek, nearestRank } from './factory-metrics';
 
 const MINUTE_MS = 60_000;
+/** Pull requests listed before Show all. */
+const LISTED_PULL_REQUESTS = 20;
 
 /** Milliseconds, null = unknown, 'none' = this pull request has no such phase. */
 type Measure = number | null | 'none';
@@ -75,11 +78,24 @@ function cellsOf(timelines: readonly DeliveryTimeline[]): Record<string, StepCel
   }));
 }
 
+interface MergedPullRequest {
+  issueId: string;
+  projectKey: string;
+  timeline: DeliveryTimeline;
+}
+
+/** The merged pull requests of `way`, newest merge first. */
+function pullRequestsOf(attempts: readonly DeliveryAttempt[], way: DeliveryWayFilter): MergedPullRequest[] {
+  return dedupeAttempts(attempts)
+    .flatMap(({ issueId, projectKey, timelines }) => (timelines ?? []).map((timeline) => ({ issueId, projectKey, timeline })))
+    .filter(({ timeline }) => way === 'all' || timeline.way === way)
+    .sort((a, b) => b.timeline.mergedAt - a.timeline.mergedAt);
+}
+
 /** The merged pull requests of `way`, by the ISO week of the merge, newest week first. */
 export function deriveDeliverySteps(attempts: readonly DeliveryAttempt[], way: DeliveryWayFilter): DeliveryStepWeek[] {
   const byWeek = new Map<string, DeliveryTimeline[]>();
-  for (const timeline of dedupeAttempts(attempts).flatMap((attempt) => attempt.timelines ?? [])) {
-    if (way !== 'all' && timeline.way !== way) continue;
+  for (const { timeline } of pullRequestsOf(attempts, way)) {
     const week = isoWeek(timeline.mergedAt);
     byWeek.set(week, [...(byWeek.get(week) ?? []), timeline]);
   }
@@ -141,6 +157,81 @@ function WeekTable({ weeks }: { weeks: readonly DeliveryStepWeek[] }) {
   );
 }
 
+/** Opens the issue drawer over Analytics without a page load; a modified click keeps the browser's behavior. */
+export function openIssue(event: MouseEvent<HTMLAnchorElement>, href: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  event.preventDefault();
+  window.history.pushState({ tab: 'metrics' }, '', href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+const QUIET_BUTTON = 'rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground';
+
+function PullRequestRow({ issueId, projectKey, timeline }: MergedPullRequest) {
+  const [open, setOpen] = useState(false);
+  const href = workLink('analytics', { project: projectKey, issue: issueId });
+  const stepsId = `delivery-steps-${projectKey}-${timeline.prNumber}`;
+  const cells = cellsOf([timeline]);
+  return (
+    <>
+      <tr data-testid="delivery-steps-pr" className="border-t border-border">
+        <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+          <a href={href} onClick={(event) => openIssue(event, href)} className="text-foreground underline-offset-2 hover:underline">{issueId}</a>
+        </td>
+        <td className="py-1.5 pr-3 font-mono">{`#${timeline.prNumber}`}</td>
+        <td className="py-1.5 pr-3">{timeline.way === 'pipeline' ? 'Pipeline' : 'Conversation'}</td>
+        <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{new Date(timeline.mergedAt).toISOString().slice(0, 10)}</td>
+        <td className="py-1.5 pr-3 text-right tabular-nums">{formatCell(cells.total!)}</td>
+        <td className="whitespace-nowrap py-1.5 text-right">
+          <button type="button" aria-expanded={open} aria-controls={stepsId} onClick={() => setOpen((value) => !value)} className={QUIET_BUTTON}>
+            {open ? 'Hide steps' : 'Show steps'}
+          </button>
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={6} className="pb-2 pl-3">
+            <table id={stepsId} data-testid="delivery-steps-pr-steps" aria-label={`Minutes of #${timeline.prNumber} by step`}>
+              <tbody>
+                <StepRows columns={[{ key: 'minutes', cells }]} />
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function PullRequestTable({ pullRequests }: { pullRequests: readonly MergedPullRequest[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const listed = showAll ? pullRequests : pullRequests.slice(0, LISTED_PULL_REQUESTS);
+  return (
+    <>
+      <div className="overflow-x-auto">
+        <table data-testid="delivery-steps-prs" className="w-full text-[12px]">
+          <thead className="text-left text-muted-foreground">
+            <tr>
+              <th scope="col" className="py-1 pr-3 font-normal">Issue</th>
+              <th scope="col" className="whitespace-nowrap py-1 pr-3 font-normal">Pull request</th>
+              <th scope="col" className="py-1 pr-3 font-normal">Way</th>
+              <th scope="col" className="py-1 pr-3 font-normal">Merged</th>
+              <th scope="col" className="whitespace-nowrap py-1 pr-3 text-right font-normal">Start to merge (min)</th>
+              <th scope="col" className="py-1 font-normal"><span className="sr-only">Steps</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {listed.map((row) => <PullRequestRow key={`${row.projectKey}:${row.timeline.prNumber}`} {...row} />)}
+          </tbody>
+        </table>
+      </div>
+      {listed.length < pullRequests.length ? (
+        <button type="button" onClick={() => setShowAll(true)} className={`self-start ${QUIET_BUTTON}`}>{`Show all ${pullRequests.length}`}</button>
+      ) : null}
+    </>
+  );
+}
+
 export function DeliverySteps({ attempts }: { attempts: readonly DeliveryAttempt[] }) {
   const [way, setWay] = useState<DeliveryWayFilter>('all');
   const measured = attempts.some((attempt) => (attempt.timelines ?? []).length > 0);
@@ -172,9 +263,12 @@ export function DeliverySteps({ attempts }: { attempts: readonly DeliveryAttempt
           <p className="text-[12px] text-muted-foreground">
             Median minutes per merged pull request, by the week it merged. Each minute counts once, for the first step in this list that covers it.
           </p>
-          {weeks.length > 0
-            ? <WeekTable weeks={weeks} />
-            : <p className="text-[12px] text-muted-foreground">No pull request in this window was built this way.</p>}
+          {weeks.length > 0 ? (
+            <>
+              <WeekTable weeks={weeks} />
+              <PullRequestTable pullRequests={pullRequestsOf(attempts, way)} />
+            </>
+          ) : <p className="text-[12px] text-muted-foreground">No pull request in this window was built this way.</p>}
         </>
       )}
     </section>

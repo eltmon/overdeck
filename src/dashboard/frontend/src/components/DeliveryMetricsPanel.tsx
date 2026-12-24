@@ -17,7 +17,7 @@
  * totals only, with project keys, custom workflow ids and environments
  * replaced by numbered names; no issue ids, titles, actors or timestamps.
  */
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import {
   DELIVERY_WINDOW_DAYS,
@@ -27,7 +27,7 @@ import {
   type DeliveryWindowDays,
 } from '@overdeck/contracts';
 
-import { DeliverySteps } from './delivery-steps';
+import { DeliverySteps, openIssue } from './delivery-steps';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 import { Money } from './shared/Money';
 import {
@@ -82,13 +82,6 @@ function Tile({ label, value, note, testId, compact = false }: { label: string; 
       {note ? <div className="text-[11px] text-muted-foreground">{note}</div> : null}
     </div>
   );
-}
-
-function openIssue(event: MouseEvent<HTMLAnchorElement>, href: string) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-  event.preventDefault();
-  window.history.pushState({ tab: 'metrics' }, '', href);
-  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 function GroupRow({ group, dimension, index, projectOf }: { group: DeliveryGroup; dimension: DeliveryDimension; index: number; projectOf: Map<string, string> }) {

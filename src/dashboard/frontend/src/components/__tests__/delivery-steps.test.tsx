@@ -94,3 +94,43 @@ describe('DeliverySteps by week', () => {
     expect(screen.getByTestId('delivery-steps')).toHaveTextContent('No merged pull request has been measured yet.');
   });
 });
+
+describe('DeliverySteps by pull request', () => {
+  const rows = () => screen.getAllByTestId('delivery-steps-pr');
+  const texts = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
+
+  it('lists the pull requests of an issue, newest merge first', () => {
+    const chat = timeline(11, { way: 'conversation', mergedAt: MERGED + DAY, startedAt: null });
+    render(<DeliverySteps attempts={[attempt('STO-1', [timeline(10), chat])]} />);
+    expect(rows().map(texts)).toEqual([
+      ['STO-1', '#11', 'Conversation', '2026-12-17', 'Unknown', 'Show steps'],
+      ['STO-1', '#10', 'Pipeline', '2026-12-16', '200.0', 'Show steps'],
+    ]);
+    expect(within(rows()[0]!).getByRole('link', { name: 'STO-1' })).toHaveAttribute('href', '/work/analytics?project=store&issue=STO-1');
+  });
+
+  it('shows the phases and steps of one pull request', () => {
+    render(<DeliverySteps attempts={[attempt('STO-1', [timeline(10, { gateMs: 30 * MIN, steps: { gateRunning: null, gateWaiting: null } })])]} />);
+    const button = screen.getByRole('button', { name: 'Show steps' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const steps = screen.getByTestId('delivery-steps-pr-steps');
+    expect(button).toHaveAttribute('aria-controls', steps.id);
+    expect(within(steps).getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent).join(' '))).toEqual([
+      'Planning 20.0', 'Building 120.0', 'Open until merged 60.0', 'Start to merge 200.0',
+      'Reviewer working 5.0', 'Model 50.0', 'Tool 15.0', 'Local gates 30.0', 'Gate running Unknown', 'Gate waiting Unknown',
+      'CI running 25.0', 'Waiting for a runner 0.0', 'Waiting for the review 20.0', 'Standing still 55.0',
+    ]);
+    fireEvent.click(button);
+    expect(screen.queryByTestId('delivery-steps-pr-steps')).toBeNull();
+  });
+
+  it('lists 20 pull requests, and all of them on request', () => {
+    render(<DeliverySteps attempts={[attempt('STO-1', Array.from({ length: 25 }, (_, i) => timeline(i + 1, { mergedAt: MERGED + i * MIN })))]} />);
+    expect(rows()).toHaveLength(20);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 25' }));
+    expect(rows()).toHaveLength(25);
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+  });
+});
