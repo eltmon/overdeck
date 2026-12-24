@@ -1,6 +1,7 @@
 // Measurement branch only: counts the tries, and prints the recordings and the end of the protocol log of a failed one.
 export default class {
   results = {};
+  done = 0;
   logs = new Map();
   onStdErr(chunk, test, result) {
     if (!result) return;
@@ -11,6 +12,7 @@ export default class {
   }
   onTestEnd(test, result) {
     this.results[result.status] = (this.results[result.status] ?? 0) + 1;
+    if (++this.done % 25 === 0) console.log(`COUNT ${JSON.stringify(this.results)}`);
     if (result.status !== 'passed') {
       console.log(`--- ${test.title} #${test.repeatEachIndex} ${result.status} ${result.duration} ms`);
       for (const error of result.errors) console.log(`ERROR ${error.message?.slice(0, 600)}`);
