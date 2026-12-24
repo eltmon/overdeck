@@ -1442,6 +1442,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
+- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only for what a desktop notification needs (`conversations/pending-input`, `mcp-oauth/approvals`, and `notifications/pause` every 60 s) and for reachability. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
 - **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
@@ -1945,7 +1946,8 @@ reads agent cost only when a live agent pane exists, for the history's cost-per-
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
-caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
+which stops while the tab is hidden (PAN-7177).
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -2286,7 +2288,7 @@ wait until the conversation is unarchived.
 | `DELETE /api/conversations/:name/scheduled-messages/:id` | 200 `{ removed: true }`; 404; 409 `already-sent` (row `sending` or `sent`) |
 
 **Client.** `useScheduledMessages` (`components/chat/scheduledMessages.ts`) polls the GET every
-15 s through one shared poller per conversation. The composer offers **Send: when the limit resets** in
+15 s through one shared poller per conversation, which rests while the tab is hidden. The composer offers **Send: when the limit resets** in
 the Send menu and, while the conversation is limited, a notice with a **Send when limits
 reset** button. Queued rows render at the end of the timeline as dimmed user bubbles
 (`messagesTimeline/ScheduledMessageRow.tsx`) with the expected send time, Edit and Cancel
@@ -2350,8 +2352,10 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   string `status` field, at any HTTP status. `/api/health` answers 503 with
   JSON in its "incoherent" states, and the server is still up then. A network
   error, a 3 s timeout, or a non-JSON body (a proxy's 502/503/504 HTML page) is
-  *unreachable*. Two sources write reachability: the App's 5 s `/api/version`
-  poll (2 failed polls mean unreachable, one success means reachable) and
+  *unreachable*. Two sources write reachability: the App's `/api/version`
+  poll (2 failed polls mean unreachable, one success means reachable; every 60 s
+  while the stream is live, because the stream then proves that the server answers,
+  and every 5 s while the stream is down or the last poll failed) and
   EventRouter's `probeServerHealth()` (`GET /api/health`). EventRouter probes on
   every stream retry, staleness strike and bootstrap failure, so a stream
   outage reads `delayed`, never `unreachable`, while HTTP still works.
@@ -4339,8 +4343,8 @@ still sees it.
 | `deckNavigation.tsx` | `DeckTarget`, `DeckNavigationProvider` and `useDeckNavigation()` (`openInDeck`, `selectProject`), the pure `deckNavigationActions` rules, and `TestDeckNavigationProvider` for tests. |
 | `useDeckProjects.ts` | The `['command-deck-projects']` query (one key for every reader, 30 s) merged with the session-tree bulk query (`sessionTreesQueryKey`). It reuses the previous merge per project, so untouched projects and features keep object identity. |
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
-| `useContainerStats.ts` | Polls `/api/resources` every 5 s, only while some issue reports containers, and returns the stats by container name. |
-| `useIssueCosts.ts` | The `['costs-by-issue']` query (15 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
+| `useContainerStats.ts` | Reads the `['resources']` query (30 s, shared with the Resources page), only while some issue reports containers and the tab is visible, and returns the stats by container name. |
+| `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?)`: the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
@@ -4399,7 +4403,7 @@ none of them.
 
 - `DeckDataHost`, mounted by `LeftColumn`, owns the session-tree subscription.
   It is always mounted, so the tree stays live on every desktop route.
-- `IssuesSection` owns the 5 s container-stats poll (`useContainerStats`). The
+- `IssuesSection` owns the 30 s container-stats poll (`useContainerStats`). The
   section mounts only when a project is selected and the column is not
   collapsed, and the poll runs only while an issue reports containers.
 - `NewConversationButton` owns the `N` shortcut (`deck.new-conversation`). It

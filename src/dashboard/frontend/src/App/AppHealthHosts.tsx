@@ -18,16 +18,24 @@ import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedS
 import { countRunningAgents } from './AppLiveStoreHost';
 import { UpdateDialog } from './LazyHosts';
 
-/** Polls backend health every 5 s and feeds the connection store. Renders nothing. */
+/** The version poll while the event stream is down, or while the server does not answer. */
+export const BACKEND_HEALTH_DOWN_POLL_MS = 5_000;
+/** PAN-7177: a live event stream already proves that the server answers (it closes, or goes silent for 35 s, when it does not). */
+export const BACKEND_HEALTH_LIVE_POLL_MS = 60_000;
+
+/** Polls backend health and feeds the connection store. Renders nothing. */
 export function BackendHealthPoller() {
   // Dashboard lifecycle state from event store (restart events)
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
-  // Backend health check — poll every 5s so we catch outages quickly
+  const streamLive = useConnectionState((s) => s.streamLive);
+
+  // Backend health check — every 5s while the stream cannot vouch for the
+  // server, so an outage and its end show quickly
   const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['backend-health'],
     queryFn: fetchBackendHealth,
-    refetchInterval: 5000,
+    refetchInterval: (query) => (streamLive && query.state.status !== 'error' ? BACKEND_HEALTH_LIVE_POLL_MS : BACKEND_HEALTH_DOWN_POLL_MS),
     refetchIntervalInBackground: true,
     retry: 1, // one retry before marking as error
     retryDelay: 1000,
@@ -194,15 +202,13 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; polls every 10 s. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; polls every 60 s, every 10 s while it is down, and when the tab is shown. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
-  // CLIProxy health check — poll every 10s
   const { data: cliproxyStatus } = useQuery({
     queryKey: ['cliproxy-status'],
     queryFn: fetchCliproxyStatus,
-    refetchInterval: 10_000,
-    refetchIntervalInBackground: true,
+    refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : 60_000),
     retry: 1,
     retryDelay: 1000,
     staleTime: 0,
