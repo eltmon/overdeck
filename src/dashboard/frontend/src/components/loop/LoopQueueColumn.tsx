@@ -14,6 +14,7 @@
  * so the Board can reuse it; `queueItemKind` and its type re-export from
  * there so this module's own consumers need no import change.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useState } from 'react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -153,7 +154,7 @@ export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, 
     <LoopColumn
       index={1}
       title="Queue"
-      count={needsYouCount(items.length, gaps)}
+      count={needsYouCount(countNeedsYou(items), gaps)}
       focused={focused}
       sub="Every question, plan and permission waiting on you. Answer here; the agent carries on."
     >

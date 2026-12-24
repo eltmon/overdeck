@@ -7,6 +7,7 @@
  * setting is on.
  */
 
+import { countNeedsYou } from '@overdeck/contracts';
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, BookOpen, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal, type LucideIcon } from 'lucide-react';
@@ -69,7 +70,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
 
 export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
-  const needsCount = useNeedsYouItems().length;
+  const needsCount = countNeedsYou(useNeedsYouItems());
   const needsGaps = useNeedsYouGaps();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
