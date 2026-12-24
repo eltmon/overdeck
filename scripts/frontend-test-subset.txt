@@ -174,6 +174,7 @@ src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
 src/components/backlog/page/__tests__/focusGraph.test.ts
+src/components/backlog/page/__tests__/runningIssues.test.ts
 src/components/backlog/page/__tests__/useStoredIssueSort.test.tsx
 src/components/backlog/page/__tests__/whyNotRunning.test.ts
 src/components/xbrief/__tests__/dagRows.test.ts
@@ -1030,6 +1031,7 @@ src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/markdownSectionAnchors.test.ts
+src/lib/__tests__/messageRequest.test.ts
 src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
@@ -1050,6 +1052,7 @@ src/lib/__tests__/pendingInput.test.ts
 src/lib/__tests__/pendingInputAnswer.test.ts
 src/lib/__tests__/permissionPromptView.test.ts
 src/lib/__tests__/planAction.test.ts
+src/lib/__tests__/pollPause.test.ts
 src/lib/__tests__/queryClientOptions.test.ts
 src/lib/__tests__/remarkHeadingSlugs.test.ts
 src/lib/__tests__/requestFailures.test.ts
@@ -1074,6 +1077,7 @@ src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-flapping-link.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
+src/lib/__tests__/wsTransport-open-socket.test.ts
 src/lib/__tests__/wsTransport-outage-log.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/__tests__/wsTransport-silent-reconnect.test.ts
@@ -1150,7 +1154,9 @@ src/components/xbrief/IssueNoPlan.test.tsx
 src/components/xbrief/IssuePlanDocument.test.tsx
 src/components/xbrief/IssuePlanPanel.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
+src/components/xbrief/__tests__/DagRenderer.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
+src/components/xbrief/planWindow.test.ts
 src/components/xbrief/document/readiness.test.ts
 src/components/xbrief/planRichText.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx

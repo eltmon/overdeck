@@ -17,6 +17,8 @@ import { pickViewer } from '../viewers/viewer-router'
 import styles from '../../Stage/stage.module.css'
 import type { PaneWrapperProps } from '../../Stage/types'
 import { EditorBar } from '../edit/EditorBar'
+import { popoutDeckKey } from '../../Stage/paneWindows/messages'
+import { openPaneWindow } from '../../Stage/paneWindows/openPaneWindow'
 import { useStageDeck } from '../../Stage/StageDeckContext'
 import { useWorkDockStore } from '../../dock/workDockStore'
 import { useRootLabel } from '../rootForConversation'
@@ -460,7 +462,19 @@ function CodePaneForFile({
       ) : showPreview && plan ? (
         <div className="min-h-0 flex-1" data-testid="code-pane-plan">
           <Suspense fallback={<Placeholder title="Loading…" testId="code-pane-loading" />}>
-            <PlanPane rootId={rootId} path={path} plan={plan.plan} text={plan.text} writable={writable} />
+            <PlanPane
+              rootId={rootId}
+              path={path}
+              plan={plan.plan}
+              text={plan.text}
+              writable={writable}
+              // A tab in its own window is already there.
+              onOpenWindow={
+                workspaceId.startsWith(popoutDeckKey(''))
+                  ? undefined
+                  : (place) => void openPaneWindow(workspaceId, pane, { kind: 'pane' }, place)
+              }
+            />
           </Suspense>
         </div>
       ) : showPreview && viewerPreview ? (

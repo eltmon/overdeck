@@ -30,7 +30,7 @@ import { promisify } from 'node:util';
 import { Duration, Effect } from 'effect';
 
 import { gitEnvForFolder } from '../git/folder-git.js';
-import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
+import { captureTurnCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
 import { findGitToplevelOnDisk, parseRewindSnapshotId } from './rewind-snapshots.js';
 
 const execFileAsync = promisify(execFile);
@@ -127,7 +127,7 @@ async function runCapture(
   deps: TurnSnapshotDeps,
 ): Promise<string | null> {
   try {
-    const capture = deps.captureCheckpoint ?? captureCheckpoint;
+    const capture = deps.captureCheckpoint ?? captureTurnCheckpoint;
     const id = formatTurnSnapshotId(kind, capturedAtMs, rand4());
     await Effect.runPromise(capture(conv.cwd, conv.tmuxSession, id).pipe(Effect.timeout(Duration.millis(budgetMs))));
     // The checkpoint manager returns without writing a ref once it disables a non-git target.

@@ -154,6 +154,7 @@ The answer also has `slots: { inUse, free }`.
 - **Map.** `page/focusGraph.ts` picks the boxes: one issue with its blockers, dependents and zone-mates, or one epic with its children. `DagRenderer` draws them through its `rows` prop (`xbrief/dagRows.ts`): top to bottom, wrapped to the width, with a lane of its own for each line that passes a row, so no line crosses a box. A zone is a band and an epic a frame, never lines.
 - **Corrections.** `page/useSequenceEdits.ts` calls the three correction routes. A dependency from the sequencer or an issue body is dismissed, so no pass brings it back; one the operator added is removed. Undo shows only for the operator's own entries, because a write drops the sequencer's copy.
 - **Reads.** The page adds no polling. Its lanes read the entries that the sidebar keeps fresh (`useDeckProjects({ poll: false })`).
+- **What is running.** `/api/issues/resource-allocated` answers `[]` until the server's first scan after a restart ends. `page/runningIssues.ts` therefore adds every running issue from the live issue states that has no feature, so an issue left out of the backlog always shows in a lane. Before either source has answered, the page says that it is still reading.
 
 ## The version 2 schema
 

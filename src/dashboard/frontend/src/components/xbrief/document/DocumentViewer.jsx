@@ -1,4 +1,4 @@
-import { DagRenderer, layoutDag } from '../DagRenderer.tsx';
+import { DependencyMap } from './DependencyMap.jsx';
 import { Editor } from './EditDialog.jsx';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -29,7 +29,9 @@ import {
   Milestone,
   FileCode2,
   ListChecks,
+  PictureInPicture2,
   ArrowLeft,
+  ArrowRight,
   Braces,
   CircleDot,
   Settings2,
@@ -38,11 +40,15 @@ import {
 import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../packages/xbrief/model.mjs';
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
+import { readDirection, saveDirection } from './mapView.js';
 import { statusReader } from './liveStatus.ts';
-import { mapLineOf, mapStatusOf, mapTitleOf } from './planMap.ts';
 import { PlanProgress } from './PlanProgress.tsx';
 import { buildReadinessVerdict, summarizePlan } from './readiness.ts';
 import { ReadinessPage } from './ReadinessPage.tsx';
+// One array for every plan without links, so the map does not center again on each render.
+const NO_EDGES = [];
+const ZOOMS = [0.22, 0.4, 0.72, 1, 1.35];
+const FIRST_ITEM = ['plan', 'items', '0'];
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
 // `statuses` are live, by ID, and never part of the document. With `follow`, the host passes a new
@@ -57,6 +63,8 @@ export function DocumentViewer({
   onDraft,
   notice: firstNotice = '',
   onClose,
+  onOpenWindow,
+  place,
   modeLabel,
   statuses,
   criticalPath,
@@ -66,15 +74,24 @@ export function DocumentViewer({
   follow = false,
   keepsDraft = false,
 }) {
+  // A place comes from an address, so its item may be gone. The other pages do not need it.
+  const placed = place && at(draft, place.path) ? place.path : null;
   const [doc, set] = useState(draft),
     [base, load] = useState(copy ? copy.base : initial),
-    [page, view] = useState(initialPage === 'item' && !initial.plan.items.length ? 'plan' : initialPage),
-    [path, select] = useState(['plan', 'items', '0']),
+    [page, view] = useState(
+      place && (placed || place.page !== 'item')
+        ? place.page
+        : initialPage === 'item' && !initial.plan.items.length
+          ? 'plan'
+          : initialPage,
+    ),
+    [path, select] = useState(placed ?? FIRST_ITEM),
     [q, query] = useState(''),
     [filter, filterBy] = useState(''),
     [config, edit] = useState(null),
     [drawer, menu] = useState(false),
-    [zoom, scale] = useState(1),
+    [zoom, scale] = useState(place && ZOOMS.includes(place.zoom) ? place.zoom : 'fit'),
+    [direction, turn] = useState(readDirection),
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
@@ -86,7 +103,7 @@ export function DocumentViewer({
       load(initial);
       setUndo([]);
       if (!at(draft, path)) {
-        select(['plan', 'items', '0']);
+        select(FIRST_ITEM);
         if (page === 'item') view('plan');
       }
     }
@@ -113,7 +130,7 @@ export function DocumentViewer({
     search = useRef(null);
   const p = doc.plan,
     items = p.items,
-    edges = list(p.edges),
+    edges = Array.isArray(p.edges) ? p.edges : NO_EDGES,
     ip = ['plan'],
     hp = [infoKey(doc)],
     uid = doc[hp[0]],
@@ -135,64 +152,6 @@ export function DocumentViewer({
     kids(item).forEach((v, i) => add(v, [...path, childKey(item), String(i)]));
   }
   items.forEach((v, i) => add(v, [...ip, 'items', String(i)]));
-  useEffect(() => {
-    if (page !== 'map') return;
-    const nodes = Array.from(main.current.getRootNode().querySelectorAll('[data-node-id]'));
-    const paths = Array.from(
-      main.current.getRootNode().querySelectorAll('.diagram .stroke-muted-foreground path'),
-    );
-    const deps = edges.filter(
-      (e) => e.type === 'blocks' && items.some((x) => x.id === e.from) && items.some((x) => x.id === e.to),
-    );
-    const current = items[idx]?.id;
-    const highlight = (id) => {
-      let nbr = new Set();
-      paths.forEach((el, i) => {
-        const edge = deps[i];
-        if (!edge) return;
-        const hit = edge.from === id || edge.to === id;
-        el.classList.toggle('lit', hit);
-        if (hit) {
-          nbr.add(edge.to);
-          nbr.add(edge.from);
-        }
-      });
-      for (const el of nodes) {
-        el.classList.toggle('focus', el.dataset.nodeId === id);
-        el.classList.toggle('near', nbr.has(el.dataset.nodeId));
-      }
-    };
-    for (const el of nodes) {
-      el.setAttribute('tabindex', '0');
-      el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', el.querySelector('title')?.textContent || el.dataset.nodeId);
-      el.onmouseenter = el.onfocus = () => highlight(el.dataset.nodeId);
-      el.onmouseleave = el.onblur = () => highlight(current);
-      el.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        }
-      };
-    }
-    highlight(current);
-  }, [page, idx, zoom, doc, statuses]);
-  useEffect(() => {
-    // Apart from the effect above, so a refresh never moves the map.
-    if (page !== 'map') return;
-    const nodes = Array.from(main.current.getRootNode().querySelectorAll('[data-node-id]'));
-    const current = items[idx]?.id;
-    const focus = nodes.find((el) => el.dataset.nodeId === current) || nodes[0];
-    if (focus) {
-      const container = focus.closest('.graph');
-      const rect = focus.getBoundingClientRect(),
-        box = container.getBoundingClientRect();
-      container.scrollBy(
-        rect.x - box.x + rect.width / 2 - box.width / 2,
-        rect.y - box.y + rect.height / 2 - box.height / 2,
-      );
-    }
-  }, [page, idx, zoom]);
   const prev = edges.filter((e) => e.to === t?.id),
     next = edges.filter((e) => e.from === t?.id);
   function go(where, pa = path) {
@@ -716,15 +675,6 @@ export function DocumentViewer({
       </>
     );
   }
-  const dag = items.map((v, i) => ({
-      id: v.id ?? '@' + i,
-      title: mapTitleOf(v.title, stateOf(v)),
-      assignee: mapLineOf(v),
-      status: mapStatusOf(stateOf(v)),
-    })),
-    blocks = edges.filter(
-      (e) => e.type === 'blocks' && dag.some((n) => n.id === e.to) && dag.some((n) => n.id === e.from),
-    );
   return (
     <>
       <header>
@@ -780,6 +730,16 @@ export function DocumentViewer({
             event.target.value = '';
           }}
         />
+        {onOpenWindow && opened === null && (
+          <button
+            className="window"
+            aria-label="Open in its own window"
+            title="Open in its own window"
+            onClick={() => onOpenWindow({ page: page === 'item' && !t ? 'plan' : page, path, zoom }, modified)}
+          >
+            <PictureInPicture2 />
+          </button>
+        )}
         {/* Another file opened over a followed plan would hide the plan with no way back. */}
         {!(follow && locked) && (
           <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
@@ -918,8 +878,34 @@ export function DocumentViewer({
               </>
             )}
             {page === 'map' && (
-              <select aria-label="Zoom" value={zoom} onChange={(e) => scale(+e.target.value)}>
-                {[0.22, 0.4, 0.72, 1, 1.35].map((z) => (
+              <div className="direction" role="group" aria-label="Map direction">
+                {[
+                  ['down', 'Top to bottom', ArrowDown],
+                  ['right', 'Left to right', ArrowRight],
+                ].map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={direction === value}
+                    onClick={() => {
+                      turn(value);
+                      saveDirection(value);
+                    }}
+                  >
+                    <Icon />
+                  </button>
+                ))}
+              </div>
+            )}
+            {page === 'map' && (
+              <select
+                aria-label="Zoom"
+                value={zoom}
+                onChange={(e) => scale(e.target.value === 'fit' ? 'fit' : +e.target.value)}
+              >
+                <option value="fit">Fit</option>
+                {ZOOMS.map((z) => (
                   <option key={z} value={z}>
                     {Math.round(z * 100)}%
                   </option>
@@ -929,67 +915,17 @@ export function DocumentViewer({
           </div>
           <div className={'body ' + (page === 'map' ? 'mapping' : '')} ref={main}>
             {page === 'map' ? (
-              <div className="mapwrap">
-                <h1>Dependency map</h1>
-                <p>
-                  {items.length} work items · {blocks.length} blocking relationships. Select a node to open its
-                  work item.
-                </p>
-                {progress}
-                <div className="graph">
-                  <div
-                    className="diagram"
-                    style={{ width: Math.max(450, layoutDag(dag, blocks).width * zoom) }}
-                  >
-                    <DagRenderer
-                      nodes={dag}
-                      edges={blocks}
-                      showLegend={false}
-                      showStatus={false}
-                      onNodeClick={target}
-                    />
-                  </div>
-                </div>
-                <div className="legend">
-                  <span>
-                    <i data-status="done" />
-                    done
-                  </span>
-                  <span>
-                    <i data-status="in-progress" />
-                    happening now
-                  </span>
-                  <span>
-                    <i data-status="waiting" />
-                    waiting its turn
-                  </span>
-                  <span>
-                    <i data-status="blocked" />
-                    needs attention
-                  </span>
-                </div>
-                <Fold
-                  title="Relationships"
-                  icon={Network}
-                  n={edges.length}
-                  action={pen('relationships', [[['plan', 'edges']]], 'Manage relationships')}
-                >
-                  {edges.map((e, i) => (
-                    <div key={i} className="context">
-                      <button onClick={() => target(e.from)}>{e.from}</button>
-                      {e.type}
-                      <button onClick={() => target(e.to)}>{e.to}</button>
-                      {Object.keys(e).length > 3 && (
-                        <details>
-                          <summary>Details</summary>
-                          <Data v={e} />
-                        </details>
-                      )}
-                      {pen('edge ' + (i + 1), [[['plan', 'edges', String(i)]]])}
-                    </div>
-                  ))}
-                </Fold>
-              </div>
+              <DependencyMap
+                items={items}
+                edges={edges}
+                current={items[idx]?.id}
+                zoom={zoom}
+                direction={direction}
+                progress={progress}
+                stateOf={stateOf}
+                pen={pen}
+                target={target}
+              />
             ) : (
               <>
                 <main key={page + path.join('/')}>
