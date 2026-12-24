@@ -39,6 +39,8 @@ export interface GitHubStateRouteDeps {
   isIsolated?: (credential: DashboardCredential | null) => boolean;
   isRegistered?: (repository: string) => Promise<boolean>;
   defaultBranch?: (repository: string) => string;
+  /** PAN-7222: why no review of the PR can come, or null; `noReviewComing` by default. */
+  noReviewComing?: (repository: string, number: number) => Promise<string | null>;
 }
 
 export interface GitHubStateRequest {
@@ -126,6 +128,14 @@ export async function handlePrWait(request: GitHubStateRequest, deps: GitHubStat
   request.signal?.addEventListener('abort', forward, { once: true });
   if (request.signal?.aborted) stop.abort();
   let unknown = false;
+  const { host, repository, number } = target.key;
+  // Asked beside the wait, so a slow read never holds the first answer back.
+  let noReview: string | null = null;
+  let wakeForNoReview: (() => void) | null = null;
+  if (until === 'review' && host === 'github.com') {
+    const ask = deps.noReviewComing ?? (async (repo, pr) => (await import('../../../lib/cloister/follow-up-pr.js')).noReviewComing(repo, pr));
+    void ask(repository, number).then((reason) => { noReview = reason; if (reason) wakeForNoReview?.(); }, () => undefined);
+  }
   const result = await waitFor<PrStateView>({
     read: async () => {
       const pr = await source.readPr(target.key);
@@ -135,9 +145,10 @@ export async function handlePrWait(request: GitHubStateRequest, deps: GitHubStat
       }
       return pr;
     },
-    done: (pr) => prWaitOutcome(until, pr.snapshot),
-    changeKey: repoChangeKey(target.key.repository),
-    onChange: (key, listener) => source.onChange(key, listener),
+    done: (pr) => prWaitOutcome(until, pr.snapshot)
+      ?? (noReview ? { outcome: 'failure', reason: 'no-review-coming', detail: noReview } : null),
+    changeKey: repoChangeKey(repository),
+    onChange: (key, listener) => { wakeForNoReview = listener; return source.onChange(key, listener); },
     holdInterest: () => source.holdInterest(prInterestKey(target.key)),
     timeoutMs: timeout.value,
     signal: stop.signal,

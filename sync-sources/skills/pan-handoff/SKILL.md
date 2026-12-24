@@ -118,7 +118,7 @@ This sends the held kickoff exactly once. A second `pan handoff start` on the sa
 
 ## Fresh start
 
-Use `--fresh` when you want a clean conversation that only borrows the source's defaults (project, cwd, model, effort) — not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link. The focus becomes the successor's first message verbatim, instead of being handed to an author.
+Use `--fresh` when you want a clean conversation that only borrows the source's defaults (project, cwd, model, effort) — not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link. The focus becomes the successor's first message, instead of being handed to an author. As with every handoff, Overdeck adds one note: open pull requests on `feature/<issue>` or `feature/<issue>-<anything>`, because no other branch is reviewed. A focus that starts with `/` gets no note.
 
 ```bash
 pan handoff self --fresh build a new Dwarf Fortress fort

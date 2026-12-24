@@ -163,7 +163,9 @@ export async function mergeIssueCommand(issueId: string, call: typeof callDashbo
       throw new Error(`'${issueId}' is not an issue id (expected PREFIX-123). To cancel an auto-merge: pan merge cancel <id>`);
     }
     requestStartedAt = Date.now();
-    const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, { method: 'POST', body: {} });
+    const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, {
+      method: 'POST', body: process.env.OVERDECK_AGENT_ID ? { agent: process.env.OVERDECK_AGENT_ID } : {},
+    });
     const payload = await res.json().catch(() => ({})) as { success?: unknown; message?: unknown; error?: unknown };
     if (res.ok && payload.success !== false) {
       console.log(typeof payload.message === 'string' ? payload.message : `Merge started for ${normalizedIssueId}`);

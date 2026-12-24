@@ -1,6 +1,5 @@
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
 import { postPermissionAnswer } from '../lib/latePermission';
-import type { ConfirmationRequest } from '../components/ConfirmationDialog';
 import type { ConversationPaletteOpenRequest } from '../components/palette-conversation-hits';
 
 export interface TrackerStatusItem {
@@ -114,21 +113,6 @@ export async function fetchTrackerStatus(): Promise<TrackerStatus> {
   const res = await fetch('/api/tracker-status');
   if (!res.ok) throw new Error('Failed to fetch tracker status');
   return res.json();
-}
-
-export async function fetchConfirmations(): Promise<ConfirmationRequest[]> {
-  const res = await fetch('/api/confirmations');
-  if (!res.ok) throw new Error('Failed to fetch confirmations');
-  return res.json();
-}
-
-export async function respondToConfirmation(id: string, confirmed: boolean): Promise<void> {
-  const res = await fetch(`/api/confirmations/${id}/respond`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirmed }),
-  });
-  if (!res.ok) throw new Error('Failed to respond to confirmation');
 }
 
 export async function respondToChannelPermission(

@@ -231,7 +231,6 @@ async function newContext(options: { snapshotIssues?: unknown[]; issueReadDelayM
       if (path === '/api/dashboard/session') return json({ ok: true });
       if (path === '/api/version') return json({ version: 'test', supervisorUrl: null });
       if (path === '/api/tracker-status') return json({ primary: 'github', configured: [] });
-      if (path === '/api/confirmations') return json([]);
       if (path === '/api/cloister/status') return json({
         running: true,
         lastCheck: new Date().toISOString(),

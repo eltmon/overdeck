@@ -23,7 +23,7 @@ import type { AutoCloseOutCandidate, AutoCloseOutDeps, AutoCloseOutMerge, AutoCl
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { readCloseOutSettings } from './close-out-settings.js';
-import { emitOnce } from './deferred-verification-patrol.js';
+import { emitOnceOutcome } from './deferred-verification-patrol.js';
 import { verifyEveryMemberPr } from './merge-completeness.js';
 
 const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
@@ -77,17 +77,18 @@ function resolveContext(issueId: string): LifecycleContext | null {
 }
 
 /**
- * PAN-7259: a pull request from another branch that closes the issue and merged after its own one. The
- * delay and the deploy check then count from that merge, because it is the one that finished the issue.
+ * PAN-7259: a pull request from another branch that closes the issue and merged after its own one, or at
+ * any time when it has none (null). The delay and the deploy check then count from that merge, because it
+ * is the one that finished the issue.
  */
-async function laterClosingPullRequest(issueId: string, mergedAt: string): Promise<IssuePullRequestData | AutoCloseOutWait | null> {
+async function laterClosingPullRequest(issueId: string, mergedAt: string | null): Promise<IssuePullRequestData | AutoCloseOutWait | null> {
   const github = resolveGitHubIssue(issueId);
   if (!github.isGitHub) return null;
   const slug = `${github.owner}/${github.repo}`;
   const { listClosingPullRequests } = await import('../lifecycle/dod-closing-pr.js');
   const later = (await listClosingPullRequests(github))
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase())
-    .filter((ref) => Date.parse(ref.mergedAt ?? '') > Date.parse(mergedAt))
+    .filter((ref) => mergedAt === null || Date.parse(ref.mergedAt ?? '') > Date.parse(mergedAt))
     .sort((a, b) => Date.parse(b.mergedAt!) - Date.parse(a.mergedAt!))[0];
   if (!later) return null;
   const { pr, error } = await fetchPullRequestByNumber(issueId, slug, later.number);
@@ -111,12 +112,13 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
   }
   const { pr, error } = await fetchIssuePullRequest(issueId);
   if (error) return { waitingOn: `the pull request could not be read: ${error}` };
-  if (!pr?.mergedAt) return { waitingOn: pr ? `PR #${pr.number} is not merged` : 'no merged pull request found' };
-  const finishing = lastMergedAt ? null : await laterClosingPullRequest(issueId, pr.mergedAt);
+  if (pr && !pr.mergedAt) return { waitingOn: `PR #${pr.number} is not merged` };
+  const finishing = lastMergedAt ? null : await laterClosingPullRequest(issueId, pr?.mergedAt ?? null);
   if (finishing && 'waitingOn' in finishing) return finishing;
   const last = finishing ?? pr;
+  if (!last) return { waitingOn: 'no merged pull request found' };
   const commit = typeof last.mergeCommit === 'string' ? last.mergeCommit : last.mergeCommit?.oid;
-  return { mergedAt: lastMergedAt ?? last.mergedAt!, ...(commit ? { mergeCommit: commit } : {}) };
+  return { mergedAt: lastMergedAt ?? last.mergedAt!, ...(commit ? { mergeCommit: commit } : {}), ...(pr ? {} : { closedBy: last.number }) };
 }
 
 export function productionAutoCloseOutDeps(
@@ -129,7 +131,11 @@ export function productionAutoCloseOutDeps(
       // minutes, so `Number(false)` or `Number("")` cannot become a 0 wait.
       return { auto: view.auto.value === true, delayMinutes: view.auto_delay_minutes.value as unknown };
     },
-    listCandidates: () => withGitHubCaller('close-out', listVerifyingOnMainIssues),
+    listCandidates: () => withGitHubCaller('close-out', async () => {
+      const labelled = await listVerifyingOnMainIssues();
+      const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
+      return [...labelled, ...await listClosedByReferenceIssues(Date.now())];
+    }),
     issuePause: (issueId) => getIssuePause(issueId).status,
     readMerge: (issueId) => withGitHubCaller('close-out', () => readMerge(issueId)),
     resolveContext,
@@ -145,6 +151,10 @@ export function productionAutoCloseOutDeps(
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
       return withGitHubCaller('close-out', () => readCloseOutHolds(ctx));
     },
+    async writeRefusal(issueId) {
+      const { githubIssueWriteRefusal } = await import('../tracker/github-issue-write.js');
+      return withGitHubCaller('close-out', () => githubIssueWriteRefusal(issueId));
+    },
     async runCloseOut(ctx) {
       const { closeOut } = await import('../lifecycle/index.js');
       return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR }));
@@ -152,6 +162,6 @@ export function productionAutoCloseOutDeps(
     async notifyClosed(issueId) {
       await sendCloseOutMembershipRefresh(issueId);
     },
-    announce: emitOnce,
+    announce: emitOnceOutcome,
   };
 }

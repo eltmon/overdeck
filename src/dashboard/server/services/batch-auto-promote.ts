@@ -146,6 +146,8 @@ export interface BatchAutoPromoteDeps {
   log?: (msg: string) => void;
   /** PAN-6518: the project's release hold; `readReleaseHold` by default. */
   releaseHold?: (projectKey: string) => Promise<ReleaseHold | null>;
+  /** PAN-7272: why the project's batches wait for a green main, or null; `redMainProjectHold` by default. */
+  redMainHold?: (projectKey: string) => Promise<string | null>;
 }
 
 export type BatchAutoPromoteOutcome =
@@ -242,6 +244,7 @@ async function runTick(
   const now = deps.now ?? Date.now;
   const releaseHold = deps.releaseHold
     ?? (await import('../../../lib/cloister/factory-release-store.js')).readReleaseHold;
+  const redMainHold = deps.redMainHold ?? (await import('./red-main.js')).redMainProjectHold;
   const notify = deps.notify ?? (await (async () => {
     const { emitActivityEntry } = await import('../../../lib/activity-logger.js');
     return (entry: { id: string; message: string; level: 'warn' }) =>
@@ -271,6 +274,13 @@ async function runTick(
       if (hold) {
         say(gen.name, `${gen.name} waits: release hold on ${key} (${hold.summary})`);
         outcomes.push({ projectKey: key, generation: gen.name, action: 'held', detail: 'release-hold' });
+        continue;
+      }
+      // PAN-7272: nothing merges by itself while main is red.
+      const redHold = await redMainHold(key);
+      if (redHold) {
+        say(gen.name, `${gen.name} ${redHold}`);
+        outcomes.push({ projectKey: key, generation: gen.name, action: 'held', detail: 'red-main' });
         continue;
       }
 

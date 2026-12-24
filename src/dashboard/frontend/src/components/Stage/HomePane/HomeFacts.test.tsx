@@ -218,6 +218,10 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     cleanup()
     renderFacts({ inReview: { count: 2, prNumbers: [1, 2], scan: 'waiting' } })
     expect(fact('In review').value.textContent).toBe('2')
+    cleanup()
+    renderFacts({ inReview: { count: 0, prNumbers: [], scan: 'waiting', keptAt: new Date(new Date().setHours(6, 12, 0, 0)).toISOString() } })
+    expect(fact('In review').value.textContent).toBe('0')
+    expect(fact('In review').sub.textContent).toBe('as of 06:12, being checked')
   })
 
   it('shows the known number at once, marked as not complete, while issues may be missing (PAN-7255)', () => {

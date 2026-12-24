@@ -36,6 +36,8 @@ The route runs the merge inside the request, so a busy dashboard can take longer
 
 When the merge has to wait for CI, or for another merge, the command prints `Queued for merge: …` with what it waits for (for example `waits for the checks of #7227`) and exits 0. The merge keeps its place and starts by itself; other ready PRs merge meanwhile. Do not run `pan merge` again for it.
 
+While `main` is red, a merge that you ask for from an agent session waits the same way (`waits because main is red since …`). Do not work around it. If your pull request repairs `main`, write "Repairs main" or the link of the failed run in its text; then it merges.
+
 ## Cancel
 
 ```bash

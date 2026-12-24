@@ -122,6 +122,7 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
 }));
 
 import type { ResourceAllocatedIssue } from '../../../../../src/dashboard/server/services/resource-discovery.js';
+import { setKeptListStore } from '../../../../../src/dashboard/server/services/resource-kept-list.js';
 import {
   discoverResourceAllocatedIssues,
   getCachedResourceAllocatedIssues,
@@ -326,6 +327,116 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
     await expect(refreshResourceAllocatedProjects([overdeck], { refreshMembership: false })).rejects.toThrow();
     expect(getResourceScan().projects).toMatchObject({ overdeck: { state: 'failed' }, other: { state: 'waiting' } });
     expect(await ids()).toContain('PAN-1');
+  });
+});
+
+describe('resource-discovery with the list from before the start (PAN-7251)', () => {
+  const overdeck = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+  const other = { name: 'other', path: '/tmp/other', issue_prefix: 'OTH', github_repo: 'eltmon/other' };
+  const entries = new Map<string, { data: unknown; lastUpdatedAt: string }>();
+  const store = {
+    getStale: (_tracker: string, key: string) => entries.get(key) ?? null,
+    // As cache.db does it: text, so nothing is shared with the live rows.
+    set: (_tracker: string, key: string, data: unknown) => { entries.set(key, { data: JSON.parse(JSON.stringify(data)), lastUpdatedAt: '2026-12-24T11:12:00.000Z' }); },
+  };
+  const restart = () => {
+    resetResourceAllocatedIssuesCacheForTests();
+    mocks.membershipSnapshotResults = []; // In memory too: a new process has read no pipeline data.
+    setKeptListStore(store);
+  };
+  const inPipeline = (...issueIds: string[]) => mocks.getPipelineMembershipForProjects.mockImplementation(async (configs: Array<{ path: string }>) =>
+    issueIds.filter((id) => id.startsWith(configs[0]?.path === other.path ? 'OTH-' : 'PAN-')).map((id) => membership(id)));
+  const shown = async () => (await getCachedResourceAllocatedIssues(true)).map((issue) => `${issue.issueId}${issue.kept ? ' old' : ''}`);
+
+  beforeEach(async () => {
+    entries.clear();
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: overdeck }, { key: 'other', config: other }]);
+    mocks.resolveProjectFromIssueSync.mockImplementation((id: string) => id.startsWith('PAN-')
+      ? { projectKey: 'overdeck', projectName: 'overdeck', projectPath: overdeck.path }
+      : { projectKey: 'other', projectName: 'other', projectPath: other.path });
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1', 'agent-pan-2', 'agent-oth-3']));
+    inPipeline('PAN-1', 'PAN-2', 'OTH-3');
+    setKeptListStore(store);
+    await refreshResourceAllocatedProjects([overdeck, other]);
+    restart();
+  });
+
+  it('shows every project at once as old, and replaces it project by project', async () => {
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
+    expect(getResourceScan(true)).toEqual({ complete: false, projects: {
+      overdeck: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
+      other: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
+    } });
+
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1']));
+    inPipeline('PAN-1', 'OTH-3');
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1']);
+    expect(getResourceScan(true).projects['overdeck']).not.toHaveProperty('keptAt');
+  });
+
+  it('gives an old row only to a reader that asks for them: a tab from before the update sends `scan=1` alone', async () => {
+    expect(await getCachedResourceAllocatedIssues()).toEqual([]);
+    expect(await readProjectTree(false)).toEqual([]);
+    expect(await getResourceDetailIdentifiers('PAN-1')).toBeNull();
+    expect(await getCachedResourceAllocatedIssues(true)).toHaveLength(3);
+    expect(JSON.stringify([await readProjectTree(true), getResourceScan()])).not.toContain('kept');
+  });
+
+  it('says nothing about now in an old row', async () => {
+    const [stored] = entries.get(overdeck.path)!.data as Array<Record<string, unknown>>;
+    Object.assign(stored!, { state: 'ready', agentStatus: 'active', status: 'running' });
+    Object.assign(stored!['resourceDetails'] as object, { tmuxSessionCount: 2, dockerContainerCount: 3, conversations: [{ id: 1, name: 'c', title: null, status: 'active' }], remoteAgent: { vmName: 'v', status: 'running', model: 'm', startedAt: '' } });
+    const row = (await getCachedResourceAllocatedIssues(true)).find((issue) => issue.issueId === 'PAN-1');
+    expect(row).toMatchObject({
+      kept: true, state: null, agentStatus: null, status: 'idle',
+      resourceDetails: { tmuxSessionCount: 0, dockerContainerCount: 0, conversations: [], remoteAgent: null },
+    });
+  });
+
+  it('lists an old row under the name its project has now', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { ...overdeck, name: 'renamed' } }]);
+    expect((await getCachedResourceAllocatedIssues(true)).map((issue) => issue.projectName)).toEqual(['renamed', 'renamed']);
+  });
+
+  it('prefers the row of a live agent to the old one', async () => {
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-2']));
+    await loadFirstResourceList();
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2']);
+  });
+
+  it('keeps the old list, here and for the next start, while the pipeline data cannot be read', async () => {
+    mocks.getPipelineMembershipForProjects.mockRejectedValue(new Error('tracker down'));
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1']));
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1', 'PAN-2 old']);
+    expect(getResourceScan(true).projects['overdeck']).toMatchObject({ state: 'failed', keptAt: '2026-12-24T11:12:00.000Z' });
+    restart();
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
+  });
+
+  it('works without a stored list, with a broken one, and when the store fails', async () => {
+    entries.set(overdeck.path, { data: [{ issueId: 5 }], lastUpdatedAt: 'x' });
+    entries.delete(other.path);
+    restart();
+    expect(await shown()).toEqual([]);
+    setKeptListStore({ getStale: () => { throw new Error('locked'); }, set: () => { throw new Error('locked'); } });
+    expect(await shown()).toEqual([]);
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['PAN-1', 'PAN-2']);
+  });
+});
+
+describe('resource-discovery first scan (PAN-7251)', () => {
+  it('logs what a project\'s first scan waited for, and only the first', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const project = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+    await refreshResourceAllocatedProjects([project]);
+    await refreshResourceAllocatedProjects([project]);
+    const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('first scan of'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[resource-discovery\] first scan of overdeck: [\d.]+ s \(pipeline data [\d.]+ s, the rest [\d.]+ s\); \d+ children waited [\d.]+ s and ran [\d.]+ s in all, ended at \+[\d.]+ s$/);
+    log.mockRestore();
   });
 });
 

@@ -29,6 +29,8 @@ import type {
 } from '@overdeck/contracts'
 import {
   type ReadModelState,
+  type PendingInputSubject,
+  agentPendingInputSubjects,
   INITIAL_READ_MODEL_STATE,
   MAX_ACTIVITY_ENTRIES,
   MAX_DIAGNOSTIC_ENTRIES,
@@ -38,7 +40,6 @@ import {
   applyEvents as applyEventsShared,
 } from '@overdeck/contracts'
 import { scheduleSnapshotCacheSave } from './snapshotCache'
-import type { PermissionPromptView } from './permissionPromptView'
 import { openingIssueTab, resolveIssueTab, type OpeningTabInput } from '../components/issue-detail/issueTabs'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
@@ -641,41 +642,7 @@ export const selectPendingPermissionAgentIds = memoizeArraySelector<
  * and they deep-link to different routes — `/issues/:id` vs `/conv/:name` — so
  * any surface that navigates to a subject has to know which it is holding.
  */
-export type PendingInputSource = 'agent' | 'conversation'
-
-export interface PendingInputSubject {
-  agentId: string
-  /** Domain this subject came from, so consumers can route to it (PAN-3276). */
-  source: PendingInputSource
-  issueId?: string
-  kinds: string[]
-  /** AUQ payload when an AskUserQuestion is among the kinds (for the dialog). */
-  pendingAskUserQuestion?: AgentSnapshot['pendingAskUserQuestion']
-  /** Plan payload when an ExitPlanMode approval is among the kinds (FR-5 routing). */
-  pendingProposedPlan?: AgentSnapshot['pendingProposedPlan']
-  /** Outstanding permission requests for this agent (for routing/labels). */
-  permissionRequestIds: string[]
-  /** PAN-4278/PAN-4466 — "<agent> · <tool> · <next step>" for a conversation's terminal permission prompt. */
-  permissionSummary?: string
-  /** PAN-4466 — the command line to show under the summary. */
-  permissionCommand?: string
-  /**
-   * PAN-6014 — where a pending permission prompt is answered: 'inline' from the
-   * card in the conversation view, 'terminal' in the session's terminal. Absent
-   * when no permission prompt is waiting. See lib/permissionPromptView.ts.
-   */
-  permissionView?: PermissionPromptView
-  /** PAN-4466 — the conversation's title, for the Needs-you row label. */
-  conversationTitle?: string
-  /** Oldest blocking timestamp for stable ordering. */
-  since: string
-  /** The pending input prompt from the agent enrichment (for pending-input display). */
-  pendingQuestionPrompt?: string
-  /** The pending input reason from the agent enrichment (for classification). */
-  pendingQuestionReason?: string
-  /** PAN-4371 — advisory Jev reading of why a bare agentTurnEnded kind happened. */
-  turnEndAssessment?: AgentSnapshot['turnEndAssessment']
-}
+export { hasDetectedToolPermission, type PendingInputSource, type PendingInputSubject } from '@overdeck/contracts'
 
 function deriveMemo<S, A, B, R>(
   ka: (s: S) => A,
@@ -696,24 +663,6 @@ function deriveMemo<S, A, B, R>(
   }
 }
 
-/**
- * PAN-3051 — the supervisor-era evidence of an outstanding tool-permission
- * prompt. `channelPermissionRequestsById` is fed by the Claude Code Channels
- * bridge, which does not run when `experimental.claudeCodeChannelsMcp` is false
- * (the default now that the PTY supervisor is the primary transport). With
- * Channels off, that map is always empty and a permission prompt reached no
- * operator surface at all — agents sat frozen at `❯ Do you want to proceed?`
- * while the dashboard reported them healthy. The pane/runtime detection does see
- * the prompt and reports it as `pendingQuestionReason: 'tool_permission'`.
- *
- * Exported so the selector and the reopen router judge "still waiting" from the
- * same evidence; when they disagreed the operator was told the question was no
- * longer waiting while the agent was still parked on it.
- */
-export function hasDetectedToolPermission(agent: AgentSnapshot | undefined): boolean {
-  return agent?.hasPendingQuestion === true && agent.pendingQuestionReason === 'tool_permission'
-}
-
 export const selectPendingInputSubjects = deriveMemo<
   DashboardState,
   DashboardState['agentsById'],
@@ -722,69 +671,7 @@ export const selectPendingInputSubjects = deriveMemo<
 >(
   (s) => s.agentsById,
   (s) => s.channelPermissionRequestsById,
-  (agentsById, permsById) => {
-    const perms = Object.values(permsById ?? {})
-    const permByAgent = new Map<string, ChannelPermissionRequestSnapshot[]>()
-    for (const p of perms) {
-      const list = permByAgent.get(p.agentId) ?? []
-      list.push(p)
-      permByAgent.set(p.agentId, list)
-    }
-
-    const subjects: PendingInputSubject[] = []
-    for (const a of Object.values(agentsById)) {
-      const jsonlKinds = a.pendingInputKinds ? [...a.pendingInputKinds] : []
-      const agentPerms = permByAgent.get(a.id) ?? []
-      const kinds = [...jsonlKinds]
-      // PAN-3051 — the Channels map is one of TWO sources for this kind now; see
-      // hasDetectedToolPermission above for why the supervisor-era detection has
-      // to be read here as well.
-      if ((agentPerms.length > 0 || hasDetectedToolPermission(a)) && !kinds.includes('permissionRequest')) {
-        kinds.push('permissionRequest')
-      }
-      // PAN-1591 — "Needs you" must be ACTIONABLE. Require a concrete pending
-      // surface (askUserQuestion / plan-mode / sessionResume / permissionRequest);
-      // do NOT trust the fuzzy `hasPendingQuestion` superset bool here. That bool
-      // is set by generic pane/runtime/fallback detections (reason 'other') that
-      // add no kind, no count, and no answerable payload — e.g. a stopped agent
-      // whose `resolution: needs_input` lingers forever, or a live pane-scan
-      // false-positive. Those surfaced phantom "Waiting on your input" rows that
-      // said "no longer waiting" the moment you clicked them. An actionable wait
-      // always carries a kind, so `kinds.length > 0` is the precise signal.
-      // The PAN-3051 read above is not a walk-back of that: it consults the bool
-      // only in conjunction with the specific `tool_permission` reason, which
-      // names a concrete answerable prompt, never the generic 'other' fallbacks
-      // PAN-1591 was about.
-      const waiting = kinds.length > 0
-      if (!waiting) continue
-      const since =
-        a.pendingAskUserQuestion?.askedAt ??
-        a.pendingProposedPlan?.askedAt ??
-        agentPerms.map((p) => p.createdAt).sort()[0] ??
-        a.approvalWaitingSince ??
-        ''
-      subjects.push({
-        agentId: a.id,
-        source: 'agent',
-        issueId: a.issueId,
-        kinds,
-        pendingAskUserQuestion: a.pendingAskUserQuestion,
-        pendingProposedPlan: a.pendingProposedPlan,
-        permissionRequestIds: agentPerms.map((p) => p.requestId),
-        // PAN-6014: a pane-detected prompt is never parsed, so it is answered in the terminal.
-        // A Channels request has its own dialog and needs no terminal.
-        ...(agentPerms.length === 0 && hasDetectedToolPermission(a) ? { permissionView: 'terminal' as const } : {}),
-        since,
-        pendingQuestionPrompt: a.pendingQuestionPrompt,
-        pendingQuestionReason: a.pendingQuestionReason,
-        turnEndAssessment: a.turnEndAssessment,
-      })
-    }
-    subjects.sort((x, y) =>
-      x.since === y.since ? x.agentId.localeCompare(y.agentId) : x.since.localeCompare(y.since),
-    )
-    return subjects
-  },
+  (agentsById, permsById) => agentPendingInputSubjects(Object.values(agentsById), Object.values(permsById ?? {})),
 )
 
 /**

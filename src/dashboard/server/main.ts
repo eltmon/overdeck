@@ -270,7 +270,7 @@ if (isPeerDashboard) {
         console.log(`[overdeck] Pruned ${result.removed.length} old closed-issue agent dir${result.removed.length === 1 ? '' : 's'} (state and transcripts kept): ${result.removed.join(', ')}`);
       }
       if (result.protected.length > 0) {
-        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file: ${result.protected.join(', ')}`);
+        console.warn(`[overdeck] Protected ${result.protected.length} old closed-issue agent dir${result.protected.length === 1 ? '' : 's'} because it has a live tmux session or JSONL file, or the tracker does not confirm that its issue is closed: ${result.protected.join(', ')}`);
       }
     }).catch((err) => {
       console.warn('[overdeck] cleanupClosedIssueAgentDirectories failed:', err?.message ?? err);
@@ -522,6 +522,8 @@ if (startUatTrainReconciler({
   onTick: () => Promise.all([
     runAutoMergeSchedulerTick().catch((err) => console.warn('[auto-merge] scheduler tick failed:', err instanceof Error ? err.message : err)),
     runApprovalAtHeadRefreshTick().catch((err) => console.warn('[approval-refresh] tick failed:', err instanceof Error ? err.message : err)),
+    // PAN-7272: say which merges made main red, and check it again once.
+    import('./services/red-main.js').then(({ runRedMainTick }) => runRedMainTick()).catch((err) => console.warn('[red-main] tick failed:', err instanceof Error ? err.message : err)),
     import('./services/strike-review.js').then(({ runStrikeReviewTick }) => runStrikeReviewTick()).catch((err) => console.warn('[strike-review] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-4753 D4: merge a batch whose combined CI is green; drop a failing member.
     import('./routes/specialists.js')

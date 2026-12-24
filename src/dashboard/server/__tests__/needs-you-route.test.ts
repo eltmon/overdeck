@@ -1,5 +1,5 @@
 /** PAN-4944 (PAN-4927 W-APPR1, D-1–D-3): GET /api/needs-you — this machine's Needs-You for any read:conversations token. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
 
 import { requiredScopeFor } from '../route-scopes.js';
@@ -100,6 +100,28 @@ describe('localNeedsYou (PAN-4944)', () => {
     ]);
     expect(agent?.pendingInputKinds.filter((kind) => kind === 'permissionRequest')).toHaveLength(1);
     expect(agent?.pendingInputKinds).toContain('exitPlanMode');
+  });
+
+  it('adds the one list as text and ids, never what a waiting tool call would run (PAN-7283)', async () => {
+    const list = async () => ({
+      missing: ['flywheel'],
+      items: [{
+        key: 'issue:PAN-1', kind: 'pending-input' as const, title: 'PAN-1', ask: 'Run it?', issueId: 'PAN-1',
+        subjects: [{ agentId: 'agent-pan-1', source: 'agent' as const, kinds: [], permissionRequestIds: [], since: '', permissionCommand: 'export TOKEN=secret' }],
+      }],
+    });
+    const result = await localNeedsYou(deps({ list }));
+    expect(result.items).toEqual([{ key: 'issue:PAN-1', kind: 'pending-input', title: 'PAN-1', ask: 'Run it?', issueId: 'PAN-1', waiting: ['agent-pan-1'] }]);
+    expect(result.itemsMissing).toEqual(['flywheel']);
+    expect(JSON.stringify(result.items)).not.toContain('secret');
+  });
+
+  it('still says who waits when the list cannot be built (PAN-7283)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await localNeedsYou(deps({ list: async () => { throw new Error('boom'); } }));
+    expect(result.conversations).toEqual([{ name: 'conv-a' }]);
+    expect(result).not.toHaveProperty('items');
+    error.mockRestore();
   });
 
   it('adds an agent present only in channelPermissionRequests', async () => {

@@ -64,7 +64,7 @@ function homeFetchStub(overrides: Record<string, unknown> = {}): typeof fetch {
   const routes: Record<string, unknown> = {
     '/api/registry/features': { entries: [] },
     '/api/metrics/summary': { today: { totalCost: 0 } },
-    '/api/issues/resource-allocated?scan=1': [],
+    '/api/issues/resource-allocated?scan=1&kept=1': [],
     '/api/registered-projects': [],
     '/api/prerequisites': PASSING_PREREQUISITES,
     ...overrides,

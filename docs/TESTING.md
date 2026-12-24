@@ -10,6 +10,7 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:unit` | Unit tests only | Vitest (`tests/unit/`) |
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests, except browser specs | Vitest (`tests/e2e/`) |
+| `npm run test:frontend` | Frontend unit tests, except the exclusions list | Vitest (`scripts/run-frontend-tests.mjs`) |
 | `npm run test:e2e:browser` | Browser specs (Vite dev server and Chromium), one file at a time; CI only | Vitest (`tests/e2e/browser/`, `VITEST_INCLUDE_SLOW=1`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
 | `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
@@ -146,12 +147,12 @@ const perTick = await spawnsPerTick(ledger, () => poller.tick(),
 expectSpawnBudget(perTick, { max: 0, label: 'poller' });
 ```
 
-### Shared worker home and the internal token
+### Test home and the internal token
 
-`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to
-`<run root>/worker-<VITEST_POOL_ID>`. Every test file that runs in the same
-Vitest pool slot shares that one directory, and files persist there between
-test files.
+`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to `<run root>/worker-<pid>`.
+Vitest starts a new process for each test file, so each file starts with an empty
+home that no other file uses (PAN-7302). The tests inside one file share it. `HOME`
+is still one directory per Vitest pool slot, shared by the files that run there.
 
 Mocking the `OVERDECK_HOME` or `CONFIG_DIR` constants exported from
 `paths.js` does not move the token file: `src/lib/internal-token.ts` resolves
@@ -162,17 +163,12 @@ The token file `<OVERDECK_HOME>/internal-token` wins over
 `OVERDECK_INTERNAL_TOKEN` (PAN-4628) — the env var is read only when no file
 exists. A test that authenticates with an env token must therefore delete the
 file before it resets the token cache, and again after the test, or a
-sibling test in the same worker can leave a token file that 401s it:
+sibling test in the same file can leave a token file that 401s it:
 
 ```typescript
 rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
 _resetInternalTokenCacheForTests();
 ```
-
-The setup file also deletes the worker-home token file once, before each test
-file starts (PAN-4881). That only protects against leaks *between* files in
-the same pool slot — the per-test cleanup above still covers leaks *within*
-one file.
 
 ### Plan usage and the live dashboard
 
@@ -348,7 +344,7 @@ retry fails with `A function to advance timers was called but the timers APIs ar
 
 A unit test of a function that takes a deps object passes every field. A missed field falls
 back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
-read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
+read the file's test home. Guard the file with the spawn ledger and an `afterEach` that
 expects no records.
 
 Real I/O can also come before the faked timer starts. Do not advance the clock in a loop with a
@@ -581,6 +577,8 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
 - A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and every 10 s otherwise (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
+- A spec that changes rows in the real server's conversation list fetches it with `fetchForRoute()`, which leaves out the page's list mark. Otherwise the server answers with the changed rows only (PAN-7177).
+- A spec that fakes the route of a status that the server pushes (`services/page-status.ts`: sync status, sound control, trackers and others) calls `pollStatusRoutes(page)` first (`tests/fixtures/page-status.ts`). Without it, the real server's combined answer replaces the fake.
 - A spec that fakes questions, permission prompts or the restart offer on an isolated dashboard uses `fakeNeedsYouFeeds()` (`tests/fixtures/needs-you-feeds.ts`), not a route for the feed alone: while the event stream is live, the page also reads `GET /api/needs-you/feeds`, and the real server's empty answer would replace the fake (PAN-7177).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
@@ -648,6 +646,32 @@ Run `npm run build:timelapse` first for the timelapse specs.
 A harness that runs Tailwind passes `harnessTailwindConfig`. The frontend config's
 cwd-relative globs made the title-bar spec's first load take 110-195 s on main until
 PAN-6513, which is why PAN-4732 quarantined it.
+
+### Frontend unit tests in CI (PAN-7175)
+
+CI runs every Vitest file under `src/dashboard/frontend/src`, in the three
+`test-frontend (N/3)` jobs. A new test file runs by default and needs no entry in
+any list. `npm run test:frontend` starts the same runner,
+`scripts/run-frontend-tests.mjs`.
+
+The only files CI does not run are those in `scripts/frontend-test-exclusions.txt`,
+one per line, with the path relative to `src/dashboard/frontend`, the issue that
+will repair the file, and the reason:
+
+```text
+src/pages/__tests__/NewProjectPage.test.tsx  # PAN-3532: drives BackendConnectionBoundary through props that PAN-4279 removed
+```
+
+The runner exits 1 before it starts Vitest when an entry is malformed, repeated,
+not a frontend test path, or names a file that does not exist.
+
+An excluded file still runs when you name it, which is how you repair it:
+
+```bash
+cd src/dashboard/frontend && npx vitest run <file>
+```
+
+Remove its line in the same change that repairs or deletes the file.
 
 ### Frontend Playwright specs in CI (PAN-6567)
 

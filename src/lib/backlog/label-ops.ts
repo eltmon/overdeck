@@ -1,3 +1,4 @@
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { PARKED_LABEL, VETOED_LABEL, BLOCKS_MAIN_LABEL, READY_LABEL, RELEASED_LABEL, OBJECTION_LABEL } from './pickup.js';
@@ -10,7 +11,7 @@ export { PARKED_LABEL, VETOED_LABEL, BLOCKS_MAIN_LABEL, READY_LABEL, RELEASED_LA
  */
 async function editIssueLabel(issueId: string, op: 'add' | 'remove', label: string): Promise<void> {
   const resolution = resolveGitHubIssue(issueId);
-  if (!resolution.isGitHub) return;
+  if (!resolution.isGitHub || await githubIssueWriteRefusal(issueId)) return;
   const { owner, repo, number } = resolution;
   const flag = op === 'add' ? '--add-label' : '--remove-label';
   try {

@@ -56,6 +56,7 @@ import { explorerRpcHandlers } from './ws-rpc-explorer.js';
 import { messageRpcHandlers } from './ws-rpc-message.js';
 import { timelapseRpcHandlers } from './ws-rpc-timelapse.js';
 import { tokenRateRpcHandlers } from './ws-rpc-token-rate.js';
+import { pageStatusRpcHandlers } from './ws-rpc-page-status.js';
 import { wikiRpcHandlers } from './ws-rpc-wiki.js';
 import { resolveFilePathExistsEffect } from './services/resolve-file-path-exists.js';
 import { getHarnessBehavior } from '../../lib/runtimes/behavior.js';
@@ -669,7 +670,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
           Stream.merge(heartbeats),
         );
         if (!needsYou) return events;
-        // PAN-7177: the nine needs-you feeds are checked while such a page listens.
+        // PAN-7177: the needs-you feeds are checked while such a page listens.
         return Stream.suspend(() => events.pipe(Stream.ensuring(Effect.sync(retainNeedsYouWatch()))));
       },
 
@@ -833,6 +834,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       ...explorerRpcHandlers,
       ...timelapseRpcHandlers,
       ...tokenRateRpcHandlers,
+      ...pageStatusRpcHandlers,
       ...messageRpcHandlers,
       ...wikiRpcHandlers,
 

@@ -8,6 +8,7 @@
  */
 import type { DeftIssueState, DeftIssueSummary, DeftReviewCycle } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 
 export const DEFT_ISSUES_QUERY_KEY = ['deft-issues'] as const;
@@ -32,7 +33,7 @@ export function useDeftIssues() {
   return useQuery({
     queryKey: DEFT_ISSUES_QUERY_KEY,
     queryFn: () => fetchJson<{ issues: DeftIssueSummary[] }>('/api/deft/issues'),
-    refetchInterval: 30_000,
+    ...usePageStatusPolling('deftIssues', 30_000),
     // A failed list reads as "not Deft"; every issue menu shares this one query.
     retry: false,
   });

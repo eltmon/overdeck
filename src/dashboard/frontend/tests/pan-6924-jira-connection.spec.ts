@@ -12,6 +12,7 @@ import path from 'node:path';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(120_000);
 
@@ -141,6 +142,7 @@ async function open(browser: Browser, viewport: Viewport, theme: Theme, state: S
     // The tab opens a blank page here instead of overdeck.ai.
     : route.fulfill({ json: { url: 'about:blank#jira', expiresAt: Date.now() + 900_000 } }));
   await page.route('**/api/account', (route) => route.fulfill({ json: ACCOUNT }));
+  await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', (route) => route.fulfill({
     json: { primary: 'linear', configured: state.jiraSites ? [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'JIRA_API_TOKEN', isPrimary: false, jiraSites: state.jiraSites }] : [] },
   }));

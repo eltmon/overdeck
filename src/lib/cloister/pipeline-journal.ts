@@ -249,14 +249,16 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
  * flight, not a step the run took) and `close-out.deploy-observed` (PAN-4547:
  * the automatic close-out's delay anchor) and `release.accepted` (PAN-6944: a
  * consumer's pinned release receipt) are journaled beside the pipeline and
- * never end or replace a step.
+ * never end or replace a step. Nor does an undelivered CI or browser-test
+ * report (PAN-7274): it can land while a review of the same head still runs.
  */
-export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
+export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type' | 'data'>): boolean {
   return !isHousekeepingEntry(entry)
     && entry.type !== 'planning.finalized'
     && entry.type !== 'feedback.held'
     && entry.type !== 'close-out.deploy-observed'
-    && entry.type !== 'release.accepted';
+    && entry.type !== 'release.accepted'
+    && !(entry.type === 'feedback.undelivered' && (entry.data?.kind === 'ci' || entry.data?.kind === 'uat'));
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */

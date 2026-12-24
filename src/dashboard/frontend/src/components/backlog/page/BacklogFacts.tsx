@@ -4,7 +4,7 @@
  * its rows. Props only.
  */
 import type { ReactNode } from 'react';
-import type { ProjectScanGap } from '../../CommandDeck/projectScan';
+import { keptWords, type ProjectScanGap } from '../../CommandDeck/projectScan';
 import type { BacklogRow } from '../list/backlogRows';
 import { joinIssues } from './whyNotRunning';
 import styles from './backlogPage.module.css';
@@ -16,6 +16,8 @@ export interface BacklogFactsProps {
   lanes: { building: number; review: number; ready: number; stalled: number } | null;
   /** PAN-7251: the project's issues are not all known, so `lanes` may miss some. */
   scan?: ProjectScanGap;
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
   rows: readonly BacklogRow[];
   slots: { inUse: number; free: number } | null;
   onJump: (target: FactTarget) => void;
@@ -35,14 +37,14 @@ function Fact({ target, value, word, caption, dot, onJump }: {
   );
 }
 
-export function BacklogFacts({ lanes, scan, rows, slots, onJump }: BacklogFactsProps) {
+export function BacklogFacts({ lanes, scan, keptAt, rows, slots, onJump }: BacklogFactsProps) {
   const { building, review, ready, stalled } = lanes ?? { building: 0, review: 0, ready: 0, stalled: 0 };
   const inProgress = building + review + ready + stalled;
   const laneWords = ([[building, 'building'], [review, 'in review'], [ready, 'to merge'], [stalled, 'stalled']] as const)
     .filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`).join(' · ');
   const laneCaption = !lanes
     ? scan === 'failed' ? 'What is running is not known' : 'Reading what is running'
-    : `${laneWords || 'No issue is in flight'}${scan ? ' so far' : ''}`;
+    : `${laneWords || 'No issue is in flight'}${scan ? keptAt ? ` ${keptWords(scan, keptAt)}` : ' so far' : ''}`;
   const next = rows.filter((row) => row.group === 'next');
   const waiting = rows.filter((row) => row.group === 'waiting');
   const forArea = waiting.filter((row) => row.waitKind === 'area').length;
@@ -51,7 +53,7 @@ export function BacklogFacts({ lanes, scan, rows, slots, onJump }: BacklogFactsP
   const slotWords = slots && slots.free > 0 ? 'An agent slot is free' : 'When a slot opens';
   return (
     <div className={styles.facts} data-testid="backlog-facts">
-      <Fact target="lanes" value={lanes ? inProgress : '…'} word="in progress" dot={inProgress > 0 ? 'live' : undefined} caption={laneCaption} onJump={onJump} />
+      <Fact target="lanes" value={lanes ? inProgress : '…'} word="in progress" dot={inProgress > 0 && !keptAt ? 'live' : undefined} caption={laneCaption} onJump={onJump} />
       {next.length > 0
         ? <Fact target="next" value={next[0]!.issueId} word="starts next" caption={after.length > 0 ? `${slotWords}, then ${joinIssues(after)}` : slotWords} onJump={onJump} />
         : <Fact target={notReleased > 0 ? 'notReleased' : 'waiting'} value="Nothing" word="starts next" caption={waiting.length > 0 ? 'Every released issue waits for other work' : 'No issue is released and free to start'} onJump={onJump} />}

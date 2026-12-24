@@ -97,7 +97,7 @@ export function childSpawnCallerKey(spawnfile: string | null | undefined, spawna
 }
 
 let counts = emptyChildSpawnCounts();
-let callerCounts = new Map<string, number>();
+let callerCounts = new Map<string, { count: number; viaHelper: number }>();
 let listener: ((message: unknown) => void) | null = null;
 let helperStarts = 0;
 
@@ -111,15 +111,13 @@ function helperStartListener(message: unknown): void {
   const argv = [file, ...args];
   helperStarts += 1;
   counts[classifyChildSpawn(file, argv)] += 1;
-  recordCaller(childSpawnCallerKey(file, argv, stack));
+  recordCaller(childSpawnCallerKey(file, argv, stack), 1);
 }
 
-function recordCaller(key: string): void {
-  if (!callerCounts.has(key) && callerCounts.size >= MAX_TRACKED_CALLERS) {
-    callerCounts.set(OVERFLOW_CALLER, (callerCounts.get(OVERFLOW_CALLER) ?? 0) + 1);
-    return;
-  }
-  callerCounts.set(key, (callerCounts.get(key) ?? 0) + 1);
+function recordCaller(key: string, viaHelper = 0): void {
+  const tracked = callerCounts.has(key) || callerCounts.size < MAX_TRACKED_CALLERS ? key : OVERFLOW_CALLER;
+  const seen = callerCounts.get(tracked) ?? { count: 0, viaHelper: 0 };
+  callerCounts.set(tracked, { count: seen.count + 1, viaHelper: seen.viaHelper + viaHelper });
 }
 
 export function startChildSpawnCounter(): void {
@@ -170,11 +168,12 @@ export function formatChildSpawnCounts(c: ChildSpawnCounts): string {
   return `git=${c.git} gh=${c.gh} glab=${c.glab} other=${c.other}`;
 }
 
-export interface ChildSpawnCaller { caller: string; count: number }
+/** `viaHelper`: how many of `count` the spawn helper started (PAN-7253); absent when none. */
+export interface ChildSpawnCaller { caller: string; count: number; viaHelper?: number }
 
 /** The window's busiest callers (count descending, then name), then zero. */
 export function takeChildSpawnCallers(limit = CHILD_SPAWN_CALLERS_PER_WINDOW): ChildSpawnCaller[] {
-  const taken = [...callerCounts].map(([caller, count]) => ({ caller, count }))
+  const taken = [...callerCounts].map(([caller, { count, viaHelper }]) => ({ caller, count, ...(viaHelper > 0 ? { viaHelper } : {}) }))
     .sort((a, b) => b.count - a.count || a.caller.localeCompare(b.caller))
     .slice(0, limit);
   callerCounts = new Map();

@@ -11,9 +11,11 @@
  *
  * - announces it once ("Verification failed for X at <check>"), with the
  *   stuck reason ahead of the summary when it escalated;
- * - when feedback was not delivered, announces one needs-you entry. A stuck
- *   failure's feedback is never delivered (the pause holds the agent), so
- *   for a stuck failure the reason goes into the one entry instead.
+ * - puts the undelivered reason of a stuck failure into the same entry: its
+ *   feedback is never delivered, because the pause holds the agent.
+ *
+ * Feedback of any other failure that reached nobody is the business of
+ * undelivered-feedback-patrol.ts (PAN-7274).
  *
  * Every door that runs the gate (the review route, the request-review
  * pipeline, merge-verify) journals through the runner, so this is the one
@@ -74,18 +76,6 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
     ...(details ? { details } : {}),
   });
   if (posted) actions.push(`surfaceVerificationFailures: announced ${issueId}'s failure at ${check}${stuck ? ' (stuck)' : ''}`);
-
-  if (undelivered && !stuck) {
-    const told = await emitOnce(`verification-feedback-undelivered:${issueId}:${entry.at}`, {
-      level: 'warn',
-      audience: 'feed',
-      needsYou: true,
-      message: `${issueId} needs you: ${undelivered}`,
-      issueId,
-      details: JSON.stringify({ specialist: 'verification-gate', failedCheck: check }),
-    });
-    if (told) actions.push(`surfaceVerificationFailures: told the operator that ${issueId}'s verification feedback was not delivered`);
-  }
   return actions;
 }
 

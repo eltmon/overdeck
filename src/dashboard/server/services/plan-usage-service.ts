@@ -842,9 +842,9 @@ export function notePlanUsageInterest(): void {
  * Refresh now. `manual: true` makes due every unit whose last attempt is older
  * than 60 s, marks its accounts `fetching` (emitted), runs one tick and
  * resolves with the snapshot. A unit attempted within the last 60 s is not
- * polled again.
+ * polled again; `minAgeMs` widens those 60 s.
  */
-export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise<PlanUsageSnapshot | null> {
+export async function refreshPlanUsage({ manual, minAgeMs = PLAN_USAGE_MANUAL_MIN_MS }: { manual: boolean; minAgeMs?: number }): Promise<PlanUsageSnapshot | null> {
   notePlanUsageInterest();
   if (fixtureMode) {
     const path = deps.fixturePath();
@@ -855,7 +855,7 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
     const nowMs = deps.now();
     for (const id of allUnitIds()) {
       const state = units.get(id)!;
-      if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
+      if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < minAgeMs) continue;
       if (nowMs < state.retryNotBefore) continue;
       // Every unit keeps its failure backoff on manual refresh (PAN-6606); only a healthy unit's
       // 60 s floor above lets a refresh read early.

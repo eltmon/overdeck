@@ -304,8 +304,9 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
   return <PhaseIcon runtime={runtime} dotStatus={dotStatus} />;
 }
 
-function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
-  const costs = useIssueCostsQuery(issueId ?? '');
+function useSessionCost(issueId: string | undefined, isLive: boolean): (session: SessionNodeType) => string | undefined {
+  // The sidebar shows many ended sessions, and an ended session spends nothing more (PAN-7177).
+  const costs = useIssueCostsQuery(issueId ?? '', { resting: !isLive });
   const { display } = useMoneyFormat();
   const sessions = costs.data?.sessions ?? [];
   return useCallback((session: SessionNodeType) => {
@@ -567,7 +568,6 @@ export function AgentStepRow({
 }: AgentStepRowProps): JSX.Element {
   const { groups } = useAvailableModels();
   const resolvedModels = useResolvedModels();
-  const costOf = useSessionCost(issueId);
   const runtime = useDashboardStore((s) => s.agentRuntimeById[session.sessionId]);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
@@ -579,6 +579,7 @@ export function AgentStepRow({
   const dotStatus = session.awaitingInput ? 'waiting' : deriveDotStatus(runtime, session.presence);
   const activity = effectiveActivity(runtime, session.presence);
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
+  const costOf = useSessionCost(issueId, isLive);
   // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
   // bare status word for an ended session; null while the session is live.
   const outcome = useSessionNodeOutcome(session, issueId);

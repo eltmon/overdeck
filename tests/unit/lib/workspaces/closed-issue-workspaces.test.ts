@@ -144,6 +144,8 @@ describe('cleanupClosedIssueWorkspaces', () => {
       isTrackerPaused: () => false,
       now: () => new Date(),
       isMerged: async () => 'merged',
+      lostWork: async () => null,
+      notClosed: async () => null,
       destroy,
     });
 
@@ -163,6 +165,8 @@ describe('cleanupClosedIssueWorkspaces', () => {
       isTrackerPaused: () => false,
       now: () => new Date(),
       isMerged: async () => 'unmerged',
+      lostWork: async () => null,
+      notClosed: async () => null,
       destroy,
     });
 
@@ -181,6 +185,8 @@ describe('cleanupClosedIssueWorkspaces', () => {
       isTrackerPaused: () => false,
       now: () => new Date(),
       isMerged: async () => 'merged',
+      lostWork: async () => null,
+      notClosed: async () => null,
       isDirty,
       destroy,
     });
@@ -200,6 +206,8 @@ describe('cleanupClosedIssueWorkspaces', () => {
       isTrackerPaused: () => false,
       now: () => new Date(),
       isMerged: async () => 'merged',
+      lostWork: async () => null,
+      notClosed: async () => null,
       destroy,
     });
 

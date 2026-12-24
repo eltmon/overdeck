@@ -99,6 +99,17 @@ describe('needsYouItems and the top bar (PAN-6848)', () => {
     ]);
   });
 
+  it('counts and lists agents held at the usage limit once, also when each has an issue (PAN-7283)', () => {
+    const ids = ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'];
+    const hold = decision('usage-limit-hold', {
+      usageLimitHold: { entries: ids.map((issueId) => ({ id: `agent-${issueId.toLowerCase()}`, issueId })) } as unknown as Decision['usageLimitHold'],
+    });
+    const held = ids.map((issueId): PendingInputSubject => ({ ...subject(`agent-${issueId.toLowerCase()}`, issueId), kinds: ['usageLimit'] }));
+    const counted = topBar(held, [hold]);
+    expect(counted.filter((item) => item.kind !== 'flywheel').map((item) => item.key)).toEqual(['decision:usage-limit-hold']);
+    expect(needsYouItems([hold], [], {}, counted).filter((item) => !item.key.startsWith('flywheel:')).map((item) => item.key)).toEqual(['agent:usage-limit-hold']);
+  });
+
   it("does not let a linked machine's decision stand for an issue the top bar counts", () => {
     const decisions = [decision('@env/agent-pan-4', { issueId: 'PAN-4', remote: true })];
     const feed = needsYouItems(decisions, [], {}, topBar([], decisions));

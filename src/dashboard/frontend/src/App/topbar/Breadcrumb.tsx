@@ -16,7 +16,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { Tab } from '../../components/Header';
-import { fetchConversations } from '../../components/CommandDeck/ConversationList';
+import { fetchConversations } from '../../lib/conversationListFetch';
 import {
   ALL_PROJECTS_KEY,
   ALL_PROJECTS_LABEL,

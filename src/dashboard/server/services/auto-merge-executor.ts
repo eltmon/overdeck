@@ -1,5 +1,7 @@
 import { emitActivityTts } from '../../../lib/activity-logger.js';
+import { BATCH_ROUTE_REASON } from '../../../lib/cloister/merge-route.js';
 import {
+  getActionableAutoMerge,
   getLatestAutoMerge,
   listDuePendingAutoMerges,
   markBlocked,
@@ -20,6 +22,7 @@ import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-stor
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
+import { redMainHold, redMainRepairUnknown } from './red-main.js';
 import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
@@ -110,8 +113,14 @@ export interface AutoMergeExecutorDeps {
   requeueToPending?: (id: number, nextScheduledMergeAt: string) => boolean;
   /** PAN-7238: requeue bound to the head the server pushed. */
   requeueAtHead?: (id: number, nextScheduledMergeAt: string, headSha: string) => boolean;
+  /** PAN-7272: why no automatic merge of this PR may start now, or null; `redMainHold` by default. */
+  redMainHold?: (issueId: string, prNumber: number | null | undefined) => Promise<string | null>;
+  /** PAN-7272: the red-main patrol has not looked at the project since the start; `redMainRepairUnknown` by default. */
+  redMainRepairUnknown?: (issueId: string) => boolean;
   /** PAN-7238: shows what a waiting row waits for on its merge run. */
   noteWait?: (issueId: string, note: string) => void;
+  /** PAN-7272: shows the hold; the row has no merge run yet. */
+  noteHold?: (issueId: string, note: string) => void;
   mergeIssue?: (issueId: string, headSha: string, kind: PendingAutoMerge['kind']) => Promise<MergeResult>;
   /**
    * #3983: the tracker's live answer for the issue; null when no tracker
@@ -146,6 +155,14 @@ const checkWaits = new Map<number, { headSha: string; since: number }>();
 function waitsForForge(facts: GateFacts): boolean {
   if (facts.error || facts.open !== true || facts.draft || facts.changesRequested || facts.mergeable === false) return false;
   return facts.checks === 'pending' || facts.checks === 'none' || (facts.checks === 'green' && facts.mergeable === null);
+}
+
+/** Step `validating-pr`: `queued` is the manual queue's, and `endQueuedMergeRun` leaves it alone. */
+function defaultNoteHold(issueId: string, note: string): void {
+  // The operator may have started this merge, or cancelled the row, while the hold was read.
+  const phase = getMergeRun(issueId)?.phase;
+  if (phase === 'merging' || phase === 'verifying' || getActionableAutoMerge(issueId)?.status !== 'pending') return;
+  setMergeRun(issueId, { phase: 'queued', step: 'validating-pr', notes: note });
 }
 
 function defaultNoteWait(issueId: string, note: string): void {
@@ -329,6 +346,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       ? await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, branch)
       : await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId);
     if (!eligibility.eligible) {
+      // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
+      if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
       if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
       }
@@ -380,6 +399,14 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       if (!(deps.markBlocked ?? markBlocked)(entry.id, reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
       }
+      continue;
+    }
+
+    // PAN-7272: the row keeps its place and its head, and merges once main is green.
+    const redHold = await (deps.redMainHold ?? redMainHold)(entry.issueId, gateFacts.number);
+    if (redHold) {
+      deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+      (deps.noteHold ?? defaultNoteHold)(entry.issueId, redHold);
       continue;
     }
 

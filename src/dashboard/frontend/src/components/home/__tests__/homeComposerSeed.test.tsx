@@ -74,7 +74,7 @@ beforeEach(() => {
     if (url === '/api/settings/available-models') return Response.json({});
     if (url === '/api/settings') return Response.json({ models: { default_conversation_model: 'claude-opus-4-6' } });
     if (url === '/api/settings/openrouter/models') return Response.json({ models: [], favorites: [] });
-    if (url === '/api/issues/resource-allocated?scan=1') return Response.json([]);
+    if (url === '/api/issues/resource-allocated?scan=1&kept=1') return Response.json([]);
     if (url === '/api/conversations' && init?.method === 'POST') return Response.json({ name: 'conv-seed' });
     return Response.json({});
   }));

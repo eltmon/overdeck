@@ -357,6 +357,8 @@ describe('adoptIssueMemberPrs (PAN-6983)', () => {
       isTrackerPaused: () => false,
       now: () => new Date(),
       isDirty: async () => false,
+      lostWork: async () => null,
+      notClosed: async () => null,
       isMerged,
       destroy,
     });

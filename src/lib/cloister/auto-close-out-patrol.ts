@@ -14,7 +14,8 @@
  *    cloister.toml, so a Settings change applies on the next pass. With
  *    `auto: false` it does nothing.
  * 2. Lists the open issues labelled `verifying-on-main` on every GitHub
- *    tracker. Only GitHub states the phase as a label, so other trackers are
+ *    tracker, and those that a merged pull request of another issue closes by
+ *    reference (PAN-7265, `closed-by-reference.ts`). Only GitHub states the phase as a label, so other trackers are
  *    out of scope: close those out by hand.
  * 3. Skips an issue the operator holds: the `parked` label, or an operator
  *    pause of its work agent (`getIssuePause`; an unreadable pause counts as a
@@ -79,6 +80,8 @@ export interface AutoCloseOutCandidate {
 export interface AutoCloseOutMerge {
   mergedAt: string;
   mergeCommit?: string;
+  /** PAN-7265: the issue has no pull request of its own; this one, of another issue, closes it by reference. */
+  closedBy?: number;
 }
 
 /** Why an issue has no merge to count from yet: the text the log shows for DoD row 4. */
@@ -88,7 +91,10 @@ export interface AutoCloseOutWait {
 
 export interface AutoCloseOutDeps {
   readSettings(): Promise<AutoCloseOutSettings>;
-  /** Open issues labelled `verifying-on-main`, on every GitHub tracker. */
+  /**
+   * Open issues labelled `verifying-on-main`, on every GitHub tracker, and those that a merged pull
+   * request of another issue closes by reference (PAN-7265).
+   */
   listCandidates(): Promise<AutoCloseOutCandidate[]>;
   /** `getIssuePause(issueId).status`. */
   issuePause(issueId: string): 'unpaused' | 'paused' | 'unknown';
@@ -101,10 +107,12 @@ export interface AutoCloseOutDeps {
   checkDeploy(ctx: LifecycleContext, merge: AutoCloseOutMerge): Promise<DodRowResult>;
   /** What says the issue is not finished (PAN-7259); empty when nothing does. */
   readHolds(ctx: LifecycleContext): Promise<CloseOutHold[]>;
+  /** PAN-7293: why the GitHub issue is not known to be this ticket (`githubIssueWriteRefusal`), or null. */
+  writeRefusal(issueId: string): Promise<string | null>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
-  /** `emitOnce`: post an activity entry once per id. */
-  announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<boolean>;
+  /** `emitOnceOutcome`: post an activity entry once per id. */
+  announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<'posted' | 'duplicate' | 'failed'>;
 }
 
 let lastScanAt: number | null = null;
@@ -165,6 +173,8 @@ async function deployAnchor(
   const deploy = await deps.checkDeploy(ctx, merge);
   if (deploy.status === 'skip') return { at: mergedAtMs };
   if (deploy.status !== 'pass') return { at: null, deploy };
+  // An issue without work of its own has no journal, and each deacon restart would start its delay again.
+  if (merge.closedBy !== undefined) return { at: mergedAtMs };
 
   deployObservedInMemory.set(memoKey, now);
   if (workspacePath && existsSync(workspacePath)) {
@@ -200,7 +210,8 @@ async function announceMisses(
  * Post why an unfinished issue stays open: when the reasons change, also back to
  * earlier ones, and again after `CLOSE_OUT_HOLD_REPOST_MS`, because the issue
  * page shows the newest entry. After a deacon restart the period in the id keeps
- * unchanged reasons to one post. Returns the log line.
+ * unchanged reasons to one post. A post that fails is tried again on the next
+ * scan that finds the hold. Returns the log line.
  */
 async function announceHolds(issueId: string, holds: readonly CloseOutHold[], now: number, deps: AutoCloseOutDeps): Promise<string> {
   // A read that failed says nothing about the issue: it is logged, and the next scan reads again.
@@ -209,14 +220,14 @@ async function announceHolds(issueId: string, holds: readonly CloseOutHold[], no
   const period = Math.floor(now / CLOSE_OUT_HOLD_REPOST_MS);
   const last = lastHold.get(issueId);
   if (reasons.length > 0 && (last?.reasons !== key || last.period !== period)) {
-    lastHold.set(issueId, { reasons: key, period });
-    await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${last && last.reasons !== key ? now : period}:${key}`, {
+    const outcome = await deps.announce(`${CLOSE_OUT_HOLD_ACTIVITY_PREFIX}${issueId}:${last && last.reasons !== key ? now : period}:${key}`, {
       level: 'info',
       audience: 'timeline',
       message: `Automatic close-out leaves ${issueId} open: ${reasons.join('; ')}`,
       issueId,
       details: `The issue closes by itself after a pull request that says "Closes #${issueId.replace(/^.*-/, '')}" merges and nothing else of it is open. If it is finished already, run \`pan close ${issueId}\`.`,
     });
+    if (outcome !== 'failed') lastHold.set(issueId, { reasons: key, period });
   }
   return `auto-close-out: ${issueId} waits: ${holds.map((hold) => hold.text).join('; ')}`;
 }
@@ -331,11 +342,17 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         mergeMemo.delete(issueId);
         continue;
       }
+      const refusal = await deps.writeRefusal(issueId);
+      if (refusal) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} is left alone: ${refusal}`);
+        continue;
+      }
       // The pause read above is stale after the merge, deploy and hold reads.
       if (deps.issuePause(issueId) !== 'unpaused') continue;
 
       ran += 1;
-      const result = await deps.runCloseOut({ ...ctx, auto: true });
+      const result = await deps.runCloseOut({ ...ctx, auto: true, finishingMerge: { mergedAt: merge.mergedAt, ...(merge.mergeCommit ? { mergeCommit: merge.mergeCommit } : {}) }, ...(merge.closedBy !== undefined ? { closedBy: merge.closedBy } : {}) });
       if (result.success) {
         retryAfter.delete(issueId);
         lastWait.delete(issueId);

@@ -26,7 +26,8 @@ import { harnessForAgent } from '../../frame/deck/useCreateConversation'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
-import { fetchConversations, useProjectScope } from '../../frame/deck/useProjectScope'
+import { useProjectScope } from '../../frame/deck/useProjectScope'
+import { fetchConversations } from '../../../lib/conversationListFetch'
 import { wikiPaneSpec } from '../../wiki/openWikiPane'
 import { IssueOverview } from '../IssueOverview'
 import { AgentPane } from '../panes/AgentPane'
@@ -109,6 +110,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
       agentDataPending={!sessionTreesLoaded}
       scan={selectedProjectData?.scan}
+      keptAt={selectedProjectData?.keptAt}
       api={api}
     />
   )

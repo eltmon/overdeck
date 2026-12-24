@@ -118,8 +118,8 @@ export interface CiFailureFeedbackDeps extends ReverifyDeps {
    * `ci-default-branch-tests.ts`.
    */
   readDefaultBranchFailingTestChecks?: (repo: string) => Promise<ReadonlySet<string> | null>;
-  /** Surface a needs-you row; defaults to `feedback-target.ts`. */
-  surfaceNeedsYou?: (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
+  /** Report a failure that reached no agent; defaults to `undelivered-feedback.ts` (PAN-7274). */
+  reportUndelivered?: (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
 }
 
 /**
@@ -360,22 +360,26 @@ function recordCiTestGateFailure(
   });
 }
 
-async function surfaceNeedsYou(
+async function reportUndelivered(
   issueId: string,
+  opts: Pick<CiFailureFeedbackOptions, 'headSha' | 'prNumber'>,
   reason: string,
   details: Record<string, unknown>,
   deps: CiFailureFeedbackDeps,
 ): Promise<void> {
   try {
-    if (deps.surfaceNeedsYou) {
-      await deps.surfaceNeedsYou(issueId, reason, details);
+    if (deps.reportUndelivered) {
+      await deps.reportUndelivered(issueId, reason, details);
       return;
     }
-    const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
-    await surfaceIssueFeedbackNeedsYou(issueId, reason, details);
+    const { reportUndeliveredFeedback } = await import('./undelivered-feedback.js');
+    await reportUndeliveredFeedback(workspaceFor(issueId).workspacePath, {
+      issueId, kind: 'ci', reason, source: 'ci-failure-feedback',
+      details: { ...details, head: opts.headSha.slice(0, 8), prNumber: opts.prNumber },
+    });
   } catch (err) {
     console.warn(
-      `[ci-failure-feedback] Could not surface needs-you for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
+      `[ci-failure-feedback] Could not report the undelivered CI failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }
@@ -703,7 +707,8 @@ async function deliverCiTestGateFeedback(
       ? await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback', async (_issueId, reason) => {
         undelivered = reason;
       })
-      : await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback');
+      : await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback', (_issueId, reason) =>
+        reportUndelivered(issueId, opts, reason, { specialist: 'verification-gate', ...details }, deps));
     announce();
     return delivered;
   } catch (err) {
@@ -712,7 +717,7 @@ async function deliverCiTestGateFeedback(
     // The head is recorded, so no later report re-delivers it: say so now.
     const reason = `CI test failure feedback for ${head8} was not delivered: ${error}`;
     if (stuck) undelivered = reason;
-    else await surfaceNeedsYou(issueId, reason, { specialist: 'verification-gate', ...details }, deps);
+    else await reportUndelivered(issueId, opts, reason, { specialist: 'verification-gate', ...details }, deps);
     announce();
     return false;
   }
@@ -843,7 +848,7 @@ async function relayCiFailureFeedbackInQueue(
     if (counted) {
       // Review of #4017: nothing is recorded yet, so the next report for this
       // head retries the count and the delivery. Until then, a person knows.
-      await surfaceNeedsYou(issueId, `CI test failure on ${opts.headSha.slice(0, 8)}: could not write the feedback file (${fileResult.error ?? 'unknown error'})`, {
+      await reportUndelivered(issueId, opts, `CI test failure on ${opts.headSha.slice(0, 8)}: could not write the feedback file (${fileResult.error ?? 'unknown error'})`, {
         specialist: 'verification-gate', failedCheck: TEST_GATE_NAME, via: 'ci',
       }, deps);
       return { agentMessageSent: false };
@@ -878,8 +883,9 @@ async function relayCiFailureFeedbackInQueue(
       console.warn(
         `[ci-failure-feedback] Message to ${agentId} was not delivered (${reason}); feedback file remains at ${fileResult.filePath}`,
       );
-      await surfaceNeedsYou(
+      await reportUndelivered(
         issueId,
+        opts,
         `CI failure feedback for ${opts.headSha.slice(0, 8)} was not delivered to ${agentId}: ${reason}`,
         { specialist: 'ci-monitor', feedbackPath: fileResult.filePath, via: 'ci' },
         deps,
@@ -890,8 +896,9 @@ async function relayCiFailureFeedbackInQueue(
     console.warn(
       `[ci-failure-feedback] Could not message ${agentId}; feedback file remains available: ${reason}`,
     );
-    await surfaceNeedsYou(
+    await reportUndelivered(
       issueId,
+      opts,
       `CI failure feedback for ${opts.headSha.slice(0, 8)} was not delivered to ${agentId}: ${reason}`,
       { specialist: 'ci-monitor', feedbackPath: fileResult.filePath, via: 'ci' },
       deps,

@@ -20,6 +20,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 import { isGet, nextLoadResponse } from './fixtures/next-response.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(180_000);
 
@@ -74,6 +75,7 @@ interface ControlMock {
  */
 async function mockControl(page: Page, initial: Snapshot, options: { paused?: boolean; persist?: boolean } = {}): Promise<ControlMock> {
   const mock: ControlMock = { current: initial, paused: options.paused ?? false, puts: [] };
+  await pollStatusRoutes(page);
   await page.route('**/api/tts/control', async (route) => {
     const request = route.request();
     if (request.method() === 'PUT') {

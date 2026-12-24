@@ -100,13 +100,14 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
     workspacePath: vi.fn(() => workspace),
     checkDeploy: vi.fn(async () => row('deploy', 8, 'pass', `build contains merge ${MERGE_COMMIT.slice(0, 8)}`)),
     readHolds: vi.fn(async () => []),
+    writeRefusal: vi.fn(async (): Promise<string | null> => null),
     runCloseOut: vi.fn(async (ctx: LifecycleContext) => passedCloseOut(ctx.issueId)),
     notifyClosed: vi.fn(async () => {}),
     // emitOnce's contract: one post per id, ever.
     announce: vi.fn(async (id: string, entry: { message: string; details?: string }) => {
-      if (posted.has(id)) return false;
+      if (posted.has(id)) return 'duplicate' as const;
       posted.set(id, { message: entry.message, details: entry.details });
-      return true;
+      return 'posted' as const;
     }),
     ...overrides,
   };
@@ -452,6 +453,19 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves an issue alone whose GitHub number is not known to be it, and closes it once that is settled (PAN-7293)', async () => {
+    const writeRefusal = vi.fn(async (): Promise<string | null> => 'acme/app#1 is a pull request');
+    const deps = makeDeps({ writeRefusal, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) });
+    at(61);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+    expect(deps.notifyClosed).not.toHaveBeenCalled();
+    writeRefusal.mockResolvedValue(null);
+    at(200);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
   it('posts why an issue is held when the reasons change, also back, and again before the entry expires (PAN-7259)', async () => {
     const part = { kind: 'partial' as const, text: '#7 merged without closing it' };
     const open = { kind: 'open-pr' as const, text: 'pull request #8 of the issue is still open' };
@@ -480,6 +494,47 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     vi.advanceTimersByTime(CLOSE_OUT_HOLD_REPOST_MS);
     await pass(deps);
     expect(messages()).toHaveLength(4);
+
+    // A restart in between: the entry is there already, and a change after it is still posted.
+    __resetAutoCloseOutPatrolForTests();
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    await pass(deps);
+    readHolds.mockResolvedValue([open]);
+    vi.advanceTimersByTime(AUTO_CLOSE_OUT_RETRY_MS);
+    await pass(deps);
+    expect(messages().slice(4)).toEqual([open.text]);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
+  });
+
+  it('closes an issue that another issue\'s pull request closes, counting the delay from that merge (PAN-7265)', async () => {
+    const readMerge = vi.fn(async () => ({ mergedAt: new Date(MERGED_AT).toISOString(), mergeCommit: MERGE_COMMIT, closedBy: 7230 }));
+    const checkDeploy = vi.fn(async () => row('deploy', 8, 'miss', 'build does not contain the merge'));
+    const deps = makeDeps({ readMerge, checkDeploy, workspacePath: vi.fn(() => null) });
+    at(61);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+
+    // Live now. The issue has no journal, so a deacon restart must not start the delay again.
+    checkDeploy.mockResolvedValue(row('deploy', 8, 'pass', 'build contains the merge'));
+    __resetAutoCloseOutPatrolForTests();
+    at(70);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ issueId: ISSUE, auto: true, closedBy: 7230 }));
+  });
+
+  it('tries a hold reason again when it could not be posted (PAN-7265)', async () => {
+    const announce = vi.fn(async () => 'failed' as 'failed' | 'posted');
+    const deps = makeDeps({
+      announce, checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')),
+      readHolds: vi.fn(async () => [{ kind: 'partial' as const, text: '#7 merged without closing it' }]),
+    });
+    at(61);
+    await pass(deps);
+    announce.mockResolvedValue('posted');
+    at(95);
+    await pass(deps);
+    at(130);
+    await pass(deps);
+    expect(announce).toHaveBeenCalledTimes(2);
   });
 });
