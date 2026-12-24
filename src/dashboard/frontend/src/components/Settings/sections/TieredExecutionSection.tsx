@@ -39,7 +39,7 @@ interface EditableCrewState {
   rest: CrewRest;
 }
 
-const ITEM_KINDS = ['docs', 'api', 'backend', 'frontend', 'infra', 'test', 'refactor', 'design', 'spike'] as const;
+const ITEM_KINDS = ['docs', 'api', 'backend', 'frontend', 'infra', 'test', 'refactor', 'design', 'spike', 'research', 'decision'] as const;
 const HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 const CALLOUTS = ['off', 'notify', 'corroborate'] as const;
 // Defaults must NEVER be a frontier model (fable/opus). The first catalog

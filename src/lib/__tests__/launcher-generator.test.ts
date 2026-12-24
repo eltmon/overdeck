@@ -414,6 +414,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_TRAILER_OFF=""
+      _OVERDECK_PUSH_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -564,6 +565,13 @@ describe('generateLauncherScript', () => {
           esac
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
+      fi
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_push_common="\\$(_overdeck_common_dir "\\$@")"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
       fi
       _overdeck_push_refuse() {
         echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
@@ -842,6 +850,14 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do
@@ -1255,6 +1271,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_TRAILER_OFF=""
+      _OVERDECK_PUSH_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -1405,6 +1422,13 @@ describe('generateLauncherScript', () => {
           esac
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
+      fi
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_push_common="\\$(_overdeck_common_dir "\\$@")"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
       fi
       _overdeck_push_refuse() {
         echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
@@ -1683,6 +1707,14 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do

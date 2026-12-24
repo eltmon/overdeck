@@ -92,7 +92,7 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
         "created": "<ISO 8601 timestamp>",
         "metadata": {
           "difficulty": "trivial|simple|medium|complex|expert",
-          "kind": "docs|api|backend|frontend|infra|test|refactor|design|spike",
+          "kind": "docs|api|backend|frontend|infra|test|refactor|design|spike|research|decision",
           "issueLabel": "<issue-id-lowercase>",
           "files_scope": ["src/path/to/file.ts"],
           "files_scope_confidence": "high",
@@ -130,7 +130,7 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `plan.uid` | Fresh UUID v4. Generate with `node -e "console.log(crypto.randomUUID())"`. |
 | `plan.status` | Must be `"approved"` when written by a self-planning agent (skip `draft`/`proposed`). |
 | `items[].status` | One of: `draft`, `proposed`, `approved`, `pending`, `running`, `completed`, `blocked`, `cancelled`, `failed`. Use `"pending"` for new items. |
-| `items[].metadata.kind` | Required routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, or `spike`. |
+| `items[].metadata.kind` | Required routing category: `docs`, `api`, `backend`, `frontend`, `infra`, `test`, `refactor`, `design`, `spike`, `research`, or `decision`. A `research` item ends in a document and a `decision` item in a recorded choice; neither makes a commit, so its `files_scope` may be `[]`, and the work agent closes it and its ACs with `pan task done <issue> <item> ... --evidence <path>` or `--result "<text>"`. Every other kind, `spike` included, needs a commit. Never tell the work agent to skip `pan task done` or to track status in `continue.json`. Use these kinds, or the project's `push_policy` (with `push_policy: operator` an item closes on its local commit and the operator does the pushing). |
 | `plan.narratives.NonGoals` | Required narrative. List everything discovery established as out of scope (`"none"` if genuinely nothing); review enforces these as must-not constraints. |
 | `items[].metadata.files_scope` | Required `string[]` of files/globs this item is expected to touch. Use concrete paths or narrow globs, not broad repo-wide patterns. An extensionless file (`Makefile`, `Dockerfile`, a hook script) is written by its plain path, never a glob like `./Makefile*`: a glob hides overlaps between items and skips the freshness check. A directory is always rejected. For a new extensionless file with no well-known name, write `path/new-hook*` (or `./new-hook*` at the repo root). |
 | `items[].metadata.files_scope_confidence` | Required confidence in `files_scope`: `"high"`, `"medium"`, or `"low"`. |

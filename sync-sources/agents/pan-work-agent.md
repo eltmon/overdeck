@@ -34,11 +34,11 @@ does:
    one `Item: <item-id>.acN` line for each acceptance criterion of the item.
 4. Push the feature branch — `pan task push <issue-id>` (it works for ssh remotes,
    which the agent sandbox cannot reach with `git push`).
-   An unpushed commit does not exist as far as Overdeck is concerned.
+   An unpushed commit does not exist as far as Overdeck is concerned. If `pan task push` answers that `push_policy` is operator, do not push: only the operator pushes that branch. Commit locally; then `pan task done` closes the item on the local commit (`done, not pushed`).
 5. `pan task done <issue-id> <item-id> <item-id>.ac1 <item-id>.ac2 ...` — one call closes
    the item and its ACs. It verifies each id's trailer against the pushed
    commit and records them all with one continue commit, or nothing if any
-   id lacks its line.
+   id lacks its line. A `research` or `decision` item makes no commit: close it with `pan task done <issue-id> <item-id> ... --evidence <path>` or `--result "<text>"`.
 
 Never batch multiple items into one commit; each commit's trailer is how
 `pan task done` finds its evidence.
