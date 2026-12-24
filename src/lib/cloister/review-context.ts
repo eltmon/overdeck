@@ -17,6 +17,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { findPlanSync, readPlan } from '../xbrief/io.js';
 import { externalReviewPlanPath } from '../xbrief/external-review-plan.js';
 import { scanStubUi, type StubUiFinding } from './lint-stub-ui.js';
+import { formatAuthorReplies, readAuthorReplies, type AuthorReplies } from './author-replies.js';
 import { fetchCodeRabbitFindings, type CodeRabbitFinding } from './coderabbit-ingestion.js';
 import { SAST_LATEST_RELATIVE_PATH, sastFindingsForReview, type ReviewSemgrepFindings, type SastLatestRecord } from './sast-gate.js';
 import { findXBriefByIssueSync } from '../xbrief/lifecycle-io.js';
@@ -105,6 +106,8 @@ export interface ReviewContextManifest {
   policyNotes: string[];
   stubUiFindings: StubUiFinding[];
   codeRabbitFindings: CodeRabbitFinding[];
+  /** The author's replies to the last verdict, filtered and quoted (PAN-7298); null in a first round. */
+  authorReplies?: AuthorReplies | null;
   /** PAN-4590: the `sast` gate's findings and new suppressions for these heads. */
   semgrepFindings: ReviewSemgrepFindings;
   manifestPath: string;
@@ -377,7 +380,7 @@ export function formatTier1Summary(
   manifest: Pick<
     ReviewContextManifest,
     | 'issueId' | 'branch' | 'headSha' | 'repos' | 'changedFiles' | 'acceptanceCriteria' | 'nonGoals' | 'traces' | 'policyNotes' | 'stubUiFindings' | 'codeRabbitFindings' | 'diff' | 'largeChangeset'
-  > & Partial<Pick<ReviewContextManifest, 'semgrepFindings'>>,
+  > & Partial<Pick<ReviewContextManifest, 'semgrepFindings' | 'authorReplies'>>,
 ): string {
   const lines: string[] = [];
 
@@ -488,6 +491,7 @@ export function formatTier1Summary(
   }
 
   lines.push(...formatSemgrepSection(manifest.semgrepFindings));
+  lines.push(...formatAuthorReplies(manifest.authorReplies));
 
   lines.push('');
   lines.push(`Diff stat: ${manifest.diff.stat}`);
@@ -606,7 +610,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     fileCount: repo.changedFiles.length,
   }));
 
-  const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings] = await Promise.all([
+  const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings, authorReplies] = await Promise.all([
     extractPlanReviewRequirements(workspace, issueId),
     readPolicyNotes(workspace),
     fetchCodeRabbitFindings({ workspace, branch: currentBranch }).catch((err) => {
@@ -614,6 +618,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
       return [] as CodeRabbitFinding[];
     }),
     readSemgrepFindings(workspace, new Map(perRepo.map(repo => [repo.root.repoKey, repo.headSha]))),
+    readAuthorReplies(workspace, currentBranch),
   ]);
 
   const fileCount = changedFiles.length;
@@ -645,6 +650,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     stubUiFindings,
     codeRabbitFindings,
     semgrepFindings,
+    authorReplies,
     manifestPath,
   };
 

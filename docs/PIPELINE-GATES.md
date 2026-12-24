@@ -2961,8 +2961,13 @@ What happens when a loop does not converge:
 1. **The verdict goes to the author's conversation or the work agent, as
    always.** The message and the feedback file say that the same blocker came
    back, and that whoever disagrees with the reviewer should say why in a comment
-   on the pull request. `roles/review.md` tells the next reviewer to read and
-   answer it. A second review of the same commit has the run id of the first one,
+   on the pull request. The next reviewer gets that reply in its context
+   (`author-replies.ts`). Because anyone can comment on a public repository, code
+   picks the comments: only those written since the verdict by the account that
+   opened the pull request (not from a fork) or by Overdeck's own identities,
+   matched by login and account type. They are quoted in the untrusted-text
+   envelope, and a reply never settles a blocker: the reviewer checks the code.
+   A second review of the same commit has the run id of the first one,
    so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
 2. **The Flywheel gets one line** per verdict, from the deacon's undelivered
    feedback routine (`repeated-blocker-notice.ts`). It reads `repeatedBlockers`
