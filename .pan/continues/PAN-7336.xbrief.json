@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-7336",
+  "created": "2026-12-24T16:31:33Z",
+  "updated": "2026-12-24T16:31:33Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A and B as two pull requests, C as issue 7360 after B is measured (lead conversation, 2026-12-24).",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The flake lane reports only on main and the batch branches; test-e2e goes, because GitHub does not require it.",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The phone app bundles 648 files of the dashboard frontend, so mobile-android runs on 56% of the pull requests, not on 30% as proposed.",
+      "recordedAt": "2026-12-24T16:31:33Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Pull request 7363 changes .github/, so it runs every job and cannot show the skips itself.",
+      "mitigation": "ci-measure checks them on the first pull requests after the merge."
+    },
+    {
+      "id": "H2",
+      "summary": "The executor reads only due rows, so an approval that is withdrawn and given again within 5 minutes goes unnoticed today.",
+      "mitigation": "window-restarts, with a checkpoint and a fallback."
+    }
+  ],
+  "resumePoint": null,
+  "items": {
+    "ci-path-check": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-path-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-positive-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-join-jobs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-pack-subject.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    },
+    "ci-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:31:33Z"
+    }
+  }
+}
