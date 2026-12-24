@@ -53,6 +53,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/epics/:key/items', scope: 'operate' },
   { method: 'POST', path: '/api/epics/:key/items/:id/deployed', scope: 'operate' },
   { method: 'DELETE', path: '/api/epics/:key/items/:id', scope: 'operate' },
+  { method: 'POST', path: '/api/epics/:key/answers', scope: 'operate' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.

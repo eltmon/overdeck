@@ -109,6 +109,7 @@ describe('writes under /api/epics/:key (PAN-7138)', () => {
     ['POST', '/api/epics/abc-1/items', 'add', ['abc-1', { kind: 'kept' }]],
     ['POST', '/api/epics/abc-1/items/7/deployed', 'confirmDeployed', ['abc-1', '7', { kind: 'kept' }]],
     ['DELETE', '/api/epics/abc-1/items/7', 'remove', ['abc-1', '7']],
+    ['POST', '/api/epics/abc-1/answers', 'answer', ['abc-1', { kind: 'kept' }]],
   ] as const;
 
   it.each(routes)('%s %s runs its command and answers its result', async (method, path, name, args) => {

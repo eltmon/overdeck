@@ -7,18 +7,20 @@
  * does everything, the read of the pull request included, and writes nothing.
  */
 import {
-  parsePullRequestRef, type EpicItem, type EpicItemKind, type EpicItemWriteResponse, type EpicWaitUntil, type ParsedPullRequestRef,
+  parsePullRequestRef, type EpicItem, type EpicItemKind, type EpicItemWriteResponse, type EpicMention, type EpicWaitUntil,
+  type ParsedPullRequestRef, type PullRequestSnapshot,
 } from '@overdeck/contracts';
 
 import { epicTicketSubject, parseEpicKey } from '../../../lib/epics/epic-key.js';
 import { parsePullRequestRefText, pullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import {
-  addEpicItem, checkEpicItem, getEpicItem, MAX_FOLLOWED_ROWS_PER_EPIC, removeEpicItem, setDeployConfirmed, storeFollowedRead,
-  type AddEpicItemResult, type FollowedRead, type NewEpicItem, type StoredEpicItem,
+  addEpicItem, checkEpicItem, getEpicItem, listAnswers, MAX_FOLLOWED_ROWS_PER_EPIC, removeEpicItem, setDeployConfirmed, storeFollowedRead, writeAnswers,
+  type AddEpicItemResult, type FollowedRead, type NewAnswer, type NewEpicItem, type StoredEpicItem,
 } from '../../../lib/overdeck/epic-items.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { ticketHomeFor } from '../../../lib/tickets/ticket-work-search.js';
+import { epicPairKey, epicReader, type EpicCandidates } from './epic-read.js';
 import { pullRequestPreview } from './epic-waits.js';
 import { readGithubPullRequest, snapshotFromGhRow } from './pull-request-sync-service.js';
 import { readRegisteredMergeRequest } from './registered-repositories.js';
@@ -35,6 +37,7 @@ export interface EpicItemCommandDeps {
   readMergeRequest: (ref: ParsedPullRequestRef) => ReturnType<typeof readRegisteredMergeRequest>;
   /** Until when GitHub reads are paused, ISO; null when they are not. */
   gitHubPausedUntil: () => string | null;
+  candidates: (epicKey: string) => EpicCandidates | null;
 }
 
 const liveDeps: EpicItemCommandDeps = {
@@ -43,14 +46,17 @@ const liveDeps: EpicItemCommandDeps = {
   readPullRequest: readGithubPullRequest,
   readMergeRequest: (ref) => readRegisteredMergeRequest(ref),
   gitHubPausedUntil: () => activeGitHubPause('user', 'graphql', Date.now(), 'graphql')?.until ?? null,
+  candidates: epicReader.candidates,
 };
+
+const MAX_ANSWERS = 500;
 
 type Body = Record<string, unknown>;
 type Refusal = EpicCommandResult & { refused: true };
 
 const refuse = (status: number, code: string, error: string): Refusal => ({ refused: true, status, body: { error, code } });
 const isRefusal = (value: object): value is Refusal => 'refused' in value;
-const answer = ({ status, body }: EpicCommandResult): EpicCommandResult => ({ status, body });
+const plain = ({ status, body }: EpicCommandResult): EpicCommandResult => ({ status, body });
 
 /** `acme/web#12`, `acme/api!7`: how the messages name a pull request. */
 const shortRef = (ref: string) => {
@@ -139,6 +145,31 @@ function storeRefusal(result: Extract<AddEpicItemResult, { ok: false }>, kind: E
   return refuse(409, 'loop', `This closes a loop: ${steps.join(', ')}`);
 }
 
+type AnswerPair = Pick<NewAnswer, 'ticket' | 'ref' | 'confirmed'>;
+
+/** The pairs of an answers request, `confirm` first; null when it is malformed or names a pair twice. */
+function answerPairs(body: Body, project: ProjectConfig): AnswerPair[] | null {
+  const pairs: AnswerPair[] = [];
+  for (const [list, confirmed] of [[body.confirm ?? [], true], [body.notThisTicket ?? [], false]] as const) {
+    if (!Array.isArray(list) || list.length > MAX_ANSWERS) return null;
+    for (const entry of list as unknown[]) {
+      const { ticket: ticketText, pr } = (entry ?? {}) as Body;
+      const ticket = ticketInput(ticketText);
+      const ref = pullRequestInput(pr, project);
+      if (!ticket || !ref) return null;
+      pairs.push({ ticket, ref, confirmed });
+    }
+  }
+  const distinct = new Set(pairs.map((pair) => epicPairKey(pair.ticket, pair.ref)));
+  return pairs.length > 0 && pairs.length <= MAX_ANSWERS && distinct.size === pairs.length ? pairs : null;
+}
+
+/** What the search knew of a pull request when the operator answered; the rest is neutral. */
+const snapshotOfFind = (find: EpicMention, syncedAt: string): PullRequestSnapshot => ({
+  state: find.state, isDraft: false, title: find.title, headBranch: find.headRef, baseBranch: null, reviewState: 'none', checks: 'pending', mergeable: null,
+  additions: null, deletions: null, changedFiles: null, author: null, updatedAt: null, mergedAt: null, closedAt: null, syncedAt,
+});
+
 export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> = {}) {
   const deps: EpicItemCommandDeps = { ...liveDeps, ...overrides };
 
@@ -176,9 +207,9 @@ export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> =
   /** `POST /api/epics/:key/items`. */
   async function add(epicText: string, body: Body): Promise<EpicCommandResult> {
     const epic = await resolveEpic(epicText);
-    if (isRefusal(epic)) return answer(epic);
+    if (isRefusal(epic)) return plain(epic);
     const input = itemInput(epic.key, body, epic.project);
-    if (isRefusal(input)) return answer(input);
+    if (isRefusal(input)) return plain(input);
     const dryRun = body.dryRun === true;
     const ref = followedRef(input);
 
@@ -188,50 +219,82 @@ export function createEpicItemCommands(overrides: Partial<EpicItemCommandDeps> =
     });
     const store = (read?: FollowedRead): EpicCommandResult => {
       const result = addEpicItem({ ...input, ...(read ? { read } : {}) }, deps.now());
-      return result.ok ? respond(result.created ? 201 : 200, result.item, result.created, result.item.snapshot) : answer(storeRefusal(result, input.kind));
+      return result.ok ? respond(result.created ? 201 : 200, result.item, result.created, result.item.snapshot) : plain(storeRefusal(result, input.kind));
     };
 
     const checked = checkEpicItem(input);
-    if (checked && !checked.ok) return answer(storeRefusal(checked, input.kind));
+    if (checked && !checked.ok) return plain(storeRefusal(checked, input.kind));
     // The same row: no read. A write may still change what a wait waits for.
     if (checked) return dryRun ? respond(200, checked.item, false, checked.item.snapshot) : store();
 
     const read = ref ? await readFollowed(ref) : null;
-    if (read && isRefusal(read)) return answer(read);
+    if (read && isRefusal(read)) return plain(read);
     return dryRun ? respond(200, null, false, read?.snapshot ?? null) : store(read ?? undefined);
   }
 
   /** `POST /api/epics/:key/items/:id/deployed`: "It's deployed", for every wait of the epic for that deploy. */
   async function confirmDeployed(epicText: string, idText: string, body: Body): Promise<EpicCommandResult> {
     const row = rowInput(epicText, idText);
-    if (isRefusal(row)) return answer(row);
+    if (isRefusal(row)) return plain(row);
     const { epicKey, id } = row;
-    if (body.undo !== undefined && typeof body.undo !== 'boolean') return answer(refuse(400, 'invalid-item', 'undo must be true or false'));
+    if (body.undo !== undefined && typeof body.undo !== 'boolean') return plain(refuse(400, 'invalid-item', 'undo must be true or false'));
     const item = getEpicItem(epicKey, id);
-    if (!item) return answer(unknownItem(epicKey, id));
-    if (item.kind !== 'wait' || item.until !== 'deployed') return answer(refuse(400, 'not-a-deploy-wait', 'This item does not wait for a deploy'));
+    if (!item) return plain(unknownItem(epicKey, id));
+    if (item.kind !== 'wait' || item.until !== 'deployed') return plain(refuse(400, 'not-a-deploy-wait', 'This item does not wait for a deploy'));
 
     const ref = item.target!;
     if (!body.undo && !item.confirmedAt && item.snapshot?.state !== 'merged') {
       const read = await readFollowed(ref);
-      if (isRefusal(read)) return answer(read);
+      if (isRefusal(read)) return plain(read);
       storeFollowedRead(ref, read);
-      if (read.snapshot.state !== 'merged') return answer(refuse(409, 'not-merged', `${shortRef(ref)} is not merged yet`));
+      if (read.snapshot.state !== 'merged') return plain(refuse(409, 'not-merged', `${shortRef(ref)} is not merged yet`));
     }
     const changed = setDeployConfirmed(epicKey, id, body.undo ? null : deps.now());
-    if (!changed) return answer(unknownItem(epicKey, id));
+    if (!changed) return plain(unknownItem(epicKey, id));
     return { status: 200, body: { item: toApiItem(changed), created: false, pullRequest: pullRequestPreview(ref, changed.snapshot) } satisfies EpicItemWriteResponse };
   }
 
   /** `DELETE /api/epics/:key/items/:id`. An answer can be removed through any epic, because each epic with its ticket shows it. */
   async function remove(epicText: string, idText: string): Promise<EpicCommandResult> {
     const row = rowInput(epicText, idText);
-    if (isRefusal(row)) return answer(row);
+    if (isRefusal(row)) return plain(row);
     const removed = removeEpicItem(row.epicKey, row.id);
-    return removed ? { status: 200, body: { removed: toApiItem(removed) } } : answer(unknownItem(row.epicKey, row.id));
+    return removed ? { status: 200, body: { removed: toApiItem(removed) } } : plain(unknownItem(row.epicKey, row.id));
   }
 
-  return { add, confirmDeployed, remove };
+  /**
+   * `POST /api/epics/:key/answers`: all answers or none. Only a pair that the
+   * operator can have seen is taken: one of the epic's last answer, or one that
+   * already has an answer.
+   */
+  async function answer(epicText: string, body: Body): Promise<EpicCommandResult> {
+    const epic = await resolveEpic(epicText);
+    if (isRefusal(epic)) return plain(epic);
+    const pairs = answerPairs(body, epic.project);
+    if (!pairs) {
+      return plain(refuse(400, 'invalid-answers', `confirm and notThisTicket are lists of { ticket, pr }, together 1 to ${MAX_ANSWERS}, and name each pair once`));
+    }
+
+    const candidates = deps.candidates(epic.key);
+    const answered = new Map(listAnswers([...new Set(pairs.map((pair) => pair.ticket))]).map((item) => [epicPairKey(item.subject, item.target!), item]));
+    const syncedAt = new Date(deps.now()).toISOString();
+    const answers: NewAnswer[] = [];
+    for (const pair of pairs) {
+      const id = epicPairKey(pair.ticket, pair.ref);
+      const find = candidates?.pairs.get(id);
+      const earlier = answered.get(id);
+      if (!find && !earlier) {
+        const name = `${shortRef(pair.ref)} for ${pair.ticket}`;
+        return plain(!candidates || candidates.searching
+          ? refuse(409, 'search-not-finished', `The search has not found ${name} yet; open the epic, wait for the search and answer again`)
+          : refuse(409, 'not-found', `The search did not find ${name}`));
+      }
+      answers.push({ ...pair, snapshot: find ? snapshotOfFind(find, syncedAt) : earlier!.snapshot });
+    }
+    return { status: 200, body: { items: writeAnswers(epic.key, answers, deps.now()).map(toApiItem) } };
+  }
+
+  return { add, confirmDeployed, remove, answer };
 }
 
 export type EpicItemCommands = ReturnType<typeof createEpicItemCommands>;

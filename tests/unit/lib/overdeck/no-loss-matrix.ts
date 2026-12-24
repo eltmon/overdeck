@@ -525,6 +525,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/epics/:key/items',                          kind: 'http', disposition: 'WRITE',       door: 'epicItemCommands.add (PAN-7138)' },
   { surface: 'POST /api/epics/:key/items/:id/deployed',             kind: 'http', disposition: 'WRITE',       door: 'epicItemCommands.confirmDeployed (PAN-7138)' },
   { surface: 'DELETE /api/epics/:key/items/:id',                    kind: 'http', disposition: 'WRITE',       door: 'epicItemCommands.remove (PAN-7138)' },
+  { surface: 'POST /api/epics/:key/answers',                        kind: 'http', disposition: 'WRITE',       door: 'epicItemCommands.answer (PAN-7138)' },
   { surface: 'GET /api/issues/resource-allocated',                  kind: 'http', disposition: 'READ',        door: 'IssuesResolver.list({resourceAllocated:true})' },
   { surface: 'GET /api/pipeline/membership',                        kind: 'http', disposition: 'READ',        door: 'PipelineMembershipService.getCached()' },
   { surface: 'POST /api/pipeline/membership/refresh',               kind: 'http', disposition: 'READ',        door: 'refreshMembershipSnapshotsForProjects() — operator retry re-gathers the snapshot cache (PAN-2972); no canonical state written' },

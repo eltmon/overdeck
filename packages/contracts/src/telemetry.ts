@@ -391,6 +391,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/disk-alert",
   "/api/epics",
   "/api/epics/:key",
+  "/api/epics/:key/answers",
   "/api/epics/:key/items",
   "/api/epics/:key/items/:id",
   "/api/epics/:key/items/:id/deployed",

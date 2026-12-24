@@ -448,6 +448,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/epics/:key/items': 'fenced',
   'POST /api/epics/:key/items/:id/deployed': 'fenced',
   'DELETE /api/epics/:key/items/:id': 'fenced',
+  'POST /api/epics/:key/answers': 'fenced',
   // PAN-6985: linking a conversation to a ticket; fenced for every target, the caller included.
   'PATCH /api/conversations/:name/issue': 'fenced',
 };

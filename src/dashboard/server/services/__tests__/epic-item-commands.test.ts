@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EpicItemWriteResponse, PullRequestSnapshot } from '@overdeck/contracts';
+import type { EpicItem, EpicItemWriteResponse, EpicMention, PullRequestSnapshot } from '@overdeck/contracts';
 
 import type { GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import { addEpicItem, listAnswers, listEpicItems, MAX_FOLLOWED_ROWS_PER_EPIC, writeAnswers } from '../../../../lib/overdeck/epic-items.js';
@@ -32,6 +32,7 @@ function setup(over: Partial<EpicItemCommandDeps> = {}) {
     readPullRequest: vi.fn<EpicItemCommandDeps['readPullRequest']>(async ({ number }) => ghRow(number)),
     readMergeRequest: vi.fn<EpicItemCommandDeps['readMergeRequest']>(async () => ({ ok: true, snapshot: snapshot() })),
     gitHubPausedUntil: vi.fn<EpicItemCommandDeps['gitHubPausedUntil']>(() => null),
+    candidates: vi.fn<EpicItemCommandDeps['candidates']>(() => null),
     ...over,
   };
   return { ...createEpicItemCommands({ ...deps, now: () => deps.now() }), deps };
@@ -251,5 +252,73 @@ describe('remove', () => {
     const kept = listEpicItems('ABC-1').find((item) => item.kind === 'kept')!;
     expect((await remove('abc-1', String(kept.id))).status).toBe(200);
     expect(listEpicItems('ABC-1').map((item) => item.kind)).toEqual(['optional']);
+  });
+});
+
+describe('answer', () => {
+  const find = (number: number, over: Partial<EpicMention> = {}): EpicMention => ({
+    url: `https://github.com/acme/web/pull/${number}`, repository: 'acme/web', number, title: `PR ${number}`, state: 'open', headRef: `branch-${number}`, matchedBy: ['title'], ...over,
+  });
+  /** What the reader found for ABC-2, and whether it still searches. */
+  const finds = (searching: boolean, ...numbers: number[]) => ({ searching, pairs: new Map(numbers.map((number) => [`ABC-2 ${pr(number)}`, find(number)])) });
+  const pair = (number: number, ticket = 'ABC-2') => ({ ticket, pr: `https://github.com/acme/web/pull/${number}` });
+  const itemsOf = (result: { body: unknown }) => (result.body as { items: EpicItem[] }).items;
+
+  it('stores all answers in request order, each with what the search knew', async () => {
+    const { answer, deps } = setup();
+    deps.candidates.mockReturnValue(finds(false, 5, 6, 7, 8));
+
+    const result = await answer('abc-1', { notThisTicket: [pair(7), { ticket: 'abc-2', pr: '#8' }], confirm: [pair(6), pair(5)] });
+
+    expect(result.status).toBe(200);
+    expect(itemsOf(result).map(({ epicKey, kind, subject, target }) => [epicKey, kind, subject, target])).toEqual([
+      ['ABC-1', 'confirmed', 'ABC-2', pr(6)], ['ABC-1', 'confirmed', 'ABC-2', pr(5)],
+      ['ABC-1', 'not-this-ticket', 'ABC-2', pr(7)], ['ABC-1', 'not-this-ticket', 'ABC-2', pr(8)],
+    ]);
+    expect(listAnswers(['ABC-2'])).toHaveLength(4);
+    expect(listAnswers(['ABC-2'])[0]!.snapshot).toMatchObject({ title: 'PR 6', state: 'open', headBranch: 'branch-6', checks: 'pending', syncedAt: '2026-12-24T10:00:00.000Z' });
+    expect(deps.candidates).toHaveBeenCalledWith('ABC-1');
+  });
+
+  it.each<[string, ReturnType<EpicItemCommandDeps['candidates']>, string]>([
+    ['after the search', finds(false, 5), 'not-found'],
+    ['while the search runs', finds(true, 5), 'search-not-finished'],
+    ['before the epic was read', null, 'search-not-finished'],
+  ])('stores nothing when one pair was not found %s, and names it', async (_name, candidates, code) => {
+    const { answer, deps } = setup();
+    deps.candidates.mockReturnValue(candidates);
+    const confirm = candidates ? [pair(5), pair(99)] : [pair(99)];
+    expect(await answer('ABC-1', { confirm })).toEqual({ status: 409, body: { code, error: expect.stringContaining('acme/web#99 for ABC-2') } });
+    expect(rows()).toBe(0);
+  });
+
+  it('takes a found pair while the search still runs', async () => {
+    const { answer, deps } = setup();
+    deps.candidates.mockReturnValue(finds(true, 5));
+    expect((await answer('ABC-1', { confirm: [pair(5)] })).status).toBe(200);
+  });
+
+  it('replaces an earlier answer without a find, and keeps what was known of the pull request', async () => {
+    const { answer } = setup();
+    writeAnswers('ABC-9', [{ ticket: 'ABC-2', ref: pr(5), confirmed: true, snapshot: snapshot({ title: 'Known' }) }], NOW);
+    const result = await answer('ABC-1', { notThisTicket: [pair(5)] });
+    expect(itemsOf(result)).toEqual([expect.objectContaining({ epicKey: 'ABC-1', kind: 'not-this-ticket' })]);
+    expect(listAnswers(['ABC-2']).map((item) => [item.kind, item.snapshot?.title])).toEqual([['not-this-ticket', 'Known']]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['no list', {}],
+    ['empty lists', { confirm: [], notThisTicket: [] }],
+    ['"all"', { confirm: 'all' }],
+    ['a pair without a ticket', { confirm: [{ pr: '#5' }] }],
+    ['a pair without a pull request', { confirm: [{ ticket: 'ABC-2', pr: 'hello' }] }],
+    ['null as a pair', { confirm: [null] }],
+    ['one pair in both lists', { confirm: [pair(5)], notThisTicket: [{ ticket: 'abc-2', pr: '#5' }] }],
+    ['501 pairs', { confirm: Array.from({ length: 501 }, (_, index) => pair(index + 1)) }],
+  ])('refuses %s', async (_name, body) => {
+    const { answer, deps } = setup();
+    deps.candidates.mockReturnValue(finds(false, 5));
+    expect(await answer('ABC-1', body)).toMatchObject({ status: 400, body: { code: 'invalid-answers' } });
+    expect(rows()).toBe(0);
   });
 });
