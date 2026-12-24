@@ -160,3 +160,78 @@ describe('BackgroundTaskWaitingStrip (waiting-strip.ac1-ac3)', () => {
     expect(onReveal).toHaveBeenCalledWith('toolu_a');
   });
 });
+
+describe('BackgroundTaskWaitingStrip countdown (PAN-7195)', () => {
+  const description = 'Timer for the next Flywheel tick';
+  const timerTask = task({ launchedAt: new Date(2026, 11, 23, 22, 42, 25).toISOString() });
+  const timerEntry = (command: string): WorkLogEntry => ({
+    id: 'toolu_a',
+    createdAt: new Date(2026, 11, 23, 22, 42, 5).toISOString(),
+    label: 'Bash',
+    tone: 'tool',
+    detail: description,
+    toolInput: { command, run_in_background: true },
+  });
+  const strip = (command: string, turnActive = false) => (
+    <BackgroundTaskWaitingStrip
+      tasks={[timerTask]}
+      workLog={[timerEntry(command)]}
+      sessionAlive
+      turnActive={turnActive}
+      onReveal={vi.fn()}
+    />
+  );
+  const advance = (ms: number) => act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+  const row = () => screen.getByTestId('background-task-waiting-row');
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 23, 22, 45, 0));
+  });
+
+  it('counts a plain sleep down each second (strip-countdown.ac1)', () => {
+    render(strip('sleep 540'));
+    expect(row()).toHaveTextContent('· 6m 25s left');
+
+    advance(1000);
+
+    expect(row()).toHaveTextContent('· 6m 24s left');
+  });
+
+  it('reads finishing once no time is left (strip-countdown.ac2)', () => {
+    render(strip('sleep 540'));
+
+    advance(385_000);
+    expect(row()).toHaveTextContent('· finishing');
+
+    advance(60_000);
+    expect(row()).toHaveTextContent('· finishing');
+  });
+
+  it('puts the description and end time on the whole row (strip-countdown.ac3)', () => {
+    render(strip('sleep 540'));
+
+    expect(row()).toHaveAttribute('title', `${description} · Ends at 22:51`);
+    expect(screen.getByText(description)).not.toHaveAttribute('title');
+  });
+
+  it('keeps the running time for a compound command (strip-countdown.ac4)', () => {
+    render(strip('sleep 5; do-something'));
+
+    expect(row()).toHaveTextContent('· running 2m 55s');
+    expect(row()).not.toHaveAttribute('title');
+    expect(screen.getByText(description)).toHaveAttribute('title', description);
+  });
+
+  it('counts from the current time after a turn ends, with one interval (strip-countdown.ac5)', () => {
+    const { rerender } = render(strip('sleep 540', true));
+
+    advance(60_000);
+    rerender(strip('sleep 540'));
+    advance(1000);
+
+    expect(row()).toHaveTextContent('· 5m 24s left');
+    expect(vi.getTimerCount()).toBe(1);
+  });
+});
