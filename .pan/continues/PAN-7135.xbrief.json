@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7135",
   "created": "2026-12-24T03:58:11.683Z",
-  "updated": "2026-12-24T04:25:09.814Z",
+  "updated": "2026-12-24T04:25:10.677Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,11 @@
     "view-reports.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T04:25:09.814Z"
+    },
+    "row-menu": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7135",
+      "claimedAt": "2026-12-24T04:25:10.676Z"
     }
   }
 }
