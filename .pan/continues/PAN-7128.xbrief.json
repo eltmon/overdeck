@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7128",
   "created": "2026-12-23T21:16:42.973Z",
-  "updated": "2026-12-24T01:10:24.362Z",
+  "updated": "2026-12-24T01:10:31.681Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -464,6 +464,11 @@
     "derived-push-state.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T01:10:24.362Z"
+    },
+    "no-nudges": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7128",
+      "claimedAt": "2026-12-24T01:10:31.681Z"
     }
   },
   "agentModel": "claude-opus-5-5"
