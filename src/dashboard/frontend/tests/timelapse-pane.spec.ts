@@ -73,7 +73,7 @@ async function openTimelapse(context: BrowserContext): Promise<Page> {
   await page.route('**/api/registered-projects', (route) =>
     route.fulfill({ json: [{ key: 'alpha', name: 'Alpha', path: '/nonexistent/alpha' }] }),
   );
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/projects/alpha/timelapse', (route) =>
     route.fulfill({ json: { status: 'ready', headSha: 'f'.repeat(40), forkT: null, data: pack(fixtureData()) } }),

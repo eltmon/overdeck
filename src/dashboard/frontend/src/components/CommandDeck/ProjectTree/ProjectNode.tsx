@@ -174,6 +174,8 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
       (feature.sessions ?? []).some((session) => sessionMatchesFilter(session, filter)),
     );
   }, [features, filter]);
+  // PAN-7251: no zero while the list may miss issues.
+  const countText = visibleFeatures.length === 0 && scan ? '–' : visibleFeatures.length;
   const queryClient = useQueryClient();
   const isFrame = variant === 'frame';
   const [expanded, setExpanded] = useState(() => (isFrame ? !readIssuesCollapsed() : visibleFeatures.length > 0));
@@ -309,7 +311,7 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
           >
             <ChevronRight className={`${styles.chevron} ${expanded ? styles.chevronOpen : ''}`} size={14} />
             {editingName ? renameField : <span className="eyebrow">Issues</span>}
-            <span className={styles.featureCount} data-testid="issues-section-count">{visibleFeatures.length}</span>
+            <span className={styles.featureCount} data-testid="issues-section-count">{countText}</span>
           </button>
           <span className={styles.frameHeaderChips} data-testid="issues-header-chips">
             <ProjectCiChip projectKey={projectKey} />
@@ -342,7 +344,7 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
         ) : (
           <span data-testid="command-deck-tree-title" className={`${styles.projectName} font-display`}>{name}</span>
         )}
-        <span className={styles.featureCount}>{visibleFeatures.length}</span>
+        <span className={styles.featureCount}>{countText}</span>
         <ProjectCiChip projectKey={projectKey} />
         <ProjectIdentityChip projectKey={projectKey} />
         <ProjectDeployChip projectKey={projectKey} />

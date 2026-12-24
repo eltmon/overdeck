@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   findDraftPrd: vi.fn(),
   findSpecByIssue: vi.fn(),
   getPipelineMembershipForProjects: vi.fn(),
+  membershipGatherFailed: false,
   membershipSnapshotResults: [] as Array<{ project: { name: string; path: string }; memberships: unknown[] }>,
   getAgentRuntimeState: vi.fn(),
   getRuntimeCensus: vi.fn(),
@@ -47,11 +48,12 @@ vi.mock('../../../../../src/dashboard/server/services/pipeline-membership.js', (
       }
     } catch {
       // Preserve the prior snapshot, or remain cold when no gather succeeded.
+      mocks.membershipGatherFailed = true;
     }
   },
   readPipelineMembershipSnapshotsForProjects: (configs: Array<{ name: string; path: string }>) =>
     configs.map((project) => mocks.membershipSnapshotResults.find((result) => result.project.path === project.path)
-      ?? { project, error: new Error('Pipeline membership snapshot is loading') }),
+      ?? { project, error: new Error('Pipeline membership snapshot is loading'), unavailableReason: mocks.membershipGatherFailed ? 'gather_failed' : undefined }),
 }));
 
 vi.mock('../../../../../src/lib/pipeline-membership-gather.js', () => ({
@@ -170,6 +172,7 @@ beforeEach(() => {
   mocks.findSpecByIssue.mockReturnValue(Effect.fail('no spec'));
   mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
   mocks.membershipSnapshotResults = [];
+  mocks.membershipGatherFailed = false;
   mocks.resolveAgentGitInfo.mockResolvedValue({
     actualBranch: null,
     branchDrifted: false,
@@ -289,6 +292,11 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
     mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
     await refreshResourceAllocatedProjects([overdeck]);
     expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
+  });
+
+  it('still waits after a scan that came before anything read the pipeline data', async () => {
+    await refreshResourceAllocatedProjects([overdeck], { refreshMembership: false });
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null });
   });
 
   it('keeps the live agents and says so when the first scan of a project fails', async () => {
