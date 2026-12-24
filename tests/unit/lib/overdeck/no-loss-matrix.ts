@@ -179,7 +179,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/diffs/review-repos',                              kind: 'http', disposition: 'RELOCATE',   door: 'Diffs domain' },
   { surface: 'GET /api/agents/:id/handoff/suggestion',                   kind: 'http', disposition: 'RELOCATE',   door: 'Conversations' },
   { surface: 'POST /api/agents/:id/handoff',                             kind: 'http', disposition: 'RELOCATE',   door: 'Conversations' },
-  { surface: 'GET /api/agents/:id/cost',                                 kind: 'http', disposition: 'RELOCATE',   door: 'CostResolver.byAgent' },
+  { surface: 'GET /api/agents/:id/cost',                                 kind: 'http', disposition: 'READ',       door: 'the agent\'s own transcript (routes/agents/control.ts)' },
   { surface: 'POST /api/agents',                                         kind: 'http', disposition: 'WRITE',      door: 'AgentWriter.spawn' },
   { surface: 'GET /api/agents/:id/tmux-alive',                           kind: 'http', disposition: 'READ',       door: 'AgentsResolver.isAlive' },
   { surface: 'POST /api/agents/restart-all',                             kind: 'http', disposition: 'WRITE',      door: 'AgentWriter.resume ×N' },

@@ -19,7 +19,6 @@ import type { CostBudget } from '../cost.js';
 import { parseOhmypiSessionCostResultSync } from '../cost-parsers/ohmypi-parser.js';
 import { getOverdeckHome } from '../paths.js';
 import { readLaunchEfforts } from '../session-history.js';
-import { deriveTieredAgentCostRole } from '../agents/tier-metrics.js';
 import { lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type SkipVerdict } from '../costs/skip-cache.js';
 import { collectCodexCostEvents } from '../costs/codex-collector.js';
 import { collectPrimeAgentCostEvents } from '../costs/prime-agent-collector.js';
@@ -283,12 +282,6 @@ export class CostResolver extends Context.Service<
     readonly byIssue: () => Effect.Effect<ReadonlyArray<Rollup>>;
     // One issue's detail: total + per-model + per-stage
     readonly issueDetail: (id: IssueId) => Effect.Effect<IssueCost>;
-    // Per-day trend over N days, optional issue filter
-    readonly byDay: (days: number, issue?: IssueId) => Effect.Effect<ReadonlyArray<Rollup>>;
-    // Per-model rollup, optional issue filter
-    readonly byModel: (issue?: IssueId) => Effect.Effect<ReadonlyArray<Rollup>>;
-    // Per-agent rollup, optional issue filter
-    readonly byAgent: (issue?: IssueId) => Effect.Effect<ReadonlyArray<Rollup>>;
     // Per source_file, last N hours (background-AI costs)
     readonly byBackgroundSource: (hours: number) => Effect.Effect<ReadonlyArray<Rollup>>;
     // GROUP BY issue-id prefix (no project column — extracts from issue_id)
@@ -406,45 +399,6 @@ export const CostResolverLive = Layer.effect(
         return { issueId: id, totalCost, tokens, byModel, byStage };
       });
 
-    const byDay = (days: number, issue?: IssueId) =>
-      Effect.promise(async () => {
-        const cutoff = new Date(Date.now() - days * 86400_000);
-        const dayExpr = sql<string>`DATE(${costEventsTable.ts}, 'unixepoch')`;
-        const where = issue
-          ? and(gte(costEventsTable.ts, cutoff), eq(costEventsTable.issueId, issue))
-          : gte(costEventsTable.ts, cutoff);
-        const rows = await q
-          .select({ key: dayExpr, ...groupBySelect })
-          .from(costEventsTable)
-          .where(where)
-          .groupBy(dayExpr)
-          .orderBy(sql`DATE(${costEventsTable.ts}, 'unixepoch') DESC`);
-        return rows.map((r) => toRollup(r.key ?? '', r));
-      });
-
-    const byModel = (issue?: IssueId) =>
-      Effect.promise(async () => {
-        const rows = await q
-          .select({ key: costEventsTable.model, ...groupBySelect })
-          .from(costEventsTable)
-          .where(issue ? eq(costEventsTable.issueId, issue) : undefined)
-          .groupBy(costEventsTable.model);
-        return rows.map((r) => toRollup(r.key ?? 'unknown', r));
-      });
-
-    const byAgent = (issue?: IssueId) =>
-      Effect.promise(async () => {
-        const rows = await q
-          .select({ key: costEventsTable.agentId, ...groupBySelect })
-          .from(costEventsTable)
-          .where(issue ? eq(costEventsTable.issueId, issue) : undefined)
-          .groupBy(costEventsTable.agentId);
-        return rows.map((r) => {
-          const key = r.key ?? 'unattributed';
-          return toRollup(key, r, deriveTieredAgentCostRole(key, issue));
-        });
-      });
-
     const byBackgroundSource = (hours: number) =>
       Effect.promise(async () => {
         const cutoff = new Date(Date.now() - hours * 3600_000);
@@ -513,7 +467,7 @@ export const CostResolverLive = Layer.effect(
       });
 
     return CostResolver.of({
-      summary, byIssue, issueDetail, byDay, byModel, byAgent,
+      summary, byIssue, issueDetail,
       byBackgroundSource, byProject, recent, listBudgets, checkBudget,
     });
   }),
