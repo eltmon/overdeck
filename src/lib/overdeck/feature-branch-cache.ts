@@ -6,24 +6,27 @@
  * One `git for-each-ref` call per project builds it (git 2.41+); older git
  * uses the two-call listing from PAN-3969.
  *
+ * Past `FEATURE_BRANCH_CACHE_TTL_MS` the exact listing runs again only when a
+ * branch moved (`ref-store-memo.ts`, PAN-5972).
+ *
  * The map is cached per project path for `FEATURE_BRANCH_CACHE_TTL_MS`, and
  * concurrent readers share one in-flight read, so the batch door and the
  * server's single-issue door never spawn `git` per issue.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import type { DerivedBranchState } from '@overdeck/contracts';
 
+import { backgroundExecFile } from '../background-exec.js';
+import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { settleWithin } from '../time-limit.js';
-
-const execFileAsync = promisify(execFile);
 
 /** PAN-7164: one shared listing is given up after this; its git calls stop after 45 s at most. */
 export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
 
 /** How long a settled branch map is reused before the next read lists again. */
 export const FEATURE_BRANCH_CACHE_TTL_MS = 5_000;
+
+/** PAN-5972: how long a move of a nested branch (`feature/a/b`) can go unseen; every other move is seen at once. */
+export const FEATURE_BRANCH_EXACT_MAX_AGE_MS = 60_000;
 
 /** `%(ahead-behind:<ref>)` first shipped in git 2.41. */
 const AHEAD_BEHIND_MIN = { major: 2, minor: 41 } as const;
@@ -40,14 +43,19 @@ type GitRun = { ok: true; stdout: string } | { ok: false; deterministic: boolean
 /** D-9 (PAN-6174): failures that repeat until a human changes the repo. */
 const DETERMINISTIC_GIT_FAILURE = /not a git repository|not a valid object name|malformed object name|unknown revision|ambiguous argument/i;
 
+/** Whether git would refuse again until a human, or a ref, changes the repository. */
+export function isDeterministicGitFailure(error: unknown): boolean {
+  const { code, stderr, message } = (error ?? {}) as { code?: unknown; stderr?: unknown; message?: unknown };
+  const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
+  return code === 'ENOENT' || DETERMINISTIC_GIT_FAILURE.test(text);
+}
+
 async function runGit(projectPath: string | undefined, args: string[]): Promise<GitRun> {
   try {
-    const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+    const { stdout } = await backgroundExecFile('git', args, { cwd: projectPath, timeout: 15_000 });
     return { ok: true, stdout };
   } catch (error) {
-    const { code, stderr, message } = (error ?? {}) as { code?: unknown; stderr?: unknown; message?: unknown };
-    const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
-    return { ok: false, deterministic: code === 'ENOENT' || DETERMINISTIC_GIT_FAILURE.test(text) };
+    return { ok: false, deterministic: isDeterministicGitFailure(error) };
   }
 }
 
@@ -86,8 +94,13 @@ function buildMap(
   return branches;
 }
 
+type ExactRead = { ok: true; branches: Map<string, DerivedBranchState> } | { ok: false; deterministic: boolean };
+
+/** A deterministic failure (no `origin/main`) also lasts until a ref changes. */
+const exactReads = createRefStoreMemo<ExactRead>({ keep: (read) => read.ok || read.deterministic, maxAgeMs: FEATURE_BRANCH_EXACT_MAX_AGE_MS });
+
 /** One call with exact ahead counts, or the failure kind when the listing fails. */
-async function readExact(projectPath: string): Promise<{ ok: true; branches: Map<string, DerivedBranchState> } | { ok: false; deterministic: boolean }> {
+async function readExact(projectPath: string): Promise<ExactRead> {
   const out = await runGit(projectPath, [
     'for-each-ref',
     '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main)',
@@ -167,7 +180,7 @@ interface BranchRead {
 async function readFeatureBranchesRead(projectPath: string): Promise<BranchRead> {
   try {
     if (await gitSupportsAheadBehind()) {
-      const exact = await readExact(projectPath);
+      const exact = await exactReads(projectPath, 'feature-branches', () => readExact(projectPath));
       if (exact.ok) return { branches: exact.branches, cacheable: true };
       // A deterministic failure (not a repo, no origin/main) fails the legacy pair the same way (PAN-6185).
       if (exact.deterministic) return { branches: new Map(), cacheable: true };
@@ -240,6 +253,7 @@ export async function readFeatureBranchCached(projectPath: string, branch: strin
 
 export function _resetFeatureBranchCacheForTests(): void {
   branchMaps.clear();
+  exactReads.clear();
   lastGoodBranchMaps.clear();
   aheadBehindSupported = null;
   aheadBehindProbe = null;
