@@ -20,6 +20,9 @@ const oldHome = process.env.OVERDECK_HOME;
 const home = mkdtempSync(join(tmpdir(), 'pan-7201-routes-'));
 process.env.OVERDECK_HOME = home;
 
+// A running dashboard always has this token; without it every write answers 503.
+const { ensureInternalToken, INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
+const internalToken = ensureInternalToken();
 const { _settleAccessTokenWritesForTests, createAccessToken } = await import('../../../lib/access-tokens.js');
 const { AGENT_TOKEN_SCOPES } = await import('../../../lib/mcp/agent-token.js');
 const { closeOverdeckDatabase } = await import('../../../lib/overdeck/infra.js');
@@ -38,10 +41,10 @@ const app = Layer.mergeAll(remoteRequestGateLayer, makeAgentQuestionsRouteLayer(
   landed: async () => false,
 })));
 
-async function send(method: 'GET' | 'POST', path: string, token: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+async function send(method: 'GET' | 'POST', path: string, token: string | { internal: string }, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${path}`, {
     method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { ...(typeof token === 'string' ? { authorization: `Bearer ${token}` } : { [INTERNAL_TOKEN_HEADER]: token.internal }), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })).modify({ remoteAddress: Option.some('192.0.2.45') });
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
@@ -78,6 +81,14 @@ describe('question routes through the gate', () => {
     expect(deliver).not.toHaveBeenCalled();
     expect((await send('GET', '/api/questions', token)).json.questions).toHaveLength(1);
     expect((await send('POST', `${path}/resolve`, token, {})).json).toMatchObject({ status: 'resolved' });
+  });
+
+  it('lets the CLI ask with the machine token, and refuses that token as an answer', async () => {
+    const cli = { internal: internalToken };
+    const asked = await send('POST', '/api/questions', cli, { ...QUESTION, title: 'From the CLI?', from: 'conv-flywheel' });
+    expect(asked.status).toBe(201);
+    expect(await send('POST', `/api/questions/${String(asked.json.id)}/answer`, cli, { answer: 'Ship' })).toMatchObject({ status: 403, json: { code: 'operator-only' } });
+    expect(deliver).not.toHaveBeenCalled();
   });
 
   it('stops a token without approve at the gate', async () => {
