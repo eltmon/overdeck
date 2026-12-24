@@ -1,0 +1,644 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T16:26:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7355: An idle visible tab still sends 39 requests a minute, 55 while Overdeck speaks (target: under 10)",
+    "updated": "2026-12-24T16:26:33.098Z"
+  },
+  "plan": {
+    "id": "pan-7355",
+    "title": "An idle visible tab still sends 39 requests a minute, 55 while Overdeck speaks (target: under 10)",
+    "status": "proposed",
+    "uid": "29a4ad9c-6ca6-4109-a83e-15d9a61b688f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-24T16:26:26Z",
+    "updated": "2026-12-24T16:26:33.098Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7355",
+        "label": "PAN-7355",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "performance"
+    ],
+    "metadata": {
+      "sizeJustification": "The target is one number for the whole tab, and no part reaches it alone. Of 60 files, 15 get only a one-line change of a poll option, 14 are tests, and 3 are docs or the changelog. All parts register in the same two files, page-status and PageStatusSync.",
+      "canonicalFilename": "2026-12-24-PAN-7355-an-idle-visible-tab-still-sends-39-requests-a-minute-55-while-overdeck-speaks-target-under-10.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An open, idle dashboard tab sends 39 to 45 requests a minute, and 55 to 62 while Overdeck speaks. The target of PAN-7177 is under 10. Most of them download an answer that did not change.",
+      "Proposal": "The server already checks 14 answers once for all tabs and tells the page about a change. Put the remaining polls behind the same stream: the server sends the names of the answers that changed, and the page reads only those from their own routes. Whether Overdeck speaks is sent as a value. Expected: 4 requests a minute when nothing changes, about 7 with containers running, also during speech.",
+      "NonGoals": "- No reduction of reads that follow a real change, such as pipeline/membership after an agent starts\n- costs/by-issue, version, page-status and needs-you/feeds stay at one read a minute each\n- Pages with their own faster polls (Flywheel, Settings, Resources, God View) keep them\n- No bodies over the socket, no new RPC method and no new domain event type\n- No feature flag, environment variable or setting for this behavior\n- No change to the sound daemon\n- The requests of opening a tab (PAN-5180) stay as they are"
+    },
+    "autoDecisions": [
+      {
+        "summary": "\"Nothing changes\" means a server where no agent works; the live measurement reports requests by endpoint",
+        "rationale": "12 agents work on this host, so something always changes. A change costs one read, at most as often as the old poll."
+      },
+      {
+        "summary": "The scope covers three once-a-minute reads and the workspace read of each issue with containers, which the issue does not list",
+        "rationale": "Seven requests a minute remain outside the five listed work items, plus two for each issue with containers. The target cannot be met without them."
+      },
+      {
+        "summary": "The stream names what changed; the page reads the own route",
+        "rationale": "The RPC handlers do not know the caller, and four of the answers need admin. About 90 browser specs fake these routes, and a pushed body would overwrite the fake."
+      },
+      {
+        "summary": "Whether Overdeck speaks is sent as a value on the stream, and the server asks the sound daemon once a second only while it speaks",
+        "rationale": "Two reads for each utterance would exceed the target during speech. Only the daemon knows the state, and it needs no change."
+      },
+      {
+        "summary": "Container numbers stay a 30 s poll, and so does the change summary of a conversation that works",
+        "rationale": "CPU and memory move on every read, so announcing them would save nothing. A conversation that works is a change."
+      },
+      {
+        "summary": "One issue with 6 items instead of sibling issues",
+        "rationale": "The target is one number for the whole tab. No part reaches it alone, and all parts edit the same two registries."
+      },
+      {
+        "summary": "The live measurement after pan reload is a follow-up step, not an acceptance criterion",
+        "rationale": "It cannot run before the merge. A request-count test with fake timers gates the PR instead."
+      }
+    ],
+    "items": [
+      {
+        "id": "announce-changes",
+        "title": "The stream names what changed, and the page reads only that",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7355",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "speech-on-stream",
+            "conversation-reads",
+            "health-and-small-answers",
+            "project-sidebar",
+            "measure-and-document"
+          ],
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/server/services/watched-reads.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/ws-rpc-page-status.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/server/services/__tests__/page-status.test.ts",
+            "src/dashboard/server/services/__tests__/page-status-stream.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && bun run build",
+            "npx vitest run src/dashboard/server/services/__tests__/page-status.test.ts src/dashboard/server/services/__tests__/page-status-stream.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/PageStatusSync.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "page-status.test.ts, page-status-stream.test.ts and PageStatusSync.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-1. Add the optional fields changed and speaking to the success type of pan.subscribePageStatus. Let watched-reads collect the names of changed answers until its emit timer fires, and emit without names when an answer came or went. Send that object on the stream. In PageStatusSync, split OWN_ROUTE_KEYS from QUERY_KEYS and invalidate the own route of an announced, pushed, large answer without reading /api/page-status."
+        },
+        "items": [
+          {
+            "id": "announce-changes.ac1",
+            "title": "Given workspaceRegistry changed, when the server emits, then the stream sends { revision, changed: [\"workspaceRegistry\"] } and the page sends one read of /api/workspace-registry and none of /api/page-status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-changes.ac2",
+            "title": "Given a first answer or a failed read, when the server emits, then the message has no changed field and the page reads /api/page-status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-changes.ac3",
+            "title": "Given a message without changed (an older server) or with a name the page does not know, then the page reads /api/page-status as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-changes.ac4",
+            "title": "Given an announced name that is not in the pushed set, then the page sends no request for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-changes.ac5",
+            "title": "Given a safety read whose age shows a missed change, then every held query under that key prefix that is older than the change is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "speech-on-stream",
+        "title": "Speech reaches the page as a value and causes no request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/watched-reads.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/routes/tts.ts",
+            "src/dashboard/server/services/tts-playback.ts",
+            "src/dashboard/frontend/src/components/tts/ttsControlModel.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/server/services/__tests__/page-status-stream.test.ts",
+            "src/dashboard/server/services/__tests__/tts-playback.test.ts",
+            "src/dashboard/server/routes/__tests__/tts.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/page-status-stream.test.ts src/dashboard/server/services/__tests__/tts-playback.test.ts src/dashboard/server/routes/__tests__/tts.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/PageStatusSync.test.tsx src/components/tts/ttsControlModel.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-2. Add againMs to WatchedSource. Leave speaking and queueDepth out of the change key of ttsControl, send speaking on the stream, and ask the daemon once a second while it speaks, while its queue is not empty and for 10 s after a wake. Wake after each spoken result in speakTts and tts-playback. In useTtsControl poll only with the menu open while the answer is pushed."
+        },
+        "items": [
+          {
+            "id": "speech-on-stream.ac1",
+            "title": "Given speech starts and ends, then the stream sends two messages with speaking true and false, and the revision stays the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech-on-stream.ac2",
+            "title": "Given the control is pushed and its menu is closed, when a minute with speech passes, then the page sends no request to /api/tts/control or /api/page-status because of it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech-on-stream.ac3",
+            "title": "Given the server got the result spoken, then it reads the daemon within 1 s and every second for 10 s, and returns to the 10 s pace when nothing is spoken or queued",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech-on-stream.ac4",
+            "title": "Given a mute in another tab whose speaking: false message arrives before the shared read, then the page still shows the control as muted after that read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech-on-stream.ac5",
+            "title": "Given the sound menu is open, or the answer is not pushed, then the control polls at the pace it had before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-reads",
+        "title": "The conversation list and scheduled messages are read when they change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-list-mark.ts",
+            "src/dashboard/server/services/page-status-announced.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/lib/overdeck/conversation-scheduled-messages.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/components/chat/scheduledMessages.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useProjectScope.ts",
+            "src/dashboard/frontend/src/lib/selectors/projectOf.ts",
+            "src/dashboard/frontend/src/lib/selectors/agentsWorking.ts",
+            "src/dashboard/frontend/src/hooks/useOverdeckBusy.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/LinkConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryTranscript.tsx",
+            "src/dashboard/frontend/src/components/sessionFeed/useConversationFeed.ts",
+            "src/dashboard/server/services/__tests__/conversation-list-mark.test.ts",
+            "src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/scheduledMessages.test.ts",
+            "src/dashboard/server/services/__tests__/page-status-stream.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-list-mark.test.ts src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts src/dashboard/server/services/__tests__/page-status-stream.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/PageStatusSync.test.tsx src/components/chat/__tests__/scheduledMessages.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-3. Move conversationListSince to conversation-list-mark.ts and add conversationListMark. Create page-status-announced.ts with the sources conversations (large) and scheduledMessages (small, one SQL query for a stamp per conversation). Give the twelve readers of the conversations key usePageStatusPolling. Refresh scheduled messages on a new stamp, on a limit signal, when the reset time passed, and every 5 minutes."
+        },
+        "items": [
+          {
+            "id": "conversation-reads.ac1",
+            "title": "Given a pushed, unchanged list, when 2 minutes pass, then the page sends no GET /api/conversations; when the server announces conversations, then it sends exactly one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-reads.ac2",
+            "title": "Given a changed row or a changed order, then conversationListMark returns another mark; for the same rows it returns the same mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-reads.ac3",
+            "title": "Given a row that starts or forks, then the list is still read every 1 s or 2 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-reads.ac4",
+            "title": "Given pushed stamps, then scheduled messages are read once for a new stamp of that conversation, once when limit.resetsAt has passed, once when the limit signal changed, and otherwise every 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-reads.ac5",
+            "title": "Given an added, edited or cancelled scheduled message, then scheduledMessageStamps returns another stamp for that conversation, and a delivered row is not counted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-and-small-answers",
+        "title": "Health, machines, GitHub App, search and merge-train marks are read when they change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/page-status-announced.ts",
+            "src/dashboard/server/services/page-status.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/hooks/useSystemHealth.ts",
+            "src/dashboard/frontend/src/components/HealthDashboard.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/src/components/sidebar/MachinesNavItem.tsx",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/hooks/useConversationSearchStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/server/services/__tests__/page-status-announced.test.ts",
+            "src/dashboard/frontend/src/hooks/useSystemHealth.test.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/page-status-announced.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/hooks/useSystemHealth.test.tsx src/components/SystemHealthPill.test.tsx src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-4. Add the five large sources systemHealth, machines, githubApp, conversationSearch and mergeTrain with the pace, route and content of the table there. Wake systemHealth on system.health_severity_changed. Give useSystemHealth a live option for the open popover and the health page, keep polling while the state is unavailable, and refetch an old answer on hover or focus of the pill."
+        },
+        "items": [
+          {
+            "id": "health-and-small-answers.ac1",
+            "title": "Given two reads that differ only in host numbers, self.load or lastSuccessAt, then each source returns the same key; a new state, reason, link state or merge-train member returns another key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-and-small-answers.ac2",
+            "title": "Given pushed answers and a healthy, unchanged server, when 2 minutes pass, then the page sends no request to system/health, machines, github/app, conversation-search/status or merge-train/generations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-and-small-answers.ac3",
+            "title": "Given an open health popover or health page, then system/health is read at nextPollMs; while the state is unavailable, too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-and-small-answers.ac4",
+            "title": "Given an answer older than nextPollMs, when the pointer enters the pill or it gets focus, then it is read once and the tooltip shows the new free memory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-and-small-answers.ac5",
+            "title": "Given a system.health_severity_changed event while a page is visible, then the stream names systemHealth within 2 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-sidebar",
+        "title": "Projects, session trees, Flywheel status and workspace rows are read when they change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/session-trees-read.ts",
+            "src/dashboard/server/services/page-status-announced.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/lib/overdeck/issue-reads.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useSessionTreeSubscription.ts",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/lib/flywheelApi.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/server/services/__tests__/page-status-announced.test.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/useDeckProjects.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/page-status-announced.test.ts src/dashboard/server/routes/__tests__/hung-project.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/deck/__tests__/useDeckProjects.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx src/components/__tests__/PageStatusSync.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "the circular import and file-size guards pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-5. Add the large sources deckProjects, sessionTrees and flywheelStatus with the content of the table there. Move the session-tree read to session-trees-read.ts without an import from routes. Count durations on in the page every 30 s, keep the held update time on cache patches, stop the 30 s polls while pushed, and add the small source workspaceStacks, so that a workspace row is read again only when the health of its stack changed."
+        },
+        "items": [
+          {
+            "id": "project-sidebar.ac1",
+            "title": "Given two reads that differ only in duration, scannedAt, generatedAt or an in-flight cost, then each source returns the same key; a new session, issue row or Flywheel run state returns another key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-sidebar.ac2",
+            "title": "Given pushed, unchanged answers, when 2 minutes pass, then the page sends no request to session-trees, resource-allocated, registered-projects or flywheel/status, and a running session shows a duration that grew by 120 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-sidebar.ac3",
+            "title": "Given a project whose scan is waiting, then the project list is still read every 5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-sidebar.ac4",
+            "title": "Given a sidebar issue whose stack health did not change, when 2 minutes pass, then its workspace is not read; when a container gets healthy, fails or goes, then only that workspace is read, at once and again after 35 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-sidebar.ac5",
+            "title": "Given a running stack operation, or stack health that is not pushed, then the workspace is still read every 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "measure-and-document",
+        "title": "Count the requests of a quiet and a speaking minute, and document it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:26:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx",
+            "scripts/measure-idle-tab.mjs",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TESTING.md",
+            "changelog.d/pan-7355.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppHealthHosts.requests.test.tsx",
+            "node scripts/measure-idle-tab.mjs --help",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "AppHealthHosts.requests.test.tsx passes",
+            "the script prints its options",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7355.md WI-6. Extend the request-count test with PageStatusSync and the readers of the other items, and assert the exact requests by URL for a quiet minute, a speaking minute and a minute with the stream down. Add scripts/measure-idle-tab.mjs. Rewrite the PAN-7177 bullets in docs/DASHBOARD-ARCHITECTURE.md, extend docs/TESTING.md and add the changelog entry. Add pollStatusRoutes to browser specs that change a faked announced route later."
+        },
+        "items": [
+          {
+            "id": "measure-and-document.ac1",
+            "title": "Given a quiet minute with containers running, then the request test counts fewer than 10 requests and lists each by URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac2",
+            "title": "Given a minute in which speech starts and ends 6 times, then the request test counts the same requests as in the quiet minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac3",
+            "title": "Given the event stream is down, then the request test shows each reader polling its own route at its old pace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac4",
+            "title": "scripts/measure-idle-tab.mjs prints requests a minute, average size and times for each endpoint, lists blocked writes apart, and exits 1 when --max is reached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the table of announced answers with their pace and change rule, and docs/TESTING.md names when a browser spec calls pollStatusRoutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "announce-changes",
+        "to": "speech-on-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "speech-on-stream",
+        "to": "conversation-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-reads",
+        "to": "health-and-small-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "health-and-small-answers",
+        "to": "project-sidebar",
+        "type": "blocks"
+      },
+      {
+        "from": "project-sidebar",
+        "to": "measure-and-document",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
