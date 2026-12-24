@@ -82,6 +82,10 @@ export interface OlderHistory {
   loadOlderUntil: (target: string | JumpTarget) => Promise<boolean>;
   /** PAN-5211: the server keeps only recent history in memory; older pages come from disk. */
   bounded: boolean;
+  /** The transcript file the loaded rows come from. */
+  transcript: string | undefined;
+  /** The read that answers one page of messages. */
+  pagePath: string | null;
 }
 
 /**
@@ -155,5 +159,5 @@ export function useOlderHistory({ queryKey, pagePath, history }: {
     return holds(rows(), target);
   }, [pagePath, queryClient, queryKey]);
 
-  return { hasOlder: history?.hasOlder ?? false, loadingOlder, loadedOlder, error, loadOlder, loadOlderUntil, bounded: history?.bounded === true };
+  return { hasOlder: history?.hasOlder ?? false, loadingOlder, loadedOlder, error, loadOlder, loadOlderUntil, bounded: history?.bounded === true, transcript: history?.transcript, pagePath };
 }

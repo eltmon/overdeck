@@ -32,9 +32,11 @@ function box(width: number, height: number): HTMLElement {
   return el;
 }
 
-type Props = Partial<Pick<MessageBarsProps, 'messages' | 'compactBoundaries' | 'hasOlder'>> & { width?: number; height?: number };
+type Props = Partial<Pick<MessageBarsProps, 'messages' | 'compactBoundaries'>> & { hasOlder?: boolean; width?: number; height?: number };
 
-function setup(initial: Props = {}, wrapper?: (props: { children: ReactNode }) => ReactNode) {
+function setup(initial: Props = {}, inner: (props: { children: ReactNode }) => ReactNode = ({ children }) => children) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{inner({ children })}</QueryClientProvider>;
   const visibleRange = createVisibleRange();
   const land = vi.fn();
   const probeRenders = vi.fn();
@@ -50,11 +52,11 @@ function setup(initial: Props = {}, wrapper?: (props: { children: ReactNode }) =
     return (
       <>
         <Probe />
-        <MessageBars scrollRef={{ current: box(width, height) }} visibleRange={visibleRange} messages={messages} compactBoundaries={compactBoundaries} hasOlder={hasOlder} jump={jump} />
+        <MessageBars conversationName="conv-a" scrollRef={{ current: box(width, height) }} visibleRange={visibleRange} messages={messages} compactBoundaries={compactBoundaries} history={{ hasOlder, transcript: '1:2' }} jump={jump} />
       </>
     );
   }
-  const view = render(<Timeline {...initial} />, wrapper ? { wrapper } : {});
+  const view = render(<Timeline {...initial} />, { wrapper });
   return { ...view, visibleRange, land, probeRenders, update: (props: Props) => view.rerender(<Timeline {...props} />) };
 }
 
@@ -64,6 +66,8 @@ const names = () => bars().map((bar) => bar.getAttribute('aria-label'));
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  // No outline: the marks come from the loaded rows.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -113,6 +117,16 @@ describe('the bars', () => {
     const { update } = setup();
     update({ messages: [...mixed, user(8, { text: 'One more' })] });
     expect(names().at(-1)).toBe('Jump to message: One more');
+  });
+
+  it('come from the outline for messages that are not loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      supported: true, transcript: '1:2', complete: true,
+      rows: [{ position: 0, messageId: 'old', at: at(0), kind: 'typed', preview: 'The first one' }],
+    })));
+    setup({ hasOlder: true });
+    await vi.waitFor(() => expect(names()[0]).toBe('Jump to message: The first one'));
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('say when older messages are not listed', () => {
@@ -174,7 +188,8 @@ describe('jumping', () => {
 describe('bookmarks', () => {
   it('get a bar in their colour, and a tick on a shared bar, as soon as they are added', async () => {
     const saved: object[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/outline')) return new Response('{}', { status: 404 });
       if (init?.method !== 'PUT') return Response.json({ bookmarks: saved });
       const bookmark = { messageId: 'a7', label: 'Answer', messageCreatedAt: at(7), createdAt: at(8), updatedAt: at(8) };
       saved.push(bookmark);
@@ -186,11 +201,8 @@ describe('bookmarks', () => {
       add = () => context!.add('a7', 'Answer', at(7));
       return null;
     }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { update } = setup({ compactBoundaries: [] }, ({ children }) => (
-      <QueryClientProvider client={client}>
-        <ConversationBookmarksProvider conversationName="conv-a"><Adder />{children}</ConversationBookmarksProvider>
-      </QueryClientProvider>
+      <ConversationBookmarksProvider conversationName="conv-a"><Adder />{children}</ConversationBookmarksProvider>
     ));
     expect(bars().some((bar) => bar.dataset.bookmarked)).toBe(false);
     await act(async () => { await add!(); });

@@ -77,7 +77,7 @@ export interface MessagesTimelineProps {
   /** PAN-5852 — main timeline only: finished turns offer Fork from this response. */
   forkFromHereEnabled?: boolean;
   /** PAN-4558 — older history state: more rows exist before the first loaded row. */
-  history?: { hasOlder: boolean; loadingOlder: boolean; loadedOlder?: boolean; bounded?: boolean };
+  history?: { hasOlder: boolean; loadingOlder: boolean; loadedOlder?: boolean; bounded?: boolean; transcript?: string | undefined; pagePath?: string | null };
   /** PAN-4558 — load the next older page (scroll near the top). */
   onLoadOlder?: () => void;
   /** PAN-4558 — load older rows until the target is loaded; resolves false when it is not in the transcript. */

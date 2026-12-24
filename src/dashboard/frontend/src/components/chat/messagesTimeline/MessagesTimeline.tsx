@@ -736,13 +736,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       </div>
     </div>
 
-    {messageBarsEnabled && (
+    {messageBarsEnabled && conversationName && (
       <MessageBars
+        conversationName={conversationName}
+        agentId={agentId}
         scrollRef={scrollContainerRef}
         visibleRange={visibleRange}
         messages={messages}
         compactBoundaries={compactBoundaries}
-        hasOlder={history?.hasOlder === true}
+        history={history}
         jump={barJump}
       />
     )}

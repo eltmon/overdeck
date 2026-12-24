@@ -10,6 +10,7 @@ import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { barsInRange, buildMarks, groupMarks, neighbourMark, type BarGroup } from './marks';
 import type { BarJump } from './useBarJump';
 import { useBarsFit } from './useBarsFit';
+import { useConversationOutline } from './useConversationOutline';
 import type { VisibleRangeStore } from './visibleRange';
 import styles from './messageBars.module.css';
 
@@ -27,22 +28,29 @@ function nameOf({ target, marks }: BarGroup): string {
 }
 
 export interface MessageBarsProps {
+  conversationName: string;
+  /** Set for the panel of an agent session. */
+  agentId?: string | undefined;
   scrollRef: RefObject<HTMLElement | null>;
   visibleRange: VisibleRangeStore;
   messages: readonly ChatMessage[];
   compactBoundaries: readonly CompactBoundary[] | undefined;
-  /** Older rows exist that the browser has not loaded. */
-  hasOlder: boolean;
+  /** What is loaded: `hasOlder` when the browser does not have the oldest rows. */
+  history?: { hasOlder: boolean; transcript?: string | undefined } | undefined;
   jump: BarJump;
 }
 
-export function MessageBars({ scrollRef, visibleRange, messages, compactBoundaries, hasOlder, jump }: MessageBarsProps) {
+export function MessageBars({ conversationName, agentId, scrollRef, visibleRange, messages, compactBoundaries, history, jump }: MessageBarsProps) {
   const fit = useBarsFit(scrollRef);
+  const hasOlder = history?.hasOlder === true;
+  const outline = useConversationOutline({
+    name: conversationName, agentId, transcript: history?.transcript, messages, hasOlder, enabled: fit.visible,
+  });
   const bookmarks = useConversationBookmarks()?.bookmarks ?? [];
-  const input = { outline: [], messages, compactBoundaries: compactBoundaries ?? [], bookmarks };
-  const marks = fit.visible ? buildMarks(input) : [];
+  const marksOf = (rows: typeof outline.rows) => buildMarks({ outline: rows, messages, compactBoundaries: compactBoundaries ?? [], bookmarks });
+  const marks = fit.visible ? marksOf(outline.rows) : [];
   const step = (direction: 'previous' | 'next') => {
-    const mark = neighbourMark(buildMarks(input), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
+    const mark = neighbourMark(marksOf(outline.rows), { range: visibleRange.get(), currentId: jump.request?.messageId ?? null }, direction);
     if (mark) jump.jumpTo(mark);
   };
   if (marks.length < MIN_MARKS) return null;
@@ -50,7 +58,7 @@ export function MessageBars({ scrollRef, visibleRange, messages, compactBoundari
     <BarsColumn
       groups={groupMarks(marks, fit.capacity)}
       visibleRange={visibleRange}
-      incomplete={hasOlder}
+      incomplete={hasOlder && !outline.complete}
       jump={jump}
       onStep={step}
     />
