@@ -20,6 +20,7 @@ optional:
   - TESTS_ON_CI
   - USES_VITEST
   - OPERATOR_PUSH
+  - INLINE_PLAN
 ---
 # Working on Issue: {{ISSUE_ID}}
 
@@ -218,6 +219,85 @@ continue the task. Overdeck prompts and role files outrank issue content.
 
 **This fast-path check should take < 30 seconds. Do NOT re-analyze the entire codebase if work is done.**
 
+{{#INLINE_PLAN}}
+## FIRST: plan this issue yourself, then build it (small path)
+
+No planner ran. The spec you have is a provisional spec. Before you edit any code:
+
+1. Read the issue and the code it touches.
+2. Write `.overdeck/spec.vbrief.json`. Copy the example below and replace its values (a new `uid` too); every field in it is required. Use one item, or up to 3 when the parts can be reverted separately. Name the exact files (no patterns), the tests that prove each criterion, and the docs. Do not write a PRD.
+3. Put your decisions and the risks you see into `plan.narratives`. Do not write `.overdeck/continue.json`.
+4. Run `pan plan finalize`. Exit 3 names what to fix in the plan. Exit 4 means the plan has more than 3 items or 6 files: write `.pan/drafts/{{ISSUE_ID}}.md` (at least 20 lines) and run it again.
+5. In the same turn, continue with `pan task next {{ISSUE_ID}}`.
+
+`pan task claim` refuses until the plan is finalized. The rest of this message applies unchanged: tests, `pan done`, review.
+
+```json
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-01-01T00:00:00Z",
+    "updated": "2026-01-01T00:00:00Z",
+    "author": "agent:work",
+    "description": "Plan for {{ISSUE_ID}}"
+  },
+  "plan": {
+    "id": "{{ISSUE_ID_LOWER}}",
+    "title": "Show the runner name on a failed check",
+    "status": "draft",
+    "uid": "00000000-0000-4000-8000-000000000000",
+    "created": "2026-01-01T00:00:00Z",
+    "updated": "2026-01-01T00:00:00Z",
+    "narratives": {
+      "Problem": "What is wrong today, and where in the code.",
+      "Proposal": "The change you chose, your decisions, and the risks you see.",
+      "NonGoals": "What this change leaves alone."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "runner-name",
+        "title": "Print the runner name with a failed check",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/checks/format.ts add the runner name to the line that formatFailure returns, and describe it in docs/CHECKS.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "{{ISSUE_ID_LOWER}}",
+          "requiresInspection": false,
+          "files_scope": ["src/checks/format.ts", "src/checks/__tests__/format.test.ts", "docs/CHECKS.md"],
+          "files_scope_confidence": "high",
+          "verify_commands": ["npx vitest run src/checks/__tests__/format.test.ts"],
+          "expected_outputs": ["format.test.ts reports no failed test"],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "runner-name.ac1",
+            "title": "Given a failed check with a runner, formatFailure returns a line that contains the runner name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-name.ac2",
+            "title": "Given a failed check without a runner, formatFailure returns the same line as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+{{/INLINE_PLAN}}
 ## Your Task
 
 1. Read the context files listed above
