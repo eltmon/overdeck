@@ -88,7 +88,7 @@ Metadata files do not contain runtime status. While the parent stream is live, O
 - A notified background subagent is `running` again when its transcript or metadata changed more than 5 seconds after its latest notification. That means it was resumed. Its last write normally lands within 0.1 s of the notification.
 - A background subagent with no notification after its last write, for example because the parent crashed, becomes `done` once its transcript and metadata files have not changed for `BACKGROUND_SUBAGENT_IDLE_MS` (30 minutes).
 
-The notification scan reads only the parent transcript bytes appended since the previous poll. It rescans from the start when the transcript gets shorter.
+The first notification scan of a parent transcript starts 8 MiB before its end and steps back, doubling, until it reaches a record older than `BACKGROUND_SUBAGENT_IDLE_MS` plus the 5-second resume slack (PAN-7155). An older notification cannot change a status: a subagent that has written nothing since then is `done`, and one that has was resumed. Later scans read only the appended bytes. The scan position outlives the poller (64 transcripts, least recently used first out), so a viewer who reconnects does not start over. The scan starts again when the transcript gets shorter or its inode changes.
 
 A watcher delta triggers an immediate status refresh. The two-second metadata poll catches new subagent files. REST responses for ended conversations mark every discovered subagent `done`.
 
