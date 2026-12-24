@@ -145,6 +145,42 @@ jobs:
             ${{ runner.temp }}/bare-host/*.log
           if-no-files-found: warn
 
+  # PAN-7119: replace the npx folder under a running dashboard. The dashboard
+  # must keep working from its own dashboard copy, `serve` of another version
+  # must leave it alone, `restart` must move it, and a dashboard started in
+  # place must answer the typed files-changed error. See
+  # scripts/npx-replace-smoke.mjs. Blocking: no continue-on-error and no if.
+  npx-replace-linux:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the bare-host subject
+        uses: actions/download-artifact@v4
+        with:
+          name: bare-host-subject
+          path: ${{ runner.temp }}/subject
+
+      - name: npx replace smoke
+        run: node scripts/npx-replace-smoke.mjs --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/npx-replace"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npx-replace-linux-logs
+          path: |
+            ${{ runner.temp }}/npx-replace/*.log
+            ${{ runner.temp }}/npx-replace/home/.overdeck/logs/*.log
+            ${{ runner.temp }}/npx-replace/control-home/.overdeck/logs/*.log
+          if-no-files-found: warn
+
   # PAN-5361: the positive control for the Linux idle measure. Smoke the
   # packed subject with a steady spawner in the idle dashboard (spawn `true`
   # every 500 ms, about +60 PIDs per window) and require pid-net to fail and

@@ -1009,9 +1009,13 @@ service, lingering, then one pairing link (`.pan/drafts/PAN-4656.md`).
   (`src/lib/anywhere/connect-runtime.ts`) runs `npm install --prefix <home>/runtime` of the
   exact running version (never `--global`, which needs sudo on a system Node).
 - **D-5 Re-exec.** `pan connect` then re-runs itself from the runtime with
-  `OVERDECK_CONNECT_REEXEC=1`, so the unit's `ExecStart`, its `WorkingDirectory`, the
-  dashboard bundle and the primary identity all point into the runtime and the watchdog
-  never sees the dashboard as foreign. A process with that variable never re-execs.
+  `OVERDECK_CONNECT_REEXEC=1`. That run is itself re-run from a dashboard copy of the runtime
+  (PAN-7119, `~/.overdeck/dashboard-copies/<version>-<fingerprint>/`), so the unit's bundle
+  path (`ExecStart`) and the dashboard bundle point into the dashboard copy, and
+  `OVERDECK_HOME` is recorded as the primary identity (`repoRoot`) and the unit's
+  `WorkingDirectory`. The identity is the same for every version, so the watchdog never sees
+  the dashboard as foreign after an update. A process with that variable never re-execs into
+  the runtime again. See "Dashboard copies (PAN-7119)" in `docs/DASHBOARD-ARCHITECTURE.md`.
 - **D-8 PATH for the user manager.** `persistUserManagerPath()`
   (`src/lib/systemd-user-session.ts`) writes `~/.config/environment.d/60-overdeck.conf`
   and runs `systemctl --user set-environment PATH=…` before the unit starts, minus any

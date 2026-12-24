@@ -95,6 +95,7 @@ export class UpdateManager {
   private readonly fetchImpl: typeof fetch;
   private readonly runtimeHome: string | null;
   private readonly installDeps: UpdateInstallDeps;
+  private readonly updatedRoot: string | undefined;
   private installPromise: Promise<void> | null = null;
 
   constructor(options: {
@@ -103,10 +104,17 @@ export class UpdateManager {
     fetchImpl?: typeof fetch;
     /** OVERDECK_HOME whose `pan connect` runtime this process runs from; install() updates that runtime (PAN-4722). */
     runtimeHome?: string | null;
+    /**
+     * The package root that holds the new version after install(), when it is
+     * not this process's own: a dashboard copy updates the install it came
+     * from (PAN-7119 D-12). The sync and the restart then run that CLI.
+     */
+    updatedRoot?: string;
     installDeps?: Partial<UpdateInstallDeps>;
   }) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.runtimeHome = options.runtimeHome ?? null;
+    this.updatedRoot = options.updatedRoot;
     this.installDeps = { ...defaultInstallDeps, ...options.installDeps };
     this.snapshot = {
       phase: 'idle',
@@ -127,6 +135,11 @@ export class UpdateManager {
       targetDashboardProtocol: null,
       targetAgentProtocol: null,
     };
+  }
+
+  /** The package root the restart after an update must run: `updatedRoot` once the update is ready, else null. */
+  installedRoot(): string | null {
+    return this.snapshot.phase === 'ready' ? this.updatedRoot ?? null : null;
   }
 
   getSnapshot(): UpdateSnapshot {
@@ -199,7 +212,7 @@ export class UpdateManager {
 
   /** D-5: the files are already replaced, so a sync failure is reported, never fatal. Null on success. */
   private async syncAfterInstall(version: string): Promise<string | null> {
-    const sync = panCliInvocation(['sync']);
+    const sync = panCliInvocation(['sync'], { root: this.updatedRoot });
     try {
       await this.installDeps.execFile(sync.command, sync.args);
       return null;

@@ -163,6 +163,10 @@ export async function startSupervisorSidecar(): Promise<void> {
       startSupervisorProcess();
       console.log(chalk.green(`✓ Supervisor listening on http://127.0.0.1:${getSupervisorPort()}`));
     }
+    // PAN-7119 D-6: a supervisor of another build moves onto this dashboard copy.
+    const { moveSupervisorToCopy, supervisorMoveFailedMessage } = await import('../lib/deploy/copy-supervisor.js');
+    const moved = await moveSupervisorToCopy();
+    if (moved.kind === 'failed') onWarning(supervisorMoveFailedMessage(moved.error));
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to start supervisor:'), errorMessage(error));
     console.log(chalk.dim('  Force Restart will only work via the Electron bridge or while dashboard is responding.'));

@@ -1799,6 +1799,76 @@ and tells a dead dashboard from a starved one.
 - **A healthy answer** clears the streak, the restart attempts and a previous
   give-up, so a later crash is recovered again.
 
+## Dashboard copies (PAN-7119)
+
+`npx @overdeck/core` runs the dashboard from `~/.npm/_npx/<hash>/`. A later npx run, an
+`npm install -g` or an in-place update of the `pan connect` runtime replaces those files, and
+the running server can no longer load its content-hashed lazy chunks: every first-time
+`import()` fails with `ERR_MODULE_NOT_FOUND`. So the dashboard runs from a copy Overdeck owns.
+
+- **Which roots are copied (D-1, D-2).** `installKindOf` (`src/lib/deploy/dashboard-copy.ts`)
+  names a package root `npx` (an `_npx` path segment), `runtime` (`<home>/runtime`) or
+  `npm-global` (`<prefix>/lib/node_modules/@overdeck/core`). A source checkout, a `pan reload`
+  generation, a copy, the desktop app and pnpm, yarn, bun or project-local installs are `null`
+  and start in place.
+- **The copy.** `ensureDashboardCopy` builds `<home>/dashboard-copies/<version>-<fingerprint>/`
+  (fingerprint: the first 12 hex characters of SHA-256 over `package.json`,
+  `dist/cli/index.js`, `dist/dashboard/server.js` and the origin, the install kind plus the real
+  source root, so an npx and a global install of one version get separate copies and each
+  record routes updates to its own install). npx and runtime copies take the whole
+  `node_modules` folder; a global copy takes the package folder. Files are hard links; when
+  the first link fails (another filesystem, a root-owned install) they are `COPYFILE_FICLONE`
+  copies after a check for twice the size in free space. It is built under `.tmp-<pid>-<hex>`,
+  checked (fingerprint unchanged, bootable), given `copy.json`, then renamed into place. An
+  existing copy is never rewritten, because a changed mtime would mark its server incoherent.
+- **Re-run from the copy (D-3, D-4).** `runEarlyCliSteps` (`src/cli/cli-preflight.ts`) sends
+  `serve` (and bare `npx @overdeck/core`), `up`, `restart` (dashboard scopes), `connect` and
+  `join` to `runFromDashboardCopy` (`src/cli/dashboard-copy-reexec.ts`), which makes the copy
+  and runs `node <copy root>/dist/cli/index.js <same args>`. Everything derived from
+  `packageRoot` then points into the copy. `connect` under npx is skipped; its second run, from
+  the runtime, is copied. A failed copy prints one warning and runs in place (D-8).
+- **Another version is left alone (D-11).** Before copying, `up` and `serve` read `/api/health`
+  (which now reports `version`); a primary dashboard of another version gets one stderr line
+  with the npx restart command and exit 0. Only `restart`, `connect`, `down`, `shutdown` and an
+  operator-started update change the running version.
+- **Stable identity (D-5).** A dashboard run from a copy has `repoRoot` = the real path of
+  `OVERDECK_HOME`, whatever its version (`dashboardCopyWorkingDirectory`, used by
+  `resolvePrimaryDashboardIdentity`, `resolveSupervisorPrimaryRepoRoot` and `serve`). The
+  supervisor's watchdog evicts a dashboard whose identity differs from its own
+  (`ForeignDashboardIdentityError`), so a version in the identity would undo every update.
+  `pan connect` therefore also compares the running `buildCommit` to replace an older copy.
+- **The supervisor moves first (D-6).** `moveSupervisorToCopy`
+  (`src/lib/deploy/copy-supervisor.ts`) retargets a supervisor of another build at the copy's
+  `dist/supervisor/server.js`, with `OVERDECK_HOME` as the unit's `WorkingDirectory=` or the
+  plist's working directory, through `redeploySupervisor`. `pan restart` calls it after the
+  approval gate and the lock and before the old dashboard stops; `pan up` after the supervisor
+  starts. The other order fails: an old supervisor treats the new dashboard as foreign and
+  stops it. A failed move warns and the restart goes on. A systemd unit is moved only from the
+  canonical home (`supervisorUnitAllowed`), and a launch agent only when its plist's
+  `OVERDECK_HOME` is this process's home (`supervisorAgentHome`); another home's supervisor is
+  left alone.
+- **Updates (D-12).** `updateRuntimeHome` and `updatedPackageRoot`: an npx or runtime copy
+  updates into the connect runtime, a global copy updates its global install. The sync after
+  the install and the restart after it run the updated CLI (`UpdateManager.installedRoot()`).
+- **Keep rules (D-9).** `removeUnusedDashboardCopies`
+  (`src/lib/deploy/dashboard-copy-cleanup.ts`), run by `startDashboardCopyService` 60 s after
+  boot and every 24 h in the host's primary dashboard that runs from a copy, keeps a copy that
+  is this process's own, is under an hour old, appears in any running process's command line
+  (`/proc/*/cmdline` on Linux, one `ps` on macOS), or appears in the `pan`/`overdeck` shims, the
+  supervisor unit or the launch agent. An unreadable or empty process list, or another platform,
+  removes nothing. A copy is renamed to `.trash-*` before it is deleted; `.tmp-*` and `.trash-*`
+  folders older than an hour go too. There is no `current` link for copies (D-7): direct paths
+  in command lines are what make safe cleanup possible.
+- **The error when it happens anyway (D-10).** `deploymentCoherenceLayer`
+  (`src/dashboard/server/deployment-coherence-layer.ts`), the first entry of
+  `makeRoutesLayer`, rewrites a status-500 answer or a defect on `/api/*` while `/api/health`
+  reports the deployment incoherent. The status stays 500, because clients treat 503 as
+  "restarting", and the body is `{ "error": <cause and fix>, "code": "dashboard-files-changed",
+  "detail": <original text or null> }`. Background fork and start failures store the same text
+  through `startFailureMessage` (`src/lib/deploy/deployment-coherence.ts`).
+- **Smoke.** `scripts/npx-replace-smoke.mjs`, run by the `npx-replace-linux` CI job, replaces
+  the npx folder under a running dashboard with a version whose chunks are renamed.
+
 ## CPU weight and the runaway patrol (PAN-4311)
 
 The dashboard runs in its own transient systemd unit started with

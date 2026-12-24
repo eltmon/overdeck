@@ -87,4 +87,13 @@ describe('unresolvedBundleImports', () => {
 
     expect(unresolvedBundleImports(scriptPath)).toEqual(['really-missing-reexport']);
   });
+
+  it('skips dynamic imports when asked for static imports only (PAN-7119)', () => {
+    const scriptPath = makeBundle(
+      'static-only',
+      'import x from "really-missing-static";\nexport const m = await import("really-missing-dyn");\nexport { x };\n',
+    );
+
+    expect(unresolvedBundleImports(scriptPath, { staticOnly: true })).toEqual(['really-missing-static']);
+  });
 });

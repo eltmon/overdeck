@@ -189,6 +189,24 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     expect(deps.stop).not.toHaveBeenCalled();
     expect(getConversationByName('rt-start-fail-cc')?.spawnError).toBe('never ready');
   });
+
+  it('stores the cause and the fix when the start fails on a missing own chunk (PAN-7119)', async () => {
+    const { packageRoot } = await import('../../paths.js');
+    const { dashboardFilesChangedMessage } = await import('../../deploy/deployment-coherence.js');
+    const conv = createConversation({ name: 'rt-start-chunk', tmuxSession: 'conv-rt-start-chunk', cwd: TEST_HOME, harness: 'claude-code', workspaceId: null });
+    const deps = fakes();
+    deps.spawn.mockRejectedValueOnce(Object.assign(
+      new Error(`Cannot find module '${join(packageRoot, 'dist', 'dashboard', 'runtime-start-Q9x8.js')}'`),
+      { code: 'ERR_MODULE_NOT_FOUND' },
+    ));
+
+    await startConversationRuntime({
+      conv, tmuxSession: 'conv-rt-start-chunk', cwd: TEST_HOME, claudeSessionId: 'sess-chunk',
+      harness: 'claude-code', launchContext: { bareContext: false, skipClaudeMd: false }, message: 'go',
+    }, deps as never);
+
+    expect(getConversationByName('rt-start-chunk')?.spawnError).toBe(dashboardFilesChangedMessage());
+  });
 });
 
 describe('startConversationRuntime reads declared capabilities for every runtime (PAN-4562)', () => {
