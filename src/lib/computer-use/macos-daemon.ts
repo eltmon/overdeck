@@ -136,10 +136,8 @@ function connectSocket(path: string): Promise<Socket> {
       reject(error);
     };
     socket.once('error', onError);
-    socket.once('connect', () => {
-      socket.off('error', onError);
-      resolve(socket);
-    });
+    // onError stays: DaemonConnection adds its own listener only after this promise is awaited (PAN-7249).
+    socket.once('connect', () => resolve(socket));
   });
 }
 

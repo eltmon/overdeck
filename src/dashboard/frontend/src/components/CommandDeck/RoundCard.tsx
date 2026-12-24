@@ -30,7 +30,7 @@ const VERDICT_COLOR: Record<RoundVerdict, string> = {
   pending: 'var(--muted-foreground)',
   passed: 'var(--success)',
   failed: 'var(--destructive)',
-  running: 'var(--primary)',
+  running: 'var(--activity)',
 };
 
 const VERDICT_LABEL: Record<RoundVerdict, string> = {

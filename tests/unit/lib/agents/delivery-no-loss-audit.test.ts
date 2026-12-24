@@ -33,7 +33,7 @@ const KNOWN_CALL_SITES = new Set([
   'cli/commands/unpause.ts|const result = await resumeAgent(agentId);',
   'dashboard/server/pending-feedback.ts|* dies after writing feedback and before messageAgent() completes, startup',
   'dashboard/server/routes/agents/lifecycle-restart.ts|console.log(`[agents/resume] ${id} dispatching resumeAgent() with opts=${JSON.stringify(resumeOpts)}`);',
-  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => resumeAgent(id, message, resumeOpts));',
+  'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => origin.run(() => resumeAgent(id, message, resumeOpts)));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
   // PAN-4292: a dashboard steer passes { steer: true }
   'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
@@ -52,6 +52,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/workspaces.ts|await messageAgent(agentId, message);',
   'dashboard/server/routes/workspaces/merge-strike.ts|assertDelivered(agentId, await messageAgent(agentId, rebaseMsg));',
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
+  // PAN-7201: the operator's answer to an agent's question; a failed delivery opens the question again.
+  'dashboard/server/services/agent-questions.ts|const result = await deliverAgentMessage(asker.id, message, \'agent-question-answer\', undefined, { sender: senderFromEnv({}) });',
   // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.
   'dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);',
   // PAN-5342: Resume all on the shutdown offer resumes each agent the drain
@@ -99,7 +101,7 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/review-convoy.ts|await messageAgent(params.synthesisAgentId, `REVIEWER_FAILED ${subRole} ${result.error ?? result.message}`);',
   'lib/cloister/review-convoy.ts|const resumeResult = await resumeAgent(reviewerAgent, prompt);',
   'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(',
-  'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(target.agentId, message, \'internal\', {',
+  'lib/cloister/review-verdict-feedback.ts|deliveryOutcome = await messageAgent(target.agentId, message, \'review-verdict\', {',
   'lib/cloister/conflict-repair.ts|return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });',
   'lib/cloister/conflict-repair.ts|return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });',
   // PAN-4773: CodeRabbit findings are keyed per review, with conflict repair's unkeyed fallback;
@@ -111,7 +113,7 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/blocker-wake.ts|return await messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true, dedupKey });',
   'lib/cloister/blocker-wake.ts|return messageAgent(agentId, prompt, SOURCE, { owesRework: true, feedbackRedelivery: true });',
   'lib/cloister/service-reactive.ts|await (await import(\'../agents/messaging.js\')).messageAgent(',
-  'lib/cloister/specialists-feedback.ts|await messageAgent(agentSession, msg);',
+  'lib/cloister/specialists-feedback.ts|await messageAgent(agentSession, msg, \'specialist-feedback\');',
   'lib/cloister/swarm-foreman.ts|await deps.messageAgent(agentId, options.prompt ?? `Continue managing ${issue} as its swarm foreman. Run pan swarm status ${issue} --json before acting.`, \'pan-swarm\');',
   // PAN-4030: UAT feedback is keyed per failing anchor, with review's unkeyed fallback for ACP/Channels.
   'lib/cloister/uat-failure-feedback.ts|return await messageAgent(agentId, message, \'internal\', dedupKey ? { ...baseOpts, dedupKey } : baseOpts);',

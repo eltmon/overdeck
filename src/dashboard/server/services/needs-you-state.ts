@@ -1,10 +1,10 @@
 /**
- * needs-you-state (PAN-7177) — one answer for the nine feeds behind "Needs
+ * needs-you-state (PAN-7177) — one answer for the ten feeds behind "Needs
  * you", and one event when any of them changes.
  *
  * Each open tab used to poll nine routes every 5 s. Now, while at least one
  * domain-event subscriber is connected (`retainNeedsYouWatch`), the server
- * checks the nine sources every 5 s, once for all tabs, and at once after a
+ * checks every source every 5 s, once for all tabs, and at once after a
  * hook that parks a conversation (`wakeNeedsYouWatch`). When a source's answer
  * differs, the revision goes up and `needs_you.changed` goes out (`emitOnly`:
  * derived runtime state, never stored). The page then reads
@@ -21,7 +21,7 @@ import { settleWithin } from '../../../lib/time-limit.js';
 import { getEventStore } from '../event-store.js';
 
 export const NEEDS_YOU_FEEDS = [
-  'pendingInput', 'agentRequests', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
+  'pendingInput', 'agentRequests', 'questions', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
   'budgetHolds', 'usageLimitHold', 'backendRestart', 'fleet',
 ] as const;
 export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
@@ -124,7 +124,7 @@ export function createNeedsYouState(sources: NeedsYouSources, emit: (revision: n
   });
 
   return {
-    /** The nine answers: the checked ones when they are at least as new as `wanted`, else read again now. */
+    /** Every feed's answer: the checked ones when they are at least as new as `wanted`, else read again now. */
     async read(wanted?: number): Promise<NeedsYouFeeds> {
       if (wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -171,6 +171,8 @@ const defaultSources: NeedsYouSources = {
     return read.body;
   },
   agentRequests: async () => (await import('../routes/agent-requests.js')).handleAgentRequestList().body,
+  // PAN-7201: every question. The route leaves them out for an agent, which may read only its own.
+  questions: async () => (await (await import('./agent-questions.js')).agentQuestions.list({ kind: 'root-session' })).body,
   mcpSignIns: async () => ({ approvals: (await import('../../../lib/mcp/oauth-service.js')).mcpOAuthService.listApprovals() }),
   connectorRequests: async () => ({ requests: (await import('../connector-access-requests.js')).listPendingConnectorAccessRequests() }),
   connectorNotices: async () => ({ notices: (await import('../routes/connectors.js')).activeConnectorNotices() }),

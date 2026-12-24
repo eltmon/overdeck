@@ -52,7 +52,8 @@ export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckP
   const { data: projects = [], isLoading, isFetched } = useQuery({
     queryKey: ['command-deck-projects'],
     queryFn: fetchProjects,
-    refetchInterval: poll ? 30_000 : false,
+    // PAN-7251: after a server start the projects are scanned one by one, so ask more often until all were.
+    refetchInterval: poll ? (query) => (query.state.data?.some((project) => project.scan === 'waiting') ? 5_000 : 30_000) : false,
   });
 
   // ── Session Tree (PAN-821) ───────────────────────────────────────────────────

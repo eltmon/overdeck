@@ -23,31 +23,32 @@ This is the canonical reference for all Overdeck dashboard UI decisions. Every n
 - Typography carries hierarchy, not size alone
 - Motion is functional (feedback, state transitions), never gratuitous
 - Both light and dark modes are first-class citizens
-- Both **Ledger** and **Broadsheet** design languages are first-class citizens (§2) — the choice between them is a setting, not a migration
+- **Ledger**, **Broadsheet** and **Blueprint** are all first-class design languages (§2) — the choice between them is a setting, not a migration
 
 ---
 
 ## 2. Themes
 
-Overdeck ships two complete, named design languages, selectable via the **Overdeck Theme** setting rather than migrated wholesale. Every rule in this guide from here on applies to **Broadsheet** (the default) unless explicitly marked **Ledger**. Ledger is the frozen legacy baseline: the current, pre-PAN-3410 style, kept working and documented, but receiving bug fixes only.
+Overdeck ships three complete, named design languages, selectable via the **Overdeck Theme** setting rather than migrated wholesale. Every rule in this guide from here on applies to **Broadsheet** (the default) unless explicitly marked **Ledger**. Ledger is the frozen legacy baseline: the current, pre-PAN-3410 style, kept working and documented, but receiving bug fixes only. **Blueprint** (PAN-7134) is Broadsheet with other colors: the look of the xBRIEF viewer. A rule about Broadsheet's type, sizes or patterns also holds for Blueprint; only its colors differ (§4 "Blueprint").
 
-### The Two Themes
+### The Three Themes
 
-| | Ledger | Broadsheet |
-|---|---|---|
-| Status | **Legacy** — bug fixes only, no new patterns | **Default** — active development, receives all new patterns |
-| Typefaces | DM Sans (UI prose), Space Grotesk (sidebar wordmark only) | Geist Variable (UI prose + display + wordmark token), Geist Mono Variable (identifiers + eyebrows) |
-| Weight | Flat `font-medium` (500) cap everywhere | Tiered: body/UI 400–500, headings 500–600, display-tier-only 600–800 |
-| Vocabulary | Panels, badges, dense tables — no display tier | + hero placeholders, eyebrows, chips, soft cards, keycap CTAs, dot-metadata lines |
-| Badge radius | `rounded-sm` (unchanged) | `rounded-md` (texture consistency, see §6) |
+| | Ledger | Broadsheet | Blueprint |
+|---|---|---|---|
+| Status | **Legacy** — bug fixes only, no new patterns | **Default** — active development, receives all new patterns | Active — receives every Broadsheet pattern |
+| Typefaces | DM Sans (UI prose), Space Grotesk (sidebar wordmark only) | Geist Variable (UI prose + display + wordmark token), Geist Mono Variable (identifiers + eyebrows) | As Broadsheet |
+| Weight | Flat `font-medium` (500) cap everywhere | Tiered: body/UI 400–500, headings 500–600, display-tier-only 600–800 | As Broadsheet |
+| Vocabulary | Panels, badges, dense tables — no display tier | + hero placeholders, eyebrows, chips, soft cards, keycap CTAs, dot-metadata lines | As Broadsheet |
+| Badge radius | `rounded-sm` (unchanged) | `rounded-md` (texture consistency, see §6) | 4px |
+| Colors | Cool grays, blue actions | Warm grays, blue actions | Navy header, white page, blue-gray navigation, **teal** actions, mint selection |
 
 ### Configuration
 
-`ui.theme` in `~/.overdeck/config.yaml` — enum `ledger | broadsheet`, default `broadsheet` when unset. An invalid value fails loudly at config resolution with a clear error naming the field and the allowed values — never a silent fallback (consistent with the no-hardcoded-fallback rule). Settings → Appearance carries a two-card **Overdeck Theme** picker: each card shows the theme name, a one-line description, and a live mini-specimen rendered in that theme's own fonts. Selecting a card writes through the existing settings write door and flips the theme live — no reload, no rebuild, no network fetch beyond the settings write itself.
+`ui.theme` in `~/.overdeck/config.yaml` — one of the ids in the theme registry, `packages/contracts/src/design-language.ts` (`broadsheet`, `ledger`, `blueprint`), default `broadsheet` when unset. The registry is the only list: names, descriptions and terminal palettes live there, and nothing else in product code names a theme except its CSS. An invalid value fails loudly at config resolution with a clear error naming the field and the allowed values — never a silent fallback (consistent with the no-hardcoded-fallback rule). Settings → Appearance carries an **Overdeck Theme** picker with one card per registered theme: each card shows the theme name, a one-line description, and a live mini-specimen in that theme's own fonts and colors, with its header strip and a selected row. Selecting a card writes through the existing settings write door and flips the theme live — no reload, no rebuild, no network fetch beyond the settings write itself.
 
 ### Theme Scope
 
-A single `data-theme="ledger"` or `data-theme="broadsheet"` attribute on `<html>` carries the theme, alongside the independent `.dark` class that carries light/dark color-scheme (§12 — the two axes never interact). Every theme-varying token — font-family CSS variables, the display-scale utilities' custom properties, and (as of PAN-3706) the full color/surface/elevation/type/motion vocabulary in §4-§4a — is defined per-scope: Ledger's values are declared on **both** `:root`/`.dark` (the document-level default, unscoped) **and** `[data-theme="ledger"]`/its `.dark` combination explicitly, and the `[data-theme="broadsheet"]` forms override them. Declaring Ledger's values a second time, on the attribute selector and not just `:root`/`.dark`, is what makes nesting work: a component that sets its own `data-theme` attribute on a container (e.g. a side-by-side theme specimen) re-declares — and so resets — every token underneath it at that DOM level, independently of the document root, regardless of which theme the ancestor document is in. This is how the Settings → Appearance picker renders both mini-specimens in their own fonts and colors simultaneously, in either direction (Ledger nested in Broadsheet, or Broadsheet nested in Ledger). Relying on `:root`/`.dark` alone would only reset the tokens for the true document root, not for a nested scope. The exact four-scope mechanics — and why a token-level PAN-3706 change now needs four blocks instead of two — are spelled out in the new §4a "The Four-Scope Selector Contract" below; see `src/dashboard/frontend/src/index.css`'s `:root, [data-theme="ledger"] { ... }` for the font-token instance of the pattern and §4a's block for the color-token instance.
+A single `data-theme` attribute on `<html>` (`ledger`, `broadsheet` or `blueprint`) carries the theme, alongside the independent `.dark` class that carries light/dark color-scheme (§12 — the two axes never interact). Every theme-varying token — font-family CSS variables, the display-scale utilities' custom properties, and (as of PAN-3706) the full color/surface/elevation/type/motion vocabulary in §4-§4a — is defined per-scope: Ledger's values are declared on **both** `:root`/`.dark` (the document-level default, unscoped) **and** `[data-theme="ledger"]`/its `.dark` combination explicitly, and the `[data-theme="broadsheet"]` forms override them. Declaring Ledger's values a second time, on the attribute selector and not just `:root`/`.dark`, is what makes nesting work: a component that sets its own `data-theme` attribute on a container (e.g. a side-by-side theme specimen) re-declares — and so resets — every token underneath it at that DOM level, independently of the document root, regardless of which theme the ancestor document is in. This is how the Settings → Appearance picker renders every theme's mini-specimen in its own fonts and colors at the same time, whichever theme the page has. Relying on `:root`/`.dark` alone would only reset the tokens for the true document root, not for a nested scope. The exact scope mechanics — and why a token needs a light and a dark block in each of the three themes, six in all — are spelled out in the new §4a "The Four-Scope Selector Contract" below; see `src/dashboard/frontend/src/index.css`'s `:root, [data-theme="ledger"] { ... }` for the font-token instance of the pattern and §4a's block for the color-token instance.
 
 ### Ledger-Safe Fallbacks
 
@@ -70,11 +71,11 @@ A surface written *only* against the three utilities in the table above (`.displ
 - **The mechanical migration is bounded to Broadsheet.** Font-family and weight-utility changes land entirely inside the `[data-theme="broadsheet"]` scope. Ledger rendering stays byte-for-byte identical to today's styles — no font swap, no weight change, no utility change. Component-by-component adoption of the new patterns happens per-feature (New Workspace page first), not as part of the base migration.
 - **Both docs move together.** This law file and its distilled agent-facing form (`sync-sources/dev-skills/pan-style-guide/SKILL.md`) must describe both themes consistently — same tier table, same pattern names, same governance. `pan sync` distributes the skill to every harness.
 
-### What Does NOT Change (both themes)
+### What Does NOT Change (all themes)
 
 PAN-3410 was scoped as a typography/texture/scale revision only, and left the entire color, surface, elevation, radius, body-text-size, and background-texture system on Ledger's values under Broadsheet too. PAN-3706 closed that gap: as of this revision, **the neutral ramp, surfaces, borders, elevation (shadows), radius, body type size, and the background wash/noise treatment are theme-scoped and differ between Ledger and Broadsheet.** The carve-out below is what's left unchanged — it is deliberately narrower than the old v1 statement, so don't assume the color system is off-limits the way it used to be.
 
-Unchanged from v1, identically under both themes:
+Unchanged from v1, identically under every theme (Blueprint gives two of these meanings another color, see §4 "Blueprint"):
 
 > Semantic tokens only (never hardcoded hex, never decorative color); color restraint (one colored signal per card/row; amber=human, blue=machine, emerald=outcome, red=broken, purple=specialist verb, cyan=money); the signal-color **semantics** table in §4 (`--destructive`/`--warning`/`--info`/`--success`/`--signal-review`/`--signal-cost`, what each always means and never means); the badge tint **formula** — 8% background / 32% border color-mix — is the same math in both themes, only the badge **radius** moves (`rounded-sm` Ledger → `rounded-md` Broadsheet, §6, still the one deliberate radius change to the *badge* component specifically, not to `--radius` overall — see §6).
 
@@ -432,9 +433,9 @@ the same thing"). Each token has exactly one meaning and an explicit never-list:
 |-------|-------|--------------|----------------|
 | `--destructive` | Red | Action required — broken, stuck, failed gate, urgent priority | Decoration; label backgrounds |
 | `--warning` | Amber | A **human** needs to do something (In Review phase, awaiting approval, paused-for-operator) | Machine activity; cost figures |
-| `--info` / `--primary` | Blue | A **machine** is actively doing something (running/working agents, In Progress) | Static state; secondary actions |
+| `--activity` / `--info` | Blue | A **machine** is actively doing something (running/working agents, In Progress) | Static state; actions (those are `--primary`) |
 | `--signal-review` | Purple | Review / ship / planning **specialist activity** (the verbs, live convoy work) | The In Review *phase* (that's amber — a human gate); general-purpose accents |
-| `--success` | Emerald | Done — merged, completed, verification passing | Idle agents; queued items; *running* agents (running = blue) |
+| `--success` | Emerald (leaf green in Blueprint) | Done — merged, completed, verification passing | Idle agents; queued items; *running* agents (running = blue) |
 | `--signal-cost` | Cyan | Money — runtime spend, model cost, fleet totals. Always tabular numerals | Anything that isn't currency (token counts and other metrics are neutral) |
 | `--muted-foreground` | Neutral | No live signal — the rest state (labels, idle, queued, Backlog/Todo) | Active signals masquerading as neutral |
 
@@ -458,7 +459,7 @@ green** — the test also fails if `--state-live` drifts into the green hue band
 | `--state-needs-you` | Amber | The **operator** must act — blocked on input, operator pause, ready to merge | Machine waits (scheduler holds, CI running) |
 | `--state-stuck` | Red | Stuck or broken — stale activity, API error, CI failed | Decoration; merely idle agents |
 | `--state-waiting` | Warm neutral | Waiting on the pipeline or idle — queued, held, awaiting review | Anything a human must answer |
-| `--state-done` | Emerald | Finished — the agent's work landed or completed | Running agents |
+| `--state-done` | Emerald (leaf green in Blueprint) | Finished — the agent's work landed or completed | Running agents |
 
 Utilities (in `index.css` `@layer utilities`): `.badge-bg-state-<s>` (8% tint),
 `.badge-border-state-<s>` (32%), `.text-state-<s>` (the `-foreground` value) and `.bg-state-<s>`
@@ -549,13 +550,44 @@ F-8 adds two things Ledger never had, both new tokens rather than retargeted exi
 
 ---
 
+### Blueprint: two color rules, and tokens for four roles (PAN-7134)
+
+Blueprint's values live in one file, `src/dashboard/frontend/src/themes/blueprint.css`. It needs nothing from `index.css`, so another surface, such as the xBRIEF viewer, can load the same file. Two of its colors differ from Ledger and Broadsheet, and every component has to respect both:
+
+1. **The action color is teal, and blue means only "a machine is working".** Ledger and Broadsheet use one blue for both, so mixing the two tokens up is invisible there and wrong in Blueprint. Use `--primary` for buttons, links, focus rings, switches and plain loading spinners. Use `--activity` for anything that says a machine is working.
+2. **"Done" is leaf green instead of emerald**, because emerald is too close to the mint of a selected row. Text on a solid signal color reads that color's ink, such as `var(--success-ink, <your literal>)`. The classes `bg-destructive text-destructive-foreground`, and the same pair for success, warning and info, do this on their own.
+
+Four roles have their own tokens, because Blueprint colors them on their own. In Ledger and Broadsheet each equals the ordinary token that its element used before:
+
+| Token or class | Use it for | Ledger and Broadsheet | Blueprint |
+|---|---|---|---|
+| `--activity` (`bg-activity`, `text-activity`, `badge-bg-activity`) | A working machine: running dots, live spinners, In Progress accents | `--primary` | Blue, `#1d4ed8` / `#84b6ff` |
+| `--nav` (`bg-nav`) | A navigation surface: the left column, the tab bar. A page card stays `--card` | `--card` | `#f3f7fa` / `#0f1d28` |
+| `.chrome-control` with `bg-chrome` | The top bar and phone headers. The bar itself has `bg-chrome border-chrome-border`; each trigger or leaf in it has `.chrome-control`, which re-points the ordinary tokens at the header's | The page tokens | White on navy |
+| `.selected-row`, `.selected-fill` | A selected navigation row, with or without the rail at its left edge | Set `--selected-bg` and `--selected-fg` for the look you need | Mint fill, 3px teal rail |
+
+- **Never put `.chrome-control` on an element that contains a menu.** Most top-bar menus are siblings of their trigger inside the bar, so the class on their wrapper puts white text on a white menu. `AppChrome.test.tsx` and `tests/pan-7134-blueprint.spec.ts` check this.
+- **A selection never uses a status color.** In a CSS module, write `var(--selection, <today's value>)`, and give the row a `:hover` rule with the same fallback if a hover rule would otherwise win.
+- **Terminals** use Blueprint's palette from the registry while the selected color theme is a built-in. A color theme the user chose wins.
+
+**The look of Ledger and Broadsheet is recorded.** `tests/pan-7134-theme-parity.spec.ts` compares the computed colors, borders, shadows and type of nine pages with `docs/design/pan-7134/look-baseline.json`. When you change one of those elements on purpose, build, record it again and commit the JSON:
+
+```bash
+npm run build
+cd src/dashboard/frontend && PAN_7134_WRITE=1 npx playwright test tests/pan-7134-theme-parity.spec.ts
+```
+
+---
+
 ## 4a. The Four-Scope Selector Contract
+
+> **Six blocks since PAN-7134.** The contract below was written for two themes. Blueprint adds a light and a dark block with the same two dark forms, in `themes/blueprint.css`, which `main.tsx` imports right after `index.css` so that it also comes after `.dark`. A new theme-varying token therefore goes into all three light scopes, and into each dark scope where its value differs. `src/__tests__/index-css-theme-scopes.test.ts` fails when a theme leaves one out.
 
 This is the mechanism that makes every PAN-3706 color, surface, and elevation token differ correctly by theme — it is now the load-bearing pattern for the whole theme system, not just the font tokens and display-scale utilities that introduced it in PAN-3410.
 
 ### Why four scopes, not two
 
-Both the dark-mode class and the theme attribute live on `<html>` simultaneously: `useTheme.ts` toggles `.dark` on `document.documentElement`, and `useDesignLanguage.ts` sets `document.documentElement.dataset.theme` to `'ledger'` or `'broadsheet'` (default `'broadsheet'` when unset). A token that varies by *both* axes — which every PAN-3706 color token does — needs one block per combination of {theme} × {light/dark}, and each block needs both a same-element and a descendant form:
+Both the dark-mode class and the theme attribute live on `<html>` simultaneously: `useTheme.ts` toggles `.dark` on `document.documentElement`, and `useDesignLanguage.ts` sets `document.documentElement.dataset.theme` to the theme id (default `'broadsheet'` when unset). A token that varies by *both* axes — which every PAN-3706 color token does — needs one block per combination of {theme} × {light/dark}, and each block needs both a same-element and a descendant form:
 
 ```css
 [data-theme="ledger"]     { /* today's light value, restated verbatim */ }

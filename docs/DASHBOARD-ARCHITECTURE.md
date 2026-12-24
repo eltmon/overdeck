@@ -24,6 +24,33 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 - `GET /api/deacon/status` and `GET /api/cloister/status` compose `deaconLite` from that report: `running` is whether the child process is running, `intervalMs` is 60000, and `lastRunAt`/`lastRunError` are the relayed report.
 - The `pan up` supervisor watchdog restarts the dashboard when `deaconLite.lastRunAt` is older than three intervals. A null `lastRunAt` never produces a verdict.
 
+**Dropped connections** (PAN-7249): a peer that goes away must never end the process. An `error`
+event without a listener is an uncaught exception, so every socket needs a listener for its whole life:
+- `guardConnections(server)` (`src/lib/connection-guard.ts`) gives each accepted connection one that
+  stays, and turns an upgrade handler that throws into a 500 for that connection only. Call it on
+  every HTTP server of ours before anything else is attached. The dashboard (`installRawNodeHandlers`),
+  the `pan up` supervisor and the localhost label proxy use it.
+- Call `guardSocket` on a socket that reaches HTTP without the server's `connection` event
+  (`channel-listener.ts`), and on each WebSocket a raw handler accepts: `ws` reports a malformed frame
+  as an `error` event on the WebSocket.
+- Give each outgoing socket its own `error` listener in the same tick it is opened, and keep it.
+- The last net is in `AnalyticsService.installProcessExceptionHandlers` (`src/lib/telemetry/service.ts`),
+  which `main.ts` calls at boot whether or not telemetry is on. `ECONNRESET`, `EPIPE` or `ECONNABORTED`
+  from a socket is logged under `[connection-net]` with the socket's ports, the code that opened it,
+  the last routes and the stack. The activity feed gets at most one row in 10 minutes. The process
+  goes on. Every other uncaught error still ends it, and so does a broken pipe: our own
+  stdout or stderr, or a child process's streams (`watchPipes`). The report writes to stderr, so to
+  survive that error would repeat it without end. The net also gives up, and the process ends, when it
+  catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
+  the socket it names, not a normal event.
+
+**Crash record** (PAN-7249): an error that ends the dashboard is written to dashboard.log as
+`[crash] <time> <cause> ended Overdeck <version> (pid, uptime):` with its stack, and to
+`~/.overdeck/last-crash.json` (`crash-record.ts`). Both writes are synchronous, because the process is
+ending. The next start puts the time, version and cause in the activity feed and then removes the
+file. A killed process and one that runs out of memory leave no record, and neither does one that ends
+because nothing reads its stdout or stderr any more, as when the desktop app quits.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
@@ -46,6 +73,13 @@ cap, bounds the memory of idle worker isolates (PAN-6437).
 - `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
   CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
   `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
+
+The server has one `upgrade` listener (`upgrade-dispatcher.ts`, PAN-7249). A raw WebSocket handler
+registers a named route with `onUpgrade(server, { name, takes, handle })`. The first route that takes
+the request is the only code that sees the socket; every other upgrade goes to Effect's handler, or
+gets a 503 while that one is not attached yet. The MCP relay guard is the first route, so no other
+handler sees a relay socket. Declare each new route in `RAW_NODE_HANDLERS` (`route-auth-policy.ts`), in
+the same order. Do not add an `upgrade` listener or replace `server.on` for upgrades.
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -252,6 +286,19 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   keeps its last good result meanwhile. A typed `status: 'unavailable'` body or
   another HTTP error is a settled answer and shows the alert with its Retry
   button. The membership query also joins the reconnect refetch above.
+
+**The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
+each project. A start scans the projects one by one (`boot-warm`, spread over 60 s; 92 to 313 s in all on a
+machine with 24 projects), so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
+detailed list, and a project's own scan replaces them. Projects with a live agent are scanned first
+(`liveProjectsFirst`). `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
+with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
+could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
+parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
+reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
+"loading" or "not known" for it, never a zero. The log lines `first issue list` and `Boot cache warm complete`
+give both times.
 
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's
@@ -1027,7 +1074,7 @@ door that does not exist; a real record read door would be a separate change.
   boot +30 s then every 60 s, non-overlapping) claims each due row with a
   compare-and-set `UPDATE` that advances `next_run_at` to the first run after the
   current wall clock, then fires: it resumes a stopped session with resume cause
-  `message`, then delivers through `handleConversationMessage` (`follow_up` on Pi).
+  `message`, then delivers (`follow_up` on Pi).
   Claim-then-fire makes a fire at most once and collapses runs missed during
   downtime into one. A failed fire is recorded and never retried; an archived
   conversation's schedule is advanced and recorded `skipped`. The sweep is not a
@@ -1103,6 +1150,23 @@ door that does not exist; a real record read door would be a separate change.
     export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
+  - One jump (PAN-7204): `?before=<cursor>&jump=1` answers a page of up to 2000 rows and
+    4 MiB instead. `loadOlderUntil` (`useOlderHistory.ts`) reads such pages until the
+    target's place and writes the cache once; a scroll near the top waits for it.
+  - Who sent a message (PAN-7204): every delivery writes one row to `message_origins`
+    (`withMessageOrigin` in `src/lib/agents/message-origin.ts`) before the text is typed,
+    because a transcript does not name the sender. `withMessageKinds`
+    (`src/lib/overdeck/message-kinds.ts`) joins it to the message, by preview text and time
+    the first time and by message id from then on, and sets `kind` (`typed`, `agent`,
+    `system`, `handoff`) and `senderName` on every user row of a window, a page and a live
+    event. Rows of a subagent have neither.
+  - Message bars (PAN-7204, `components/chat/messageBars/`): the marks come from the loaded
+    rows, the bookmarks and the outline of the stored transcript index,
+    `GET /api/conversations/:name/outline?after=<position>`, or
+    `GET /api/agents/:id/conversation/outline` for an agent session. The browser reads it
+    once for each transcript and once more after a gap. The timeline writes the range on
+    screen to a small store (`visibleRange.ts`) at most once a frame, and only the bars
+    subscribe to it, so scrolling renders no timeline row.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
     DirectoryTranscript and SessionTranscript read it whole). `?window=initial` and
     `?before=<cursor>&limit=<n>` window and page it like the conversations route, and
@@ -2406,7 +2470,7 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
 
 **Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
 or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
-is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1280 px, stand one or
+is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1500 px, stand one or
 two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
 room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
 the health popover, with the actions. There is no toast: it would lie over the message box for ten
@@ -3439,6 +3503,34 @@ key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
 
+**Agent questions (PAN-7201).** `pan ask --title` and the `ask_operator` tool
+store a question in `overdeck.db` (`agent_questions`,
+`src/lib/overdeck/agent-question-records.ts`) and nowhere else; no pipeline,
+review or merge code reads it. The rules are in
+`src/dashboard/server/services/agent-questions.ts`:
+
+- An answer first claims the row (`open` → `sending`), so of two tabs only the
+  first counts. It is then delivered as a normal message. A failed delivery
+  opens the question again with the reason.
+- A delivered answer is `sent` until the asker's transcript shows it, and then
+  the card goes. When the conversation moved to a new session, that transcript
+  is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
+- "Conversation ended" is read from the conversation when questions are
+  listed, never stored.
+
+On the page a question is a non-blocking `Decision` with its own field
+`agentQuestion`; its id is the question's, so it never folds into another item
+of the same conversation. `AgentQuestionCard` (`components/needsYou/`) is the
+only card for it on every surface; lists without room for a card open
+`AgentQuestionDialogHost`. It is filed under the asker's issue, else the first
+issue its title names (`questionIssueIds`), else the asker's project. A
+Flywheel needs-you item that names a known question id is left out, because the
+question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
+sends exactly the answers it listed and never includes a `careful` question.
+Questions of linked machines are not listed here. The shared Needs-you read
+carries them as its `questions` feed (PAN-7177), but not to a token: an agent may
+read only its own, on `GET /api/questions`.
+
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id
 `conv-<name>` is the same session as the conversation whose `tmuxSession` is
@@ -3724,7 +3816,7 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    follows `useSystemHealth()` only (success, warning, destructive with a
    motion-safe pulse, info while measuring, muted when unavailable). While the
    connection is not live, its sign takes the dot's place, and a slot to its left holds
-   its words from 1280 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
+   its words from 1500 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
    button in every state, loading and fetch errors included. Its popover holds
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
@@ -5002,9 +5094,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
-  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
-  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
-  rows change.
+  then drop the rows and ask without `after`. The index holds only what the transcript
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once
@@ -5205,6 +5297,31 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.
+- **The spawn helper** (PAN-7253, `src/lib/spawn-helper/`): Node starts a child
+  with `fork`, and the kernel copies the page tables of the server's memory
+  outside the JavaScript heap while the main thread waits, about 30 ms each on
+  a busy host. So `spawn-helper-boot.ts`, the server's second import, starts a
+  small Node process, and `execFileRead(file, args, options)` lets it start
+  the program: under 1 ms of main-thread time, and the same result and errors
+  as a promisified `execFile`.
+  - Use `execFileRead` for a program that **only reads**. When the helper
+    dies, what it was running is asked again directly, so a merge, push,
+    commit, message or any other write uses `execFile`.
+  - `backgroundExecFile`, `runGh` for known reads (`isGhRead`), the tmux
+    queries, `ps`, the Docker polls, the git guard's own reads and the reads
+    of a checkpoint use it. An option it does not take starts directly.
+  - Each request carries the whole environment as the caller gave it, so a
+    pinned git environment (PAN-6895) arrives unchanged. The helper logs
+    nothing. It ends its programs and itself when the server goes away.
+  - Without a helper (a `pan` command, a test, after it died) `execFileRead`
+    is `execFile`. It is started again after 1 s, then up to 60 s later.
+  - `spawn-helper.mjs` is copied beside the bundle, not bundled, and imports
+    only Node, so that it stays small. The desktop staging script copies it too
+    and asks it for one program under the packaged Electron.
+  - A read that ignores the signal of its `timeout` gets SIGKILL 2 s later. A
+    helper that is silent 5 s after that is killed and replaced.
+  - `/api/metrics/summary` `.eventLoop.childSpawns` counts all starts, and
+    `.eventLoop.helperStarts` how many of them the helper made.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
@@ -6764,7 +6881,9 @@ recognition live in `packages/xbrief/model.mjs` for every host.
   reaches the viewer without a render. The npx page has no theme: its `#app` carries
   the light and dark palette of `src/themes/blueprint.css`, which
   `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
-  class `dark` from the system's setting. A new color needs one row in
+  class `dark` from the system's setting. That file is also the dashboard's Blueprint
+  theme (PAN-7134); its `--viewer-*` tokens keep the viewer's colors the same in
+  both, and the other themes leave them unset. A new color needs one row in
   `dashboard-theme.css`, and a variable in the palette when it has none.
 - **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
   the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout

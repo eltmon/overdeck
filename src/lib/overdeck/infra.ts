@@ -5,10 +5,9 @@
  * before caching; getOverdeckDatabaseSync also reports other schema drift.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { isMainThread } from 'node:worker_threads';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 
 import { Context, Effect, Layer, Queue, Stream } from 'effect';
 import { asc, gt, sql } from 'drizzle-orm';
@@ -35,6 +34,7 @@ import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
+import { MESSAGE_ORIGINS_DDL } from './message-origins-schema.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
@@ -152,8 +152,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   // PAN-6944: the project merge slots a spanning issue holds while it merges (`merge-slots.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
-  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
-  for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
+  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency). PAN-7204: message senders.
+  for (const ddl of [...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL]) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');

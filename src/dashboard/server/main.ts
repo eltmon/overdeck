@@ -7,7 +7,9 @@
 
 // PAN-2593: MUST stay the first import — fixes child PATH before anything spawns.
 import './path-env.js';
+import './spawn-helper-boot.js';
 import { Effect } from 'effect';
+import { announceLastCrash } from './crash-record.js';
 import { initDashboardLogFile } from './server-log-file.js';
 import { ServerConfigLayer } from './config.js';
 import { runServer } from './server.js';
@@ -29,6 +31,8 @@ import {
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './services/project-resource-refresh-queue.js';
+import { loadFirstResourceList } from './services/resource-discovery.js';
+import { liveProjectsFirst } from './services/resource-first-list.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -60,7 +64,7 @@ import { setAgentStoppedNotifier, setAgentStatusChangedNotifier } from '../../li
 import { getAgentState } from '../../lib/agents.js';
 import { saveAgentStateAndEmitEvent } from './services/agent-projection.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
-import { getMergeRun, mergeRunInFlight, resumeQueuedMerges } from './services/merge-queue-service.js';
+import { getMergeRun, mergeRunInFlight, startMergeQueueTick, stopMergeQueueTick } from './services/merge-queue-service.js';
 import { mkdir } from 'node:fs/promises';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { startCliproxyWatchdogForDashboard } from './routes/cliproxy.js';
@@ -109,7 +113,7 @@ import { bootConversationEnvironmentOrWarn } from '../../lib/overdeck/conversati
 import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
-import { startServerBootTelemetry } from './telemetry.js';
+import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
@@ -124,6 +128,7 @@ declare const Bun: unknown;
 // record (including conversation-message 500 causes) survives `serve`/npx and
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
+installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line
@@ -625,6 +630,7 @@ if (!isPeerDashboard) {
 
 void (async () => {
   const store = startEventStoreCompaction(await initEventStore());
+  void announceLastCrash().catch((err) => console.warn('[overdeck] could not announce the last crash:', err)); // PAN-7249
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
@@ -651,8 +657,14 @@ void (async () => {
 
     const warmStart = Date.now();
     // PAN-4264: one project at a time over 60 s, not one burst of GitHub calls.
+    // PAN-7251: first the live agents, known at once; then their projects before the others.
+    const live = await loadFirstResourceList().catch((err: unknown) => {
+      console.warn('[overdeck] First issue list failed:', err instanceof Error ? err.message : String(err));
+      return new Set<string>();
+    });
+    console.log(`[boot-timing] first issue list (${live.size} projects with live agents) at +${Math.round(performance.now())}ms (since process start)`);
     await enqueueProjectsResourceRefreshStaggered(
-      listProjectsSync().map((entry) => entry.config),
+      liveProjectsFirst(listProjectsSync().map((entry) => entry.config), live),
       'boot-warm',
       PROJECT_RESOURCE_BOOT_STAGGER_WINDOW_MS,
     ).done;
@@ -759,6 +771,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopTtsSummarizer();
   stopTtsPlayback();
   stopAutoMergeExecutor();
+  stopMergeQueueTick();
   stopConflictRepairPatrol();
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
@@ -839,7 +852,7 @@ if (await startProjectCiRefillAfterProjectionReady(15 * 60 * 1000) === null) {
 // in-flight when the server died — reset to 'queued' so they resume.
 //
 // fix10: every step below writes to state the primary owns or sets work going
-// that spawns agents (resumeQueuedMerges → merge → post-merge lifecycle →
+// that spawns agents (startMergeQueueTick → merge → post-merge lifecycle →
 // `pan knowledge --retro`; processPendingLifecycle does the same directly;
 // processPendingFeedbackDeliveries writes into the primary's live agent panes).
 // A peer dashboard is a read/UI peer and starts none of it.
@@ -862,7 +875,7 @@ if (isPeerDashboard) {
     }
     // PAN-6944: free the merge slots a spanning merge held when the server stopped; no merge run outlives a restart.
     (await import('../../lib/overdeck/merge-slots.js')).recoverMergeSlotReservations((issueId) => mergeRunInFlight(getMergeRun(issueId)));
-    await resumeQueuedMerges();
+    await startMergeQueueTick();
   } catch (err: any) {
     console.warn(`[overdeck] Failed to reset merge queue: ${err.message}`);
   }

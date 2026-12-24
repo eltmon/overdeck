@@ -2,8 +2,9 @@
  * PAN-6396: every running issue shows in the pipeline lanes.
  *
  * The lanes list the project's features (`/api/issues/resource-allocated`).
- * That list is empty until the server's first scan after a restart ends, and a
- * failed read leaves it empty too. The live issue states already know what is
+ * Until the server's first scan of the project after a restart ends, that list
+ * has only the issues with a live agent (PAN-7251), and a failed read leaves it
+ * empty. The live issue states already know what is
  * running, and the backlog leaves those issues out because of them. This adds
  * an entry for each one that has no feature, so no issue falls between the two.
  * Pure.

@@ -7,11 +7,13 @@
  * To save the state screenshots:
  *   cd src/dashboard/frontend && NOTICE_SCREENSHOT_DIR=<dir> npx playwright test tests/pan-7212-notices-in-place.spec.ts
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { connectionSign, type ConnectionSignal } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { openSeededHome } from './fixtures/project-home.js';
 
 test.setTimeout(240_000);
 
@@ -24,8 +26,16 @@ const CONVERSATION = {
 };
 
 let dashboard: IsolatedDashboard;
-test.beforeEach(async () => { dashboard = await startIsolatedDashboard(); });
-test.afterEach(async () => { await dashboard?.stop(); });
+/** An empty HOME: with a real one the server indexes its conversations, and that chip's growing count moves its neighbors. */
+let userHome: string;
+test.beforeEach(async () => {
+  userHome = mkdtempSync(path.join(tmpdir(), 'pan-7212-home-'));
+  dashboard = await startIsolatedDashboard({ env: { HOME: userHome } });
+});
+test.afterEach(async () => {
+  await dashboard?.stop();
+  rmSync(userHome, { recursive: true, force: true });
+});
 
 /** Every control of the top bar, the conversation list, the page and the message box, in one frame. */
 function positions(page: Page): Promise<Record<string, string>> {
@@ -63,7 +73,7 @@ async function shoot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   const own = await page.evaluate(() => [document.documentElement.dataset.theme ?? '', document.documentElement.classList.contains('dark')] as const);
-  const themes = name.startsWith('desktop') ? ['broadsheet', 'ledger'] : ['broadsheet'];
+  const themes = name.startsWith('desktop') ? ['broadsheet', 'ledger', 'blueprint'] : ['broadsheet', 'blueprint'];
   for (const theme of themes) {
     for (const mode of ['light', 'dark']) {
       await page.evaluate(([t, m]) => {
@@ -71,7 +81,7 @@ async function shoot(page: Page, name: string): Promise<void> {
         document.documentElement.classList.toggle('dark', m === 'dark');
       }, [theme, mode]);
       await page.waitForTimeout(400); // the colors fade; nothing announces their end
-      await page.screenshot({ path: path.join(SHOTS, `${name}-${mode}${theme === 'ledger' ? '-ledger' : ''}.png`) });
+      await page.screenshot({ path: path.join(SHOTS, `${name}-${mode}${theme === 'broadsheet' ? '' : `-${theme}`}.png`) });
     }
   }
   // Ledger's font is wider, so the positions compare only in the theme the page opened with.
@@ -81,8 +91,48 @@ async function shoot(page: Page, name: string): Promise<void> {
   }, own);
 }
 
+/** What an outage says that is too faint in Blueprint, whose top bar is navy in both modes: text under 4.5 to 1, the sign under 3. */
+async function expectReadableInBlueprint(page: Page): Promise<void> {
+  const look = (theme: string, dark: boolean) => page.evaluate(([t, d]) => {
+    document.documentElement.dataset.theme = t as string;
+    document.documentElement.classList.toggle('dark', d as boolean);
+  }, [theme, dark]);
+  const own = await page.evaluate(() => [document.documentElement.dataset.theme ?? '', document.documentElement.classList.contains('dark')] as const);
+  for (const dark of [false, true]) {
+    await look('blueprint', dark);
+    // Polled, because the colors fade.
+    await expect.poll(() => page.evaluate(() => {
+      const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const luminance = (colors: string[]) => {
+        for (const color of ['white', ...colors]) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); }
+        const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const faint: string[] = [];
+      let seen = 0;
+      for (const [selector, least] of [
+        ['[data-testid="topbar-signal-slot"] button', 4.5], ['[data-testid="system-health-pill"] svg', 3],
+        ['[data-testid="composer-outage"]', 4.5], ['[data-testid="connection-notice"] :is(p, button)', 4.5],
+      ] as const) {
+        for (const el of document.querySelectorAll(selector)) {
+          if (!el.checkVisibility()) continue;
+          seen += 1;
+          const behind: string[] = [];
+          for (let node: Element | null = el; node; node = node.parentElement) behind.unshift(getComputedStyle(node).backgroundColor);
+          const [low, high] = [luminance(behind), luminance([...behind, getComputedStyle(el).color])].sort((a, b) => a - b);
+          const ratio = (high! + 0.05) / (low! + 0.05);
+          if (ratio < least) faint.push(`${selector}: ${ratio.toFixed(2)}`);
+        }
+      }
+      return seen === 0 ? ['nothing to check'] : faint;
+    }), { message: `Blueprint ${dark ? 'dark' : 'light'}` }).toEqual([]);
+  }
+  await look(...own);
+}
+
 for (const [name, viewport, words] of [
-  ['desktop', { width: 1440, height: 900 }, true],
+  ['desktop', { width: 1600, height: 900 }, true],
+  ['laptop', { width: 1440, height: 900 }, false],
   ['narrow', { width: 1000, height: 800 }, false],
   ['phone', { width: 375, height: 780 }, false],
 ] as const) {
@@ -140,6 +190,7 @@ for (const [name, viewport, words] of [
         } else await expect(slot).toBeHidden();
         await expect(outageLine).toHaveCount(sends ? 0 : 1);
         expect(await positions(page), `${signal} moved something`).toEqual(before);
+        await expectReadableInBlueprint(page);
         await shoot(page, `${name}-${signal}`);
       };
       /** "Reconnected" also moves nothing, and goes by itself. */
@@ -173,14 +224,41 @@ for (const [name, viewport, words] of [
       await expect(notice).toContainText("Can't reach the Overdeck server");
       await expect(notice.getByRole('button', { name: 'Retry' })).toBeInViewport({ ratio: 1 });
       await expect(notice.getByRole('button', { name: 'Force Restart' })).toBeInViewport({ ratio: 1 });
+      await expectReadableInBlueprint(page);
       await shoot(page, `${name}-unreachable-open`);
       await page.keyboard.press('Escape');
 
-      dashboard = await startIsolatedDashboard({ port: dashboard.port, home: dashboard.home });
+      dashboard = await startIsolatedDashboard({ port: dashboard.port, home: dashboard.home, env: { HOME: userHome } });
       await back();
       expect(await settledPositions(page)).toEqual(before);
     } finally {
       await context.close();
     }
+  });
+}
+
+// PAN-7263: 1280 px is where the token graph first shows, 1500 px where the words do.
+for (const width of [1280, 1500]) {
+  test(`the breadcrumb of a project stays whole at ${width} px beside the token rate while the server is offline`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });
+    // The seeded Home has no stream, so put in the widest rate the bar shows.
+    await page.getByTestId('token-rate-value').first().evaluate((el) => { el.textContent = '999k/min'; });
+    await page.evaluate(() => document.fonts.ready);
+    const crumb = () => page.evaluate(() => ({
+      left: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().left,
+      width: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().width,
+      cut: [...document.querySelectorAll<HTMLElement>('[data-testid="topbar-crumb"] span:not([aria-hidden])')]
+        .filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent),
+    }));
+    const before = await crumb();
+    expect(before.cut).toEqual([]);
+
+    await page.route('**/api/health', (route) => route.abort());
+    await page.route('**/api/version', (route) => route.abort());
+    await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('topbar-signal-slot')).toBeVisible({ visible: width >= 1500 });
+    expect(await crumb()).toEqual(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }

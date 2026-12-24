@@ -104,7 +104,7 @@ async function openHome(page: Page, mode: 'simple' | 'advanced', report: unknown
   }, mode);
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: report }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 0 } } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({
     json: [{ key: 'overdeck', name: 'overdeck', path: '/home/user/Projects/overdeck' }],
   }));

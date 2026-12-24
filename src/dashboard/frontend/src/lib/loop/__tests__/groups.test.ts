@@ -104,6 +104,11 @@ describe('groupLoopIssues (D-3)', () => {
     expect(groupOf(groups, 'PAN-1')).toBe('backlog');
   });
 
+  it('does not treat a question about an issue as covering it (PAN-7201)', () => {
+    const asked = item({ kind: 'decision', key: 'decision:q-1', issueId: 'PAN-1', decision: { agentQuestion: { id: 'q-1' } } as never });
+    expect(groupOf(issueGroups([deriv({ identifier: 'PAN-1' })], [asked]), 'PAN-1')).toBe('backlog');
+  });
+
   it('sorts Needs you by the matching item\'s since, oldest first, items without since last', () => {
     const groups = issueGroups(
       [deriv({ identifier: 'PAN-1' }), deriv({ identifier: 'PAN-2' }), deriv({ identifier: 'PAN-3' })],

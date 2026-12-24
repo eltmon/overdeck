@@ -16,6 +16,8 @@ import { BRIDGE_MAX_FRAME_BYTES, BROWSER_BRIDGE_PATH } from '../../lib/browser/b
 import { sharedBridgeRegistry, type BridgeRegistry } from '../../lib/browser/bridge/bridge-registry.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { AGENT_FENCED, AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
+import { guardSocket } from '../../lib/connection-guard.js';
+import { atPath, onUpgrade } from './upgrade-dispatcher.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket, type UpgradeAuthResult } from './ws-auth.js';
 import { rejectUpgradeJson } from './ws-forward.js';
 
@@ -43,33 +45,24 @@ function handleBridgeUpgrade(request: IncomingMessage, socket: Socket, head: Buf
   const environmentId = auth.credential.environmentId;
   wss.handleUpgrade(request, socket, head, (ws) => {
     trackDeviceSocket(auth.credential, ws);
+    guardSocket(ws); // PAN-7249
     deps.registry().register(environmentId, ws);
   });
 }
 
-/** Handle `/ws/browser-bridge` upgrades on `server`; every other upgrade listener skips them. */
+/** Handle `/ws/browser-bridge` upgrades on `server`. */
 export function setupBrowserBridgeWebSocket(server: Server, overrides: Partial<BrowserBridgeDeps> = {}): void {
   const deps = { ...defaultDeps, ...overrides };
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: BRIDGE_MAX_FRAME_BYTES });
-  const isBridge = (request: IncomingMessage) => new URL(request.url ?? '', 'http://localhost').pathname === BROWSER_BRIDGE_PATH;
-  const originalOn = server.on.bind(server);
-  server.on = function (event: string, listener: (...args: unknown[]) => void) {
-    if (event === 'upgrade') {
-      const wrapped = (request: IncomingMessage, socket: Socket, head: Buffer) => {
-        if (isBridge(request)) return;
-        (listener as (req: IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
-    return originalOn(event, listener as never);
-  } as typeof server.on;
-
-  originalOn('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
-    if (!isBridge(request)) return;
-    try {
-      handleBridgeUpgrade(request, socket, head, wss, deps);
-    } catch (error) {
-      if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
-    }
+  onUpgrade(server, {
+    name: 'setupBrowserBridgeWebSocket',
+    takes: atPath(BROWSER_BRIDGE_PATH),
+    handle: (request, socket, head) => {
+      try {
+        handleBridgeUpgrade(request, socket, head, wss, deps);
+      } catch (error) {
+        if (!socket.destroyed) rejectUpgrade(socket, 500, `Internal Server Error: ${(error as Error).message}`);
+      }
+    },
   });
 }

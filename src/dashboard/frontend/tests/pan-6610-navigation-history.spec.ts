@@ -59,7 +59,7 @@ async function openFixture(browser: Browser) {
     await page.routeWebSocket(/\/ws\/rpc/, ws => ws.close());
     await page.routeWebSocket(/\/ws\/browser/, ws => ws.close());
     await page.route('**/api/registered-projects', route => route.fulfill({ json: [project] }));
-    await page.route('**/api/issues/resource-allocated', route => route.fulfill({ json: [issue] }));
+    await page.route('**/api/issues/resource-allocated*', route => route.fulfill({ json: [issue] }));
     await page.route('**/api/pipeline/membership?*', route => route.fulfill({ json: { status: 'ok' } }));
     await page.route('**/api/conversations', route => route.fulfill({ json: conversations }));
     await page.route('**/api/conversations/*', route => {

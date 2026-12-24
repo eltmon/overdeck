@@ -2,6 +2,7 @@
 import { appendFile, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { OUTLINE_PREVIEW_CHARS, userMessagePreview } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const starts = vi.hoisted(() => [] as number[]);
@@ -17,8 +18,9 @@ vi.mock('../../../../../lib/costs/transcript-line-stream.js', async (importOrigi
 });
 
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
+const { withMessageKinds } = await import('../../../../../lib/overdeck/message-kinds.js');
 const { parseEntireConversation } = await import('../parser.js');
-const { INDEX_VERSION, listTranscriptOutline, OUTLINE_PREVIEW_CHARS, updateTranscriptIndex } = await import('../transcript-index.js');
+const { INDEX_VERSION, listTranscriptOutline, updateTranscriptIndex } = await import('../transcript-index.js');
 
 let dir: string;
 let file: string;
@@ -67,6 +69,9 @@ describe('the outline of a transcript', () => {
     line({ type: 'system', subtype: 'compact_boundary', uuid: 'c10', timestamp: at(10), compactMetadata: { trigger: 'auto' } }),
     user(11, 'This session is being continued from a previous conversation that ran out of context.', { isCompactSummary: true }),
     line({ type: 'user', timestamp: at(12), message: { role: 'user', content: 'no uuid' } }),
+    user(15, '<pasted_content id="1">\nan old\n message</pasted_content id="1">'),
+    user(16, '## Conversation Summary Fork\nContext'),
+    user(17, '[Deacon] still there?'),
     user(13, `@/home/someone/picture.png\nlook at this ${'x'.repeat(200)}`),
   ].join('');
 
@@ -79,7 +84,10 @@ describe('the outline of a transcript', () => {
 
     const rows = outline().filter((row) => row.kind !== 'compaction');
     expect(rows.map((row) => [row.messageId, row.position, row.at])).toEqual(shown.map((message) => [message.id, message.sequence, message.createdAt]));
-    for (const [i, row] of rows.entries()) expect(shown[i]!.text).toContain(row.preview);
+    expect(rows.map((row) => row.preview)).toEqual(shown.map((message) => userMessagePreview(message.text)));
+    // PAN-7204: a message has the same kind here as in the live stream.
+    const live = withMessageKinds('conv-none', shown).map((message) => (message.kind === 'system' ? 'injected' : message.kind));
+    expect(rows.map((row) => row.kind)).toEqual(live);
     expect(outline().filter((row) => row.kind === 'compaction').map((row) => row.messageId)).toEqual(parsed.compactBoundaries?.map((boundary) => boundary.id));
   });
 
@@ -87,7 +95,7 @@ describe('the outline of a transcript', () => {
     await writeFile(file, transcript);
     await index();
     const kinds = Object.fromEntries(outline().map((row) => [row.messageId, row.kind]));
-    expect(kinds).toMatchObject({ u0: 'typed', u2: 'typed', u5: 'injected', u6: 'injected', u7: 'typed', u14: 'injected', q8: 'typed', q9: 'injected', c10: 'compaction', u13: 'typed' });
+    expect(kinds).toMatchObject({ u0: 'typed', u2: 'typed', u5: 'injected', u6: 'injected', u7: 'typed', u14: 'injected', q8: 'typed', q9: 'injected', c10: 'compaction', u13: 'typed', u15: 'agent', u16: 'handoff', u17: 'injected' });
 
     const last = outline().at(-1)!;
     expect(last.preview.startsWith('look at this xxx')).toBe(true);

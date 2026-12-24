@@ -906,6 +906,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           targetMessageNonce={targetMessageNonce}
           onTargetMessageHandled={onTargetMessageHandled}
           bookmarksEnabled
+          messageBarsEnabled
           citationsEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)}
           editFromHereEnabled={rewindEnabled}
           forkFromHereEnabled={rewindEnabled}

@@ -456,7 +456,8 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         } as any,
       ]);
 
-      render(<ConversationDock />);
+      // The dock reads agents' questions from the query cache (PAN-7201).
+      render(<QueryClientProvider client={new QueryClient()}><ConversationDock /></QueryClientProvider>);
 
       expect(screen.getByText('conv-dock-001')).toBeInTheDocument();
       expect(screen.getByText(/PAN-1.*Test Issue/)).toBeInTheDocument();
@@ -501,7 +502,8 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         return selector(state as any);
       });
 
-      render(<ConversationDock />);
+      // The dock reads agents' questions from the query cache (PAN-7201).
+      render(<QueryClientProvider client={new QueryClient()}><ConversationDock /></QueryClientProvider>);
 
       // Both conversations should appear, replacing the empty issue panel
       expect(screen.getByText('conv-docked-1')).toBeInTheDocument();
@@ -562,7 +564,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       // SimpleHomePage reads the project list (PAN-6033 fresh-install layout).
       vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url === '/api/issues/resource-allocated' || url === '/api/registered-projects') return Response.json([]);
+        if (url === '/api/issues/resource-allocated?scan=1' || url === '/api/registered-projects') return Response.json([]);
         return new Response('not found', { status: 404 });
       }));
 
