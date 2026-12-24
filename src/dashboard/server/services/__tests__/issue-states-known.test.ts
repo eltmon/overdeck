@@ -1,11 +1,9 @@
 /** PAN-7255: a project counts as known only after its issue states were derived once. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  expectIssueStates, ISSUE_STATES_WAIT_MS, issueStateGaps, noteIssueStatesFailed, noteIssueStatesKnown, resetIssueStatesKnownForTests,
-} from '../issue-states-known.js';
+import { beginFullRead, ISSUE_STATES_WAIT_MS, issueStateGaps, NOT_A_FULL_READ, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 
-const projects = ['b', 'a', 'c'].map((key) => ({ key, config: { path: `/p/${key}`, name: key.toUpperCase() } }));
+const projects = ['b', 'a', 'c'].map((key) => ({ key, config: { name: key.toUpperCase() } }));
 const keys = () => {
   const { waiting, failed } = issueStateGaps(projects);
   return { waiting: waiting.map(({ key }) => key), failed: failed.map(({ key }) => key) };
@@ -15,29 +13,37 @@ describe('issueStateGaps', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
   afterEach(() => { resetIssueStatesKnownForTests(); vi.useRealTimers(); });
 
-  it('lists the projects with issues until their states are known, and a failing one apart, with their names', () => {
+  it('lists the projects of a full read until their states are known, and a failing one apart, with their names', () => {
     expect(keys()).toEqual({ waiting: [], failed: [] });
-    expectIssueStates(['/p/a', '/p/b', '/p/not-registered']);
+    const read = beginFullRead(['a', 'b', 'not-registered']);
     expect(issueStateGaps(projects).waiting).toEqual([{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }]);
-    noteIssueStatesKnown('/p/a');
-    noteIssueStatesFailed('/p/b');
+    read.known('a');
+    read.failed('b');
     expect(keys()).toEqual({ waiting: [], failed: ['b'] });
-    // The next try does not make it "waiting" again, and a failure does not make a known project unknown.
-    expectIssueStates(['/p/a', '/p/b']);
-    noteIssueStatesFailed('/p/a');
+    // The next read does not make it "waiting" again, and a failure does not make a known project unknown.
+    const next = beginFullRead(['a', 'b']);
+    next.started('b');
+    next.failed('a');
     expect(keys()).toEqual({ waiting: [], failed: ['b'] });
-    noteIssueStatesKnown('/p/b');
+    next.known('b');
     expect(keys()).toEqual({ waiting: [], failed: [] });
   });
 
-  it('counts a project without any answer as unread after 60 s, and as known when the answer still comes', () => {
-    expectIssueStates(['/p/a']);
+  it('learns nothing from a refresh of single issues', () => {
+    beginFullRead(['a', 'b']).failed('b');
+    for (const key of ['a', 'b', 'c']) { NOT_A_FULL_READ.started(key); NOT_A_FULL_READ.known(key); NOT_A_FULL_READ.failed(key); }
+    expect(keys()).toEqual({ waiting: ['a'], failed: ['b'] });
+  });
+
+  it('counts a project whose read gives no answer for 60 s as unread, but not one that waits its turn', () => {
+    const read = beginFullRead(['a', 'b']);
+    read.started('a');
     vi.advanceTimersByTime(ISSUE_STATES_WAIT_MS - 1);
-    expectIssueStates(['/p/a']);
-    expect(keys()).toEqual({ waiting: ['a'], failed: [] });
+    expect(keys()).toEqual({ waiting: ['a', 'b'], failed: [] });
     vi.advanceTimersByTime(1);
-    expect(keys()).toEqual({ waiting: [], failed: ['a'] });
-    noteIssueStatesKnown('/p/a');
-    expect(keys()).toEqual({ waiting: [], failed: [] });
+    expect(keys()).toEqual({ waiting: ['b'], failed: ['a'] });
+    read.known('a');
+    read.started('b');
+    expect(keys()).toEqual({ waiting: ['b'], failed: [] });
   });
 });

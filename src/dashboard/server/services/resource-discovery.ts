@@ -779,8 +779,9 @@ export async function refreshResourceAllocatedProjects(
       // PAN-7251: without its pipeline data the scan lists live agents only, so an absent issue proves nothing.
       const [membership] = readPipelineMembershipSnapshotsForProjects([project]);
       const reason = membership?.unavailableReason;
-      // Without a tracker or an issue prefix a project has no pipeline issues, so nothing is missing.
-      if (!membership?.error || reason === 'tracker_unconfigured' || reason === 'missing_issue_prefix') noteProjectScanEnded(project.path);
+      // Without a tracker or any issue prefix a project has no pipeline issues, so nothing is missing.
+      const noIssues = reason === 'tracker_unconfigured' || (reason === 'missing_issue_prefix' && !project.issue_prefixes?.length);
+      if (!membership?.error || noIssues) noteProjectScanEnded(project.path);
       // No reason: nothing has read that data yet, because an event started this scan before the start's own. Still waiting.
       else if (reason) noteProjectScanFailed(project.path);
     } catch (error) {
@@ -914,6 +915,14 @@ export function groupResourceAllocatedIssuesByProject(issues: ResourceAllocatedI
       features: project.features.sort((a, b) => compareIssueIds(a.issueId, b.issueId)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** `GET /api/command-deck/projects`: the list by project. PAN-7255: with the scan state, `{ projects, scan }`. */
+export async function readProjectTree(withScan: boolean): Promise<unknown> {
+  // Read before the list: a project that is ready here has its scanned rows in the list.
+  const scan = withScan ? getResourceScan() : null;
+  const projects = groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()));
+  return scan ? { projects, scan } : projects;
 }
 
 export function resetResourceAllocatedIssuesCacheForTests(): void {

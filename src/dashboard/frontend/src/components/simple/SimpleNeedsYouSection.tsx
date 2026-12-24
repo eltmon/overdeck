@@ -3,7 +3,7 @@
  * selector item, in the selector's order, never truncated, so the count
  * always equals the top bar's. Presentational (D-12).
  */
-import { needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { HomeSection } from '../home/sheet/HomeSection';
@@ -12,12 +12,13 @@ import { NeedsYouRow } from '../home/sheet/NeedsYouRow';
 const S = SIMPLE_STRINGS.home;
 
 export function SimpleNeedsYouSection({ cards, onOpenIssue }: { cards: SimpleNeedsYouCard[]; onOpenIssue: (issueId: string) => void }) {
-  const gapLine = needsYouGapLine(useNeedsYouGaps());
+  const gaps = useNeedsYouGaps();
+  const gapLine = needsYouGapLine(gaps);
   return (
     <HomeSection
       id="home-needs"
       title={S.needsYouTitle}
-      count={cards.length > 0 ? cards.length : undefined}
+      count={cards.length > 0 ? needsYouCount(cards.length, gaps) : undefined}
       subtitle={cards.length > 0 ? S.needsYouSub : undefined}
     >
       {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}

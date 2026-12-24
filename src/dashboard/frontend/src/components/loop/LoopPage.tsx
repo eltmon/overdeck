@@ -16,6 +16,7 @@ import { groupLoopIssues, groupLoopPrs, type LoopIssueGroup, type LoopIssueRow, 
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { useLoopStart } from '../../lib/loop/useLoopStart';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
+import { gapsOf, needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { registerShortcut } from '../../lib/shortcuts/registry';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
@@ -120,7 +121,8 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     queueItems.map((item) => item.key),
     prRows.map((r) => r.derivation.issue.identifier),
   ];
-  const counts = [issueRows.length, queueItems.length, prRows.length];
+  const queueGaps = gapsOf(useNeedsYouGaps(), project);
+  const counts = [issueRows.length, needsYouCount(queueItems.length, queueGaps), prRows.length];
 
   /** The selected key, or the column's first row when the selection is gone. */
   const effectiveKey = (column: ColumnIndex): string | null => {
@@ -256,6 +258,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     1: (
       <LoopQueueColumn
         items={queueItems}
+        gaps={queueGaps}
         decisions={decisions}
         focused={focusedCol === 1}
         selectedKey={effectiveKey(1)}

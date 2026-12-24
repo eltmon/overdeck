@@ -17,6 +17,12 @@ export const useNeedsYouPush = create<{ pushed: boolean; gaps: IssueStateGaps }>
 
 export const useNeedsYouGaps = (): IssueStateGaps => useNeedsYouPush((state) => state.gaps);
 
+/** The gaps that matter for a list of one project; every gap for a list of all (`project` null). */
+export function gapsOf({ waiting, failed }: IssueStateGaps, project: string | null): IssueStateGaps {
+  const own = (list: IssueStateGaps['waiting']) => (project === null ? list : list.filter(({ key }) => key === project));
+  return { waiting: own(waiting), failed: own(failed) };
+}
+
 /** Why one project's "Needs you" may miss issues, or undefined when it is complete. */
 export function useProjectNeedsYouGap(projectKey: string | undefined): ProjectScanGap | undefined {
   const has = (list: IssueStateGaps['waiting']): boolean => list.some(({ key }) => key === projectKey);

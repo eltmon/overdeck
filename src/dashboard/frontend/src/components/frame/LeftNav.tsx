@@ -13,6 +13,7 @@ import { Activity, BookOpen, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
+import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
@@ -69,6 +70,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
 export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
   const needsCount = useNeedsYouItems().length;
+  const needsGaps = useNeedsYouGaps();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const { data: experimentalFeaturesEnabled = false } = useQuery({
@@ -145,7 +147,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         trailing={needsCount > 0 ? (
           <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-work-count">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
-            {needsCount}
+            {needsYouCount(needsCount, needsGaps)}
           </span>
         ) : undefined}
       />

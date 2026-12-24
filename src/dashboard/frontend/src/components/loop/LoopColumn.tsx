@@ -18,7 +18,8 @@ export function LoopColumn({
 }: {
   index: number;
   title: string;
-  count: number;
+  /** A string such as "3+" while the list may miss rows (PAN-7255). */
+  count: number | string;
   sub: ReactNode;
   focused: boolean;
   children: ReactNode;

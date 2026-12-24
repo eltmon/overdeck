@@ -130,6 +130,7 @@ import {
   groupResourceAllocatedIssuesByProject,
   isDiscoverableAgentSession,
   loadFirstResourceList,
+  readProjectTree,
   refreshResourceAllocatedProjects,
   resetResourceAllocatedIssuesCacheForTests,
   sanitizeResourceAllocatedIssues,
@@ -300,9 +301,22 @@ describe('resource-discovery before, during and after the first scan (PAN-7251)'
     expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
   });
 
+  it('is not ready without `issue_prefix` when the project has several prefixes, whose issues it cannot list', async () => {
+    mocks.membershipGatherFailed = 'missing_issue_prefix';
+    await refreshResourceAllocatedProjects([{ ...overdeck, issue_prefix: undefined, issue_prefixes: ['F', 'US'] }], { refreshMembership: false });
+    expect(getResourceScan().projects['overdeck']!.state).toBe('failed');
+  });
+
   it('still waits after a scan that came before anything read the pipeline data', async () => {
     await refreshResourceAllocatedProjects([overdeck], { refreshMembership: false });
     expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null });
+  });
+
+  it('gives the list by project with the scan state when asked, else the plain list (PAN-7255)', async () => {
+    await loadFirstResourceList();
+    const plain = await readProjectTree(false) as Array<{ features: Array<{ issueId: string }> }>;
+    expect(plain.flatMap((project) => project.features.map((feature) => feature.issueId)).sort()).toEqual(['OTH-2', 'PAN-1']);
+    expect(await readProjectTree(true)).toMatchObject({ projects: plain, scan: { complete: false, projects: { overdeck: { state: 'waiting' } } } });
   });
 
   it('keeps the live agents and says so when the first scan of a project fails', async () => {
