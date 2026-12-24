@@ -4,17 +4,17 @@
     "created": "2026-12-24T13:43:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7326: Make the normal way as fast as a conversation",
-    "updated": "2026-12-24T13:47:52.207Z"
+    "updated": "2026-12-24T13:48:22.987Z"
   },
   "plan": {
     "id": "pan-7326",
     "title": "Make the normal way as fast as a conversation: measure where the time goes between start and merge, and remove the waiting",
-    "status": "proposed",
+    "status": "running",
     "uid": "803cb886-4743-415a-94bf-6b5dd450615f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T13:43:47Z",
-    "updated": "2026-12-24T13:47:52.207Z",
+    "updated": "2026-12-24T13:48:22.987Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7326",
@@ -845,5 +845,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
