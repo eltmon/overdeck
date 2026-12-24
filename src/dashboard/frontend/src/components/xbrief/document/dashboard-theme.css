@@ -64,6 +64,14 @@
   --x-shadow: rgb(0 0 0 / 0.25);
 }
 
+.mark.mark.completed {
+  color: var(--x-done);
+}
+.mark.mark.running,
+.mark.mark.in_progress {
+  color: var(--x-live);
+}
+
 /* In a pane the map takes the pane's height, not the window's. */
 #app[data-fit='pane'] .mapwrap {
   display: flex;

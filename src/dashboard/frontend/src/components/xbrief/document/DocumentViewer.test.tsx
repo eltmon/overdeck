@@ -182,4 +182,120 @@ describe('DocumentViewer', () => {
     expect(onDraft.mock.lastCall![0]).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review & save' })).toBeNull();
   });
+
+  describe('live statuses and following the plan', () => {
+    const criterion = (id: string, over: Json = {}) => item(id, { metadata: { kind: 'acceptance_criterion' }, ...over });
+    const two = (over: Json = {}) => plan({
+      items: [item('a', { priority: 'high', metadata: { difficulty: 'medium' }, items: [criterion('a.1'), criterion('a.2')] }), item('b', over)],
+      edges: [{ from: 'a', to: 'b', type: 'blocks' }],
+    });
+    const viewer = (props: Json) => (
+      <DocumentViewer initial={props['initial']} filename="p.json" modeLabel="Test" {...props} />
+    );
+    const row = (n: number) => document.querySelectorAll<HTMLElement>('nav .item')[n]!;
+    const heading = () => document.querySelector('main h1')?.textContent;
+
+    it('shows the live status on the item page and in the list, with the criteria count', () => {
+      show(two(), { readOnly: true, statuses: { a: 'in_progress', 'a.1': 'completed', 'a.2': 'failed', b: 'cancelled' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('In progress');
+      expect(document.querySelector('main .state .mark')).toHaveClass('in_progress', 'lucide-circle-dot');
+      expect(row(0).querySelector('.mark')).toHaveClass('in_progress', 'lucide-circle-dot');
+      expect(row(0)).toHaveTextContent('1/2');
+      expect(row(0)).toHaveAttribute('title', 'Title a · In progress · high · medium');
+      expect([...document.querySelectorAll('.criterion .mark')].map((mark) => mark.classList.contains('lucide-circle-alert'))).toEqual([false, true]);
+      expect(row(1).querySelector('.mark')).toHaveClass('lucide-circle-slash');
+      expect(row(1)).toHaveAttribute('title', 'Title b · Cancelled');
+    });
+
+    it('rolls the live statuses of the children up into an auto container', () => {
+      const doc = plan({ items: [item('g', { type: 'group', status: 'auto', items: [item('g.1'), item('g.2')] })] });
+      show(doc, { statuses: { 'g.1': 'in_progress', 'g.2': 'completed' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('Auto · Running');
+    });
+
+    it('shows a status that the draft changed instead of the live one, and never exports the live one', () => {
+      const initial = two();
+      const draft = two();
+      draft['plan'].items[0].status = 'blocked';
+      const onDraft = vi.fn();
+      show(initial, { draft, onDraft, statuses: { a: 'completed', b: 'completed' } });
+      expect(document.querySelector('main .state')).toHaveTextContent('Blocked');
+      expect(row(1).querySelector('.mark')).toHaveClass('completed');
+      expect(JSON.stringify(onDraft.mock.lastCall![0])).not.toContain('completed');
+    });
+
+    it('follows a new document on the page, item, search and zoom the user is on', () => {
+      const view = render(viewer({ initial: two(), readOnly: true, follow: true }));
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'b' } });
+      click(/^Dependency map/);
+      fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '0.4' } });
+      fireEvent.click(row(row(0).textContent!.includes('Title b') ? 0 : 1));
+      expect(heading()).toBe('Title b');
+
+      view.rerender(viewer({ initial: two({ title: 'New b' }), readOnly: true, follow: true }));
+      expect(heading()).toBe('New b');
+      expect(screen.getByRole('searchbox')).toHaveValue('b');
+      click(/^Dependency map/);
+      expect(screen.getByLabelText('Zoom')).toHaveValue('0.4');
+      view.rerender(viewer({ initial: two({ title: 'Newer b' }), readOnly: true, follow: true }));
+      expect(document.querySelector('.mapwrap')).toHaveTextContent('Newer b');
+    });
+
+    it('shows a new draft in a followed reader, and the overview when the selected item is gone', () => {
+      const initial = two();
+      const view = render(viewer({ initial, readOnly: true, follow: true }));
+      fireEvent.click(row(1));
+      view.rerender(viewer({ initial, draft: two({ title: 'Edited b' }), readOnly: true, follow: true }));
+      expect(heading()).toBe('Edited b');
+      view.rerender(viewer({ initial, draft: plan({ title: 'Short plan', items: [item('a')] }), readOnly: true, follow: true }));
+      expect(heading()).toBe('Short plan');
+    });
+
+    it('keeps the unsaved edits of an editor that follows, and follows while there are none', () => {
+      const onDraft = vi.fn();
+      const props = { follow: true, onDraft };
+      const view = render(viewer({ initial: two(), ...props }));
+      view.rerender(viewer({ initial: plan({ items: [item('a', { title: 'From disk' })] }), ...props }));
+      expect(heading()).toBe('From disk');
+      click('Edit item');
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+      click('Apply changes');
+      view.rerender(viewer({ initial: two(), ...props }));
+      expect(heading()).toBe('Mine');
+    });
+
+    it('has no way to open another file over a followed plan', () => {
+      show(two(), { readOnly: true, follow: true });
+      expect(screen.queryByRole('button', { name: 'Open file' })).toBeNull();
+      cleanup();
+      show(two(), { readOnly: true });
+      expect(screen.getByRole('button', { name: 'Open file' })).toBeInTheDocument();
+    });
+
+    it('closes without asking when the host keeps the draft', () => {
+      const ask = vi.fn(() => false);
+      vi.stubGlobal('confirm', ask);
+      const onClose = vi.fn();
+      const draft = two({ title: 'Mine' });
+      show(two(), { draft, onClose, keepsDraft: true });
+      click('Close document');
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(ask).not.toHaveBeenCalled();
+      cleanup();
+      show(two(), { draft, onClose });
+      click('Close document');
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+    });
+
+    it('opens on the page the host names', () => {
+      show(two(), { initialPage: 'map' });
+      expect(heading()).toBeUndefined();
+      expect(document.querySelector('.mapwrap')).toBeInTheDocument();
+      cleanup();
+      show(two(), { initialPage: 'plan' });
+      expect(heading()).toBe('Plan');
+    });
+  });
 });

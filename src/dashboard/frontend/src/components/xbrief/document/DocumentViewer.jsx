@@ -38,10 +38,11 @@ import {
 import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../packages/xbrief/model.mjs';
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
 import { Fold, Mark, Data } from './Details.jsx';
-// The status shown for an item. A container marked `auto` takes its children's.
-const stateOf = (t) => (t.status === 'auto' ? rollup(t) || 'auto' : t.status);
+import { statusReader } from './liveStatus.ts';
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
+// `statuses` are live, by ID, and never part of the document. With `follow`, the host passes a new
+// `initial` when the plan changed, and the same object while it did not.
 export function DocumentViewer({
   initial,
   draft = initial,
@@ -53,10 +54,14 @@ export function DocumentViewer({
   notice: firstNotice = '',
   onClose,
   modeLabel,
+  statuses,
+  initialPage = 'item',
+  follow = false,
+  keepsDraft = false,
 }) {
   const [doc, set] = useState(draft),
     [base, load] = useState(copy ? copy.base : initial),
-    [page, view] = useState(initial.plan.items.length ? 'item' : 'plan'),
+    [page, view] = useState(initialPage === 'item' && !initial.plan.items.length ? 'plan' : initialPage),
     [path, select] = useState(['plan', 'items', '0']),
     [q, query] = useState(''),
     [filter, filterBy] = useState(''),
@@ -66,6 +71,27 @@ export function DocumentViewer({
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
+  if (follow && !opened) {
+    // A reader shows exactly what the host passes. An editor keeps unsaved edits.
+    const stale = locked ? doc !== draft || base !== initial : doc === base && base !== initial;
+    if (stale) {
+      set(draft);
+      load(initial);
+      setUndo([]);
+      if (!at(draft, path)) {
+        select(['plan', 'items', '0']);
+        if (page === 'item') view('plan');
+      }
+    }
+  }
+  const statusOf = statusReader(base, opened ? undefined : statuses);
+  // The status shown for an item. A container marked `auto` takes its children's.
+  const stateOf = (t) => {
+    const own = statusOf(t);
+    if (own !== 'auto') return own;
+    const children = kids(t).map((c) => ({ status: stateOf(c) === 'in_progress' ? 'running' : stateOf(c) }));
+    return rollup({ items: children }) || 'auto';
+  };
   const filename = opened ?? originalName;
   const readOnly = locked || !canSave(doc);
   const onSave = opened ? undefined : persist;
@@ -139,6 +165,12 @@ export function DocumentViewer({
       };
     }
     highlight(current);
+  }, [page, idx, zoom, doc, statuses]);
+  useEffect(() => {
+    // Apart from the effect above, so a refresh never moves the map.
+    if (page !== 'map') return;
+    const nodes = Array.from(main.current.getRootNode().querySelectorAll('[data-node-id]'));
+    const current = items[idx]?.id;
     const focus = nodes.find((el) => el.dataset.nodeId === current) || nodes[0];
     if (focus) {
       const container = focus.closest('.graph');
@@ -149,7 +181,7 @@ export function DocumentViewer({
         rect.y - box.y + rect.height / 2 - box.height / 2,
       );
     }
-  }, [page, idx, zoom, doc]);
+  }, [page, idx, zoom]);
   const prev = edges.filter((e) => e.to === t?.id),
     next = edges.filter((e) => e.from === t?.id);
   function go(where, pa = path) {
@@ -164,8 +196,11 @@ export function DocumentViewer({
     if (index.has(id)) go('item', index.get(id));
   };
   useEffect(() => {
-    if (main.current && !q && page === 'item')
-      main.current.getRootNode().querySelector('.item.selected')?.scrollIntoView({ block: 'center' });
+    if (!main.current || q || page !== 'item') return;
+    const row = main.current.getRootNode().querySelector('.item.selected');
+    const box = row?.closest('.list');
+    // Not `scrollIntoView`, which would scroll the page around the viewer too.
+    if (box) box.scrollTop = row.offsetTop - box.offsetTop - (box.clientHeight - row.offsetHeight) / 2;
   }, [idx, page, drawer, filter]);
   useEffect(() => {
     function keys(e) {
@@ -179,7 +214,7 @@ export function DocumentViewer({
         // Handled here, so the page behind the viewer must not close as well.
         e.stopPropagation();
         if (drawer) menu(false);
-        else if (!modified || confirm('Discard draft edits?')) onClose();
+        else close();
       }
     }
     // In the dashboard, keys pressed outside the viewer belong to other panes.
@@ -196,6 +231,9 @@ export function DocumentViewer({
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
   }, [modified]);
+  function close() {
+    if (keepsDraft || !modified || confirm('Discard draft edits?')) onClose();
+  }
   function apply(d, remember = true) {
     if (remember) setUndo((old) => [...old.slice(-29), doc]);
 
@@ -477,8 +515,8 @@ export function DocumentViewer({
           <code>{t.id || 'Item ' + (idx + 1)}</code>
           <span className="state">
             <Mark s={stateOf(t)} />
-            {t.status === 'auto' && 'Auto · '}
-            {t.status === 'auto' ? human(rollup(t) || 'mixed') : human(t.status)}
+            {statusOf(t) === 'auto' && 'Auto · '}
+            {human(stateOf(t) === 'auto' ? 'mixed' : stateOf(t))}
           </span>
           <b />
           {pen(
@@ -720,21 +758,19 @@ export function DocumentViewer({
             event.target.value = '';
           }}
         />
-        <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
-          <FolderOpen />
-          <span>Open file</span>
-        </button>
+        {/* Another file opened over a followed plan would hide the plan with no way back. */}
+        {!(follow && locked) && (
+          <button className="file" aria-label="Open file" onClick={() => input.current.click()}>
+            <FolderOpen />
+            <span>Open file</span>
+          </button>
+        )}
         <button className="export" aria-label="Export copy" onClick={download}>
           <Download />
           <span>Export copy</span>
         </button>
         {onClose && (
-          <button
-            aria-label="Close document"
-            onClick={() => {
-              if (!modified || confirm('Discard draft edits?')) onClose();
-            }}
-          >
+          <button aria-label="Close document" onClick={close}>
             <X />
           </button>
         )}
@@ -799,20 +835,32 @@ export function DocumentViewer({
             )}
           </div>
           <div className="list">
-            {shown.map(({ item: i, position }) => (
-              <button
-                key={position}
-                onClick={() => jump(position)}
-                className={'item ' + (selected && idx === position ? 'selected' : '')}
-                title={i.title}
-              >
-                <span className="num">{String(position + 1).padStart(2, '0')}</span>
-                <span>
-                  <strong>{i.id || txt(i.type) || 'Work item'}</strong>
-                  <span>{i.title}</span>
-                </span>
-              </button>
-            ))}
+            {shown.map(({ item: i, position }) => {
+              const checks = kids(i).filter((c) => c.metadata?.kind === 'acceptance_criterion');
+              const state = stateOf(i);
+              return (
+                <button
+                  key={position}
+                  onClick={() => jump(position)}
+                  className={'item ' + (selected && idx === position ? 'selected' : '')}
+                  title={[i.title, human(state), i.priority, i.metadata?.difficulty].filter(Boolean).join(' · ')}
+                >
+                  <span className="num">{String(position + 1).padStart(2, '0')}</span>
+                  <span>
+                    <strong>
+                      <span>{i.id || txt(i.type) || 'Work item'}</span>
+                      {checks.length > 0 && (
+                        <small title="Criteria completed">
+                          {checks.filter((c) => stateOf(c) === 'completed').length}/{checks.length}
+                        </small>
+                      )}
+                      <Mark s={state} />
+                    </strong>
+                    <span>{i.title}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <button className="source" onClick={() => edit({ title: 'Document source', raw: true })}>
             <FileJson2 />

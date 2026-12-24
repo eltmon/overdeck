@@ -22,4 +22,15 @@ export function DocumentViewer(props: {
   /** The edited document after each change, or null when it has no edits. `copy` is set for another file's document. */
   onDraft?: (doc: unknown | null, copy?: PlanCopy) => void;
   onSave?: (doc: unknown) => Promise<void>;
+  /** Live status by item or criterion ID. Shown instead of the file's, never exported or saved. */
+  statuses?: Record<string, string>;
+  /** The page the viewer opens on. Default: the first work item. */
+  initialPage?: 'item' | 'plan' | 'map';
+  /**
+   * Show a new `initial` (or `draft`, when read-only) in place, on the page the user is on. An editor
+   * keeps unsaved edits instead. The host must pass the same object while the plan did not change.
+   */
+  follow?: boolean;
+  /** The host keeps the draft, so closing never asks whether to discard it. */
+  keepsDraft?: boolean;
 }): ReactElement;
