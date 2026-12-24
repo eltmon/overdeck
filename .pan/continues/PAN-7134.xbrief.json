@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T03:56:19.436Z",
+  "updated": "2026-12-24T03:56:20.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "look-pixels.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T03:56:19.435Z"
+    },
+    "theme-registry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7134",
+      "claimedAt": "2026-12-24T03:56:20.112Z"
     }
   }
 }
