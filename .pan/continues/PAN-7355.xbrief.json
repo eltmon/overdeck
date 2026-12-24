@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-24T16:35:53.466Z",
+  "updated": "2026-12-24T16:43:53.023Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2026-12-24T16:35:52.446Z"
     },
     "health-and-small-answers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7355",
-      "claimedAt": "2026-12-24T16:35:53.466Z"
+      "claimedAt": "2026-12-24T16:35:53.466Z",
+      "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "health-and-small-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "health-and-small-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "health-and-small-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "health-and-small-answers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:43:53.023Z"
+    },
+    "health-and-small-answers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T16:43:53.023Z"
     }
   }
 }
