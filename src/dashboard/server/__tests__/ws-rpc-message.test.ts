@@ -32,6 +32,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { sendConversationMessageAs } from '../services/conversation-message-door.js';
+import { RECEIPTS_BOOT_ID } from '../services/conversation-message-receipts.js';
 import { authorizeRpcUpgrade } from '../ws-rpc-auth.js';
 import { messageRpcHandlers } from '../ws-rpc-message.js';
 import { eventually } from '../../../../tests/helpers/eventually.js';
@@ -122,7 +123,7 @@ describe('pan.sendConversationMessage', () => {
     deliver.mockImplementation(async () => jsonResponse({ error: 'No session' }, { status: 409 }));
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
     await expect(send(ws, { message: 'hi', clientMessageId: 'm1' }, '7')).resolves.toEqual({
-      answered: true, status: 409, body: '{"error":"No session"}',
+      answered: true, status: 409, body: '{"error":"No session"}', boot: RECEIPTS_BOOT_ID,
     });
     const [name, body, deps] = deliver.mock.calls[0]!;
     expect([name, body]).toEqual(['by-id', { message: 'hi', clientMessageId: 'm1' }]);
@@ -147,13 +148,37 @@ describe('pan.sendConversationMessage', () => {
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a linked machine\'s conversation to the route, which forwards it', async () => {
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    await expect(send(ws, { message: 'hi', clientMessageId: 'l' }, '@studio/conv-a')).resolves.toMatchObject({ answered: false });
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('delivers a retry with no receipt only when it was sent to this very process', async () => {
+    const send_ = (sentToBoot: string) => sendConversationMessageAs({ kind: 'root-session' }, 'conv-a', {
+      message: 'lost', clientMessageId: `retry-${sentToBoot}`, retry: true, sentToBoot,
+    });
+    expect((await send_('another-process')).status).toBe(409);
+    expect(deliver).not.toHaveBeenCalled();
+    expect((await send_(RECEIPTS_BOOT_ID)).status).toBe(200);
+    expect((await send_(RECEIPTS_BOOT_ID)).status).toBe(200);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the socket and answers when the delivery breaks', async () => {
+    deliver.mockRejectedValue(new Error('boom'));
+    const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
+    await expect(send(ws, { message: 'hi', clientMessageId: 'x' })).resolves.toMatchObject({ answered: true, status: 500 });
+    expect(ws.readyState).toBe(WsClient.OPEN);
+  });
+
   it('sends nothing once the session has ended, though the socket is still open', async () => {
     const ws = await connect({ origin: ORIGIN, cookie: sessionCookie() });
     await expect(send(ws, { message: 'before', clientMessageId: 'b' })).resolves.toMatchObject({ answered: true });
 
     process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'second-session';
     _resetDashboardSessionTokenForTests();
-    await expect(send(ws, { message: 'after', clientMessageId: 'a' })).resolves.toEqual({ answered: false, status: 0, body: '' });
+    await expect(send(ws, { message: 'after', clientMessageId: 'a' })).resolves.toMatchObject({ answered: false, status: 0, body: '' });
     expect(ws.readyState).toBe(WsClient.OPEN);
     expect(deliver).toHaveBeenCalledTimes(1);
   });
@@ -163,7 +188,7 @@ describe('pan.sendConversationMessage', () => {
     for (const headers of [{ authorization: `Bearer ${admin.token}` }, { authorization: 'Bearer message-internal-token' }]) {
       const ws = await connect({ origin: ORIGIN, ...headers });
       await expect(send(ws, { message: 'no', clientMessageId: 'n' })).resolves.toMatchObject({ answered: false });
-      // A header inside the message does not make it another session.
+      // Nor does a guessed session inside the message: it needs the secret of the cookie.
       await expect(send(ws, { message: 'no', clientMessageId: 'n' }, 'conv-a', [['cookie', 'overdeck_session=guess']])).resolves.toMatchObject({ answered: false });
     }
     expect(deliver).not.toHaveBeenCalled();

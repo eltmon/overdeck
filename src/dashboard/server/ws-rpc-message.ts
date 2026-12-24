@@ -17,9 +17,10 @@ import { WS_METHODS } from '@overdeck/contracts';
 
 import type { HeaderMap } from './routes/origin-validation.js';
 import { sendConversationMessageAs } from './services/conversation-message-door.js';
+import { RECEIPTS_BOOT_ID } from './services/conversation-message-receipts.js';
 import { authorizeDashboardUpgrade } from './ws-auth.js';
 
-const NOT_ANSWERED: SendConversationMessageResult = { answered: false, status: 0, body: '' };
+const NOT_ANSWERED: SendConversationMessageResult = { answered: false, status: 0, body: '', boot: RECEIPTS_BOOT_ID };
 
 export async function sendMessageFromSocket(
   headers: HeaderMap,
@@ -29,10 +30,16 @@ export async function sendMessageFromSocket(
   // The scope and the method of the POST route. `null`: a session cookie never counts inside a link channel.
   const auth = authorizeDashboardUpgrade(headers, 'POST', 'tell', null);
   if (!auth.ok || auth.credential.kind !== 'root-session') return NOT_ANSWERED;
+  // A linked machine's conversation: `linkedConversationProxyLayer` forwards it, on the HTTP path only.
+  if (input.name.startsWith('@')) return NOT_ANSWERED;
   const response = HttpServerResponse.toWeb(await send(auth.credential, input.name, { ...input.body }));
-  return { answered: true, status: response.status, body: await response.text() };
+  return { answered: true, status: response.status, body: await response.text(), boot: RECEIPTS_BOOT_ID };
 }
 
 export const messageRpcHandlers = {
-  [WS_METHODS.sendConversationMessage]: (input, { headers }) => Effect.promise(() => sendMessageFromSocket(headers as HeaderMap, input)),
+  [WS_METHODS.sendConversationMessage]: (input, { headers }) => Effect.promise(() => sendMessageFromSocket(headers as HeaderMap, input).catch((error: unknown) => {
+    // A rejection here would end every stream on the socket. The route then answers; the receipt keeps it to one delivery.
+    console.error('[ws-rpc] sending a message failed:', error);
+    return NOT_ANSWERED;
+  })),
 } satisfies Pick<Parameters<typeof PanRpcGroup.of>[0], typeof WS_METHODS.sendConversationMessage>;

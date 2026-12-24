@@ -8,12 +8,15 @@
  *
  * A poll is a `GET` to `/api/` that this page already had an answer to. The
  * first read of anything is never touched, so a page load is not slowed down,
- * and no read waits while nothing is paused.
+ * and no read waits while nothing is paused. The two probes that decide whether
+ * the server is reachable are never held: they would call a running server down.
  */
 export interface PollPauseTarget {
   fetch: typeof fetch;
   location: { readonly origin: string; readonly protocol: string };
 }
+
+const NEVER_PAUSED: ReadonlySet<string> = new Set(['/api/health', '/api/version']);
 
 let pausePollsImpl: (() => () => void) | null = null;
 
@@ -27,7 +30,8 @@ function pollKey(target: PollPauseTarget, [input, init]: Parameters<typeof fetch
   if ((init?.method ?? 'GET').toUpperCase() !== 'GET') return null;
   try {
     const url = new URL(String(input), target.location.origin);
-    return url.origin === target.location.origin && url.pathname.startsWith('/api/') ? url.pathname + url.search : null;
+    const poll = url.origin === target.location.origin && url.pathname.startsWith('/api/') && !NEVER_PAUSED.has(url.pathname);
+    return poll ? url.pathname + url.search : null;
   } catch {
     return null;
   }
@@ -48,7 +52,12 @@ export function installPollPause(target: PollPauseTarget = window): () => void {
   async function poll([input, init]: Parameters<typeof fetch>): Promise<Response> {
     const caller = init?.signal;
     for (;;) {
-      if (pauses > 0) await resumed;
+      while (pauses > 0 && !caller?.aborted) {
+        await new Promise<void>((done) => {
+          caller?.addEventListener('abort', () => done(), { once: true });
+          void resumed.then(done);
+        });
+      }
       caller?.throwIfAborted();
       const controller = new AbortController();
       // Also after the headers: the caller may stop while it reads the body.

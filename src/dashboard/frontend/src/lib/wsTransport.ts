@@ -75,11 +75,19 @@ function dashboardSessionUrls(url?: string): string[] {
 
 let dashboardSessionPromise: Promise<void> | null = null
 let dashboardCsrfToken: string | null = null
-let messageSocket = false
+let messageSocket: string | null = null
 
-/** PAN-7164: the server said at sign-in that this session may send messages over `/ws/rpc`. */
-export function messageSocketAllowed(): boolean {
+/**
+ * PAN-7164: the id of the server process this page last heard from, when that server said at sign-in that
+ * this session may send messages over `/ws/rpc`; else null, and messages use HTTP.
+ */
+export function messageSocketBoot(): string | null {
   return messageSocket
+}
+
+/** The process that answered a message on the socket: after a restart, no longer the one of the sign-in. */
+export function noteMessageSocketBoot(boot: string): void {
+  if (messageSocket !== null) messageSocket = boot
 }
 
 // Re-exported for backward compatibility: existing callers that import this
@@ -165,10 +173,10 @@ export function ensureDashboardSession(url?: string): Promise<void> {
     if (response.status === 401) throw new DashboardSessionUnauthorizedError(sessionUrl)
     if (!response.ok) throw new Error(`Dashboard session bootstrap failed: HTTP ${response.status}`)
     const data = await response.json().catch(() => null) as { csrfToken?: unknown; messageSocket?: unknown } | null
-    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageSocket: data?.messageSocket === true }
+    return { csrfToken: typeof data?.csrfToken === 'string' ? data.csrfToken : null, messageSocket: typeof data?.messageSocket === 'string' ? data.messageSocket : null }
   }))).then((sessions) => {
     dashboardCsrfToken = sessions.find(({ csrfToken }) => csrfToken !== null)?.csrfToken ?? null
-    messageSocket = sessions[0]?.messageSocket === true // the first is the server that /ws/rpc reaches
+    messageSocket = sessions[0]?.messageSocket ?? null // the first is the server that /ws/rpc reaches
     useConnectionState.getState().setSessionAuthFailed(false)
   }).catch((err) => {
     dashboardSessionPromise = null

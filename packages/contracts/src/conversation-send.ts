@@ -14,5 +14,7 @@ export const SendConversationMessageResult = Schema.Struct({
   /** The status and body the route would have answered. */
   status: Schema.Number,
   body: Schema.String,
+  /** The server process that answered. A retry names it, so that the same process may deliver what never arrived. */
+  boot: Schema.String,
 })
 export type SendConversationMessageResult = typeof SendConversationMessageResult.Type

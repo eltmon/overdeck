@@ -43,6 +43,30 @@ describe('pollPause', () => {
     await expect(Promise.all([poll, held])).resolves.toHaveLength(2);
   });
 
+  it('never holds the probes that say whether the server is reachable', async () => {
+    const { target, sent, firstRead } = page();
+    await firstRead('/api/health');
+    await firstRead('/api/version');
+    const resume = pausePolls();
+    void target.fetch('/api/health', { cache: 'no-store' });
+    void target.fetch('/api/version');
+    expect(sent.map(({ url }) => url)).toEqual(['/api/health', '/api/version', '/api/health', '/api/version']);
+    resume();
+  });
+
+  it('lets a caller leave while its poll is held', async () => {
+    const { target, sent, firstRead } = page();
+    await firstRead('/api/list');
+    const resume = pausePolls();
+    const caller = new AbortController();
+    const held = target.fetch('/api/list', { signal: caller.signal });
+    caller.abort(new Error('left'));
+    await expect(held).rejects.toThrow('left');
+    resume();
+    await settle();
+    expect(sent).toHaveLength(1);
+  });
+
   it('never touches the first read of anything, a write, or another host', async () => {
     const { target, sent } = page();
     const requests = [target.fetch('/api/new'), target.fetch('/api/list', { method: 'POST' }), target.fetch('https://example.com/api/x')];

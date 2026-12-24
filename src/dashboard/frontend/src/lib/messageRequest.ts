@@ -6,19 +6,21 @@
  * WebSocket is already open and is not one of the six, so a message goes over
  * it when it can, and over the `POST` route otherwise:
  *
- * - no open socket, a session that may not send on it, or a message without a
- *   `clientMessageId`: the `POST`, as always;
+ * - no open socket, a session that may not send on it, a message without a
+ *   `clientMessageId`, or a conversation of a linked machine (`@machine/name`,
+ *   which the server forwards on its HTTP path only): the `POST`, as always;
  * - no answer on the socket in three seconds: the `POST` goes out beside it. The
  *   first answer counts. Both carry the same id, and the server delivers one id
  *   once;
  * - the socket closes before its answer: whether the message arrived is not
- *   known, and a restarted server has forgotten the id. So the `POST` goes out
- *   as a retry, which the server answers from its receipt or refuses. It never
- *   delivers a message twice.
+ *   known. The `POST` goes out as a retry that names the server process the page
+ *   last heard from. The same process has a receipt if the message arrived, so
+ *   without one it delivers now. Another process has lost the receipts and
+ *   refuses. No message is delivered twice.
  */
 import { WS_METHODS, bucketRequestStatus, type SendConversationMessageResult } from '@overdeck/contracts';
 import { reportRequestFailure } from './requestFailures';
-import { getTransport, messageSocketAllowed } from './wsTransport';
+import { getTransport, messageSocketBoot, noteMessageSocketBoot } from './wsTransport';
 
 export const SOCKET_ANSWER_MS = 3_000;
 
@@ -42,7 +44,7 @@ async function post(endpoint: string, payload: Payload, signal: AbortSignal): Pr
 
 /** The send on the open socket, or null when it cannot go there. Rejects when the socket closes before the answer. */
 function sendOnSocket(name: string, payload: Payload, signal: AbortSignal): Promise<SendConversationMessageResult> | null {
-  if (!messageSocketAllowed()) return null;
+  if (messageSocketBoot() === null || name.startsWith('@')) return null;
   return getTransport().requestOnOpenSocket(
     (client) => client[WS_METHODS.sendConversationMessage]({ name, body: payload }), signal);
 }
@@ -97,9 +99,10 @@ export function requestMessage(
 
     signal.addEventListener('abort', cancel, { once: true });
     socket.then(
-      ({ answered, status, body }) => {
+      ({ answered, status, body, boot }) => {
         socketPending = false;
         if (answered) {
+          noteMessageSocketBoot(boot);
           // The failure observer sees only `fetch` (PAN-5100).
           if (status >= 400) reportRequestFailure(endpoint, 'POST', bucketRequestStatus(status));
           settle(() => resolve({ status, body }));
@@ -111,7 +114,8 @@ export function requestMessage(
         const unsure = beside;
         beside = null;
         unsure?.abort();
-        startPost({ ...payload, retry: true });
+        const sentToBoot = messageSocketBoot();
+        startPost({ ...payload, retry: true, ...(sentToBoot === null ? {} : { sentToBoot }) });
       },
     );
   });

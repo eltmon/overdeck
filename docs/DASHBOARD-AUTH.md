@@ -1004,6 +1004,9 @@ Machines and `pan machines`. Rules:
   restricted RPC group: every tag whose `RPC_METHOD_SCOPES` entry is outside the
   credential's scopes is omitted at upgrade (`ws-rpc-auth.ts`, D-4645-14).
   Revocation closes the socket with 4401 (D-4645-15).
+  `pan.sendConversationMessage` (PAN-7164) takes only the operator's own browser session
+  (`root-session`), whatever scopes another credential has, and runs the origin, session and
+  `tell` check again at every send, because a session can end while its socket stays open.
 - Scopes for a machine: `read:events`, `read:state`, `read:conversations`,
   `read:costs`, `read:settings`, `tell`, `operate`, plus `forward` at operator
   level. An agent-fenced link stamps `x-overdeck-link-actor: agent:<id>` and
