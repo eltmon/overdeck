@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T05:50:44.527Z",
+  "updated": "2026-12-24T05:52:30.400Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -155,9 +155,10 @@
       "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "selection-rows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:49:35.362Z"
+      "claimedAt": "2026-12-24T05:49:35.362Z",
+      "doneAt": "2026-12-24T05:52:30.400Z"
     },
     "blueprint-tokens.ac1": {
       "status": "completed",
@@ -212,9 +213,46 @@
       "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "terminal-palette": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:50:44.526Z"
+      "claimedAt": "2026-12-24T05:50:44.526Z",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "selection-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
+    },
+    "terminal-palette.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:30.400Z"
     }
   },
   "agentModel": "claude-opus-5-6"
