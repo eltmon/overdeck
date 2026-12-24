@@ -26,10 +26,12 @@ does:
 1. `pan task claim <issue-id> <item-id>` — claim it in the continue file
    (`.pan/continues/<issue-id>.xbrief.json`).
    If the claim is refused, run `pan task next` and pick another item — never pass `--steal` for a worker.
-2. Implement only that item, then run only the tests it touched, with the
-   project's test runner scoped to those files (`npx vitest run <files>` in a
-   vitest project). Never run the full suite yourself — the verification gate
-   runs it after `pan done`.
+2. Implement only that item. Do not lint. Run only the tests it touched, with
+   the project's test runner scoped to those files (`npx vitest run <files>`
+   in a vitest project): a dispatched worker runs them in the foreground until
+   they are green; you start them in the background after step 5 and go on
+   with the next item (`roles/work.md`, "Local gates"). Never run the full
+   suite yourself — the verification gate runs it after `pan done`.
 3. One commit, with the trailer `Item: <item-id>` in the commit body, plus
    one `Item: <item-id>.acN` line for each acceptance criterion of the item.
 4. Push the feature branch — `pan task push <issue-id>` (it works for ssh remotes,
@@ -49,6 +51,7 @@ When every item is done and the tree is clean:
 
 ```bash
 <test runner> <test files you changed or whose subjects you changed>
+<changed-file lint>   # once, if the project's instructions name one
 pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```
