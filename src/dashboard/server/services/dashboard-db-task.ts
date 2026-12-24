@@ -70,6 +70,7 @@ export type DashboardDbOperation =
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows'
+  | 'readTranscriptActivity'
   | 'readTokenRateRows'
   | 'rebuildUsageLedger'
   | 'transcriptOutline';
@@ -355,6 +356,8 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (operation === 'costReconcileSweep' || operation === 'reclassifyUnknownCostEvents') return 'long';
   // PAN-7176: every line of the cost archive, 5 to 6 s. The cost pages wait for it, so it never queues behind a scan of `long`.
   if (operation === 'rebuildUsageLedger') return 'usage-ledger';
+  // PAN-7338: reads whole transcripts, for the background timeline of a merge.
+  if (operation === 'readTranscriptActivity') return 'long';
   // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
   if (operation === 'upgradeConversationSearchIndex') return 'long';
   // PAN-5447: palette chunk search. The vector scan cannot be stopped once
@@ -583,6 +586,10 @@ async function executeInline(
     case 'listDeliveryCostRows': {
       const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    }
+    case 'readTranscriptActivity': {
+      const { readTranscriptActivity } = await import('../../../lib/cloister/transcript-activity.js');
+      return readTranscriptActivity(payload as Parameters<typeof readTranscriptActivity>[0]);
     }
     case 'readTokenRateRows': {
       const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');

@@ -215,7 +215,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `dashboard/server/deployment-coherence-layer.ts` types the 500s. See `docs/DASHBOARD-ARCHITECTURE.md`
   "Dashboard copies (PAN-7119)".
 
-- Delivery metrics (PAN-6519): `src/lib/cloister/delivery-facts.ts` (append-only `delivery_facts` in `overdeck.db`: reopens, interventions, answered decisions, review minutes) and `src/dashboard/server/services/delivery-attempts.ts` (per-project attempts for `GET /api/projects/:projectKey/delivery-metrics`). See `docs/DASHBOARD-ARCHITECTURE.md` "Delivery metrics in Work".
+- Delivery metrics (PAN-6519): `src/lib/cloister/delivery-facts.ts` (append-only `delivery_facts` in `overdeck.db`: reopens, interventions, answered decisions, review minutes) and `src/dashboard/server/services/delivery-attempts.ts` (per-project attempts for `GET /api/projects/:projectKey/delivery-metrics`). Where the time of a merged pull request went (PAN-7338): `src/lib/cloister/delivery-timelines.ts` (`delivery_timelines`), `delivery-timeline-steps.ts` (the split), `transcript-activity.ts`, `gate-admission-log.ts`, and `src/dashboard/server/services/delivery-timeline-{recorder,builder,github}.ts`. See `docs/DASHBOARD-ARCHITECTURE.md` "Delivery metrics in Work".
 
 ## Agent pipeline
 

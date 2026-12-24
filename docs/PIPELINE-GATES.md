@@ -1046,6 +1046,26 @@ already queued, without killing them:
   relieve a stall, free memory or lower `resources.governor_soft_reserve_gb`;
   queued gates pick up the new value on their next poll.
 
+#### The gate log (PAN-7338)
+
+Each admission leaves one line in `gate-log-<YYYY-MM-DD>.jsonl` (UTC day of the release), next to the
+tickets in `~/.overdeck/verification-workers/admission/`
+(`src/lib/cloister/gate-admission-log.ts`):
+
+```json
+{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000}
+```
+
+The gate ran for `ranMs` before `releasedAt` and waited for `waitedMs` before that; the 1.5 s settle time
+counts as running. `issueId` is there only when the caller gave it. A gate that gave up waiting leaves a
+line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
+when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
+older than 30 days when it starts.
+
+The line is written after the slot is given back, and a failed write is ignored, so the log never delays
+or refuses a gate. The admission queue never reads it; it feeds **Where the time goes** in Work → Analytics
+([Delivery metrics in Work](DASHBOARD-ARCHITECTURE.md#delivery-metrics-in-work-pan-6519)).
+
 ### Verifying the PR head without a merge commit (PAN-6113)
 
 A push to the PR starts CI. Verification used to merge `origin/<target>` into

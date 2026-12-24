@@ -112,6 +112,20 @@ describe('overdeck schema top-ups', () => {
     expect(insertKept).toThrow(/UNIQUE/);
   });
 
+  it('creates delivery_timelines and its indexes, and a second open logs no top-up error (PAN-7338)', () => {
+    const dbPath = makeDbPath();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const names = (db: SqliteDatabase) => db
+      .prepare(`SELECT name FROM sqlite_master WHERE name LIKE 'delivery_timelines%' ORDER BY name`)
+      .all<{ name: string }>()
+      .map((row) => row.name);
+    const expected = ['delivery_timelines', 'delivery_timelines_issue_idx', 'delivery_timelines_project_idx'];
+    expect(names(getOverdeckDatabase(dbPath))).toEqual(expected);
+    closeOverdeckDatabase();
+    expect(names(getOverdeckDatabase(dbPath))).toEqual(expected);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('creates cost-event lookup indexes in a fresh database', () => {
     const db = getOverdeckDatabase(makeDbPath());
 
