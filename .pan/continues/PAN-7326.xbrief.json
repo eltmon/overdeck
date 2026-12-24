@@ -1,0 +1,302 @@
+{
+  "version": "1",
+  "issueId": "PAN-7326",
+  "created": "2026-12-24T13:48:36.900Z",
+  "updated": "2026-12-24T14:53:17.641Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T14:33Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T14:33:12.924Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T14:53Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-24T14:53:17.640Z"
+    }
+  ],
+  "items": {
+    "publish-measurement": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:48:36.900Z",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
+    },
+    "publish-measurement.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
+    },
+    "publish-measurement.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:48:45.755Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/drafts/PAN-7326-measurement.md"
+      }
+    },
+    "file-waste-issues": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:48:46.239Z",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-waste-issues.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:23.020Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7333 https://github.com/eltmon/overdeck/issues/7334 https://github.com/eltmon/overdeck/issues/7335 https://github.com/eltmon/overdeck/issues/7336 https://github.com/eltmon/overdeck/issues/7337"
+      }
+    },
+    "file-analytics-issue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:49:23.592Z",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
+    },
+    "file-analytics-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
+    },
+    "file-analytics-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:49:24.353Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/7338"
+      }
+    },
+    "inline-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:49:24.981Z",
+      "doneAt": "2026-12-24T13:51:15.589Z"
+    },
+    "inline-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:51:15.589Z"
+    },
+    "inline-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:51:15.589Z"
+    },
+    "inline-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:51:15.589Z"
+    },
+    "inline-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:51:16.342Z",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "inline-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "inline-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "inline-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "inline-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "inline-rules.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T13:59:07.251Z"
+    },
+    "task-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T13:59:07.604Z",
+      "doneAt": "2026-12-24T14:00:31.985Z"
+    },
+    "inline-prompt": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:00:28.144Z",
+      "doneAt": "2026-12-24T14:00:32.602Z"
+    },
+    "task-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:31.985Z"
+    },
+    "task-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:31.985Z"
+    },
+    "inline-prompt.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:32.602Z"
+    },
+    "inline-prompt.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:32.602Z"
+    },
+    "inline-prompt.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:32.602Z"
+    },
+    "inline-prompt.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:00:32.602Z"
+    },
+    "start-inline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:00:33.118Z",
+      "doneAt": "2026-12-24T14:01:54.410Z"
+    },
+    "start-inline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:01:54.410Z"
+    },
+    "start-inline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:01:54.410Z"
+    },
+    "start-inline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:01:54.410Z"
+    },
+    "start-inline.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:01:54.410Z"
+    },
+    "finalize-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:01:54.897Z",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-server.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:04:23.588Z"
+    },
+    "finalize-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:04:24.328Z",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "finalize-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "small-path-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:05:51.358Z",
+      "doneAt": "2026-12-24T14:10:56.336Z"
+    },
+    "small-path-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:10:56.336Z"
+    },
+    "small-path-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:10:56.336Z"
+    },
+    "small-path-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:10:56.336Z"
+    },
+    "small-path-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T14:10:56.336Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T14:33:12Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7326\n\n# Review — PAN-7326\n## Verdict: CHANGES REQUESTED — an isolated work agent (the shipped default) cannot run `pan plan finalize`, so every automatic XS start stops before any code is written\n## Context\n- Run ID: agent-pan-7326-review-d3fea062\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/review/agent-pan-7326-review-d3fea062/context.json\n- Branch / workspace: feature/pan-7326, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7326\n- PR: https://github.com/eltmon/overdeck/pull/7341\n- HEAD reviewed: d3fea0624ba6e20193281143cb87ef72191de7a5\n- Base / prior cycle SHA: ae84803468409c8ff2004c0c92f252363abd8624 / none (first cycle; no author replies, no CodeRabbit or Semgrep findings)\n\n## Blocking Findings\n### [correctness] An isolated work agent is refused `pan plan finalize`, so the small path cannot proceed — `src/dashboard/server/services/self-cli-verbs/planning.ts:10`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-4, FR-7, FR-9, FR-10; FR-11 names isolated work agents as finalizing callers)\n- Trigger and changed-code connection:\n  1. `agents.isolation.enabled` defaults to true (`AGENT_ISOLATION_DEFAULT_ENABLED`, `src/lib/config-yaml/schema-agent-isolation.ts`), and `pan install` / `pan sync` write that default. The launcher then sets `OVERDECK_AGENT_TOKEN_FILE` (`src/lib/agent-isolation/launch.ts:130`).\n  2. This PR starts such a work agent on a provisional spec, and its new prompt block tells it to run `pan plan finalize`.\n  3. `runEarlyCliSteps` forwards that verb to `POST /api/self/cli` before Commander parses it. The verb row still lists `roles: ['plan']`. The PR did not change this file.\n  4. `handleSelfCli` answers 403 `role-not-allowed` (`src/dashboard/server/routes/self-cli.ts:58`). The CLI falls back to a local run only for `verb-not-forwarded`, 401, 503 or a dashboard without the route, so this 403 becomes exit 1 (`src/cli/isolated-forward.ts:109`).\n  5. `planFinalizeCommand`, and the new work-role allowance in `refuseCompletePlanning`, are never reached.\n- Expected / observed / impact: the agent should finalize its own plan and continue. It gets `a work agent may not run pan plan finalize (role-not-allowed)`. `pan task claim` and `pan task done` also refuse, because the spec is still provisional, so the agent has no permitted next step. This happens without any flag: a plain `pan start` on an `XS` issue now takes this path, where it used to start a planner that works under isolation. This development machine has isolation off, so it does not show here.\n- Evidence: runtime probe at this HEAD that calls the real `handleSelfCli` and `maybeForwardIsolatedVerb`:\n  - role `work`: `{\"status\":403,\"body\":{\"error\":\"a work agent may not run pan plan finalize\",\"code\":\"role-not-allowed\"}}`\n  - role `plan`: accepted, reaches the job runner\n  - CLI for that answer: exit 1, `pan: a work agent may not run pan plan finalize (role-not-allowed)`\n  - The CP-2 test misses this because it calls `planFinalizeCommand` directly and skips the forwarding step. `src/dashboard/server/__tests__/self-cli-coverage.test.ts:36` still pins the row to `['plan']`.\n  - Limitation: probed at the route and CLI functions, not with a live sandboxed agent.\n- Fix:\n  1. Allow `work` on the `plan finalize` row, and update the coverage table.\n  2. Add a test that sends a work agent's `plan finalize` through `handleSelfCli`.\n  3. A forwarded job runs on the host with the dashboard's rights and no agent token, so the server's work-role 403 does not apply to it. The CLI's once-only rule must hold there. It does today, because `selfJobEnv` sets `OVERDECK_AGENT_ID`; cover that with a test.\n  4. The CLI's `stagedOutsidePan(workspacePath)` (`src/cli/commands/plan-finalize.ts:352`) uses plain `process.env`. Once forwarded, it is host git in a folder the agent can write. Pass `hostGitEnv`, as `docs/AGENT-ISOLATION.md` requires for host git in a workspace.\n\n## Non-blocking Findings\n### [correctness] A failed plan commit cannot be retried, although the message says to retry — `src/lib/overdeck/planning-promotion.ts:212`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger and changed-code connection: `completePlanningArtifacts` replaces the provisional spec, and with it the `inline-plan` tag, before the git commit at line 666. If `git add` or `git commit` then fails, the tag is already gone.\n- Expected / observed / impact: `plan-finalize.ts:628` prints \"Fix the cause and run pan plan finalize again\". That run is refused as \"already finalized\". The spec stays uncommitted, has no `Plan-Finalized` trailer, and no `planning.finalized` entry is journaled. A planner can simply rerun after the same failure. A 90 s client timeout after a successful commit gives the same contradictory pair of messages.\n- Evidence: runtime probe with real git and an `index.lock` present. The first call throws on `git add .pan/`; `inlinePlanPending` is then false; the second call returns 409; `git status` shows `?? .pan/`. After an ordinary commit of `.pan`, `resolvePlanReference` returns `first-add`, so the plan integrity check still has a reference. That is why this does not block.\n- Fix: restore the provisional spec when the commit fails, or treat \"tag gone but spec uncommitted\" as still pending. Add a test for it.\n\n### [requirements] The once-only rule conflicts with attaching a member project — `src/cli/commands/plan-finalize.ts:345`\n- Severity: ?\n- Classification / requirement scope: specification concern; the code follows FR-11 (\"exits 1 without a request (CLI rule, for every agent)\")\n- A work agent may run `pan workspace add-repo <id> --project <key>` before its first claim. That marks a finalized plan `draft` and prints \"run pan plan finalize again\" (`src/lib/workspace-manager/member-attach.ts:314`; also the `workspace-add-repo` skill). The CLI now refuses that agent. Static trace only. Either exempt a plan that attach marked `draft`, or change that text to ask for re-planning.\n\n### [verification] No live run of the small path\n- Severity: ~, validation gap. The author states this openly in the completion comment. One run with isolation on would have found the blocker; please do one after the fix.\n\n## Coverage\nSecond pass covered defaults, explicit flags, config values, isolated and non-isolated callers, retries, and polyrepo plan homes.\n\n| File | Result |\n| --- | --- |\n| `src/dashboard/server/routes/issues.ts` | Reviewed. Body is read before the credential check; `inlineFinalizeAllowed` only reads. No finding |\n| `src/dashboard/server/routes/self-or-internal.ts` | Reviewed. Work role passes only for its own issue while pending; but see the blocker, the CLI never gets here |\n| `src/cli/commands/plan-finalize.ts` | Reviewed. Blocker (fix step 4), retry message, once-only rule |\n| `src/cli/commands/planning-mode.ts`, `start-options.ts`, `start-register.ts` | Reviewed. No finding |\n| `src/cli/commands/start.ts` | Reviewed. Explicit `auto`, config `skip`/`interactive`, remote and dry run traced. No finding |\n| `src/cli/commands/task.ts` | Reviewed. Guards run before any state write. No finding |\n| `src/lib/cloister/work-agent-prompt.ts`, `prompts/work.md` | Reviewed. Block is tied to the tag and to LOCAL. No finding |\n| `src/lib/overdeck/planning-inline.ts`, `planning-promotion.ts` | Reviewed. Retry finding |\n| `src/lib/planning/inline-plan.ts` | Reviewed. The two leftover critique items (glob, nested plan home) are handled |\n| `src/lib/xbrief/auto-synthesize.ts` | Reviewed. No finding |\n| `packages/contracts/src/composer-commands.generated.ts` | Reviewed. Matches the CLI registry |\n| Tests: `plan-finalize-inline`, `planning-mode`, `start-inline`, `task`, `self-or-internal`, `work-agent-prompt-inline`, `planning-promotion-inline`, `inline-plan` | Reviewed. Gap: no test goes through verb forwarding |\n| `CLAUDE.md`, `docs/XBRIEF.md`, `features/issue-pipeline.mdx`, `features/planning.mdx`, `cli/agent-commands.mdx`, `changelog.d/pan-7326.md`, `sync-sources/skills/pan-start/SKILL.md`, `sync-sources/skills/write-xbrief/SKILL.md` | Reviewed. They match the code, except that they promise a path isolated agents cannot finish |\n| `.pan/drafts/PAN-7326.md` | Reviewed in full |\n| `.pan/drafts/PAN-7326-measurement.md`, `PAN-7326-critique.md`, `PAN-7326-critique-2.md`, `.pan/specs/…PAN-7326….xbrief.json`, `.pan/continues/PAN-7326.xbrief.json` | Planning records, not runtime code. The measurement was read as the issue comment, the acceptance criteria through the manifest, and the continue file in part; the critique files were not opened |\n\n**Dimensions.** Correctness: one blocker, one advisory. Security: the new server allowance is limited to the issue's own work agent; no finding beyond fix step 4. Performance: the backlog is read first and labels only for `XS` or explicit starts, git calls are async; no finding. Requirements: below.\n\n| Criteria | Status | Evidence |\n| --- | --- | --- |\n| 1-2 measurement comment | Met | Issue comment of 2026-12-24T13:48:44Z, with both tables, per-issue tables, method and \"What the data does not support\" |\n| 3-5 waste issues | Met | #7333 to #7337, each with minutes, proposal and what it does not touch; linked from the 13:49:22Z comment |\n| 6-7 Analytics issue | Met | #7338, linked to #7326; recorded in the continue file |\n| 8-10 planning mode | Met | `planning-mode.test.ts` |\n| 11-15 rules, limit, tag | Met | `inline-plan.test.ts` |\n| 16-18 `pan start` | Met | `start-inline.test.ts` |\n| 19 manifest | Met | `lint-slash-commands.sh --from-source` exit 0 |\n| 20-23 prompt | Met | `work-agent-prompt-inline.test.ts` |\n| 24-25 task guard | Met | `task.test.ts` |\n| 26 work agent finalizes a short plan | **Unmet for isolated agents**; met without isolation | Blocker probe; `plan-finalize-inline.test.ts` |\n| 27-30 finalize refusals | Met without isolation; not reachable for isolated agents | `plan-finalize-inline.test.ts` |\n| 31-35 server completion | Met | `planning-promotion-inline.test.ts`, `self-or-internal.test.ts` |\n| 36-38 docs | Met | Read against the code |\n| 39 `lint:docs` | Met | Passed |\n\nNon-goals: no test, review, CI check or gate was removed; no new environment variable or config key; no `roles/*.md` or `pan-flywheel` change.\n\n## Verification\n- `overdeck/verification`: passed at this HEAD (install and typecheck; tests are deferred to CI).\n- CI on PR #7341: **unverified, not green**. The unit, frontend, e2e, browser, build and lint jobs were still pending at the last read. `dist`, `integrations`, `mobile-android`, the smoke test and the prompt-trailer gate had passed.\n- The eight changed or new test files: 124 passed. `self-cli-coverage.test.ts`: 44 passed, which includes the row that pins the blocker.\n- `npm run lint:effect-diagnostics`: passed, 223 known findings, none new.\n- `lint:docs`, `lint:circular`, `lint:effect-facades` and `lint-slash-commands.sh --from-source`: passed.\n- Two scratch probes outside the repository, for the blocker and the retry finding: both reproduced.\n- Not run: the full test suite (CI owns it) and a live isolated agent.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7326/.pan/review/agent-pan-7326-review-d3fea062/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7326 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T14:53:17Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7326\n\nPull request: https://github.com/eltmon/overdeck/pull/7341 (head `8498c7c6`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159510738252/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51606435733/job/159510738252  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/member-detach.test.ts\u001b[2m > \u001b[22mmember detach (PAN-6944)\u001b[2m > \u001b[22mremoves only the clean deploy worktree, drops it from the record and the book, and marks the plan draft\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'Removed deploy from the member projec…' to match /run pan plan finalize again/\u001b[39m\n\n\u001b[32m- Expected:\u001b[39m\n/run pan plan finalize again/\n\n\u001b[31m+ Received:\u001b[39m\n\"Removed deploy from the member projects of SVC-42 in order book 2026-12-21-spring\nMarked /tmp/pt-DTiKEs/member-detach-A7VQy0/service/workspaces/feature-svc-42/.overdeck/spec.vbrief.json draft: the plan must be finalized again for the new member set. A planner or the operator runs pan plan finalize; a work agent stops and asks for re-planning\nRemoved worktree /tmp/pt-DTiKEs/member-detach-A7VQy0/service/workspaces/.members/deploy/feature-svc-42 through /tmp/pt-DTiKEs/member-detach-A7VQy0/deploy\nDeleted unused branch feature/svc-42 in /tmp/pt-DTiKEs/member-detach-A7VQy0/deploy\nDropped deploy from the membership record of SVC-42\"\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/member-detach.test.ts:\u001b[2m144:37\u001b[22m\u001b[39m\n    \u001b[90m142|\u001b[39m     expect(JSON.parse(readFileSync(specPath(), 'utf-8')).plan.status).…\n    \u001b[90m143|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mbookMembers\u001b[39m())\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([\u001b[32m'billing'\u001b[39m])\u001b[33m;\u001b[39m\n    \u001b[90m144|\u001b[39m     expect(result.steps.join('\\n')).toMatch(/run pan plan finalize aga…\n    \u001b[90m   |\u001b[39m                                     \u001b[31m^\u001b[39m\n    \u001b[90m145|\u001b[39m   }\u001b[33m,\u001b[39m \u001b[34m60_000\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m146|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/member-detach.test.ts\u001b[2m > \u001b[22mmember detach (PAN-6944)\u001b[2m > \u001b[22mremoves only the clean deploy worktree, drops it from the record and the book, and mark\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1123 passed\u001b[39m\u001b[22m\u001b[90m (1124)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

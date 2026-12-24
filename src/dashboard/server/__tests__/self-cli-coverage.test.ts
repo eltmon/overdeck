@@ -33,7 +33,7 @@ const COVERAGE: ReadonlyArray<{ argv: readonly string[]; disposition: Dispositio
   { argv: ['sync-main', 'PAN-1'], disposition: { forwarded: ['work', 'strike'] } },
   { argv: ['review', 'request', 'PAN-1'], disposition: { forwarded: ['work', 'strike'] } },
   { argv: ['handoff', 'self', 'focus'], disposition: { forwarded: ['work'] } },
-  { argv: ['plan', 'finalize'], disposition: { forwarded: ['plan'] } },
+  { argv: ['plan', 'finalize'], disposition: { forwarded: ['plan', 'work'] } },
   { argv: ['plan', 'done', 'PAN-1'], disposition: { forwarded: ['plan'] } },
   { argv: ['admin', 'specialists', 'done', 'review', 'PAN-1'], disposition: { forwarded: ['review'] } },
   { argv: ['admin', 'specialists', 'done', 'test', 'PAN-1'], disposition: { forwarded: ['test'] } },
