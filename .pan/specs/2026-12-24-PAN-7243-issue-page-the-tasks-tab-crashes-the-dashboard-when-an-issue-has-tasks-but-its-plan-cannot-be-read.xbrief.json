@@ -4,17 +4,17 @@
     "created": "2026-12-24T07:47:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7243: Issue page: the Tasks tab crashes the dashboard when an issue has tasks but its plan cannot be read",
-    "updated": "2026-12-24T07:47:46.247Z"
+    "updated": "2026-12-24T07:48:10.407Z"
   },
   "plan": {
     "id": "pan-7243",
     "title": "Issue page: the Tasks tab crashes the dashboard when an issue has tasks but its plan cannot be read",
-    "status": "proposed",
+    "status": "running",
     "uid": "55f90ed9-39e6-4d1c-9284-f4593ed04a9b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-24T07:47:44Z",
-    "updated": "2026-12-24T07:47:46.247Z",
+    "updated": "2026-12-24T07:48:10.407Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7243",
@@ -266,5 +266,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
