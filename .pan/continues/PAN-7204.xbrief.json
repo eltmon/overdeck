@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7204",
   "created": "2026-12-24T04:19:21.297Z",
-  "updated": "2026-12-24T04:57:04.711Z",
+  "updated": "2026-12-24T04:57:05.593Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "outline-client.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:57:04.710Z"
+    },
+    "bar-shortcuts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7204",
+      "claimedAt": "2026-12-24T04:57:05.593Z"
     }
   }
 }
