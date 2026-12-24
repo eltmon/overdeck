@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T13:34:04.532Z",
+  "updated": "2026-12-24T13:35:32.751Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,16 @@
       "reason": "feedback",
       "note": "[2026-12-24T13:34Z] ci-monitor → FAILED — seq 3",
       "timestamp": "2026-12-24T13:34:04.531Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T13:35Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-24T13:35:15.666Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T13:35Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-24T13:35:32.751Z"
     }
   ],
   "items": {
@@ -425,6 +435,20 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T13:34:04Z",
       "markdownBody": "# CI Failure Feedback for PAN-7138\n\nPull request: https://github.com/eltmon/overdeck/pull/7321 (head `c0ac97ad`)\n\nSource: check_run:lint-group (skills)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159471734311/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51594078984/job/159471734311  \n```\n2026-12-24T13:33:57.6867393Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {d03a5fbc-e547-4c93-b916-d86c6425938b}\nRegion: us-west-2\nCloud: AWS\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T13:35:15Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7138\n\nPull request: https://github.com/eltmon/overdeck/pull/7321 (head `c0ac97ad`)\n\nSource: check_run:test-e2e\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159471855041/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51594078984/job/159471855041  \n```\n2026-12-24T13:35:05.4422384Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {6898d193-b50d-4047-98a3-995a5f4cbe07}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test-e2e\n##[group]Run echo \"test-e2e-shard:    cancelled\"\n\u001b[36;1mecho \"test-e2e-shard:    cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-anywhere: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-e2e-shard:    cancelled\ntest-e2e-anywhere: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-24T13:35:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7138\n\nPull request: https://github.com/eltmon/overdeck/pull/7321 (head `c0ac97ad`)\n\nSource: check_run:test\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint, test-e2e.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159471855124/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51594078984/job/159471855124  \n```\n2026-12-24T13:35:17.7223677Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {c4dc43aa-1356-46e3-bf30-78a43d1ad5ef}\nRegion: us-west-2\nCloud: AWS\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:        cancelled\"\n\u001b[36;1mecho \"test-shard:        cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-frontend:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-shard:    cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e-anywhere: cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-browser:      success\"\u001b[0m\n\u001b[36;1mecho \"mobile-android:    success\"\u001b[0m\n\u001b[36;1mecho \"integrations:      success\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:        cancelled\ntest-frontend:     cancelled\ntest-e2e-shard:    cancelled\ntest-e2e-anywhere: cancelled\ntest-browser:      success\nmobile-android:    success\nintegrations:      success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
