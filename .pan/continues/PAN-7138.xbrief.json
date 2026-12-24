@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7138",
   "created": "2026-12-24T12:12:58.026Z",
-  "updated": "2026-12-24T12:27:30.097Z",
+  "updated": "2026-12-24T12:31:18.871Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,9 +190,30 @@
       "doneAt": "2026-12-24T12:27:28.861Z"
     },
     "epic-read-answers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7138",
-      "claimedAt": "2026-12-24T12:27:30.097Z"
+      "claimedAt": "2026-12-24T12:27:30.097Z",
+      "doneAt": "2026-12-24T12:31:18.871Z"
+    },
+    "epic-read-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:31:18.871Z"
+    },
+    "epic-read-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:31:18.871Z"
+    },
+    "epic-read-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:31:18.871Z"
+    },
+    "epic-read-answers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:31:18.871Z"
+    },
+    "epic-read-answers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T12:31:18.871Z"
     }
   }
 }
