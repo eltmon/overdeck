@@ -1,0 +1,311 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T03:41:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7195: A waiting timer should count down (\"6m 25s left\"), not up",
+    "updated": "2026-12-24T03:48:02.688Z"
+  },
+  "plan": {
+    "id": "pan-7195",
+    "title": "A waiting timer should count down (\"6m 25s left\"), not up",
+    "status": "running",
+    "uid": "95189f8d-4443-463a-94a4-91ed3da8659a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T03:41:39Z",
+    "updated": "2026-12-24T03:48:02.688Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7195",
+        "label": "PAN-7195",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "background-tasks"
+    ],
+    "narratives": {
+      "Problem": "The strip above the message box shows how long an agent's timer has been running. The reader wants to know when the agent goes on.",
+      "Proposal": "Add one pure function that recognises a command that is only a fixed sleep and works out its end from the right start time. The strip shows '6m 25s left', then 'finishing', and its tooltip names the end time. Every other command keeps 'running 2m 35s'.",
+      "NonGoals": "- No time or countdown in the command's own Bash row; workLogRows.tsx and backgroundTaskOutput.tsx do not change\n- No countdown for compound commands, loops, variables, 'timeout N' or a Bash timeout input\n- No change to the 30-minute rule that turns a silent task's status to unknown, so a longer sleep still leaves the strip at 30 minutes\n- No server, contract or parser change\n- No new timer, poll, request, setting or feature flag\n- No correction for a browser clock that differs from the machine's clock"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Read the command from entry.command ?? entry.toolInput?.command",
+        "rationale": "The issue names entry.command, but the Claude parser does not set it. It fills toolInput, so entry.command alone would never count down in the product."
+      },
+      {
+        "summary": "Count down from task.launchedAt for a command launched in the background, else from entry.createdAt",
+        "rationale": "Over 296 real timers, createdAt gives an end 9 s too early at the median (141 s at worst); launchedAt is within 0.3 s at the median. A command moved to the background later starts at createdAt."
+      },
+      {
+        "summary": "The Bash row gets no time",
+        "rationale": "Item 6 applies only if another place shows a running time. None does; the row prints 'running in background'. The shared function is exported for later use."
+      },
+      {
+        "summary": "The tooltip is '<description> · Ends at HH:MM' on the whole row, in 24-hour local time",
+        "rationale": "An inner title hides the row's, and the description can be cut off, so the row carries both. The issue's example is 22:51."
+      },
+      {
+        "summary": "Accept the d suffix, .5, 5. and sleep 0; reject infinity, 1e3 and hex",
+        "rationale": "These are fixed durations GNU sleep accepts in ordinary decimal form. The rejected forms keep the 'running' text, which is safe."
+      },
+      {
+        "summary": "Round the remaining time up to a whole second",
+        "rationale": "The row never reads '0s left'; it goes from '1s left' to 'finishing'."
+      },
+      {
+        "summary": "Keep the strip's effect unchanged, so the first second after a turn ends can show an old time",
+        "rationale": "A setState call in the effect body fails react-hooks/set-state-in-effect for this file. The time is capped at the timer's duration and the next tick corrects it, as for the running text today."
+      }
+    ],
+    "items": [
+      {
+        "id": "timing-module",
+        "title": "One function for a background task's time text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:41:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7195",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/backgroundTaskTiming.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/backgroundTaskTiming.test.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/BackgroundTaskWaitingStrip.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/messagesTimeline/__tests__/backgroundTaskTiming.test.ts src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backgroundTaskTiming.test.ts passes",
+            "BackgroundTaskWaitingStrip.test.tsx passes with only its import changed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "strip-countdown"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in .pan/drafts/PAN-7195.md. Create messagesTimeline/backgroundTaskTiming.ts with plainSleepMs, backgroundTaskStartMs and backgroundTaskTiming as written there, move formatRunningDuration into it unchanged, use backgroundTaskStartMs in waitingStripRows, and list the new test file in scripts/frontend-test-subset.txt. Read the command from entry.command ?? entry.toolInput?.command: the Claude parser does not set entry.command."
+        },
+        "items": [
+          {
+            "id": "timing-module.ac1",
+            "title": "Given each command in the PRD parser table, when plainSleepMs reads it, then it returns the listed milliseconds for a plain sleep and null for every compound, variable, loop, wrapped or malformed command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timing-module.ac2",
+            "title": "Given an entry with toolInput { command: 'sleep 540', run_in_background: true } and a createdAt 20 s before task.launchedAt, when backgroundTaskTiming runs, then endsAtMs equals launchedAt plus 540 s; and when run_in_background is absent, it equals createdAt plus 540 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timing-module.ac3",
+            "title": "Given a timer with 1 ms, 0 ms and -5000 ms left, when backgroundTaskTiming runs, then it returns '1s left', 'finishing' and 'finishing'; and given a nowMs one hour before the launch, it returns the full duration",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timing-module.ac4",
+            "title": "Given no entry, no command, bodyOmitted: true, or 'sleep 99999999999999d', when backgroundTaskTiming runs, then it returns the 'running' text with endsAtMs null and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timing-module.ac5",
+            "title": "Given scripts/frontend-test-subset.txt, when CI selects frontend tests, then the list contains src/components/chat/messagesTimeline/__tests__/backgroundTaskTiming.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip-countdown",
+        "title": "The waiting strip counts a plain sleep down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:41:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/BackgroundTaskWaitingStrip.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/messagesTimeline/__tests__/BackgroundTaskWaitingStrip.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BackgroundTaskWaitingStrip.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 in .pan/drafts/PAN-7195.md. Render the text from backgroundTaskTiming, put the '<description> · Ends at HH:MM' title on the row element of a timer row and drop the description's own title there. Use formatClock from lib/restartRecoveryCopy.ts. Leave the effect and its one interval unchanged: react-hooks/set-state-in-effect rejects a setNowMs call in the effect body."
+        },
+        "items": [
+          {
+            "id": "strip-countdown.ac1",
+            "title": "Given a running background 'sleep 540' launched at 22:42:25 local time, when the strip renders at 22:45:00, then the row shows '6m 25s left', and one second later it shows '6m 24s left'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-countdown.ac2",
+            "title": "Given the same row, when 385 s pass and the task still reads running, then the row shows 'finishing', and it still shows 'finishing' 60 s later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-countdown.ac3",
+            "title": "Given the same row, when the strip renders, then the row element's title is 'Timer for the next Flywheel tick · Ends at 22:51' and the description element has no title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-countdown.ac4",
+            "title": "Given the command 'sleep 5; do-something', when the strip renders, then the row shows 'running 2m 55s', has no row title, and the description keeps its own title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-countdown.ac5",
+            "title": "Given a strip mounted during an active turn, when the turn ends 60 s later and one more second passes, then the row shows '5m 24s left' and vi.getTimerCount() returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the countdown in the docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T03:41:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7195",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONVERSATION-BACKGROUND-TASKS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-7195.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 in .pan/drafts/PAN-7195.md. Update the Waiting strip section of docs/CONVERSATION-BACKGROUND-TASKS.md, the 'Waiting on a background command after the turn ends' section of features/conversations.mdx, and add changelog.d/pan-7195.md under Improved."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the Waiting strip section of docs/CONVERSATION-BACKGROUND-TASKS.md, when a developer reads it, then it contains the plain-sleep rule, both start times with the reason, 'finishing', and the 30-minute limit for a longer sleep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/conversations.mdx, when a user reads the background command section, then it shows '6m 25s left' as the timer example and says the tooltip names the end time while other commands show how long they have run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-7195.md, when npm run lint:docs runs, then it accepts the file with one bullet under '#### Improved' that links issue 7195",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "timing-module",
+        "to": "strip-countdown",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7195-a-waiting-timer-should-count-down-6m-25s-left-not-up.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
