@@ -118,7 +118,7 @@ async function routeHome(page: Page, busy: boolean, release: 'success' | 'failur
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{
     key: PROJECT_KEY, name: PROJECT_KEY, path: '/home/dev/Projects/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'],
   }] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: busy ? ISSUES.map(feature) : [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: busy ? ISSUES.map(feature) : [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route(/\/api\/projects\/[^/]+\/changes\?since=7d$/, (route) =>
     route.fulfill({ json: { projectKey: PROJECT_KEY, branch: 'main', commits: busy ? commits() : [] } }));

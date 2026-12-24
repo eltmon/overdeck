@@ -47,7 +47,7 @@ const ISSUE = {
 };
 
 async function routeFixedAnswers(page: Page) {
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [ISSUE] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [ISSUE] }));
   await page.route('**/api/workspace-registry', (route) => route.fulfill({
     json: {
       workspaces: [{

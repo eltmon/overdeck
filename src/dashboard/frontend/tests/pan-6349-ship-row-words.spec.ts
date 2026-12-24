@@ -138,7 +138,7 @@ function buildSnapshot(): DashboardSnapshot {
 }
 
 async function mockApi(page: Page) {
-  await page.route('**/api/issues/resource-allocated', async (route) => {
+  await page.route('**/api/issues/resource-allocated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_ISSUES) });
   });
   await page.route('**/api/registered-projects', async (route) => {

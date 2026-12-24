@@ -80,6 +80,7 @@ src/components/CommandDeck/__tests__/ConversationList.select.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.sort.test.ts
 src/components/CommandDeck/__tests__/ConversationList.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.threads.test.tsx
+src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx
 src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts
 src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx

@@ -31,7 +31,7 @@ test('Home picker and project switcher render the same row shape', async ({ brow
   await context.route('**/api/registered-projects', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(REGISTERED_PROJECTS) });
   });
-  await context.route('**/api/issues/resource-allocated', async (route) => {
+  await context.route('**/api/issues/resource-allocated*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(RESOURCE_ALLOCATED) });
   });
 
