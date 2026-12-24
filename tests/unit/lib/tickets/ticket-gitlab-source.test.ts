@@ -65,11 +65,11 @@ describe('createGitLabTicketSource', () => {
     expect(get.mock.calls.some(([, apiPath]: [string, string]) => apiPath.includes('/commits'))).toBe(false);
   });
 
-  it('maps state and isCrossRepository', async () => {
+  it('maps state, isCrossRepository and author', async () => {
     const get = vi.fn(async (_repoPath: string, apiPath: string) => {
       if (apiPath.startsWith('merge_requests?search=')) {
         return [
-          mrRow({ iid: 1, state: 'opened', source_branch: 'ABC-123-a' }),
+          mrRow({ iid: 1, state: 'opened', source_branch: 'ABC-123-a', author: { username: 'ada' } }),
           mrRow({ iid: 2, state: 'merged', source_branch: 'ABC-123-b' }),
           mrRow({ iid: 3, state: 'closed', source_branch: 'ABC-123-c' }),
           mrRow({ iid: 4, state: 'locked', source_branch: 'ABC-123-d' }),
@@ -92,6 +92,7 @@ describe('createGitLabTicketSource', () => {
     expect(page.prs.find((p) => p.number === 4)!.state).toBe('closed');
     expect(page.prs.find((p) => p.number === 5)!.isCrossRepository).toBe(true);
     expect(page.prs.find((p) => p.number === 1)!.isCrossRepository).toBe(false);
+    expect(page.prs.map((p) => p.author)).toEqual(['ada', null, null, null, null]);
   });
 
   it('reads at most 10 commit pages for twelve matching rows and sets truncated; a 50-row search and a 100-row commit page also set truncated flags', async () => {

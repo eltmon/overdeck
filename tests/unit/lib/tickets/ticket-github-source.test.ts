@@ -12,6 +12,7 @@ function prNode(overrides: Partial<Record<string, unknown>> & { number: number }
     headRefOid: `sha${overrides.number}`,
     baseRefName: 'main',
     isCrossRepository: false,
+    author: { login: 'ada' },
     commits: { totalCount: 1, nodes: [{ commit: { message: 'msg' } }] },
     ...overrides,
   };
@@ -24,7 +25,7 @@ describe('createGitHubTicketSource', () => {
         data: {
           search: {
             issueCount: 2,
-            nodes: [prNode({ number: 1, state: 'OPEN' }), prNode({ number: 2, state: 'MERGED' })],
+            nodes: [prNode({ number: 1, state: 'OPEN' }), prNode({ number: 2, state: 'MERGED', author: null })],
           },
         },
       }),
@@ -45,6 +46,8 @@ describe('createGitHubTicketSource', () => {
 
     expect(page.truncated).toBe(false);
     expect(page.prs.map((pr) => pr.state)).toEqual(['open', 'merged']);
+    expect(args.find((arg: string) => arg.startsWith('query='))).toContain('author { login }');
+    expect(page.prs.map((pr) => pr.author)).toEqual(['ada', null]);
   });
 
   it('passes branches named --evil and @file only as raw -f fields, and keeps both out of the query text', async () => {

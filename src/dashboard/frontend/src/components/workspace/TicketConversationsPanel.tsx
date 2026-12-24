@@ -26,7 +26,10 @@ import type { IssueMemberRow } from '../issue-detail/AddMemberRepository';
 import { HARNESS_BRANDS } from '../shared/branding';
 import { LinkConversationPanel } from './LinkConversationPanel';
 
-function machineOf(row: TicketConversation): string {
+/** What the drawer and the quiet line of a row read. The epic page's rows have it too (PAN-7139). */
+type PeekRow = Pick<TicketConversation, 'name' | 'title' | 'harness' | 'model' | 'machineLabel'>;
+
+export function machineOf(row: Pick<PeekRow, 'machineLabel'>): string {
   return chipMachineLabel(row.machineLabel ?? 'a linked machine');
 }
 
@@ -43,11 +46,11 @@ export function conversationReason(row: TicketConversation, issueId: string, mem
   return (row.issueWork && issueWorkText(row.issueWork)) || 'Linked to this ticket';
 }
 
-function metaLine(row: TicketConversation): string {
+export function metaLine(row: Pick<PeekRow, 'harness' | 'model'>): string {
   return [row.harness ? HARNESS_BRANDS[row.harness].label : null, row.model ? compactModelName(row.model) : null].filter(Boolean).join(' · ');
 }
 
-function PeekDrawer({ row, onClose }: { row: TicketConversation; onClose: () => void }) {
+export function PeekDrawer({ row, onClose }: { row: PeekRow; onClose: () => void }) {
   const machine = machineOf(row);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };

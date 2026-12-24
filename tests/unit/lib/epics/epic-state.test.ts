@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epicCounts, epicSignal, epicTicketState, loosePullRequestState, type EpicTicketStateInput } from '../../../../src/lib/epics/epic-state.js';
+import { epicCounts, epicSignal, epicTicketState, isReadyToMerge, loosePullRequestState, type EpicTicketStateInput } from '../../../../src/lib/epics/epic-state.js';
 
 type Pr = EpicTicketStateInput['pullRequests'][number];
 type Tracker = NonNullable<EpicTicketStateInput['tracker']>;
@@ -9,6 +9,24 @@ const settled = (state: 'merged' | 'closed' | 'unknown'): Pr => ({ state, isDraf
 const tracker = (over: Partial<Tracker> = {}): Tracker => ({ done: false, cancelled: false, started: false, status: 'To Do', ...over });
 const stateOf = (over: Partial<EpicTicketStateInput> = {}) =>
   epicTicketState({ trackerName: 'Jira', tracker: tracker(), pullRequests: [], agentLive: false, overdeckReady: false, ...over });
+
+describe('isReadyToMerge', () => {
+  it.each([
+    ['approved on the forge', { review: 'approved' }, false, true],
+    ['approved by the merge gate', { review: 'none' }, true, true],
+    ['approved, and it waits for another one', { review: 'approved', waiting: true }, false, true],
+    ['approved by nobody', { review: 'none' }, false, false],
+    ['merged', { review: 'approved', state: 'merged' }, true, false],
+    ['a draft', { review: 'approved', isDraft: true }, true, false],
+    ['a conflict', { review: 'approved', mergeable: false }, true, false],
+    ['unknown mergeability', { review: 'approved', mergeable: null }, true, false],
+    ['failing checks', { review: 'approved', checks: 'failing' }, true, false],
+    ['running checks', { review: 'approved', checks: 'running' }, true, false],
+    ['unknown checks', { review: 'approved', checks: 'unknown' }, true, false],
+  ] as Array<[string, Partial<Pr>, boolean, boolean]>)('%s', (_name, over, overdeckReady, expected) => {
+    expect(isReadyToMerge(open(over), overdeckReady)).toBe(expected);
+  });
+});
 
 describe('epicTicketState', () => {
   const rows: Array<[string, Partial<EpicTicketStateInput>, string, string]> = [
