@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7134",
   "created": "2026-12-24T03:25:52.597Z",
-  "updated": "2026-12-24T05:49:35.362Z",
+  "updated": "2026-12-24T05:50:43.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -131,29 +131,85 @@
       "doneAt": "2026-12-24T04:14:00.332Z"
     },
     "blueprint-tokens": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T04:14:02.710Z"
+      "claimedAt": "2026-12-24T04:14:02.710Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "topbar-chrome": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:49:28.499Z"
+      "claimedAt": "2026-12-24T05:49:28.499Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "phone-chrome": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:49:30.848Z"
+      "claimedAt": "2026-12-24T05:49:30.848Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "nav-surface": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7134",
-      "claimedAt": "2026-12-24T05:49:33.228Z"
+      "claimedAt": "2026-12-24T05:49:33.228Z",
+      "doneAt": "2026-12-24T05:50:43.337Z"
     },
     "selection-rows": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7134",
       "claimedAt": "2026-12-24T05:49:35.362Z"
+    },
+    "blueprint-tokens.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "blueprint-tokens.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "topbar-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "phone-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
+    },
+    "nav-surface.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:50:43.337Z"
     }
   },
   "agentModel": "claude-opus-5-6"
