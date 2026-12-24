@@ -160,7 +160,12 @@ const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connec
 export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string | undefined; viaChannel: boolean }): NeedsYouFeeds {
   const root = caller.kind === 'root-session' || caller.kind === 'internal-token';
   const mayReadFleet = !caller.viaChannel || caller.kind === 'phone';
-  const mayRead = (name: NeedsYouFeedName): boolean => (name === 'fleet' ? mayReadFleet : root || !ROOT_FEEDS.has(name));
+  const mayRead = (name: NeedsYouFeedName): boolean => {
+    if (name === 'fleet') return mayReadFleet;
+    // PAN-7201: this answer holds every question, and an agent's token may read only its own (`GET /api/questions`).
+    if (name === 'questions') return caller.kind !== undefined && caller.kind !== 'token';
+    return root || !ROOT_FEEDS.has(name);
+  };
   return {
     revision: answer.revision,
     feeds: Object.fromEntries(Object.entries(answer.feeds).filter(([name]) => mayRead(name as NeedsYouFeedName))),
@@ -169,7 +174,7 @@ export function needsYouFeedsFor(answer: NeedsYouFeeds, caller: { kind: string |
   };
 }
 
-/** PAN-7177: the nine feeds behind "Needs you" in one read. `revision` is the one a `needs_you.changed` event named. */
+/** PAN-7177: the feeds behind "Needs you" in one read. `revision` is the one a `needs_you.changed` event named. */
 const needsYouFeedsRoute = HttpRouter.add(
   'GET',
   '/api/needs-you/feeds',

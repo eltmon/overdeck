@@ -70,6 +70,7 @@ function renderDecisions(
   queryClient.setQueryData(['conv-ask-user-question'], convRows);
   queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] }); // PAN-4651: no linked machines
   queryClient.setQueryData(['agent-requests'], agentRequestRows); // PAN-4941
+  queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
@@ -502,6 +503,7 @@ describe('useDecisions disk alert integration (PAN-5093)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     queryClient.setQueryData(['conv-ask-user-question'], []);
     queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] });
+    queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
     queryClient.setQueryData(['agent-requests'], []);
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
@@ -718,6 +720,7 @@ describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(['conv-ask-user-question'], []);
     queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] });
+    queryClient.setQueryData(['agent-questions'], { questions: [], endedIds: [] }); // PAN-7201
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
     queryClient.setQueryData(['anywhere-connector-notices'], []);

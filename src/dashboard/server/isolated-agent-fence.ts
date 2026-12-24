@@ -323,6 +323,7 @@ const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
   '/api/fleet/machines',
   '/api/browser/dev-servers',
   '/api/browser/status', // the browser host status (pan browser status); no cross-agent content
+  '/api/questions', // PAN-7201: the route answers an agent token only with its own questions
   '/api/skills/packs/available', // the skill-pack catalog (list_skill_packs); not conversation content
 ]);
 // `/api/self/` is the agent's own namespace; `/api/browser/agent/` is its own browser session.

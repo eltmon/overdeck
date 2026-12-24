@@ -194,6 +194,17 @@ describe('simpleNeedsYouCards', () => {
 
     expect(sections.readyToStart).toEqual([startWork]);
   });
+
+  it("does not cover an agent question's issue, whoever asked and also once it is answered (PAN-7201)", () => {
+    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
+    for (const status of ['open', 'sent']) {
+      const asked = item({ key: 'decision:q-1', kind: 'decision', issueId: 'PAN-1', decision: { agentQuestion: { id: 'q-1', status } } as never });
+      expect(coveredIssueIds([asked])).toEqual(new Set());
+      expect(simpleSecondarySections(bucketNeedsYou, [asked]).readyToStart).toEqual([startWork]);
+      expect(simpleNeedsYouCards([asked], new Map([['pan-1', startWork]]))[0]).toMatchObject({ card: 'item', derivation: undefined });
+    }
+  });
 });
 
 describe('allowOnceTarget (PAN-6033 FR-7)', () => {

@@ -16,6 +16,7 @@ import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
 import { openPath } from '../home/advanced/homeLinks';
+import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';
 import { FeedSectionList } from './FeedSection';
 import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
@@ -186,6 +187,7 @@ function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
 export function NeedsYouSection({ items, now }: { items: readonly NeedsYouItem[]; now: Date }) {
   return (
     <>
+      <AcceptRecommendations className="mb-2" questions={items.flatMap((item) => (item.kind === 'decision' && item.decision.agentQuestion ? [item.decision.agentQuestion] : []))} />
       <FeedSectionList title="Needs you" count={items.length} testId="needs-you">
         {items.map((item) => (
           // A decision card brings its own frame from decisions.module.css; here the list is the frame.

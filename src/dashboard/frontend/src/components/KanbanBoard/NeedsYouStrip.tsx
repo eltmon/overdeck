@@ -35,6 +35,7 @@ import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { queueItemKind } from '../needsYou/DecisionAnswer';
 import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
+import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
@@ -162,6 +163,8 @@ function StripCardView({
   if (queueItemKind(card.item) !== 'open') {
     return <BoardDecision item={card.item} decisions={decisions} error={error} onError={onError} onOpenIssue={onOpenIssue} />;
   }
+  const question = card.item.decision?.agentQuestion;
+  if (question) return <AgentQuestionCard question={question} className="w-[340px] flex-none self-start" />;
   if (card.card === 'item' || !card.derivation) {
     return <NeedsYouItemRow item={card.item} onOpen={() => card.item.open()} />;
   }

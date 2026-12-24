@@ -18,6 +18,7 @@ import {
   invalidateKnowledgeViewerInstallationCache,
   type KnowledgeViewerStatus,
 } from '../services/knowledge-viewer.js';
+import { guardSocket } from '../../../lib/connection-guard.js';
 import { isCrossSiteBrowserRequest } from '../../../lib/browser-request-guard.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOfIncoming } from '../public-ingress.js';
@@ -317,7 +318,10 @@ export function setupKnowledgeViewerProxy(
       const wrapped = (request: http.IncomingMessage, response: http.ServerResponse) => {
         const projectKey = viewerProjectForRequest(request);
         if (projectKey) {
-          void proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers);
+          proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers).catch((error: unknown) => {
+            if (!response.headersSent) writeJsonError(response, 502, errorMessage(error));
+            else response.destroy();
+          });
           return;
         }
         (listener as (req: http.IncomingMessage, res: http.ServerResponse) => void)(request, response);
@@ -509,6 +513,7 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
   const queued: Array<{ data: Buffer; binary: boolean }> = [];
   let queuedBytes = 0;
 
+  guardSocket(client); // PAN-7249
   client.on('message', (data, binary) => {
     const payload = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
     if (upstream.readyState === WebSocket.OPEN) {
@@ -534,7 +539,10 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
     if (client.readyState === WebSocket.OPEN) client.send(data, { binary });
   });
   upstream.on('close', (code, reason) => {
-    if (client.readyState === WebSocket.OPEN) client.close(code, reason.toString());
+    if (client.readyState !== WebSocket.OPEN) return;
+    // 1005 (no code) and 1006 (the connection dropped) are never sent: `ws` throws on them (PAN-7249).
+    if (code === 1005 || code === 1006) client.close(code === 1005 ? 1000 : 1011);
+    else client.close(code, reason.toString());
   });
   upstream.on('error', () => {
     if (client.readyState === WebSocket.OPEN) client.close(1011, 'knowledge-viewer-upstream-error');

@@ -1,5 +1,5 @@
 /**
- * Whether the server pushes the nine feeds behind "Needs you" (PAN-7177).
+ * Whether the server pushes the feeds behind "Needs you" (PAN-7177).
  *
  * While `pushed` is true, `NeedsYouSync` writes every change into the feeds'
  * own query keys, so no reader of a feed polls. It is false while the event

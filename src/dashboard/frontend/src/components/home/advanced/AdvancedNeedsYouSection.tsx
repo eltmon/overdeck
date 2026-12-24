@@ -11,6 +11,7 @@ import { HomeSection } from '../sheet/HomeSection';
 import { NeedsYouRow } from '../sheet/NeedsYouRow';
 import { TableHead } from '../sheet/TableRow';
 import { agentLabel } from './homeLinks';
+import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
 
 export function AdvancedNeedsYouSection({
   cards,
@@ -30,6 +31,7 @@ export function AdvancedNeedsYouSection({
         <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>
       ) : (
         <>
+          <AcceptRecommendations className="m-3" questions={cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
           <TableHead what="What it needs" who="Agent" when="Waiting" />
           {cards.map((card) => {
             const agentId = card.item.subject?.agentId;

@@ -1,6 +1,7 @@
 import { forwardRef } from 'react'
 import type { NeedsYouItem, NeedsYouKind } from '../../../lib/selectors/needsYou'
 import { targetHostLabel } from '../../../lib/needsYouTarget'
+import { AcceptRecommendations, AgentQuestionCard } from '../../needsYou/AgentQuestionCard'
 import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
@@ -34,6 +35,7 @@ export interface HomeNeedsYouProps {
  */
 export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function HomeNeedsYou({ items, onOpen }, ref) {
   if (items.length === 0) return null
+  const questions = items.flatMap((item) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))
 
   return (
     <section ref={ref} aria-label="Needs you" className="flex flex-col gap-2.5">
@@ -41,8 +43,11 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
         Needs you
       </h3>
+      <AcceptRecommendations questions={questions} />
       <div className="overflow-hidden rounded-[10px] border badge-border-state-needs-you bg-card">
-        {items.map((item) => (
+        {items.map((item) => item.decision?.agentQuestion ? (
+          <AgentQuestionCard key={item.key} question={item.decision.agentQuestion} className="rounded-none border-0 border-b last:border-b-0" />
+        ) : (
           <div
             key={item.key}
             data-testid="needs-you-row"
@@ -57,7 +62,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
                 {TAG[item.kind]}
               </span>
             </span>
-            <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask}</span>
+            <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask === item.title ? '' : item.ask}</span>
             <span className={styles.needsAct}>
               {item.target && (
                 <a

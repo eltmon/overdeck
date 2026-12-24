@@ -28,6 +28,7 @@ import type * as pty from '@lydell/node-pty';
 import { activePtyHubs, addClientToHub, maxClientBufferedAmount, notifyHubSize, ptyDiagEnabled, removeClientFromHub, setClientReady, type PtyHub } from './pty-hub.js';
 import { attachHubPty, spawnTmuxAttachPty } from './pty-hub-attach.js';
 import { capturePane, getWindowDimensions, listSessionNames, resizeWindow, sessionExists } from '../../lib/tmux.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import { consumeReauthTerminalToken } from './routes/codex-auth.js';
 import { WS_TERMINAL_SCOPE } from './route-scopes.js';
 import { authorizeDashboardUpgrade, channelOfIncoming, rejectUpgrade, trackDeviceSocket } from './ws-auth.js';
@@ -294,6 +295,7 @@ export function setupTerminalWebSocket(server: http.Server): void {
   });
 
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
+    guardSocket(ws); // PAN-7249: the attach below awaits before it adds its own listener
     preAttachTerminalClients.add(ws);
     ws.once('close', () => preAttachTerminalClients.delete(ws));
 

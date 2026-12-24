@@ -37,6 +37,7 @@ import { createWebSocketStream, WebSocketServer } from 'ws';
 import { acceptChannel, type PairingSecret, refuseChannel } from '../../lib/anywhere/channel/accept.js';
 import type { ChannelSocket } from '../../lib/anywhere/channel/channel-socket.js';
 import { anywhereDebug } from '../../lib/anywhere/debug-log.js';
+import { guardSocket } from '../../lib/connection-guard.js';
 import type { MachineKeyPair } from '../../lib/anywhere/machine-key.js';
 
 export const DEFAULT_MAX_PENDING = 32;
@@ -163,6 +164,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
   const httpListeners = nodeServer.listeners('connection') as ConnectionListener[];
   nodeServer.removeAllListeners('connection');
   const toHttp = (socket: Socket | ChannelSocket): void => {
+    guardSocket(socket); // PAN-7249: a channel, relay or agent socket never passed the server's `connection` event
     for (const listener of httpListeners) listener.call(nodeServer, socket as Socket);
   };
   deliverHttp = (socket) => toHttp(socket as Socket);
@@ -172,6 +174,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
    * channel to HTTP. Only `viaDirectory` channels may open connector-request mode.
    */
   const accept = async (raw: Duplex, resume: () => void, viaDirectory = false): Promise<void> => {
+    guardSocket(raw); // PAN-7249: the handshake adds its own listeners only after an await
     if (pending >= maxPending) {
       refuseChannel(raw, { code: REFUSAL_CODES.busy });
       resume();
@@ -223,12 +226,10 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
   };
 
   nodeServer.on('connection', (socket: Socket) => {
-    const onPreDispatchError = (): void => undefined;
-    socket.on('error', onPreDispatchError);
+    guardSocket(socket);
     socket.setTimeout(FIRST_BYTE_TIMEOUT_MS, () => socket.destroy());
     socket.once('data', (chunk: Buffer) => {
       socket.setTimeout(0);
-      socket.off('error', onPreDispatchError);
       socket.pause();
       socket.unshift(chunk);
       if (chunk[0] === PREAMBLE_MAGIC[0]) {

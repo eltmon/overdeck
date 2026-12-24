@@ -198,6 +198,6 @@ describe('needs-you state (PAN-7177)', () => {
     const { feeds, unanswered } = await state.read();
     expect(unanswered).toEqual(['usageLimitHold']);
     expect(feeds).not.toHaveProperty('usageLimitHold');
-    expect(Object.keys(feeds)).toHaveLength(8);
+    expect(Object.keys(feeds)).toHaveLength(NEEDS_YOU_FEEDS.length - 1);
   });
 });

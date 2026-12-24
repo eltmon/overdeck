@@ -24,6 +24,26 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 - `GET /api/deacon/status` and `GET /api/cloister/status` compose `deaconLite` from that report: `running` is whether the child process is running, `intervalMs` is 60000, and `lastRunAt`/`lastRunError` are the relayed report.
 - The `pan up` supervisor watchdog restarts the dashboard when `deaconLite.lastRunAt` is older than three intervals. A null `lastRunAt` never produces a verdict.
 
+**Dropped connections** (PAN-7249): a peer that goes away must never end the process. An `error`
+event without a listener is an uncaught exception, so every socket needs a listener for its whole life:
+- `guardConnections(server)` (`src/lib/connection-guard.ts`) gives each accepted connection one that
+  stays, and turns an upgrade handler that throws into a 500 for that connection only. Call it on
+  every HTTP server of ours before anything else is attached. The dashboard (`installRawNodeHandlers`),
+  the `pan up` supervisor and the localhost label proxy use it.
+- Call `guardSocket` on a socket that reaches HTTP without the server's `connection` event
+  (`channel-listener.ts`), and on each WebSocket a raw handler accepts: `ws` reports a malformed frame
+  as an `error` event on the WebSocket.
+- Give each outgoing socket its own `error` listener in the same tick it is opened, and keep it.
+- The last net is in `AnalyticsService.installProcessExceptionHandlers` (`src/lib/telemetry/service.ts`),
+  which `main.ts` calls at boot whether or not telemetry is on. `ECONNRESET`, `EPIPE` or `ECONNABORTED`
+  from a socket is logged under `[connection-net]` with the socket's ports, the code that opened it,
+  the last routes and the stack. The activity feed gets at most one row in 10 minutes. The process
+  goes on. Every other uncaught error still ends it, and so does a broken pipe: our own
+  stdout or stderr, or a child process's streams (`watchPipes`). The report writes to stderr, so to
+  survive that error would repeat it without end. The net also gives up, and the process ends, when it
+  catches more than 20 errors in one second. A `[connection-net]` line is a bug to fix at
+  the socket it names, not a normal event.
+
 **Heap limit** (PAN-5211): the dashboard runs with Node's default heap limit and sets no
 `--max-old-space-size`. On the 62.6 GiB development host the default `heap_size_limit` was
 4,144 MiB per isolate (main thread and each worker), measured on 2026-11-13. PAN-5211 bounds
@@ -1054,7 +1074,7 @@ door that does not exist; a real record read door would be a separate change.
   boot +30 s then every 60 s, non-overlapping) claims each due row with a
   compare-and-set `UPDATE` that advances `next_run_at` to the first run after the
   current wall clock, then fires: it resumes a stopped session with resume cause
-  `message`, then delivers through `handleConversationMessage` (`follow_up` on Pi).
+  `message`, then delivers (`follow_up` on Pi).
   Claim-then-fire makes a fire at most once and collapses runs missed during
   downtime into one. A failed fire is recorded and never retried; an archived
   conversation's schedule is advanced and recorded `skipped`. The sweep is not a
@@ -3482,6 +3502,34 @@ dedupe by key (`issue:<ID>`, `conversation:<name>`, `agent:<id>`,
 key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
+
+**Agent questions (PAN-7201).** `pan ask --title` and the `ask_operator` tool
+store a question in `overdeck.db` (`agent_questions`,
+`src/lib/overdeck/agent-question-records.ts`) and nowhere else; no pipeline,
+review or merge code reads it. The rules are in
+`src/dashboard/server/services/agent-questions.ts`:
+
+- An answer first claims the row (`open` → `sending`), so of two tabs only the
+  first counts. It is then delivered as a normal message. A failed delivery
+  opens the question again with the reason.
+- A delivered answer is `sent` until the asker's transcript shows it, and then
+  the card goes. When the conversation moved to a new session, that transcript
+  is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
+- "Conversation ended" is read from the conversation when questions are
+  listed, never stored.
+
+On the page a question is a non-blocking `Decision` with its own field
+`agentQuestion`; its id is the question's, so it never folds into another item
+of the same conversation. `AgentQuestionCard` (`components/needsYou/`) is the
+only card for it on every surface; lists without room for a card open
+`AgentQuestionDialogHost`. It is filed under the asker's issue, else the first
+issue its title names (`questionIssueIds`), else the asker's project. A
+Flywheel needs-you item that names a known question id is left out, because the
+question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
+sends exactly the answers it listed and never includes a `careful` question.
+Questions of linked machines are not listed here. The shared Needs-you read
+carries them as its `questions` feed (PAN-7177), but not to a token: an agent may
+read only its own, on `GET /api/questions`.
 
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id
