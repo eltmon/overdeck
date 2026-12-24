@@ -460,6 +460,60 @@ describe('buildDeliveryAttempts: timelines (PAN-7338)', () => {
   });
 });
 
+describe('spec reuse (PAN-7371)', () => {
+  const NAMES = ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => `2026-12-01-${id}-spec.xbrief.json`);
+
+  /** Three pinned specs under a path of their own, with the stamps in `stamps`. */
+  function pinned(path: string, stamps: Record<string, string | null>) {
+    const specs: Record<string, XBriefDocument> = Object.fromEntries(NAMES.map((name) => [name, spec({ id: 'standard', version: 1 })]));
+    const fake = deps({
+      costRows: ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => costRow(id, 'api', 1)),
+      project: { ...PROJECT, path } as ProjectConfig,
+      specFiles: NAMES,
+      specs,
+    });
+    const readSpecDocument = vi.fn(fake.readSpecDocument);
+    const run = async () => {
+      readSpecDocument.mockClear();
+      const specStamp = async (file: string) => stamps[file.slice(file.lastIndexOf('/') + 1)] ?? null;
+      const response = await Effect.runPromise(buildDeliveryAttempts('overdeck', 30, { ...fake, readSpecDocument, specStamp }));
+      if (!response || response.status !== 'ready') throw new Error('not ready');
+      return {
+        workflows: ['PAN-1', 'PAN-2', 'PAN-3'].map((id) => attempt(response, id).workflow),
+        opened: readSpecDocument.mock.calls.map(([file]) => file.slice(file.lastIndexOf('/') + 1)),
+      };
+    };
+    return { specs, run };
+  }
+
+  it('opens only the spec with a new stamp', async () => {
+    const stamps = Object.fromEntries(NAMES.map((name) => [name, '1:10']));
+    const { specs, run } = pinned('/reuse-stamp', stamps);
+    expect((await run()).opened.sort()).toEqual(NAMES);
+    expect(await run()).toEqual({ workflows: ['standard', 'standard', 'standard'], opened: [] });
+    specs[NAMES[1]!] = spec();
+    stamps[NAMES[1]!] = '2:10';
+    expect(await run()).toEqual({ workflows: ['standard', 'unpinned', 'standard'], opened: [NAMES[1]] });
+    expect((await run()).opened).toEqual([]);
+  });
+
+  it('opens a spec without a stamp each time', async () => {
+    const { run } = pinned('/reuse-no-stamp', {});
+    const first = await run();
+    expect(first.opened).toHaveLength(3);
+    expect(await run()).toEqual(first);
+  });
+
+  it('opens an unreadable spec again', async () => {
+    const { specs, run } = pinned('/reuse-unreadable', Object.fromEntries(NAMES.map((name) => [name, '1:10'])));
+    const whole = specs[NAMES[0]!]!;
+    delete specs[NAMES[0]!];
+    expect((await run()).workflows[0]).toBe('unknown');
+    specs[NAMES[0]!] = whole;
+    expect(await run()).toEqual({ workflows: ['standard', 'standard', 'standard'], opened: [NAMES[0]] });
+  });
+});
+
 describe('createDeliveryCostReader (PAN-7371)', () => {
   const QUERY = { prefixes: ['PAN'], startMs: 0, endMs: NOW };
 
