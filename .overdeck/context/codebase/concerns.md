@@ -580,13 +580,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   dedup, so a hook line for a request the backfill already archived is counted
   twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive,
   through the on-disk archive key index `costs/archive-keys.db` (PAN-6437).
+  `cost_events` has a UNIQUE partial
+  index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
+  indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **`cost_events.ts` is not always the time of the request** (PAN-7211) — the Claude Code hook stamps
   main-transcript rows with its own run time (measured: 16.8 % of output lands in another minute), and
   records a turn's last message only at the next tool call. Subagent, Codex and Pi rows carry the
   transcript time, but Codex and Pi rows arrive with the sweep, up to 5 minutes late.
-  `cost_events` has a UNIQUE partial
-  index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
-  indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`

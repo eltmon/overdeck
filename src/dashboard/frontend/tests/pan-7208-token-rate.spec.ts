@@ -172,6 +172,70 @@ test('hover shows the card, a click opens the menu instead', async ({ page }) =>
   await expect(card(page)).toHaveCount(0);
 });
 
+/** Longer than the card's 300 ms open delay, so a card that opens by itself has had the time to. */
+async function expectCardStaysClosed(page: Page): Promise<void> {
+  const seen = await page.evaluate(() => new Promise<boolean>((resolve) => {
+    const shown = () => document.querySelector('[data-testid="token-rate-card"]') !== null;
+    const started = performance.now();
+    const check = () => {
+      if (shown()) resolve(true);
+      else if (performance.now() - started > 600) resolve(false);
+      else requestAnimationFrame(check);
+    };
+    check();
+  }));
+  expect(seen, 'the card opened by itself').toBe(false);
+}
+
+test.describe('after the menu closes the card waits for the next hover or focus', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+  });
+
+  const menu = (page: Page) => page.getByTestId('agents-menu');
+
+  test('a click elsewhere on the page', async ({ page }) => {
+    await trigger(page).click();
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.click(300, 860);
+    await expect(menu(page)).toHaveCount(0);
+    await expectCardStaysClosed(page);
+  });
+
+  test('Escape, then Tab away', async ({ page }) => {
+    await trigger(page).focus();
+    await expect(card(page)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger(page)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(trigger(page)).not.toBeFocused();
+    await expectCardStaysClosed(page);
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(trigger(page)).toBeFocused();
+    await expect(card(page)).toBeVisible();
+  });
+
+  test('Escape, then the pointer leaves sideways; a new hover opens it and the pointer can move onto it', async ({ page }) => {
+    await trigger(page).hover();
+    await expect(card(page)).toBeVisible();
+    await trigger(page).click();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    const box = (await trigger(page).boundingBox())!;
+    await page.mouse.move(box.x - 60, box.y + box.height / 2, { steps: 8 });
+    await expectCardStaysClosed(page);
+
+    await trigger(page).hover();
+    await expect(card(page)).toBeVisible();
+    await card(page).hover();
+    await expect(card(page)).toBeVisible();
+  });
+});
+
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   test(`nothing in the button moves (reduced motion: ${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

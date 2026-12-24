@@ -93,11 +93,15 @@ export function AgentsMenu() {
   const working = useAgentsWorking();
   const [open, setOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
-  // A closing menu returns the focus to the button, which would open the card
-  // again. A click holds the card closed until the next hover or focus.
+  // A click holds the card closed until the next hover or focus: the closing menu
+  // returns the focus to the button, and Radix then asks for the card to open.
+  // Ending the hold drops that request too. Radix cannot withdraw it itself, since
+  // it sees `open={false}` and has nothing to close.
   const [cardHeld, setCardHeld] = useState(false);
-  const releaseCard = () => {
-    if (!open) setCardHeld(false);
+  const endCardHold = () => {
+    if (open || !cardHeld) return;
+    setCardHeld(false);
+    setCardOpen(false);
   };
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -136,9 +140,9 @@ export function AgentsMenu() {
         setOpen((value) => !value);
         setCardHeld(true);
       }}
-      onPointerEnter={releaseCard}
-      onPointerLeave={releaseCard}
-      onBlur={releaseCard}
+      onPointerEnter={endCardHold}
+      onPointerLeave={endCardHold}
+      onBlur={endCardHold}
       className="inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent"
     >
       <span

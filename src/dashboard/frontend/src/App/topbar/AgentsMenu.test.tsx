@@ -416,7 +416,43 @@ describe('AgentsMenu', () => {
       expect(card()).toBeNull();
 
       act(() => trigger().blur());
+      expect(card()).toBeNull();
       act(() => trigger().focus());
+      expect(card()).not.toBeNull();
+    });
+
+    /** Opens the menu with a click and closes it with Escape, which returns the focus to the button. */
+    function openAndEscape() {
+      fireEvent.click(trigger());
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(trigger()).toHaveFocus();
+    }
+
+    it('stays closed when the pointer leaves the button after Escape', () => {
+      renderMenu();
+      openAndEscape();
+      fireEvent.pointerLeave(trigger(), { pointerType: 'mouse' });
+      expect(card()).toBeNull();
+    });
+
+    it('stays closed after a click elsewhere closes the menu', () => {
+      renderMenu();
+      fireEvent.click(trigger());
+      fireEvent.mouseDown(document.body);
+      act(() => trigger().blur());
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      expect(card()).toBeNull();
+    });
+
+    it('opens on the next hover after Escape', async () => {
+      vi.useFakeTimers();
+      renderMenu();
+      openAndEscape();
+      fireEvent.pointerLeave(trigger(), { pointerType: 'mouse' });
+
+      fireEvent.pointerEnter(trigger(), { pointerType: 'mouse' });
+      fireEvent.pointerMove(trigger(), { pointerType: 'mouse' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
       expect(card()).not.toBeNull();
     });
 
