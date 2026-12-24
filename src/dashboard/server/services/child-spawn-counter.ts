@@ -66,7 +66,10 @@ const PLUMBING_FRAMES = new Set([
   'childSpawnListener', 'execFileAsync', 'execAsync', 'runGit', 'git', 'runDu',
   'tmuxExecAsync', 'get', 'try', 'catch',
 ]);
-export const CHILD_SPAWN_CALLERS_PER_WINDOW = 8;
+/** How many callers `/api/metrics/summary` names (PAN-5972: enough to account for nearly every spawn). */
+export const CHILD_SPAWN_CALLERS_PER_WINDOW = 60;
+/** How many of them the event-loop warning names. */
+export const CHILD_SPAWN_CALLERS_LOGGED = 8;
 const MAX_TRACKED_CALLERS = 200;
 const OVERFLOW_CALLER = '(other callers)';
 
@@ -153,7 +156,7 @@ export function takeChildSpawnCallers(limit = CHILD_SPAWN_CALLERS_PER_WINDOW): C
 }
 
 export function formatChildSpawnCallers(callers: readonly ChildSpawnCaller[]): string {
-  return callers.map(({ caller, count }) => `${caller}=${count}`).join(', ');
+  return callers.slice(0, CHILD_SPAWN_CALLERS_LOGGED).map(({ caller, count }) => `${caller}=${count}`).join(', ');
 }
 
 /** Test-only seam: record a caller key as if a spawn with it had just happened. */
