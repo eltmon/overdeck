@@ -24,8 +24,10 @@ export function DocumentViewer(props: {
   onSave?: (doc: unknown) => Promise<void>;
   /** Live status by item or criterion ID. Shown instead of the file's, never exported or saved. */
   statuses?: Record<string, string>;
+  /** The longest chain of open items, by ID. Shown on the Readiness page. */
+  criticalPath?: string[];
   /** The page the viewer opens on. Default: the first work item. */
-  initialPage?: 'item' | 'plan' | 'map';
+  initialPage?: 'item' | 'plan' | 'map' | 'readiness';
   /**
    * Show a new `initial` (or `draft`, when read-only) in place, on the page the user is on. An editor
    * keeps unsaved edits instead. The host must pass the same object while the plan did not change.

@@ -40,6 +40,9 @@ import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff
 import { Fold, Mark, Data } from './Details.jsx';
 import { statusReader } from './liveStatus.ts';
 import { mapLineOf, mapStatusOf, mapTitleOf } from './planMap.ts';
+import { PlanProgress } from './PlanProgress.tsx';
+import { buildReadinessVerdict, summarizePlan } from './readiness.ts';
+import { ReadinessPage } from './ReadinessPage.tsx';
 // All file operations belong to the host. `draft` restores edits a host kept through `onDraft`.
 // `copy` names the other file those edits belong to, when the user had opened one with Open file.
 // `statuses` are live, by ID, and never part of the document. With `follow`, the host passes a new
@@ -56,6 +59,7 @@ export function DocumentViewer({
   onClose,
   modeLabel,
   statuses,
+  criticalPath,
   initialPage = 'item',
   follow = false,
   keepsDraft = false,
@@ -193,8 +197,10 @@ export function DocumentViewer({
     rail.current?.scrollTo(0, 0);
   }
   const jump = (i) => go('item', ['plan', 'items', String(i)]);
+  // An item without an ID goes by its position, `@0`.
   const target = (id) => {
-    if (index.has(id)) go('item', index.get(id));
+    if (id.startsWith('@')) jump(+id.slice(1));
+    else if (index.has(id)) go('item', index.get(id));
   };
   useEffect(() => {
     if (!main.current || q || page !== 'item') return;
@@ -353,6 +359,9 @@ export function DocumentViewer({
       {n != null && <small>{n}</small>}
     </button>
   );
+  const progress = statuses && !opened && (
+    <PlanProgress className="progress" summary={summarizePlan(doc, stateOf)} />
+  );
   const act = t?.narrative || {},
     ac = kids(t).filter((c) => c.metadata?.kind === 'acceptance_criterion');
   function criterion(a) {
@@ -393,6 +402,7 @@ export function DocumentViewer({
         <div className="meta">
           {items.length} work items · {countAC(p)} criteria · {edges.length} relationships
         </div>
+        {progress}
         {Object.entries(p.narratives || {}).map(([k, v]) => (
           <section key={k}>
             <h2>
@@ -791,6 +801,7 @@ export function DocumentViewer({
             {nav('plan', 'Plan overview', BookOpen)}
             {nav('decisions', 'Decisions', Milestone, list(p.autoDecisions).length)}
             {nav('map', 'Dependency map', Network, edges.length)}
+            {nav('readiness', 'Readiness', ListChecks)}
           </div>
           <div className="listhead">
             <h2>
@@ -879,7 +890,9 @@ export function DocumentViewer({
                 ? 'Dependency map'
                 : page === 'decisions'
                   ? 'Decisions'
-                  : 'Plan overview'}
+                  : page === 'readiness'
+                    ? 'Readiness'
+                    : 'Plan overview'}
             <b />
             {selected && (
               <>
@@ -913,6 +926,7 @@ export function DocumentViewer({
                   {items.length} work items · {blocks.length} blocking relationships. Select a node to open its
                   work item.
                 </p>
+                {progress}
                 <div className="graph">
                   <div
                     className="diagram"
@@ -923,7 +937,7 @@ export function DocumentViewer({
                       edges={blocks}
                       showLegend={false}
                       showStatus={false}
-                      onNodeClick={(id) => (id.startsWith('@') ? jump(+id.slice(1)) : target(id))}
+                      onNodeClick={target}
                     />
                   </div>
                 </div>
@@ -995,6 +1009,12 @@ export function DocumentViewer({
                         ))}
                         {pen('decisions', [[ip, fields.decisions]], 'Manage decisions')}
                       </>
+                    ) : page === 'readiness' ? (
+                      <ReadinessPage
+                        verdict={buildReadinessVerdict(doc, stateOf)}
+                        criticalPath={opened ? undefined : criticalPath}
+                        onOpen={target}
+                      />
                     ) : (
                       plan()
                     )}

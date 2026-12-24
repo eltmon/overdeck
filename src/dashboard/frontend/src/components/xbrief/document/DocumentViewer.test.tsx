@@ -22,7 +22,7 @@ const page = () => document.body.textContent ?? '';
 /** The text of every page of the open document: overview, decisions, map, and each item at any depth. */
 function readEverything(): string {
   const seen: string[] = [];
-  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/]) {
+  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
     click(name);
     seen.push(page());
   }
@@ -334,6 +334,49 @@ describe('DocumentViewer', () => {
       expect([...document.querySelectorAll('.legend > span')].map((entry) => entry.textContent)).toEqual([
         'done', 'happening now', 'waiting its turn', 'needs attention',
       ]);
+    });
+  });
+
+  describe('readiness and progress', () => {
+    const four = () => plan({
+      items: [item('done'), item('running'), item('ready'), item('waiting')],
+      edges: [{ from: 'running', to: 'waiting', type: 'blocks' }],
+    });
+
+    it('shows how far the plan is on the overview and the map, only with live statuses', () => {
+      show(four(), { initialPage: 'plan', statuses: { done: 'completed', running: 'in_progress' } });
+      const progress = () => screen.getByRole('group', { name: 'Plan progress' });
+      for (const text of ['1 of 4 items complete', '1 happening now', '1 ready', '1 waiting on edges', '2 execution lanes']) {
+        expect(progress()).toHaveTextContent(text);
+      }
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+      click(/^Dependency map/);
+      expect(progress()).toBeInTheDocument();
+      cleanup();
+      show(four(), { initialPage: 'plan' });
+      expect(screen.queryByRole('group', { name: 'Plan progress' })).toBeNull();
+    });
+
+    it('shows waves, overlapping files, conflict groups and the critical path, and opens an item', () => {
+      const scoped = (id: string, file: string) => item(id, { metadata: { files_scope: [file], files_scope_confidence: 'high' } });
+      show(plan({
+        items: [scoped('a', 'src/shared.ts'), scoped('b', 'src/shared.ts'), scoped('c', 'src/c.ts')],
+        edges: [{ from: 'a', to: 'c', type: 'blocks' }],
+      }), { initialPage: 'readiness', criticalPath: ['a', 'c'] });
+      const rows = () => [...document.querySelectorAll('.readyrow')].map((row) => row.textContent);
+      expect(rows()).toEqual(['a → c', 'wave 0ab', 'wave 1c', 'a + bfile overlap']);
+      expect(screen.getByRole('row', { name: 'a / b src/shared.ts' })).toBeInTheDocument();
+      fireEvent.click(within(document.querySelectorAll<HTMLElement>('.readyrow')[2]!).getByRole('button', { name: 'c' }));
+      expect(document.querySelector('main h1')).toHaveTextContent('Title c');
+    });
+
+    it('needs neither edges nor IDs', () => {
+      show(plan({ items: [{ title: 'First', status: 'pending' }, item('b')] }), { initialPage: 'readiness' });
+      expect(document.querySelector('.readyrow')).toHaveTextContent('wave 0Item 1b');
+      expect(page()).toContain('No conflict groups.');
+      expect(page()).not.toContain('Critical path');
+      click('Item 1');
+      expect(document.querySelector('main h1')).toHaveTextContent('First');
     });
   });
 });

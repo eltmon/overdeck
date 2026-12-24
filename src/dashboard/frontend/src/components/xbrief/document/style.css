@@ -1137,6 +1137,67 @@ dialog input {
   stroke: var(--x-broken, #b3372c);
   fill: color-mix(in srgb, var(--x-broken, #b3372c) 12%, var(--x-surface, white));
 }
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 12px 0;
+  color: var(--x-muted);
+  font-size: 13px;
+}
+.progress strong {
+  color: var(--x-ink);
+  font-weight: 600;
+}
+.progress [role='progressbar'] {
+  flex: 0 1 180px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--x-line-soft, #dfe6eb);
+  overflow: hidden;
+}
+.progress [role='progressbar'] > div {
+  height: 100%;
+  background: var(--x-done, #12876b);
+}
+.readyrow {
+  padding: 5px 0;
+  border-top: 1px solid var(--x-line);
+}
+h2 + .readyrow,
+h2 + table {
+  margin-top: 8px;
+}
+.paper td button {
+  padding: 0 2px;
+}
+.readyrow > span {
+  margin-right: 10px;
+  color: var(--x-muted);
+  font: 13px var(--x-mono);
+}
+.readyrow button + span {
+  margin-left: 10px;
+}
+.paper table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.paper th,
+.paper td {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--x-line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.paper th {
+  color: var(--x-muted);
+  font-size: 13px;
+  font-weight: 550;
+}
 .legend {
   display: flex;
   flex-wrap: wrap;
