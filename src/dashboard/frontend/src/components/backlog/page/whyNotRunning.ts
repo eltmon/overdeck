@@ -27,7 +27,7 @@ const LANE_SENTENCE: Record<string, string> = {
   ready: 'It is built and approved. It waits to be merged.',
   stalled: 'It was started, but no agent is working on it. It still holds its code area.',
   unattended: 'It was started, but no agent is working on it. It still holds its code area.',
-  unchecked: 'It was in progress before the server started. The server is checking whether it still is.',
+  unchecked: 'It was in progress before the server started. The server has not checked yet whether it still is.',
   parents: 'It is a parent ticket. Its child issues carry the work.',
 };
 
@@ -62,7 +62,7 @@ export function whyNotRunning(input: WhyInput): string[] {
     waits.push(words === NEXT_IN_LINE
       ? `${holder} is ahead of it in ${title}. Only one issue works in a code area at a time.`
       : `${holder} is ${words === STALLED ? `stalled but still holds ${title}` : words === UNATTENDED ? `without an agent but still holds ${title}`
-        : words === UNCHECKED ? `being checked after the restart, and held ${title} before it` : `working in ${title}`}. This one can start when ${holder} lands.`);
+        : words === UNCHECKED ? `not checked since the restart, and held ${title} before it` : `working in ${title}`}. This one can start when ${holder} lands.`);
   }
 
   if (group === 'next') return [lineSentence(slots, position)];

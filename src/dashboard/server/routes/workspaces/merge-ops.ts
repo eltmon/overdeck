@@ -41,9 +41,10 @@ import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { checksWaitNote, settledPullRequestState } from '../../services/merge-check-wait.js';
+import { redMainHold } from '../../services/red-main.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
-import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
+import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
 import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
 import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
@@ -205,9 +206,12 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
     dequeue: dequeueMerge,
     listQueued: (key) => getAllActiveQueues().find((queue) => queue.projectKey === key)?.queue ?? [],
     slotBusy: (key) => getCurrentMerge(key) !== null,
+    hold: async (issueId, verdict) => (operatorMerges.has(issueId) ? null : redMainHold(issueId, verdict.facts?.number)),
+    held: (issueId, reason) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: reason }); },
     waiting: (issueId, verdict) => { setMergeRun(issueId, { phase: 'queued', step: 'queued', notes: checksWaitNote(verdict.facts?.number, verdict.facts) }); },
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
-    triggerMerge: (issueId) => triggerMerge(issueId),
+    // The walk has asked for the hold itself.
+    triggerMerge: (issueId) => triggerMerge(issueId, { kind: 'normal', ...(operatorMerges.has(issueId) ? {} : { byAgent: true }) }),
     dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
@@ -217,6 +221,9 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWai
   // PAN-6944: a spanning issue blocked on this slot waits in its home project's queue.
   if (wakeWaiters) for (const home of takeMergeSlotWaiters(projectKey)) if (home !== projectKey) dequeueNextMerge(home, undefined, false);
 }
+
+/** PAN-7272: merges the operator asked for since this process started; a red main does not hold them. */
+const operatorMerges = new Set<string>();
 
 /** PAN-5917: issues with a `triggerMerge` call running, claimed before its first await. */
 const mergesInFlight = new Set<string>();
@@ -273,6 +280,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     : await waitForGitLab(() => forgeMergeGate(issueId, request));
   // PAN-7238: a second `pan merge` of an entry that waits in the queue changes nothing; the walk judges it.
   if (gate.refusal && request.kind === 'normal' && !approvedHead && run?.phase === 'queued' && run.step === 'queued' && run.notes) {
+    // PAN-7272: an agent may have queued it. The operator has asked now, so a red main no longer holds it.
+    if (!request.byAgent) operatorMerges.add(issueId.toUpperCase());
     return { success: true, statusCode: 200, message: `Already queued for merge: ${run.notes}`, outcome: 'queued' };
   }
   if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
@@ -297,6 +306,21 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   // Survives server restarts — no more lost queues.
   const projectKey = issuePrefix.toLowerCase();
   const normalizedId = issueId.toUpperCase();
+  // PAN-7272: the operator can always merge; a merge that an agent asks for waits in the queue while main is red.
+  if (request.kind === 'normal' && !approvedHead) {
+    if (!request.byAgent) operatorMerges.add(normalizedId);
+    else if (getCurrentMerge(projectKey) !== normalizedId) {
+      // An agent never takes back what the operator asked for: that entry still waits in the queue.
+      const waits = getAllActiveQueues().some((queue) => queue.projectKey === projectKey && queue.queue.includes(normalizedId));
+      if (!waits) operatorMerges.delete(normalizedId);
+      const hold = operatorMerges.has(normalizedId) ? null : await redMainHold(issueId, gate.facts?.number);
+      if (hold) {
+        enqueueMerge(projectKey, normalizedId);
+        setStatus(issueId, { phase: 'queued', step: 'queued', notes: hold });
+        return { success: true, statusCode: 200, message: `Queued for merge: ${hold}`, outcome: 'queued' };
+      }
+    }
+  }
   // PAN-6944: a spanning issue takes every member project's slot in one transaction, or none.
   // A membership record that cannot be read refuses the merge before any slot is touched.
   let slotKeys: string[] | null;
@@ -996,7 +1020,10 @@ const postWorkspaceMergeRoute = HttpRouter.add(
     }
     const eventStore = yield* EventStoreService;
 
-    const result = yield* Effect.promise(() => triggerMerge(issueId));
+    // `pan merge` names the agent it runs in (PAN-7272); the operator's shell and the Merge button name none.
+    const sent = yield* readJsonBody.pipe(Effect.catch(() => Effect.succeed({})));
+    const byAgent = typeof (sent as { agent?: unknown }).agent === 'string' || resolveRequestCredential(yield* HttpServerRequest.HttpServerRequest)?.kind === 'token';
+    const result = yield* Effect.promise(() => triggerMerge(issueId, { kind: 'normal', ...(byAgent ? { byAgent: true } : {}) }));
     if (result.success) {
       yield* Effect.promise(() => Effect.runPromise(eventStore.append({
         type: 'merge.ready',

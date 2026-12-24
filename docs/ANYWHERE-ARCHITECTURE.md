@@ -1570,7 +1570,8 @@ same whole answer as a browser, `{ machines, unreachable }`; every other channel
 (a linked machine, a connector) is still refused.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
-token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
+token, with agent question and permission-request ids, and as `items` the one Needs you list for what
+that token may read (PAN-7283); `GET /api/machines/needs-you` stays
 machine-credential only and unchanged. A failed pending-input read (for example 503
 `liveness-unknown`) keeps the last successful conversation list, so a question does not
 leave the feed or change `needsYouHash` until a successful read drops it (PAN-5048).

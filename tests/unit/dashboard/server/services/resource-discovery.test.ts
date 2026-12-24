@@ -394,6 +394,11 @@ describe('resource-discovery with the list from before the start (PAN-7251)', ()
     });
   });
 
+  it('lists an old row under the name its project has now', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { ...overdeck, name: 'renamed' } }]);
+    expect((await getCachedResourceAllocatedIssues(true)).map((issue) => issue.projectName)).toEqual(['renamed', 'renamed']);
+  });
+
   it('prefers the row of a live agent to the old one', async () => {
     mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-2']));
     await loadFirstResourceList();

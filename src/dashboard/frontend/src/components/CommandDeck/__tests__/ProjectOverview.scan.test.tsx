@@ -56,9 +56,9 @@ describe('ProjectOverview before the first scan', () => {
     const rows = screen.getAllByTestId('pipeline-row');
     expect(rows.map((row) => row.getAttribute('data-needs-you'))).toEqual(['false', 'false']);
     for (const row of rows) {
-      expect(row).toHaveTextContent('being checked');
+      expect(row).toHaveTextContent('not checked yet');
       expect(row).not.toHaveTextContent(/no agent|Stalled|Needs you/);
-      expect(row.getAttribute('title')).toBe('in progress before the server started; being checked');
+      expect(row.getAttribute('title')).toBe('in progress before the server started; not checked yet');
     }
   });
 

@@ -1,5 +1,5 @@
 // PAN-7108: whether Overdeck or the tracker owns a ticket's status, and the one setter for it.
-import { projectIssuePrefixes } from '../project-tracker-type.js';
+import { namedWorkflowTracker, projectIssuePrefixes } from '../project-tracker-type.js';
 import { getProjectSync, resolveProjectFromIssueSync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { resolveTrackerType, type TrackerTypeResolution } from '../tracker-utils.js';
 import { trackerOwnsStatusMessage as gatheredTicketMessage, trackerOwnsTicketStatus } from './ticket-status-owner.js';
@@ -11,9 +11,12 @@ export function statusOwnerTracker(type: TrackerTypeResolution): StatusOwnerTrac
   return type === 'jira' || type === 'linear' || type === 'rally' ? type : null;
 }
 
-/** The tracker of a project's issues when Overdeck can leave their status alone, else null. */
+/**
+ * The tracker of a project's issues when Overdeck can leave their status alone, else null. A project that names
+ * one counts also with a `github_repo` (PAN-7293): choosing `tracker` is what says that its tickets live there.
+ */
 export function projectStatusOwnerTracker(key: string, project: ProjectConfig): StatusOwnerTracker | null {
-  return statusOwnerTracker(resolveTrackerType(`${projectIssuePrefixes(key, project)[0]}-1`));
+  return namedWorkflowTracker(project) ?? statusOwnerTracker(resolveTrackerType(`${projectIssuePrefixes(key, project)[0]}-1`));
 }
 
 export function projectStatusOwner(key: string, project: ProjectConfig): StatusOwner {
@@ -57,9 +60,8 @@ export async function setProjectStatusOwner(key: string, owner: StatusOwner): Pr
       config.projects[key] = updated;
       return { config, result: undefined, changed: true };
     }
-    const resolved = resolveTrackerType(`${projectIssuePrefixes(key, project)[0]}-1`);
-    if (statusOwnerTracker(resolved) === null) {
-      const place = resolved === 'gitlab' ? 'GitLab' : 'GitHub';
+    if (projectStatusOwnerTracker(key, project) === null) {
+      const place = resolveTrackerType(`${projectIssuePrefixes(key, project)[0]}-1`) === 'gitlab' ? 'GitLab' : 'GitHub';
       throw new StatusOwnerUnsupportedError(
         `Issues of ${key} live on ${place}, where Overdeck's own labels and the closed state are the status. status_owner: tracker works with Jira, Linear and Rally.`,
       );

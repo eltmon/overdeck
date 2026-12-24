@@ -54,7 +54,8 @@ export function simpleNeedsYouCards(
 ): SimpleNeedsYouCard[] {
   return items.map((item) => {
     const issueId = issueIdOfItem(item);
-    const derivation = issueId && standsForIssue(item) ? byIdentifier.get(issueId.toLowerCase()) : undefined;
+    // A decision (a budget hold, a push that waits) has its own text, which the issue's state must not replace.
+    const derivation = issueId && standsForIssue(item) && item.kind !== 'decision' ? byIdentifier.get(issueId.toLowerCase()) : undefined;
 
     let card: SimpleNeedsYouCardKind;
     if (derivation && derivation.display.state === 'needs-you') {

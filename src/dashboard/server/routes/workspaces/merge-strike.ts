@@ -46,7 +46,8 @@ export interface StrikeMergeRequest {
  * put on the project merge queue (#4066 review): when another merge holds the
  * slot it is deferred, and the executor re-runs every check on its next try.
  */
-export type TriggerMergeRequest = { kind: 'normal'; expectedHeadSha?: string } | StrikeMergeRequest;
+/** `byAgent` (PAN-7272): an agent asked for this merge, so it waits while main is red. */
+export type TriggerMergeRequest = { kind: 'normal'; expectedHeadSha?: string; byAgent?: true } | StrikeMergeRequest;
 
 /** The approved head an automatic merge is bound to, or null for a manual merge. */
 export function automaticMergeHead(request: TriggerMergeRequest): string | null {
@@ -182,6 +183,10 @@ export interface MergeQueueAdvanceDeps {
   slotBusy?: (projectKey: string) => boolean;
   /** PAN-7238: the entry keeps its place and waits; `verdict` says for what. */
   waiting?: (issueId: string, verdict: MergeGateVerdict) => void;
+  /** PAN-7272: why a ready entry must wait although nothing is wrong with it, or null. It then waits without a limit. */
+  hold?: (issueId: string, verdict: MergeGateVerdict) => Promise<string | null>;
+  /** PAN-7272: the entry is held now, for this reason. */
+  held?: (issueId: string, reason: string) => void;
   /** The issue's derived pipeline state — approvals, checks, and mergeability. */
   getDerivedState: (issueId: string) => Promise<DerivedIssueState>;
   /**
@@ -285,6 +290,9 @@ async function walkMergeQueue(
   }
 }
 
+/** A held entry waits for another pull request, so it is read once a minute, not every 10 seconds. */
+const HELD_ENTRY_PACE = 6;
+
 /** One pass over the queue. Returns how many entries wait, or 0 when the walk is over. */
 async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): Promise<number> {
   const checkMergeGate = deps.checkMergeGate ?? ((issueId, options) => evaluateIssueMergeGate(issueId, {}, options));
@@ -310,11 +318,13 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
     if (readError !== null && wait) verdict = wait.verdict;
     // The entry may have left the queue during the reads (it completed, a
     // cancel, an operator): then it is neither started nor dropped here.
-    if (!deps.listQueued(projectKey).includes(issueId)) {
+    const leftQueue = (): boolean => {
+      if (deps.listQueued(projectKey).includes(issueId)) return false;
       deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while its readiness was checked`);
       queuedWaits.delete(waitKey(issueId));
-      continue;
-    }
+      return true;
+    };
+    if (leftQueue()) continue;
 
     let unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     const limit = verdict ? forgeWaitLimit(verdict) : null;
@@ -334,6 +344,16 @@ async function passMergeQueue(deps: MergeQueueAdvanceDeps, projectKey: string): 
       // PAN-5876: a wait that ran out names its bound, so the journal says why it stopped.
       const suffix = readError === null ? '' : ` (the last forge read failed: ${readError})`;
       unstartable = { success: false, statusCode: 400, error: `Cannot merge: after ${(overall ? QUEUED_CHECKS_TIMEOUT_MS : limit) / 60_000} minutes, ${verdict.reason}${suffix}` };
+    }
+    const hold = !unstartable && verdict ? await deps.hold?.(issueId, verdict) : null;
+    // The hold reads the forge too, so the entry may have been cancelled meanwhile.
+    if (leftQueue()) continue;
+    if (hold) {
+      // Its wait for the forge is over; the time under the hold must not count as one.
+      queuedWaits.delete(waitKey(issueId));
+      deps.held?.(issueId, hold);
+      waiting += HELD_ENTRY_PACE;
+      continue;
     }
     if (!unstartable) {
       queuedWaits.delete(waitKey(issueId));

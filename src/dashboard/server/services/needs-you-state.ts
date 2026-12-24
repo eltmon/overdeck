@@ -8,6 +8,7 @@
  * hook that parks a conversation (`wakeNeedsYouWatch`). When a source's answer
  * differs, `needs_you.changed` goes out (`emitOnly`: derived runtime state,
  * never stored), and the page reads `GET /api/needs-you/feeds?revision=N`.
+ * The one list is built from these feeds and more in `needs-you-list.ts` (PAN-7283).
  * `watched-reads.ts` holds the rules for the check, the read and a failing source.
  */
 import { listProjectsSync } from '../../../lib/projects.js';
@@ -85,3 +86,5 @@ const state = createNeedsYouState(defaultSources, (revision) => {
 export const readNeedsYouFeeds = state.read;
 export const retainNeedsYouWatch = state.retain;
 export const wakeNeedsYouWatch = state.wake;
+/** PAN-7283: the combined list changed through something that is not one of the feeds. */
+export const bumpNeedsYouRevision = state.bump;

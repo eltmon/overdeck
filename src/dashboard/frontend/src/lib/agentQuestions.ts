@@ -7,35 +7,12 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
+import type { AgentQuestion, AgentQuestionFeed } from '@overdeck/contracts';
 import { fetchWithTimeout } from './apiFetch';
 import { useNeedsYouPolling } from './needsYouPush';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
-export interface AgentQuestion {
-  id: string;
-  askerKind: 'agent' | 'conversation';
-  askerId: string;
-  askerLabel: string;
-  askerEnded: boolean;
-  issueId: string | null;
-  title: string;
-  context: string;
-  choices: Array<{ label: string; effect: string }>;
-  recommended: number | null;
-  careful: boolean;
-  link: string | null;
-  allowFreeAnswer: boolean;
-  askedAt: string;
-  status: 'open' | 'sending' | 'sent';
-  answer: string | null;
-  lastError: string | null;
-}
-
-export interface AgentQuestionFeed {
-  questions: AgentQuestion[];
-  /** Questions that ended lately: an older mention of one is no longer open. */
-  endedIds: string[];
-}
+export { namedQuestionIds, questionIssueIds, type AgentQuestion, type AgentQuestionFeed } from '@overdeck/contracts';
 
 export const AGENT_QUESTIONS_QUERY_KEY = ['agent-questions'] as const;
 export const EMPTY_QUESTION_FEED: AgentQuestionFeed = { questions: [], endedIds: [] };
@@ -81,22 +58,9 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
   }
 }
 
-const ISSUE_ID = /\b[A-Z][A-Z0-9]+-\d+\b/g;
-const QUESTION_ID = /\bq-[0-9a-f]{8}\b/g;
-
-/** The issues a question is about: the asker's own, and any its title names. The Flywheel has none of its own. */
-export function questionIssueIds(question: Pick<AgentQuestion, 'issueId' | 'title'>): string[] {
-  return [...new Set([...(question.issueId ? [question.issueId.toUpperCase()] : []), ...(question.title.match(ISSUE_ID) ?? [])])];
-}
-
 /** True while the operator still has to act; an answer on its way is no longer waiting for them. */
 export function isWaiting(question: Pick<AgentQuestion, 'status'>): boolean {
   return question.status === 'open';
-}
-
-/** The question ids a Flywheel needs-you item names that Overdeck knows, open or ended. Its card stands for the item. */
-export function namedQuestionIds(text: string, feed: AgentQuestionFeed): string[] {
-  return (text.match(QUESTION_ID) ?? []).filter((id) => feed.endedIds.includes(id) || feed.questions.some((q) => q.id === id));
 }
 
 /** The choices with the recommended one first. */

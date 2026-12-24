@@ -573,6 +573,8 @@ pan project status-owner myapp overdeck  # back to the default
 pan project status-owner myapp           # print the current value, with no change
 ```
 
+A project that names `tracker: linear` or `tracker: rally` and keeps its code on GitHub (`github_repo`) can use the setting too. There it also says where the tickets are: `APP-12` is then the ticket in Linear or Rally and never GitHub issue #12 of the code repository. Pull requests are still found in `github_repo`. Leave the setting alone when the project's issues are GitHub Issues.
+
 With `status_owner: tracker`:
 
 - **Stops:** every status write above. None of start, done, merge handoff, close-out, reopen, reset or cancel moves the ticket.
