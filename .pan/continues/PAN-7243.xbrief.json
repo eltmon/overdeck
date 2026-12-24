@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7243",
   "created": "2026-12-24T07:49:01.377Z",
-  "updated": "2026-12-24T07:52:52.616Z",
+  "updated": "2026-12-24T07:52:57.256Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "shared-plan-hook.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T07:52:52.616Z"
+    },
+    "plan-map-shared-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7243",
+      "claimedAt": "2026-12-24T07:52:57.255Z"
     }
   }
 }
