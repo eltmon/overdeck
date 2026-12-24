@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7200",
   "created": "2026-12-24T04:12:23.700Z",
-  "updated": "2026-12-24T05:54:55.439Z",
+  "updated": "2026-12-24T05:58:13.103Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "viewer-place.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T05:54:55.438Z"
+    },
+    "plan-window": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7200",
+      "claimedAt": "2026-12-24T05:58:13.102Z"
     }
   },
   "agentModel": "claude-opus-5-6"
