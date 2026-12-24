@@ -3649,7 +3649,7 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    after."), which opens `ShutdownDialog` (`triggerShutdownDialog`) and is never
    disabled (PAN-5342). Unless the browser preference `tokenRate` is off, the
    button also shows the token graph and the rate (graph hidden below 1280 px,
-   number below 1024 px), a `TokenRateCard` on hover and focus, and a rate for
+   number below 1100 px), a `TokenRateCard` on hover and focus, and a rate for
    each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and

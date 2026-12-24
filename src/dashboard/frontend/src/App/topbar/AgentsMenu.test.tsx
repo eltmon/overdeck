@@ -443,7 +443,7 @@ describe('AgentsMenu', () => {
     expect(menu.getByTestId('token-rate-graph')).toHaveAttribute('height', '24');
     expect(menu.getByTestId('agents-menu-rate')).toHaveTextContent('47k/min');
     // No breakpoint hides them in the menu.
-    expect(menu.getByTestId('agents-menu-rate').parentElement!.outerHTML).not.toMatch(/max-(sm|md|lg|xl):/);
+    expect(menu.getByTestId('agents-menu-rate').parentElement!.outerHTML).not.toMatch(/(max-(sm|md|lg|xl)|min-\[\d+px\]):/);
 
     const rates = menu.getAllByTestId('agents-menu-row-rate');
     expect(rates.map((rate) => rate.textContent)).toEqual(['4.7k/min', '0/min', '—']);

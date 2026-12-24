@@ -151,7 +151,8 @@ export function AgentsMenu() {
       {prefs.tokenRate && (
         <>
           <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
-          <span data-testid="token-rate-value" className="min-w-[6ch] text-right tabular-nums text-muted-foreground max-lg:hidden">
+          {/* Not from 1024 px (lg): there the breadcrumb needs this room (pan-6977-responsive.spec.ts). */}
+          <span data-testid="token-rate-value" className="hidden min-w-[6ch] text-right tabular-nums text-muted-foreground min-[1100px]:block">
             {rateText(view)}
           </span>
         </>
