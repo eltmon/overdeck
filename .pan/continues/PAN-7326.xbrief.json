@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7326",
   "created": "2026-12-24T13:48:36.900Z",
-  "updated": "2026-12-24T14:05:50.886Z",
+  "updated": "2026-12-24T14:05:51.359Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "finalize-cli.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T14:05:50.885Z"
+    },
+    "small-path-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7326",
+      "claimedAt": "2026-12-24T14:05:51.358Z"
     }
   }
 }
