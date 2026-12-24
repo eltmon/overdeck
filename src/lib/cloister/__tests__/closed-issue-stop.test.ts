@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../agents/delivery.js', () => ({ deliverAgentMessage: vi.fn() }));
 vi.mock('../../agents/liveness.js', () => ({ idleAgeMs: vi.fn() }));
 
-import { _resetClosedIssueStopForTests, issueClosedNow, stopAnswer, type ClosedIssueStopDeps } from '../closed-issue-stop.js';
+import { _resetClosedIssueStopForTests, forgetStopNotice, issueClosedNow, stopAnswer, type ClosedIssueStopDeps } from '../closed-issue-stop.js';
 
 const MINUTE = 60_000;
 let now: number;
@@ -58,6 +58,16 @@ describe('issueClosedNow (PAN-7311)', () => {
     expect(d.announce.mock.calls[0]![0]).not.toBe(d.announce.mock.calls[1]![0]);
   });
 
+  it('tries again when the entry could not be written', async () => {
+    const d = deps({ liveState: down(), announce: vi.fn(async () => 'failed') });
+    await issueClosedNow('PAN-1', d);
+    now += 60 * MINUTE;
+    await issueClosedNow('PAN-1', d);
+    d.announce.mockResolvedValue('appended');
+    for (let pass = 0; pass < 3; pass += 1, now += MINUTE) await issueClosedNow('PAN-1', d);
+    expect(d.announce).toHaveBeenCalledTimes(2);
+  });
+
   it('does not count an hour across a time in which nothing called the issue closed', async () => {
     const d = deps({ liveState: down() });
     await issueClosedNow('PAN-1', d);
@@ -94,6 +104,20 @@ describe('stopAnswer (PAN-7311)', () => {
     expect(d.tell.mock.calls[0]![1]).toContain('Commit and push what you need now');
     now += MINUTE;
     await expect(stopAnswer('agent-pan-1', 'PAN-1', d)).resolves.toBe('stop');
+  });
+
+  it('keeps the rest of the notice for one that became idle, and the answer "stop" until it is stopped', async () => {
+    await stopAnswer('pan-1-a', 'PAN-1', deps({ idleMs: vi.fn(() => 0) }));
+    now += MINUTE;
+    await expect(stopAnswer('pan-1-a', 'PAN-1', deps({ idleMs: vi.fn(() => null) }))).resolves.toBe('later');
+    const d = deps({ idleMs: vi.fn(() => 0) });
+    await stopAnswer('pan-1-b', 'PAN-1', d);
+    now += MINUTE;
+    await expect(Promise.all(['pan-1-a', 'pan-1-b'].map((id) => stopAnswer(id, 'PAN-1', d)))).resolves.toEqual(['stop', 'later']);
+    now += MINUTE;
+    await expect(Promise.all(['pan-1-a', 'pan-1-b'].map((id) => stopAnswer(id, 'PAN-1', d)))).resolves.toEqual(['stop', 'stop']);
+    forgetStopNotice('pan-1-a');
+    await expect(stopAnswer('pan-1-a', 'PAN-1', d)).resolves.toBe('later');
   });
 
   it('stops a session that cannot be reached after the same time', async () => {

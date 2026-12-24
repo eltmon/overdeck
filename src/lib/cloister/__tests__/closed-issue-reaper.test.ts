@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   isIssueClosed: vi.fn(),
   stopAnswer: vi.fn(),
   listLiveAgentPanes: vi.fn(),
+  forgetStopNotice: vi.fn(),
   listRunningAgents: vi.fn(),
   listProjectsSync: vi.fn(),
   listLiveAgentIds: vi.fn(),
@@ -66,6 +67,7 @@ vi.mock('../../terminal-backends/inventory.js', () => ({
 vi.mock('../closed-issue-stop.js', () => ({
   issueClosedNow: mocks.isIssueClosed,
   stopAnswer: mocks.stopAnswer,
+  forgetStopNotice: mocks.forgetStopNotice,
 }));
 
 vi.mock('../reap-issue-residue.js', () => ({
@@ -168,8 +170,9 @@ describe('reconcileClosedIssueAgents', () => {
 
     await reconcileClosedIssueAgents();
     expect(mocks.stopAgent.mock.calls).toEqual([['agent-pan-1613']]);
-    expect(mocks.stopAnswer.mock.calls.map(([id]) => id)).toEqual(['agent-pan-1613', 'pan-1613-item-2']);
+    expect(mocks.stopAnswer.mock.calls.map(([id, , deps]) => [id, deps?.idleMs()])).toEqual([['agent-pan-1613', undefined], ['pan-1613-item-2', 0], ['pan-1613-item-1', null]]);
     expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+    expect(mocks.forgetStopNotice.mock.calls).toEqual([['agent-pan-1613']]);
 
     mocks.stopAnswer.mockResolvedValue('stop');
     await reconcileClosedIssueAgents();

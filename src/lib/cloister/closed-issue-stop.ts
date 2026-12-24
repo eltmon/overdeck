@@ -82,9 +82,9 @@ export async function issueClosedNow(issueId: string, overrides: Partial<ClosedI
     const doubt = doubts.get(issueId) ?? { since: deps.now(), said: false };
     doubts.set(issueId, doubt);
     if (!doubt.said && deps.now() - doubt.since >= DOUBT_NOTICE_MS) {
-      doubt.said = true;
       const why = (error instanceof Error ? error.message : String(error)).split('\n')[0];
-      await deps.announce(`closed-issue-doubt:${issueId}:${doubt.since}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${why}`, issueId).catch(() => undefined);
+      const result = await deps.announce(`closed-issue-doubt:${issueId}:${doubt.since}`, `Overdeck does not know whether ${issueId} is closed, so its agents and containers keep running. The tracker has given no clear answer for an hour: ${why}`, issueId).catch(() => 'failed');
+      doubt.said = result !== 'failed';
     }
     return false;
   }
@@ -96,16 +96,23 @@ export async function issueClosedNow(issueId: string, overrides: Partial<ClosedI
   return state === 'closed';
 }
 
-/** `later`: it was told, or is told now; its issue keeps everything until then. */
+/** The agent is stopped: one that starts under the same name gets its own notice. */
+export function forgetStopNotice(agentId: string): void {
+  notices.delete(agentId);
+}
+
+/**
+ * `later`: it was told, or is told now; its issue keeps everything until then.
+ * `stop` stands until {@link forgetStopNotice}, since a worker's pane may have to
+ * wait for the notice of another worker.
+ */
 export async function stopAnswer(agentId: string, issueId: string, overrides: Partial<ClosedIssueStopDeps> = {}): Promise<'stop' | 'later' | 'never'> {
   const deps = { ...defaultDeps, ...overrides };
   if (agentId.toLowerCase().startsWith('conv-')) return 'never';
   const told = notices.get(agentId)?.at;
   // An older notice was for an earlier close.
   if (told !== undefined && deps.now() - told < RECENT_WORK_MS) {
-    if (deps.now() - told < STOP_NOTICE_MS) return 'later';
-    notices.delete(agentId);
-    return 'stop';
+    return deps.now() - told < STOP_NOTICE_MS ? 'later' : 'stop';
   }
   const idle = deps.idleMs(agentId);
   if (idle === null || idle >= RECENT_WORK_MS) return 'stop';
