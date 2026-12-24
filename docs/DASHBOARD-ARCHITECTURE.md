@@ -1116,6 +1116,23 @@ door that does not exist; a real record read door would be a separate change.
     export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
+  - One jump (PAN-7204): `?before=<cursor>&jump=1` answers a page of up to 2000 rows and
+    4 MiB instead. `loadOlderUntil` (`useOlderHistory.ts`) reads such pages until the
+    target's place and writes the cache once; a scroll near the top waits for it.
+  - Who sent a message (PAN-7204): every delivery writes one row to `message_origins`
+    (`withMessageOrigin` in `src/lib/agents/message-origin.ts`) before the text is typed,
+    because a transcript does not name the sender. `withMessageKinds`
+    (`src/lib/overdeck/message-kinds.ts`) joins it to the message, by preview text and time
+    the first time and by message id from then on, and sets `kind` (`typed`, `agent`,
+    `system`, `handoff`) and `senderName` on every user row of a window, a page and a live
+    event. Rows of a subagent have neither.
+  - Message bars (PAN-7204, `components/chat/messageBars/`): the marks come from the loaded
+    rows, the bookmarks and the outline of the stored transcript index,
+    `GET /api/conversations/:name/outline?after=<position>`, or
+    `GET /api/agents/:id/conversation/outline` for an agent session. The browser reads it
+    once for each transcript and once more after a gap. The timeline writes the range on
+    screen to a small store (`visibleRange.ts`) at most once a frame, and only the bars
+    subscribe to it, so scrolling renders no timeline row.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
     DirectoryTranscript and SessionTranscript read it whole). `?window=initial` and
     `?before=<cursor>&limit=<n>` window and page it like the conversations route, and
@@ -5015,9 +5032,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
-  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
-  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
-  rows change.
+  then drop the rows and ask without `after`. The index holds only what the transcript
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once

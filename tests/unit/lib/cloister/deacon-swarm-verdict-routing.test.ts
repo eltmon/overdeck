@@ -154,7 +154,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-2',
       expect.stringContaining('MUST READ: /tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md'),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -189,7 +189,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-2',
       expect.any(String),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -225,7 +225,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-1',
       expect.stringContaining('MUST READ: /tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md'),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,

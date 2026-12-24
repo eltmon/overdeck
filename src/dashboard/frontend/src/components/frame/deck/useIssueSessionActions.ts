@@ -14,6 +14,7 @@ import { create } from 'zustand';
 import { toast } from 'sonner';
 import { toastStartWarnings } from '../../../lib/start-warnings';
 import { useQueryClient } from '@tanstack/react-query';
+import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
 import type { Agent, Issue, StartAgentResponse } from '../../../types';
 import type { Harness } from '../../shared/ModelPicker';
 import { useDashboardStore } from '../../../lib/store';
@@ -181,7 +182,7 @@ export function useIssueSessionActions(deckKey: string | null) {
       const res = await fetch(`/api/agents/${sessionId}/resume`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Resumed from dashboard' }),
+        body: JSON.stringify({ message: DASHBOARD_RESUME_NOTE }),
       });
       const data = await res.json().catch(() => ({})) as { messageDelivered?: boolean; error?: string };
       if (!res.ok) {
