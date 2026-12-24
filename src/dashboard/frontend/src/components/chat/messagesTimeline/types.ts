@@ -68,6 +68,8 @@ export interface MessagesTimelineProps {
   onTargetMessageHandled?: () => void;
   /** PAN-4498 — main conversation timeline only: role icons bookmark messages. */
   bookmarksEnabled?: boolean;
+  /** PAN-7204 — main timeline only: message bars in the left margin. */
+  messageBarsEnabled?: boolean;
   /** PAN-4642 — main timeline only: selected message text can be cited into the composer. */
   citationsEnabled?: boolean;
   /** PAN-5852 — main timeline only: user rows offer Edit from here. */

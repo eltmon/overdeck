@@ -45,6 +45,8 @@ import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
+import { MessageBars } from '../messageBars/MessageBars';
+import { useBarJump } from '../messageBars/useBarJump';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -103,6 +105,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   targetMessageNonce,
   onTargetMessageHandled,
   bookmarksEnabled = false,
+  messageBarsEnabled = false,
   citationsEnabled = false,
   editFromHereEnabled = false,
   forkFromHereEnabled = false,
@@ -520,12 +523,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     scrollToRow(index, rowId);
     setFlash({ rowId, durationMs: BOOKMARK_FLASH_MS });
   };
+  const jumpThrough = { rows, hasOlder: history?.hasOlder === true, loadOlderUntil: onLoadOlderUntil, land: landOnRow };
+  const barJump = useBarJump();
+  useTimelineJump({ ...jumpThrough, request: barJump.request, settle: barJump.settle });
   useTimelineJump({
+    ...jumpThrough,
     request: jumpRequest,
-    rows,
-    hasOlder: history?.hasOlder === true,
-    loadOlderUntil: onLoadOlderUntil,
-    land: landOnRow,
     settle: (nonce, state) => { if (state !== 'loading') bookmarksCtx?.resolveJump(nonce, state === 'found'); },
   });
 
@@ -732,6 +735,17 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         })}
       </div>
     </div>
+
+    {messageBarsEnabled && (
+      <MessageBars
+        scrollRef={scrollContainerRef}
+        visibleRange={visibleRange}
+        messages={messages}
+        compactBoundaries={compactBoundaries}
+        hasOlder={history?.hasOlder === true}
+        jump={barJump}
+      />
+    )}
 
     {citationsEnabled && conversationName && (
       <CiteSelectionLayer conversationName={conversationName} rootRef={scrollContainerRef} />
