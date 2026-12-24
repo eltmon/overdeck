@@ -178,6 +178,28 @@ describe('ensureDashboardCopy', () => {
     expect(readDashboardCopy(result.root, home)).not.toBeNull();
   });
 
+  it.each([
+    ['npx then global', ['npx', 'npm-global']],
+    ['global then npx', ['npm-global', 'npx']],
+  ] as const)('gives two installs of one version their own copies (%s)', async (_label, order) => {
+    const globalRoot = join(tmp, 'usr', 'lib', 'node_modules', '@overdeck', 'core');
+    writeFixturePackage(globalRoot, 1);
+    const rootOf = { npx: npxRoot, 'npm-global': globalRoot } as const;
+
+    const copies = [];
+    for (const kind of order) copies.push({ kind, copy: await ensureDashboardCopy({ root: rootOf[kind], kind, home }) });
+
+    expect(copies.map(({ copy }) => copy.created)).toEqual([true, true]);
+    expect(copies[0]!.copy.root).not.toBe(copies[1]!.copy.root);
+    for (const { kind, copy } of copies) {
+      expect(readDashboardCopy(copy.root, home)?.record).toMatchObject({ sourceKind: kind, sourceRoot: rootOf[kind] });
+    }
+    const byKind = Object.fromEntries(copies.map(({ kind, copy }) => [kind, copy.root]));
+    expect(updateRuntimeHome(byKind.npx, home)).toBe(home);
+    expect(updateRuntimeHome(byKind['npm-global'], home)).toBeNull();
+    expect(updatedPackageRoot(byKind['npm-global'], home)).toBe(globalRoot);
+  });
+
   it('copies only the package folder for a global install', async () => {
     const globalRoot = join(tmp, 'usr', 'lib', 'node_modules', '@overdeck', 'core');
     writeFixturePackage(globalRoot, 1);

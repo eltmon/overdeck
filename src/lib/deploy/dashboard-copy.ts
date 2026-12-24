@@ -181,9 +181,17 @@ export function updatedPackageRoot(root: string = packageRoot, home: string = ge
   return copy?.record.sourceKind === 'npm-global' ? copy.record.sourceRoot : root;
 }
 
-async function fingerprintOf(root: string): Promise<string> {
+/**
+ * The first 12 hex characters of SHA-256 over the package's identifying files
+ * and its origin (install kind and real source root). The origin is part of
+ * the copy's identity: two installs of one version (npx and global, say) get
+ * two copies, so each copy's record routes updates to its own install
+ * (PAN-7119 review, D-12).
+ */
+async function fingerprintOf(root: string, origin: string): Promise<string> {
   const hash = createHash('sha256');
   for (const file of FINGERPRINT_FILES) hash.update(await readFile(join(root, file)));
+  hash.update(`\0${origin}`);
   return hash.digest('hex').slice(0, 12);
 }
 
@@ -272,7 +280,8 @@ export async function ensureDashboardCopy(
   const { link, copyFile, freeBytes } = { ...defaultDeps, ...deps };
   const sourceRoot = resolve(input.root);
   const version = await readVersion(sourceRoot);
-  const fingerprint = await fingerprintOf(sourceRoot);
+  const origin = `${input.kind}\0${canonicalPath(sourceRoot)}`;
+  const fingerprint = await fingerprintOf(sourceRoot, origin);
   const copiesDir = dashboardCopiesDir(input.home);
   const target = join(copiesDir, `${version}-${fingerprint}`);
   const targetRoot = copyPackageRoot(target);
@@ -323,7 +332,7 @@ export async function ensureDashboardCopy(
     }
 
     const tmpRoot = copyPackageRoot(tmp);
-    if (await fingerprintOf(sourceRoot) !== fingerprint || await fingerprintOf(tmpRoot) !== fingerprint) {
+    if (await fingerprintOf(sourceRoot, origin) !== fingerprint || await fingerprintOf(tmpRoot, origin) !== fingerprint) {
       throw new Error(CHANGED_DURING_COPY);
     }
     const bootFailure = dashboardServerBootFailure(join(tmpRoot, 'dist', 'dashboard', 'server.js'));

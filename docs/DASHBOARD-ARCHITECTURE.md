@@ -1790,7 +1790,9 @@ the running server can no longer load its content-hashed lazy chunks: every firs
   and start in place.
 - **The copy.** `ensureDashboardCopy` builds `<home>/dashboard-copies/<version>-<fingerprint>/`
   (fingerprint: the first 12 hex characters of SHA-256 over `package.json`,
-  `dist/cli/index.js` and `dist/dashboard/server.js`). npx and runtime copies take the whole
+  `dist/cli/index.js`, `dist/dashboard/server.js` and the origin, the install kind plus the real
+  source root, so an npx and a global install of one version get separate copies and each
+  record routes updates to its own install). npx and runtime copies take the whole
   `node_modules` folder; a global copy takes the package folder. Files are hard links; when
   the first link fails (another filesystem, a root-owned install) they are `COPYFILE_FICLONE`
   copies after a check for twice the size in free space. It is built under `.tmp-<pid>-<hex>`,
@@ -1818,7 +1820,10 @@ the running server can no longer load its content-hashed lazy chunks: every firs
   plist's working directory, through `redeploySupervisor`. `pan restart` calls it after the
   approval gate and the lock and before the old dashboard stops; `pan up` after the supervisor
   starts. The other order fails: an old supervisor treats the new dashboard as foreign and
-  stops it. A failed move warns and the restart goes on.
+  stops it. A failed move warns and the restart goes on. A systemd unit is moved only from the
+  canonical home (`supervisorUnitAllowed`), and a launch agent only when its plist's
+  `OVERDECK_HOME` is this process's home (`supervisorAgentHome`); another home's supervisor is
+  left alone.
 - **Updates (D-12).** `updateRuntimeHome` and `updatedPackageRoot`: an npx or runtime copy
   updates into the connect runtime, a global copy updates its global install. The sync after
   the install and the restart after it run the updated CLI (`UpdateManager.installedRoot()`).
