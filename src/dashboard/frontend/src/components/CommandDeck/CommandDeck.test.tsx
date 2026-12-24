@@ -292,7 +292,7 @@ function renderCommandDeck(
           json: async () => conversationCreateResponse.body,
         };
       }
-      if (url === '/api/issues/resource-allocated') {
+      if (url === '/api/issues/resource-allocated?scan=1') {
         return {
           ok: true,
           json: async () => resourceProjectsResponse ?? [

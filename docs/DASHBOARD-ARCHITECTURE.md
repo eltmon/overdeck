@@ -253,6 +253,19 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   another HTTP error is a settled answer and shows the alert with its Retry
   button. The membership query also joins the reconnect refetch above.
 
+**The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
+each project. A start scans the projects one by one (`boot-warm`, spread over 60 s; 92 to 313 s in all on a
+machine with 24 projects), so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
+detailed list, and a project's own scan replaces them. Projects with a live agent are scanned first
+(`liveProjectsFirst`). `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
+with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
+could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
+parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
+reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
+"loading" or "not known" for it, never a zero. The log lines `first issue list` and `Boot cache warm complete`
+give both times.
+
 **Home composer** (PAN-4280, PAN-6032): `components/home/HomeComposer.tsx`,
 mounted on both Simple and Advanced Home. It is the conversation composer's
 card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
@@ -1103,6 +1116,23 @@ door that does not exist; a real record read door would be a separate change.
     export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
+  - One jump (PAN-7204): `?before=<cursor>&jump=1` answers a page of up to 2000 rows and
+    4 MiB instead. `loadOlderUntil` (`useOlderHistory.ts`) reads such pages until the
+    target's place and writes the cache once; a scroll near the top waits for it.
+  - Who sent a message (PAN-7204): every delivery writes one row to `message_origins`
+    (`withMessageOrigin` in `src/lib/agents/message-origin.ts`) before the text is typed,
+    because a transcript does not name the sender. `withMessageKinds`
+    (`src/lib/overdeck/message-kinds.ts`) joins it to the message, by preview text and time
+    the first time and by message id from then on, and sets `kind` (`typed`, `agent`,
+    `system`, `handoff`) and `senderName` on every user row of a window, a page and a live
+    event. Rows of a subagent have neither.
+  - Message bars (PAN-7204, `components/chat/messageBars/`): the marks come from the loaded
+    rows, the bookmarks and the outline of the stored transcript index,
+    `GET /api/conversations/:name/outline?after=<position>`, or
+    `GET /api/agents/:id/conversation/outline` for an agent session. The browser reads it
+    once for each transcript and once more after a gap. The timeline writes the range on
+    screen to a small store (`visibleRange.ts`) at most once a frame, and only the bars
+    subscribe to it, so scrolling renders no timeline row.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
     DirectoryTranscript and SessionTranscript read it whole). `?window=initial` and
     `?before=<cursor>&limit=<n>` window and page it like the conversations route, and
@@ -2390,11 +2420,11 @@ as a `task_complete` that carries `error`, with the structured code in `codex_er
 ## Degraded mode (PAN-4279)
 
 When a tab loses touch with its server, the dashboard never blocks the UI. The
-last-known pages stay mounted, visible and navigable, and one banner reports
+last-known pages stay mounted, visible and navigable, and the top bar reports
 the outage. `lib/connectionState.ts` is the single source of truth: a Zustand
 store that holds the inputs and derives one **connection phase** from them.
 
-| Phase | Meaning | Banner (`components/DegradedModeBanner.tsx`) |
+| Phase | Meaning | Sentence (`components/ConnectionStatus.tsx`) |
 | --- | --- | --- |
 | `restarting` | A planned restart is in progress (`dashboardLifecycle.active`). | "Overdeck server is restarting — showing data from HH:MM", plus the lifecycle issue and reason. |
 | `unauthorized` | The session mint returned 401. | "Dashboard session could not be established (HTTP 401) — see docs/DASHBOARD-AUTH.md", with **Retry**. |
@@ -2403,6 +2433,17 @@ store that holds the inputs and derives one **connection phase** from them.
 | `live` | HTTP answers and the stream has bootstrapped. | Nothing. After any degraded phase, "Reconnected" shows for 2.5 s. |
 
 Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`.
+
+**Where it shows (PAN-7212).** Nothing that comes and goes by itself may move the page, because a click
+or a drag at that moment lands in the wrong place. So the state takes the place of the health dot, which
+is in the bar at every width: a spinner, a warning sign or a check. Beside it, from 1500 px, stand one or
+two words ("Updates delayed", "Restarting…", "Offline", "Session refused", "Reconnected") in a slot whose
+room is always kept. The sentence is the button's name, its tooltip, a live region, and the first thing in
+the health popover, with the actions. There is no toast: it would lie over the message box for ten
+seconds. The message box itself says it where the user writes, in the empty space
+under the box (`chat/ComposerOutageLine.tsx`) or in place of Home's hint: in a conversation the message
+waits and goes out by itself, on Home a send cannot start. `tests/pan-7212-notices-in-place.spec.ts`
+stops and starts a server and compares every position.
 
 - **Reachability rule.** A response is *reachable* when its body is JSON with a
   string `status` field, at any HTTP status. `/api/health` answers 503 with
@@ -2535,7 +2576,7 @@ server is now running, and offers a one-click way to catch up.
 (`isBuildDrift`). Either side `null` — dev server, native phone bundle, or a
 server running from source — never shows the banner.
 
-On drift, `components/NewBuildBanner.tsx` renders "A newer Overdeck is
+On drift, `useNewBuild` (`components/NewBuildBanner.tsx`) gives "A newer Overdeck is
 running. Reload to update.", plus "Unsent drafts are kept." whenever any
 `conv-draft:*` localStorage key holds text (`hasSavedDraft()`). Reload calls
 `window.location.reload()`; because drafts are already flushed to localStorage
@@ -2548,10 +2589,13 @@ show the same mismatch forever. A genuinely newer server commit after that
 clears the suppression and shows the banner again. Nothing reloads
 automatically — there is no timer and no retry loop.
 
-The banner is mounted on three surfaces: the main app shell (`AppChrome.tsx`,
-directly after `DegradedModeBanner`), the web `/m` phone browser shell
+The main app shell says it in the health dot's place (`TopBarHealth` in
+`AppHealthHosts.tsx`, PAN-7212): an arrow on the dot, "New version" beside it, and
+the sentence with **Reload** first in the popover. A connection problem goes first.
+`NewBuildBanner` is mounted where there is no such bar: the web `/m` phone browser shell
 (`MobileApp.tsx`, with `safeAreaTop`, in both the list and full-screen views),
-and the standalone conversation pop-out (`StandaloneRoutes.tsx`). The native
+the standalone conversation pop-out (`StandaloneRoutes.tsx`) and the pane window
+(`StandalonePaneRoute.tsx`). It pushes those pages down once and stays until the reload. The native
 phone app (`apps/mobile`) never shows it — its bundle cannot be reloaded to
 update, so there is nothing a reload would fix.
 
@@ -3629,7 +3673,10 @@ Open beside and Reveal in files. Outside a Stage chips behave as before.
 
 The top bar is the 48 px row that `App/AppChrome.tsx` renders across the full
 window width, above the left column and the routed page (PAN-5293). The
-system-notices row and the banners above it are separate and unchanged. The bar
+system-notices row and the banners above it are for what waits for the operator
+(a sign-in, a missing key, a restart to approve): each pushes the page down once,
+when it comes, and stays until the operator has acted. What comes and goes by itself
+goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
 opens Home (`/`). After the brand, left to right, the bar holds:
@@ -3705,7 +3752,9 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
    follows `useSystemHealth()` only (success, warning, destructive with a
-   motion-safe pulse, info while measuring, muted when unavailable). It is a
+   motion-safe pulse, info while measuring, muted when unavailable). While the
+   connection is not live, its sign takes the dot's place, and a slot to its left holds
+   its words from 1500 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
    button in every state, loading and fetch errors included. Its popover holds
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
@@ -3777,8 +3826,8 @@ User docs: `features/safe-shutdown.mdx`. PRD: `.pan/drafts/pan-5342.md`.
   the supervisor before the dashboard, reuses the `pan down` body
   (`src/cli/commands/down.ts`), and reboots with `--reboot`.
 - **No close code (D-12).** The frontend keeps the last snapshot. In phase
-  `complete` the banner shows the safe-to-reboot screen and `AppChrome` hides
-  `DegradedModeBanner`, so the reconnect loop never shows.
+  `complete` the banner shows the safe-to-reboot screen and `TopBarHealth` drops
+  the connection status, so the reconnect loop never shows.
 
 ## Conversation-search indexing indicator (PAN-5609)
 
@@ -4983,9 +5032,9 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
   step and returns the user side's messages and the compactions after that position; ask
   again while `complete` is false. `transcript` changes when the file is indexed again:
-  then drop the rows and ask without `after`. A `pan tell` from another agent still counts as
-  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
-  rows change.
+  then drop the rows and ask without `after`. The index holds only what the transcript
+  says; the route adds the recorded sender (`withOutlineSenders`, PAN-7204). Other
+  harnesses answer `supported: false`. Raise `INDEX_VERSION` when the rows change.
 - **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
   `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
   why, when one synchronous step on one conversation took over 200 ms. It is logged once

@@ -151,7 +151,7 @@ beforeEach(() => {
     if (url === '/api/settings/available-models') return Response.json({});
     if (url === '/api/settings/openrouter/models') return Response.json({ models: [], favorites: [] });
     if (url === '/api/settings') return Response.json({ models: { default_conversation_model: 'claude-opus-4-6' } });
-    if (url === '/api/issues/resource-allocated') return Response.json([]);
+    if (url === '/api/issues/resource-allocated?scan=1') return Response.json([]);
     if (url === '/api/conversations' && init?.method === 'POST') return Response.json({ name: 'conv-e2e' });
     return Response.json({});
   }));
@@ -275,7 +275,7 @@ describe('HomeComposer', () => {
       if (url === '/api/settings/available-models') return Response.json({});
       if (url === '/api/settings/openrouter/models') return Response.json({ models: [], favorites: [] });
       if (url === '/api/settings') return Response.json({ models: { default_conversation_model: 'claude-opus-4-6' } });
-      if (url === '/api/issues/resource-allocated') return Response.json([]);
+      if (url === '/api/issues/resource-allocated?scan=1') return Response.json([]);
       return Response.json({});
     });
     renderWithProviders(<HomeComposer mode="advanced" />);

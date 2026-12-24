@@ -92,7 +92,7 @@ function useConversations() {
 function HomeBody({ target, api }: { target: Target; api: StageApi }) {
   const { deckKey, paneId, post } = target
   const conversations = useConversations()
-  const { projectConvs, visibleFeatures, selectedRegisteredProject, sessionTreesLoaded } = useProjectScope(deckKey, conversations)
+  const { projectConvs, visibleFeatures, selectedProjectData, selectedRegisteredProject, sessionTreesLoaded } = useProjectScope(deckKey, conversations)
   const { issueCosts, issueCostDetails } = useIssueCosts()
   return (
     <ProjectHome
@@ -108,6 +108,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       onOpenNeedsYou={(item) => post({ kind: 'needs-you', deckKey, paneId, key: item.key })}
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
       agentDataPending={!sessionTreesLoaded}
+      scan={selectedProjectData?.scan}
       api={api}
     />
   )

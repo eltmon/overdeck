@@ -154,6 +154,13 @@ export interface JsonlEntry {
   isCompactSummary?: boolean;
   /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
   scheduledTaskId?: string;
+  /** True on a record Claude Code wrote itself. */
+  isMeta?: boolean;
+  /** True on a record of a subagent. */
+  isSidechain?: boolean;
+  /** Where the prompt came from; `kind` is `human` for a typed one. */
+  origin?: unknown;
+  promptSource?: string;
 }
 
 export interface ContentBlock {

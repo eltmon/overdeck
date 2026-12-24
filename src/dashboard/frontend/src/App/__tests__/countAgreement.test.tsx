@@ -112,7 +112,7 @@ const ROUTES: Record<string, unknown> = {
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
   '/api/registry/features': { entries: [] },
   '/api/metrics/summary': { today: { totalCost: 0 } },
-  '/api/issues/resource-allocated': [],
+  '/api/issues/resource-allocated?scan=1': [],
 };
 
 describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
@@ -260,7 +260,7 @@ const ROUTES_5371: Record<string, unknown> = {
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
   '/api/registry/features': { entries: [] },
   '/api/metrics/summary': { today: { totalCost: 0 } },
-  '/api/issues/resource-allocated': [],
+  '/api/issues/resource-allocated?scan=1': [],
 };
 
 describe('top bar and Simple Home counts agree (PAN-5371)', () => {

@@ -272,6 +272,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).

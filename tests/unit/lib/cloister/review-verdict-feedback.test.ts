@@ -135,7 +135,7 @@ describe('deliverReviewVerdictFeedback', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-1059',
       expect.stringContaining('MUST READ: /tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md'),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -232,7 +232,7 @@ describe('deliverReviewVerdictFeedback', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-1059',
       expect.any(String),
-      'internal',
+      'review-verdict',
       { owesRework: true, feedbackRedelivery: true },
     );
   });
