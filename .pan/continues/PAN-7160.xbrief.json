@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7160",
   "created": "2026-12-24T01:44:08.688Z",
-  "updated": "2026-12-24T02:01:24.355Z",
+  "updated": "2026-12-24T02:01:25.670Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "card-states.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T02:01:24.355Z"
+    },
+    "upload-wait": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7160",
+      "claimedAt": "2026-12-24T02:01:25.670Z"
     }
   }
 }
