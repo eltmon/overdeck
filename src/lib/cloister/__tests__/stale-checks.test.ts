@@ -12,13 +12,8 @@ describe('checkOverlap (PAN-7238)', () => {
     expect(checkOverlap(['src/a.ts', 'src/b.ts'], ['src/b.ts'])).toBe('src/b.ts');
   });
 
-  // #7257 and #7242 shared no file and were green alone, red together.
-  it('names the frontend when both touch it without sharing a file', () => {
-    expect(checkOverlap([`${FE}A.tsx`], [`${FE}B.tsx`])).toBe(FE);
-  });
-
-  it('finds nothing between a server change and a frontend change', () => {
-    expect(checkOverlap(['src/lib/a.ts'], [`${FE}B.tsx`])).toBeNull();
+  it('finds nothing between two files of one folder: a CI run for each such pair costs too much', () => {
+    expect(checkOverlap([`${FE}A.tsx`], [`${FE}B.tsx`])).toBeNull();
   });
 
   it.each(['.pan/orders/x.md', 'docs/MERGE-WORKFLOW.md', 'changelog.d/PAN-1.md', 'features/browser.mdx', 'scripts/frontend-test-subset.txt'])(
@@ -46,9 +41,9 @@ function api(options: {
 const read = (get: ReturnType<typeof api>) => readStaleChecks(input, { get: get as never, getAll: get as never });
 
 describe('readStaleChecks (PAN-7238)', () => {
-  it('is stale when main changed the same area after the checks started', async () => {
-    const get = api({ behind: [`${FE}Bar.tsx`], pr: [`${FE}Notices.tsx`] });
-    expect(await read(get)).toEqual({ overlap: FE, files: [`${FE}Notices.tsx`] });
+  it('is stale when main changed the same file after the checks started', async () => {
+    const get = api({ behind: [`${FE}Bar.tsx`], pr: [`${FE}Bar.tsx`] });
+    expect(await read(get)).toEqual({ overlap: `${FE}Bar.tsx`, files: [`${FE}Bar.tsx`] });
   });
 
   it('compares from the main the checks ran on, read at the time the run was created', async () => {

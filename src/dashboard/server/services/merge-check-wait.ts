@@ -49,7 +49,7 @@ export async function settledPullRequestState(read: () => Promise<GitHubPullRequ
 
 /**
  * Why a merge with stale checks must not start its new checks yet, or null.
- * Another merge that changes the same area runs its checks now. When it lands,
+ * Another merge that changes the same file runs its checks now. When it lands,
  * checks started before that would be stale again, so this one waits. Only an
  * older wait counts, so two merges never wait for each other.
  */

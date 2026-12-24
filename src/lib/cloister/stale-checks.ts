@@ -3,10 +3,9 @@
  *
  * GitHub runs `pull_request` checks on the merge of the head with `main` at
  * the moment the run is created. Two pull requests can each be green on an
- * older `main` and red together (#7257 and #7242). So before the merge door
- * lands a pull request as it is, it asks what `main` gained since that moment.
- * The checks are stale when that change and the pull request share a code
- * file, or both touch an area whose tests cover it as a whole.
+ * older `main` and red together. So before the merge door lands a pull request
+ * as it is, it asks what `main` gained since that moment. The checks are stale
+ * when that change and the pull request share a code file.
  *
  * A re-run keeps the run's creation time and its old merge commit, so only a
  * new head gets checks on the current `main`: the door brings the branch up to
@@ -14,9 +13,6 @@
  */
 import { githubApi, githubApiAllPages } from '../github-app.js';
 import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
-
-/** Areas where a change to one file can break the tests of another. */
-const SHARED_CHECK_AREAS = ['src/dashboard/frontend/src/'] as const;
 
 /** GitHub lists at most this many files of a comparison. */
 const COMPARE_FILE_LIMIT = 300;
@@ -26,13 +22,10 @@ function countsForChecks(file: string): boolean {
   return !file.startsWith('.pan/') && !/\.mdx?$/.test(file) && file !== 'scripts/frontend-test-subset.txt';
 }
 
-/** The code file, or else the area, that both changes touch; null when they touch none. */
+/** A code file that both changes touch, or null. */
 export function checkOverlap(a: readonly string[], b: readonly string[]): string | null {
   const other = new Set(b.filter(countsForChecks));
-  const mine = a.filter(countsForChecks);
-  return mine.find((file) => other.has(file))
-    ?? SHARED_CHECK_AREAS.find((area) => mine.some((file) => file.startsWith(area)) && [...other].some((file) => file.startsWith(area)))
-    ?? null;
+  return a.find((file) => other.has(file)) ?? null;
 }
 
 export interface StaleChecksInput {

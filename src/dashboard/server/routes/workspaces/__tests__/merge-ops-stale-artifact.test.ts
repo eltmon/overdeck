@@ -90,7 +90,7 @@ vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({
 vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
-// PAN-7238: the door asks the forge whether main changed the same area since the checks ran.
+// PAN-7238: the door asks the forge whether main changed the same file since the checks ran.
 vi.mock('../../../../../lib/cloister/stale-checks.js', () => ({
   checkOverlap: () => null,
   readStaleChecks: async () => ({ overlap: null, files: [] }),

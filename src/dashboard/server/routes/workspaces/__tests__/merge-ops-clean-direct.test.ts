@@ -1181,7 +1181,7 @@ describe('triggerMerge .planning/ strip (PAN-5780)', () => {
 
 /**
  * PAN-7238: a merge that needs a new CI run gives the project's slot back, and
- * green checks from before another merge changed the same area do not count.
+ * green checks from before another merge changed the same file do not count.
  */
 describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
   const NEW_HEAD = 'd'.repeat(40);
@@ -1200,7 +1200,7 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     mocks.getPullRequestState.mockResolvedValue(pullRequestState());
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
     mocks.carryApproval.mockResolvedValue(true);
-    mocks.readStaleChecks.mockResolvedValue({ overlap: FE, files: [`${FE}A.tsx`] });
+    mocks.readStaleChecks.mockResolvedValue({ overlap: `${FE}A.tsx`, files: [`${FE}A.tsx`] });
     mocks.execFile.mockResolvedValue({ stdout: '', stderr: '' });
     mocks.execFile.mockImplementation(async (file, args) => (file === 'gh' && args[1] === 'list'
       ? { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' }
@@ -1215,7 +1215,7 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
   });
 
-  it('brings a clean, green pull request up to date when main changed the same area', async () => {
+  it('brings a clean, green pull request up to date when main changed the same file', async () => {
     const result = await triggerMerge('PAN-3110');
 
     expect(mocks.readStaleChecks).toHaveBeenCalledWith(expect.objectContaining({ number: 3102, headSha: HEAD_SHA, targetBranch: 'main' }));
@@ -1255,7 +1255,7 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
   });
 
-  it('merges at once when main changed nothing in the same area', async () => {
+  it('merges at once when main changed nothing in the same file', async () => {
     mocks.readStaleChecks.mockResolvedValue({ overlap: null, files: [] });
 
     await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: true, outcome: 'merged' });
@@ -1281,14 +1281,14 @@ describe('triggerMerge waits for CI outside the merge slot (PAN-7238)', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: NEW_HEAD }));
   });
 
-  it('pushes nothing while an older merge of the same area runs its new checks', async () => {
+  it('pushes nothing while an older merge of the same file runs its new checks', async () => {
     const { rebaseWithAgentFallback } = await import('../merge-strike.js');
-    mocks.otherRuns = [{ issueId: 'PAN-9', phase: 'queued', checkWait: { repository: 'eltmon/overdeck', number: 9, targetBranch: 'main', files: [`${FE}B.tsx`], since: 1 } }];
+    mocks.otherRuns = [{ issueId: 'PAN-9', phase: 'queued', checkWait: { repository: 'eltmon/overdeck', number: 9, targetBranch: 'main', files: [`${FE}A.tsx`], since: 1 } }];
 
     const result = await triggerMerge('PAN-3110');
 
     expect(rebaseWithAgentFallback).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ success: true, outcome: 'queued', message: `Queued for merge: waits for the checks of #9 (PAN-9), which also changes ${FE}` });
+    expect(result).toMatchObject({ success: true, outcome: 'queued', message: `Queued for merge: waits for the checks of #9 (PAN-9), which also changes ${FE}A.tsx` });
     vi.mocked(rebaseWithAgentFallback).mockReset();
   });
 

@@ -582,12 +582,12 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     );
     const { beginShipLog, appendShipLog } = await import('../../../../lib/cloister/ship-log.js');
     let rebaseResult: { success: boolean; reason?: string; conflictFiles?: string[]; newHead?: string; retryable?: boolean } | undefined;
-    // PAN-7238: green checks that ran before another merge changed the same area prove nothing about the merged state.
+    // PAN-7238: green checks that ran before another merge changed the same file prove nothing about the merged state.
     const repository = githubPrRef ? `${githubPrRef.owner}/${githubPrRef.repo}` : '';
     const stale = request.kind === 'normal' && githubPrRef && preMergePrState && !preMergePrState.merged
       ? await readStaleChecksAtDoor({ ...githubPrRef, headSha: preMergePrState.headSha, targetBranch }).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }))
       : null;
-    if (stale && 'error' in stale) return { ...refuseMerge(`Cannot merge: could not read whether ${targetBranch} changed the same area since the checks ran (${stale.error})`), refused: true };
+    if (stale && 'error' in stale) return { ...refuseMerge(`Cannot merge: could not read whether ${targetBranch} changed the same file since the checks ran (${stale.error})`), refused: true };
     if (stale?.overlap) {
       console.log(`[merge] ${issueId}: ${targetBranch} changed ${stale.overlap} after the checks of #${githubPrRef!.number} ran; they run again on the merged state`);
       const hold = recheckHold(issueId, repository, stale.files, run?.checkWait?.since);

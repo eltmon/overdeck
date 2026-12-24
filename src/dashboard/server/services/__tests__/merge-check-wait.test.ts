@@ -21,15 +21,15 @@ describe('checksWaitNote (PAN-7238)', () => {
 describe('recheckHold (PAN-7238)', () => {
   beforeEach(() => _resetMergeRunsForTests());
 
-  it('holds a merge behind an older re-check of the same area', () => {
+  it('holds a merge behind an older re-check of the same file', () => {
     setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
-    expect(recheckHold('PAN-2', 'o/r', [`${FE}B.tsx`])).toBe(`waits for the checks of #11 (PAN-1), which also changes ${FE}`);
+    expect(recheckHold('PAN-2', 'o/r', [`${FE}A.tsx`])).toBe(`waits for the checks of #11 (PAN-1), which also changes ${FE}A.tsx`);
   });
 
-  it('holds nothing for another area or another repository', () => {
+  it('holds nothing for another file or another repository', () => {
     setMergeRun('PAN-1', { phase: 'queued', checkWait: wait(11, 100) });
     expect(recheckHold('PAN-2', 'o/r', ['src/lib/b.ts'])).toBeNull();
-    expect(recheckHold('PAN-2', 'o/other', [`${FE}B.tsx`])).toBeNull();
+    expect(recheckHold('PAN-2', 'o/other', [`${FE}A.tsx`])).toBeNull();
   });
 
   it('never makes two merges wait for each other: only the younger one waits', () => {
@@ -44,6 +44,6 @@ describe('recheckHold (PAN-7238)', () => {
     setMergeRun('PAN-1', { notes: 'waits for 3 checks of #11' });
     expect(getMergeRun('PAN-1')?.checkWait?.number).toBe(11);
     setMergeRun('PAN-1', { phase: 'merging' });
-    expect(recheckHold('PAN-2', 'o/r', [`${FE}B.tsx`])).toBeNull();
+    expect(recheckHold('PAN-2', 'o/r', [`${FE}A.tsx`])).toBeNull();
   });
 });

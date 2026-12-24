@@ -476,7 +476,7 @@ operator abandons it: `pan merge void <generation> --abandon-partial --reason
 
 ### When the train is off
 
-With the train off, two ready pull requests that change the same area do not
+With the train off, two ready pull requests that change the same file do not
 share one combined CI run. The merge door brings the second one up to date and
 CI runs on it again; see "Checks that ran before another merge" in
 [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) (PAN-7238).

@@ -816,14 +816,15 @@ the run is created. Two pull requests can each be green on an older `main` and
 red together. So before a feature merge lands a GitHub pull request, manual or
 automatic, `readStaleChecks` (`cloister/stale-checks.ts`) compares the files
 that `main` gained since that moment with the files of the pull request. The
-checks are stale when both change the same file, or both change something under
-`src/dashboard/frontend/src`. Markdown, `.pan/` and
-`scripts/frontend-test-subset.txt` do not count.
+checks are stale when both change the same file. Markdown, `.pan/` and
+`scripts/frontend-test-subset.txt` do not count. Two pull requests that break
+each other without a shared file are not caught here: `main`'s own run is that
+check.
 
 With stale checks the door brings the branch up to date, although GitHub calls
 it clean, and waits for CI as above. This costs one CI run per stale pull
 request. A re-run would not help: it keeps the old merge commit. If another
-merge that changes the same area already waits for its new checks, this one
+merge that changes the same file already waits for its new checks, this one
 pushes nothing and waits for that merge first (`recheckHold`); otherwise each
 would make the other's checks stale. Only the older wait holds others, so two
 merges never wait for each other. If the comparison cannot be read, the merge

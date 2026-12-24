@@ -498,7 +498,7 @@ describe('advanceMergeQueue: a waiting head does not hold the queue (PAN-7238)',
     expect(waits).toEqual([]);
   });
 
-  it('leaves a ready entry in the queue while another one of its area re-checks, then starts it', async () => {
+  it('leaves a ready entry in the queue while another one that changes the same file re-checks, then starts it', async () => {
     const { deps, triggered, queue } = harness(['PAN-1', 'PAN-2'], { 'PAN-1': 'ready', 'PAN-2': 'ready' });
     let held: string | null = 'waits behind #9';
 
