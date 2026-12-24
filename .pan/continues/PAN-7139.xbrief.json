@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7139",
   "created": "2026-12-24T15:57:08.607Z",
-  "updated": "2026-12-24T16:16:42.567Z",
+  "updated": "2026-12-24T16:16:43.226Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "epic-attach.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:16:42.566Z"
+    },
+    "epic-section": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7139",
+      "claimedAt": "2026-12-24T16:16:43.226Z"
     }
   }
 }
