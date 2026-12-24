@@ -20,6 +20,7 @@ import type { PendingInputSubject } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { RowButton } from '../home/sheet/RowButton';
 import { Kc } from '../loop/LoopColumn';
+import { AgentQuestionAnswer } from './AgentQuestionCard';
 import { PendingQuestionForm } from './PendingQuestionForm';
 
 export type LoopQueueItemKind = 'question' | 'plan' | 'permission' | 'open';
@@ -248,6 +249,8 @@ export function DecisionAnswer({ item, decisions, error, onError, pick = null, r
       </>
     );
   }
+  // PAN-7201: a question the agent asked without stopping.
+  if (item.decision?.agentQuestion) return <div className="mt-1"><AgentQuestionAnswer key={item.key} question={item.decision.agentQuestion} /></div>;
   return (
     <>
       <p className="mt-0.5 text-[12.5px] text-body-foreground">{item.ask}</p>

@@ -22,6 +22,7 @@ import { FlywheelStatusPane, FreshnessBadge, inFlightCountLabel } from '../compo
 import { FlywheelMergeTrainRail } from '../components/flywheel/FlywheelMergeTrainRail';
 import { RailCard, StatusBadge, ToggleSwitch } from '../components/flywheel/primitives';
 import { FLYWHEEL_CONVERSATION_NAME, formatDuration, useFlywheelStatus, useMergeTrainConfig, useMergeTrainConfigMutation } from '../lib/flywheelApi';
+import { useAgentQuestionFeed } from '../lib/agentQuestions';
 import { consumePendingReveal, subscribeRevealNeedsYou } from '../lib/flywheelReveal';
 import { resolveNeedsYouAction } from '../lib/flywheelNeedsYou';
 import { requestNeedsYouPassage } from '../lib/needsYouPassage';
@@ -60,6 +61,7 @@ interface FlywheelPageProps {
 
 export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversationMessage, onOpenProject }: FlywheelPageProps) {
   const statusQuery = useFlywheelStatus();
+  const questions = useAgentQuestionFeed();
   const status = statusQuery.data;
   const unreachable = statusQuery.isError;
   const configQuery = useMergeTrainConfig();
@@ -252,7 +254,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
               {tab === 'status' && (
                 <div className="space-y-4">
                   <FlywheelHeadlineStrip orderBook={status?.orderBook ?? null} />
-                  <FlywheelStatusPane status={status} unreachable={unreachable} nowMs={nowMs} onNavigateIssue={onNavigateIssue} onNeedsYouClick={handleNeedsYouClick} />
+                  <FlywheelStatusPane questions={questions} status={status} unreachable={unreachable} nowMs={nowMs} onNavigateIssue={onNavigateIssue} onNeedsYouClick={handleNeedsYouClick} />
                 </div>
               )}
               {tab === 'state' && <FlywheelStatePane />}

@@ -18,6 +18,7 @@ import { useDecisions, useDecisionsFreshness, type Decision } from '../../lib/us
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -177,6 +178,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
         <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">This question was already answered.</p>
       ) : null}
       {subjectPending && rows.length > 0 ? <MobileNeedsYouSubjectSkeleton /> : null}
+      <AcceptRecommendations className="m-4" questions={rows.flatMap((d) => (d.agentQuestion ? [d.agentQuestion] : []))} />
       {rows.length === 0 && (!freshness.loaded || subjectPending) ? (
         <MobileNeedsYouSkeleton />
       ) : rows.length === 0 ? (
@@ -184,6 +186,10 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((decision) => {
+            // PAN-7201: a question the agent asked without stopping, with its choices.
+            if (decision.agentQuestion) {
+              return <li key={decision.id} data-subject-id={decision.id}><AgentQuestionCard question={decision.agentQuestion} className="rounded-none border-0 px-4 py-3" /></li>;
+            }
             const pending = answerableQuestion(decision);
             const open = pending !== null && decision.id === openId;
             return (

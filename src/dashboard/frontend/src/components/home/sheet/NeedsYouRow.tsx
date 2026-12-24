@@ -17,6 +17,7 @@ import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useDashboardStore } from '../../../lib/store';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
+import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { TableRow } from './TableRow';
@@ -58,9 +59,13 @@ export function NeedsYouRow({
   const agent = derivation?.primaryAgent;
   const busy = actions.tell.isPending || actions.recover.isPending || actions.startWork.isPending || actions.allowOnce.isPending;
 
+  if (item.decision?.agentQuestion) {
+    return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
+  }
+
   let word: string | undefined;
   let tone: 'needs-you' | 'stuck' = 'needs-you';
-  let body: string | undefined = item.ask;
+  let body: string | undefined = item.ask === title ? undefined : item.ask;
   let primary: ReactNode = null;
   let answer: ReactNode = null;
 
