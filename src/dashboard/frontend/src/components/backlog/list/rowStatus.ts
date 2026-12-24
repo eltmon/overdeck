@@ -2,17 +2,18 @@
 // #6396, on /backlog). Each row gets exactly one status by the first rule that
 // matches (PRD pan-6397, section "Status rules"). Pure: no React, no fetch.
 //
-// This vocabulary sits beside `pickupStatus.ts` and does not replace it
-// (PRD D-2, NFR-4): #6396 decides whether /backlog adopts these words.
+// This vocabulary sits beside `pickupStatus.ts` (the issue view's words) and
+// does not replace it. /backlog shows these words too (PAN-6396).
 
 import type { PickupFacts } from '../pickupStatus';
+import type { SequenceWait } from '../sequence';
 
 export type BacklogGroupKey = 'next' | 'queued' | 'waiting' | 'notReleased' | 'needsPlan' | 'held';
 
 export const BACKLOG_GROUPS: ReadonlyArray<{ key: BacklogGroupKey; label: string }> = [
   { key: 'next', label: 'Starts next' },
-  { key: 'queued', label: 'Queued' },
   { key: 'waiting', label: 'Waiting' },
+  { key: 'queued', label: 'Queued' },
   { key: 'notReleased', label: 'Not released' },
   { key: 'needsPlan', label: 'Needs a plan' },
   { key: 'held', label: 'Held' },
@@ -23,11 +24,12 @@ export type RowAction = 'start' | 'plan' | 'unpark' | 'decide';
 
 export interface RowStatus { tone: RowTone; headline: string; rest: string; action?: RowAction }
 
-/** PRD pan-6393 section 7 WaitReason; #6395 supplies it. */
-export type BacklogWaitReason =
-  | { kind: 'blocked-by'; blockers: string[] }
-  | { kind: 'zone-busy'; zone: string; holder: string }
-  | { kind: 'no-slot' };
+/**
+ * Why an issue waits (the server's `NodePickupDetails.wait`). `no-slot` is not
+ * here: an issue that only waits for a free agent slot stays in Starts next
+ * with its number in line (approved with the PAN-6396 mockup).
+ */
+export type BacklogWaitReason = SequenceWait;
 
 export interface BacklogStatusInput {
   facts: PickupFacts;
@@ -35,27 +37,40 @@ export interface BacklogStatusInput {
   /** Non-null when the issue is in the active order book. */
   activeBookName: string | null;
   wait?: BacklogWaitReason | null;
+  /** The active book's own lane or prereq rule holds it back (verdict `book-held`). */
+  bookHeld?: boolean;
+  /** Where another issue stands, for example "being built now"; null when not known. */
+  wordsFor?: (issueId: string) => string | null;
 }
 
 type Result = { group: BacklogGroupKey; status: RowStatus };
 
-function waitingStatus(wait: BacklogWaitReason): RowStatus {
-  switch (wait.kind) {
-    case 'blocked-by':
-      return { tone: 'wait', headline: `Waiting for ${wait.blockers[0] ?? 'another issue'}`, rest: '' };
-    case 'zone-busy':
-      return { tone: 'wait', headline: 'Waiting', rest: `: ${wait.holder} is working in ${wait.zone}` };
-    case 'no-slot':
-      return { tone: 'wait', headline: 'Waiting', rest: ' for a free agent slot' };
+/** The wait in one line: who holds the issue back, and where that issue stands. */
+function waitingStatus(wait: BacklogWaitReason, wordsFor: (issueId: string) => string | null): RowStatus {
+  if (wait.kind === 'zone-busy') {
+    const words = wordsFor(wait.holder);
+    const rest = words === NEXT_IN_LINE ? `: ${wait.holder} goes first in ${wait.zoneTitle}`
+      : words === STALLED ? `: ${wait.holder} holds ${wait.zoneTitle}, stalled`
+        : `: ${wait.holder} is working in ${wait.zoneTitle}`;
+    return { tone: 'wait', headline: 'Waiting', rest };
   }
+  // A parked or ruled-out blocker is named first: only the operator can move it.
+  const stuck = wait.stalled?.[0];
+  const first = stuck?.issue ?? wait.blockers[0] ?? 'another issue';
+  const words = stuck ? (stuck.state === 'parked' ? 'parked' : 'ruled out') : wordsFor(first);
+  const more = wait.blockers.length > 1 ? `, and ${wait.blockers.length - 1} more` : '';
+  return { tone: stuck ? 'need' : 'wait', headline: `Waiting for ${first}`, rest: words ? `: ${words}${more}` : more };
 }
+
+export const NEXT_IN_LINE = 'next in line';
+export const STALLED = 'stalled';
 
 /**
  * The status of one backlog row. First match wins. `position` is the row's
  * 1-based place among the Starts next rows in pickup order (default 1).
  */
 export function backlogRowStatus(input: BacklogStatusInput, position = 1): Result {
-  const { facts, autoPickupBacklog, activeBookName, wait } = input;
+  const { facts, autoPickupBacklog, activeBookName, wait, bookHeld = false, wordsFor = () => null } = input;
   const inActiveBook = activeBookName !== null;
 
   if (facts.vetoed) {
@@ -80,7 +95,10 @@ export function backlogRowStatus(input: BacklogStatusInput, position = 1): Resul
     return { group: 'notReleased', status: { tone: 'need', headline: 'Not released', rest: ': nobody has told it to start', action: 'start' } };
   }
   if (wait) {
-    return { group: 'waiting', status: waitingStatus(wait) };
+    return { group: 'waiting', status: waitingStatus(wait, wordsFor) };
+  }
+  if (inActiveBook && bookHeld) {
+    return { group: 'queued', status: { tone: 'wait', headline: 'Queued', rest: `: its turn in order book ${activeBookName} has not come` } };
   }
   const rest = position === 1 ? ': first in line' : `: number ${position} in line`;
   return { group: 'next', status: { tone: 'wait', headline: 'Starts next', rest } };

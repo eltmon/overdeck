@@ -81,6 +81,8 @@ src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts
 src/components/CommandDeck/__tests__/ConversationRow.linked.test.tsx
 src/components/CommandDeck/__tests__/ConversationRow.test.tsx
 src/components/CommandDeck/__tests__/ConversationRowContent.test.tsx
+src/components/CommandDeck/__tests__/ConversationRowContent.unread.test.tsx
+src/components/CommandDeck/__tests__/ConversationRowMenu.unread.test.tsx
 src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TicketStatusOwnerSetting.test.tsx
@@ -170,6 +172,11 @@ src/components/arch-map/__tests__/ArchMapPane.test.tsx
 src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
+src/components/backlog/page/__tests__/focusGraph.test.ts
+src/components/backlog/page/__tests__/useStoredIssueSort.test.tsx
+src/components/backlog/page/__tests__/whyNotRunning.test.ts
+src/components/xbrief/__tests__/dagRows.test.ts
+src/components/xbrief/__tests__/DagRowsMap.test.tsx
 src/components/backlog/list/__tests__/BacklogPanel.test.tsx
 src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx
 src/components/backlog/list/__tests__/IssueRow.test.tsx
@@ -496,17 +503,12 @@ src/components/__tests__/factory-metrics.test.tsx
 src/components/__tests__/factory-results.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
-src/components/backlog/__tests__/BacklogDAG.test.tsx
 src/components/backlog/__tests__/BacklogForecast.render.test.tsx
 src/components/backlog/__tests__/BacklogIssueActions.test.tsx
-src/components/backlog/__tests__/BacklogPickupCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
-src/components/backlog/__tests__/SortableHeader.test.tsx
-src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/backlog/__tests__/pickupStatus.test.ts
 src/components/backlog/__tests__/unrankedNodes.test.ts
 src/components/backlog/__tests__/usePickupState.test.tsx
-src/components/backlog/__tests__/useStoredBacklogSort.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
 src/components/bots/__tests__/BotTaskDialog.test.tsx
@@ -810,6 +812,7 @@ src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx
 src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview.test.tsx
 src/components/AwaitingMergePage.test.tsx
+src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx
 src/components/flywheel/__tests__/FlywheelHeadlineStrip.test.tsx
 src/components/issue-view/useIssueView.test.tsx
 src/components/mobile/__tests__/AppearanceChoice.test.tsx
@@ -1105,7 +1108,6 @@ src/lib/uiCommands/openPathInDeck.test.ts
 src/lib/uiCommands/useUiCommands.test.tsx
 src/lib/work/workRoute.test.ts
 src/pages/HomePage.test.tsx
-src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx
 src/pages/__tests__/BacklogSequencerPage.test.tsx
 src/pages/__tests__/FlywheelPage.test.tsx
 src/pages/__tests__/NewProjectPage.no-loss.test.tsx
@@ -1146,3 +1148,4 @@ src/components/explorer/code/__tests__/CodePaneSlot.plan-drafts.test.tsx
 src/components/xbrief/XBriefFile.test.tsx
 src/components/xbrief/document/DocumentViewer.test.tsx
 src/components/xbrief/usePlanVerdict.test.tsx
+src/lib/conversationReadReports.test.tsx

@@ -79,6 +79,7 @@ import { parseKimiConversationMessages } from '../../dashboard/server/services/k
 import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { listConversationPullRequests } from './conversation-pull-requests.js';
 import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
+import { conversationNewsAt, listReadMarks, unreadFields } from './conversation-read-state.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
@@ -483,7 +484,8 @@ export async function getConversationRead(
       deps.resolveSessionFile(conv),
     ]);
     const transcript = convSf && existsSync(convSf) ? convSf : null;
-    const [contextUsage, gitInfo, scan, permission, inputTarget, needsTerminal, firstMessageUnsent] = await Promise.all([
+    const readMark = listReadMarks([conv.name]).get(conv.name); // PAN-7135
+    const [contextUsage, gitInfo, scan, permission, inputTarget, needsTerminal, firstMessageUnsent, newsAtMs] = await Promise.all([
       transcript ? computeContextUsage(transcript, conv.model).catch(() => null) : Promise.resolve(null),
       resolveConversationGitInfo(conv.cwd),
       sessionAlive && transcript ? scanPendingInputs(transcript).catch(() => null) : Promise.resolve(null),
@@ -493,6 +495,7 @@ export async function getConversationRead(
       readConversationInputTarget(conv, sessionAlive, convSf), // PAN-4268
       conversationNeedsTerminal(conv, sessionAlive, convSf),
       conversationFirstMessageUnsent(conv, sessionAlive, convSf), // PAN-7006
+      readMark ? conversationNewsAt(conv, readMark, deps.resolveSessionFile) : Promise.resolve(null),
     ]);
     let pendingInputCount = 0;
     let pendingInputKinds: PendingInputKind[] = [];
@@ -551,6 +554,7 @@ export async function getConversationRead(
       transcriptMissing: conversationTranscriptMissing(conv, sessionAlive, convSf),
       needsTerminal,
       firstMessageUnsent,
+      ...unreadFields(conv, readMark, newsAtMs),
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

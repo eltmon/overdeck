@@ -99,7 +99,6 @@
 1 src/dashboard/frontend/src/components/UpdateDialog.tsx
 14 src/dashboard/frontend/src/components/XTerminal.tsx
 7 src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx
-3 src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx
 6 src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx
 8 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx
 8 src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx
@@ -237,6 +236,5 @@
 1 src/dashboard/frontend/src/lib/selectors/projectOf.ts
 2 src/dashboard/frontend/src/lib/useConversationPaneChoice.ts
 3 src/dashboard/frontend/src/lib/useDecisions.ts
-10 src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx
 3 src/dashboard/frontend/src/pages/FlywheelPage.tsx
 3 src/dashboard/frontend/src/pages/NewWorkspacePage.tsx
