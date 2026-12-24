@@ -89,7 +89,7 @@ describe('useOlderHistory (PAN-4558)', () => {
   });
 
   it('loads older pages until a message id is present', async () => {
-    stubPagingServer(400, 75);
+    stubPagingServer(400, 75, { jumpSize: 100 });
     const { client, hook } = setup({ messages: range(325, 400), workLog: [], history: { cursor: cursor(325), hasOlder: true } });
     let found = false;
     await act(async () => { found = await hook.result.current.loadOlderUntil('m120'); });
