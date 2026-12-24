@@ -55,7 +55,8 @@ export function NeedsYouRow({
   };
 
   const issueId = derivation?.issue.identifier ?? item.issueId;
-  const title = derivation?.issue.title ?? card.title;
+  // The row shows the id on its own.
+  const title = derivation?.issue.title ?? (issueId && card.title.startsWith(`${issueId} — `) ? card.title.slice(issueId.length + 3) : card.title);
   const allow = allowOnceTarget(subject);
   const agent = derivation?.primaryAgent;
   const busy = actions.tell.isPending || actions.recover.isPending || actions.startWork.isPending || actions.allowOnce.isPending;

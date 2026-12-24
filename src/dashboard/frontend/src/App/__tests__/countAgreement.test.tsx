@@ -145,6 +145,7 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -297,6 +298,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -436,6 +438,7 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -515,6 +518,7 @@ describe('the Activity feed lists what the top bar counts (PAN-7283)', () => {
   });
 
   afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     vi.unstubAllGlobals();
     vi.useRealTimers();

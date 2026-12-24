@@ -8,12 +8,14 @@
  * PAN-7283: a page that a person can see also asks for the one list, which the server
  * builds only then. An older server sends none; the page then builds it from its feeds.
  */
-import { useEffect } from 'react';
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NeedsYouListItem } from '@overdeck/contracts';
+import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../lib/activityFeedLoad';
 import { AGENT_QUESTIONS_QUERY_KEY } from '../lib/agentQuestions';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../lib/backendRestartRecovery';
 import { BUDGET_HOLDS_QUERY_KEY } from '../lib/budgetHolds';
+import { useConnectionState } from '../lib/connectionState';
 import { type IssueStateGaps, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../lib/needsYouPush';
 import { useDashboardStore } from '../lib/store';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../lib/usageLimitHold';
@@ -60,8 +62,37 @@ function applyFeeds(client: QueryClient, { feeds, issueStateGaps, list }: NeedsY
 
 const listWhenVisible = (): Record<string, string> => (document.visibilityState === 'hidden' ? {} : { list: '1' });
 
+/** Longer than a page needs to connect, so that a normal start sends no extra request. */
+export const STREAM_DOWN_MS = 5_000;
+const ACTIVITY_FEED_POLL_MS = 30_000;
+
+/**
+ * PAN-7283: the Activity rows that need a person count on every page, not only on Activity. They
+ * arrive with the event stream; while it is down, this page reads them itself, like the other feeds.
+ */
+function useActivityRowsWhileStreamIsDown(): void {
+  const streamLive = useConnectionState((state) => state.streamLive);
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (streamLive) return;
+    const timer = setTimeout(() => setDown(true), STREAM_DOWN_MS);
+    return () => {
+      clearTimeout(timer);
+      setDown(false);
+    };
+  }, [streamLive]);
+  useQuery({
+    queryKey: ACTIVITY_FEED_QUERY_KEY,
+    queryFn: ({ signal }) => loadActivityFeed(signal),
+    enabled: down,
+    refetchInterval: ACTIVITY_FEED_POLL_MS,
+    retry: false,
+  });
+}
+
 export function NeedsYouSync() {
   const client = useQueryClient();
+  useActivityRowsWhileStreamIsDown();
   const answer = useWatchedAnswers({
     path: '/api/needs-you/feeds',
     params: listWhenVisible,

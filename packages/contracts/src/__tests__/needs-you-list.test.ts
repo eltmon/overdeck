@@ -140,6 +140,10 @@ describe('openNeedsYouItems: what this tab answered or dismissed', () => {
     const withRow = (row: FeedIssueRow) => openNeedsYouItems(list({ subjects: [asks('a', 'PAN-1')], feedRows: [row] }), answered);
     expect(withRow(issueRow('PAN-1'))).toEqual([expect.objectContaining({ key: 'issue:PAN-1', kind: 'issue', ask: 'The work agent could not start.' })]);
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'a?' }))).toEqual([]);
+    expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'Permission requested: Bash.', alertId: 'permission-request:p1' }))).toEqual([]);
+    // Two other reasons that also read as "Needs you": a stack that will not start, and a review that reached no agent.
+    expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The stack would not start.' }))).toHaveLength(1);
+    expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The review reached no agent.', alertId: 'feedback-undelivered:PAN-1' }))).toHaveLength(1);
   });
 
   it('never adds an item', () => {

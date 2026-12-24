@@ -339,6 +339,13 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
   return sorted([...items.values()]);
 }
 
+/** The Activity row tells only what these subjects ask: their permission request, or their question. */
+function isAskItself(row: FeedIssueRow, subjects: readonly PendingInputSubject[]): boolean {
+  if (row.alertId) return row.alertId.startsWith('permission-request:');
+  return row.stage === 'needs-you'
+    && subjects.some((subject) => subject.pendingAskUserQuestion?.questions?.some(({ question }) => question.trim() === row.summary.trim()));
+}
+
 /** The list without what this tab answered or dismissed. It never adds an item. */
 export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouListItem[] {
   return sorted(items.flatMap((item): NeedsYouListItem[] => {
@@ -348,9 +355,9 @@ export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution
       const { since: _, ...rest } = item;
       return [{ ...rest, ...subjectsAsk(subjects, resolution), subjects }];
     }
-    // The answered question was one thing; a failure of the same issue is still another.
+    // The answered question was one thing; another reason on the same issue still stands.
     const { row } = item;
-    if (!row || row.stage === 'needs-you') return [];
+    if (!row || isAskItself(row, item.subjects)) return [];
     const { subjects: __, ...rest } = item;
     return [{ ...rest, kind: 'issue', ask: row.summary, since: row.at }];
   }));

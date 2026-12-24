@@ -9,11 +9,12 @@ import { DialogProvider } from '../../components/DialogProvider';
 import { NeedsYouIndicator } from '../../components/flywheel/NeedsYouIndicator';
 import { NeedsYouStrip } from '../../components/KanbanBoard/NeedsYouStrip';
 import { MobileNeedsYou } from '../../components/mobile/MobileNeedsYou';
-import { NeedsYouSync } from '../../components/NeedsYouSync';
+import { NeedsYouSync, STREAM_DOWN_MS } from '../../components/NeedsYouSync';
 import { AGENT_QUESTIONS_QUERY_KEY, type AgentQuestion } from '../../lib/agentQuestions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../lib/connectionState';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
+import { dismissPlanUsageAlert } from '../../lib/planUsageAlerts';
 import { useDashboardStore } from '../../lib/store';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
 import { setTabHidden } from '../../test-utils/tabVisibility';
@@ -55,7 +56,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     });
   }
   if (path === '/api/questions') return Response.json({ questions, endedIds: [] });
-  if (path === '/api/activity/feed') return Response.json({ rows: [] });
+  if (path === '/api/activity/feed') return Response.json({ rows: LIST.flatMap((item) => item.row ?? []) });
   if (path === '/api/conversations' || path === '/api/registered-projects' || path === '/api/conversations/pending-input') return Response.json([]);
   return new Response('{}', { status: 404 });
 });
@@ -143,6 +144,16 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 3'));
   });
 
+  it('leaves out a plan warning that this browser dismissed, which the server cannot know', async () => {
+    const alert = { id: 'plan-usage-near:claude:weekly:none', source: 'agent', label: 'Claude weekly at 84%', kinds: ['planUsageAlert'], since: '', blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window: {} } };
+    served = [...LIST, { key: `decision:${alert.id}`, kind: 'decision', title: alert.label, ask: '', decision: alert } as unknown as NeedsYouListItem];
+    show(<NeedsYouIndicator />);
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
+    act(() => dismissPlanUsageAlert(alert.id));
+    expect(topBar()).toHaveTextContent('Needs you · 4');
+    localStorage.clear();
+  });
+
   it('does not ask for the list in a hidden tab, and builds it itself against an older server', async () => {
     setTabHidden(true);
     show(<NeedsYouIndicator />);
@@ -156,6 +167,21 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     show(<NeedsYouIndicator />);
     await waitFor(() => expect(requested.some((url) => url.includes('list=1'))).toBe(true));
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 2'));
+  });
+
+  it('counts the Activity rows on every page, also while the event stream is down', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      useConnectionState.setState({ streamLive: false });
+      show(<NeedsYouIndicator />);
+      await act(() => vi.advanceTimersByTimeAsync(STREAM_DOWN_MS - 1_000));
+      expect(requested).not.toContain('/api/activity/feed');
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      // The question asked in passing, and the review that reached no agent.
+      await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 2'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists other machines apart on the phone, so that its number is this machine's", async () => {

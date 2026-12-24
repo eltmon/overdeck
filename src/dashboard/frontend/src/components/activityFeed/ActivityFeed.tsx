@@ -8,8 +8,8 @@
  * the list that the top bar counts (PAN-7283), never filtered by project; the sections below follow the selected project.
  */
 import { useQuery } from '@tanstack/react-query';
-import { ACTIVITY_FEED_WINDOW_MS, composeFeed, type ActivityFeedResponse, type FeedGroupRow, type FeedIssueRow } from '@overdeck/contracts';
-import { fetchWithTimeout } from '../../lib/apiFetch';
+import { ACTIVITY_FEED_WINDOW_MS, composeFeed, type FeedGroupRow, type FeedIssueRow } from '@overdeck/contracts';
+import { ACTIVITY_FEED_QUERY_KEY, loadActivityFeed } from '../../lib/activityFeedLoad';
 import { useNeedsYou } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -37,17 +37,6 @@ type TimedRow = { readonly key: string; readonly at: string } & (
   | { readonly client: ClientRow; readonly row?: undefined }
 );
 
-/** EventRouter loads the feed with the snapshot; this covers a page whose live connection is down. */
-async function loadFeed(signal: AbortSignal): Promise<true> {
-  const before = useDashboardStore.getState().activityFeedByKey;
-  const res = await fetchWithTimeout('/api/activity/feed', { signal });
-  if (!res.ok) throw new Error(`activity feed fetch failed: ${res.status}`);
-  const body = (await res.json()) as Partial<ActivityFeedResponse> | null;
-  if (!Array.isArray(body?.rows)) throw new Error('activity feed fetch: malformed body');
-  useDashboardStore.getState().seedActivityFeed(body.rows, before);
-  return true;
-}
-
 function showsClientRow(entry: ClientRow, now: number): boolean {
   return now - Date.parse(entry.timestamp) <= ACTIVITY_FEED_WINDOW_MS || (entry.kind === 'gauntlet_run' && entry.anyAlive);
 }
@@ -74,9 +63,10 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
   const projectKey = scoped ? scope.selectedRegisteredProject?.key ?? selectedProjectKey : null;
 
   const rows = Object.values(rowsByKey);
+  // EventRouter loads the feed with the snapshot; this covers a page whose live connection is down.
   const load = useQuery({
-    queryKey: ['activity-feed'],
-    queryFn: ({ signal }) => loadFeed(signal),
+    queryKey: ACTIVITY_FEED_QUERY_KEY,
+    queryFn: ({ signal }) => loadActivityFeed(signal),
     enabled: rows.length === 0,
     staleTime: Infinity,
   });
