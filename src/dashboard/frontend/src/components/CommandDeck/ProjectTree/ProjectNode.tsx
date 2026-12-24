@@ -316,9 +316,9 @@ export function ProjectNode({ projectKey, name, features, selectedFeature, onSel
             <span className={styles.featureCount} data-testid="issues-section-count">{countText}</span>
           </button>
           {scan && keptAt && (
-            // In the header, so the rows do not move when the check ends.
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground" data-testid="issues-kept" title={keptWords(scan, keptAt)}>
-              as of {scanTime(keptAt)}
+            // In the header, so the rows do not move when the check ends. The column is narrow: the words are in the title.
+            <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" data-testid="issues-kept" title={keptWords(scan, keptAt)}>
+              · {scanTime(keptAt)}
             </span>
           )}
           <span className={styles.frameHeaderChips} data-testid="issues-header-chips">

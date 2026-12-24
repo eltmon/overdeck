@@ -34,6 +34,8 @@ import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
 import { ensureCostAgentRollup } from './cost-agent-rollup.js';
+import { DELIVERY_TIMELINES_DDL } from './delivery-timelines-schema.js';
+import { EPIC_ITEMS_DDL } from './epic-items-schema.js';
 import { MESSAGE_ORIGINS_DDL } from './message-origins-schema.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
 import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
@@ -153,7 +155,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
   // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency). PAN-7204: message senders.
-  for (const ddl of [...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL]) runSchemaTopUp(db, ddl);
+  for (const ddl of [...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL, ...EPIC_ITEMS_DDL, ...DELIVERY_TIMELINES_DDL]) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');

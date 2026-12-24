@@ -4,7 +4,15 @@ import type { VerificationRunnerOutcome } from './verification-types.js';
 type MaybePromise = void | Promise<void>;
 
 export interface RequestReviewPipelineDeps {
-  verify: () => Promise<VerificationRunnerOutcome>;
+  /** Calls `quickChecksPassed` when only the slow gates are left, once per head it verifies. */
+  verify: (quickChecksPassed: () => void) => Promise<VerificationRunnerOutcome>;
+  /** PAN-7335: the review that runs beside verification (`early-review.ts`). Without it, review starts after a pass. */
+  earlyReview?: {
+    start: () => Promise<void>;
+    /** After a pass: true when this head already has its review. */
+    settle: () => Promise<boolean>;
+    stop: () => Promise<void>;
+  };
   /**
    * PAN-4622: a resumed request's dispatch-time check, run after a pass and
    * before the push. `false` stops here; the check journals why.
@@ -33,8 +41,14 @@ export function createRequestReviewPipeline(): RequestReviewPipeline {
   return {
     start(issueId, deps) {
       return guard.run(issueId, async () => {
-        const outcome = await deps.verify();
+        // One start after the other: a head that moved replaces the reviewer of the old one.
+        let starting: Promise<void> = Promise.resolve();
+        const outcome = await deps.verify(() => {
+          starting = starting.then(() => deps.earlyReview?.start());
+        });
+        await starting;
         if (outcome.outcome === 'failed') {
+          await deps.earlyReview?.stop();
           await deps.onVerificationFailed(outcome);
           return;
         }
@@ -47,6 +61,7 @@ export function createRequestReviewPipeline(): RequestReviewPipeline {
           return;
         }
 
+        if (outcome.outcome === 'passed' && await deps.earlyReview?.settle()) return;
         if (deps.confirmDispatch && !await deps.confirmDispatch()) return;
         await deps.pushBranch();
         await deps.dispatchReview();

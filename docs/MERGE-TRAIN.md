@@ -594,7 +594,11 @@ the issue title when the PR has none, and to the bare issue id when neither
 is known — pipeline PRs are opened titled with the bare issue id, so the
 board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
-skipped whole (PAN-5036) carries it in the card's `notices`.
+skipped whole (PAN-5036) carries it in the card's `notices`. While a cancel holds
+the open PR, the car or strike carries `autoMergeCancelled` (`by`, `at`), and the
+row shows it with **Schedule again** (PAN-7352). `by` is `cancelled_by`:
+`operator`, or the id that `pan merge cancel` sent in `x-overdeck-sender`
+(`auto-merge-canceller.ts`).
 
 A polyrepo car never reads `getPrFacts` (PAN-5641). That read finds one PR
 per issue through the project's `github_repo` or its GitLab members, so it

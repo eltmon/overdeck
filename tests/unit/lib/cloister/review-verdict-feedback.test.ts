@@ -142,7 +142,7 @@ describe('deliverReviewVerdictFeedback', () => {
     const workspace = join(tmpdir(), `pan-review-feedback-circle-${process.pid}-${Date.now()}`);
     const { deliverReviewVerdictFeedback } = await import('../../../../src/lib/cloister/review-verdict-feedback.js');
     const { appendPipelineEntry, readPipelineJournal } = await import('../../../../src/lib/cloister/pipeline-journal.js');
-    const review = async (head: string, line: number) => {
+    const review = async (head: string, line: number, prUrl?: string) => {
       const runId = `agent-pan-1059-review-${head}`;
       const folder = join(workspace, '.pan', 'review', runId);
       await mkdir(folder, { recursive: true });
@@ -150,7 +150,7 @@ describe('deliverReviewVerdictFeedback', () => {
       appendPipelineEntry(workspace, { type: 'verification.passed', issueId: 'PAN-1059', source: 'request-review', data: { head } });
       appendPipelineEntry(workspace, { type: 'review.verdict', issueId: 'PAN-1059', source: 'test', data: { verdict: 'CHANGES_REQUESTED', runId } });
       mockMessageAgent.mockClear();
-      const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId });
+      const result = await deliverReviewVerdictFeedback({ issueId: 'PAN-1059', verdict: 'blocked', workspacePath: workspace, runId, ...(prUrl ? { prUrl } : {}) });
       expect(result.agentMessageSent).toBe(true);
       expect(result.undeliveredReason).toBeUndefined();
       expect(mockMessageAgent).toHaveBeenCalledTimes(1);
@@ -168,6 +168,11 @@ describe('deliverReviewVerdictFeedback', () => {
     const later = '[correctness] It repeats — `src/a.ts:9`';
     expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'feedback.delivered').map(({ data }) => [data?.['blockers'], data?.['repeatedBlockers']]))
       .toEqual([[[first], undefined], [[later], [later]], [[later], [later]]]);
+
+    // PAN-7309: replies are read from GitHub only, so a GitLab author is not told that a comment helps.
+    const gitlab = await review('cccccccc', 9, 'https://gitlab.com/group/app/-/merge_requests/5');
+    expect(gitlab).toContain('ask the operator with `pan ask`');
+    expect(gitlab).not.toMatch(note);
   });
 
   it('keeps one run key stable across deliveries for the same run', async () => {

@@ -22,6 +22,7 @@ export default defineConfig({
   entry: {
     'cli/index': 'src/cli/index.ts',
     'index': 'src/index.ts',
+    'dashboard-launcher': 'src/cli/dashboard-launcher.ts',
     'supervisor/server': 'src/supervisor/server.ts',
     'pty-supervisor': 'src/lib/channels/pty-supervisor.ts',
     'codex-app-server-host': 'src/lib/codex/app-server-host.ts',

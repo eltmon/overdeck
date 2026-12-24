@@ -86,6 +86,8 @@ const reviewSynthesisPath = (reviewDir: string): string => join(reviewDir, 'synt
 const selfReviewReportPath = (reviewDir: string): string => join(reviewDir, 'review.md');
 
 // PAN-6464: both prompts must distinguish a held verdict from the signal to stop.
+/** PAN-7335: the reviewer of PAN-7177 waited 50 minutes for a cancelled CI run. */
+const VERDICT_NEVER_WAITS_PROMPT_LINE = 'Record the verdict as soon as the review is done. Never wait for CI or for the verification of this commit, not in the background either: the merge gate checks CI on the same commit, and Overdeck holds an early verdict until verification has passed.';
 const VERDICT_HELD_PROMPT_LINE = 'If it answers `Verdict not recorded yet` (exit code 75), nothing was recorded: do what it says and run it again before you stop.';
 
 export function buildReviewRolePrompt(opts: {
@@ -139,7 +141,7 @@ export function buildReviewRolePrompt(opts: {
     `Issue: ${opts.issueId}`,
     `Branch: ${opts.branch}`,
     `Workspace: ${opts.workspace}`,
-    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch})`,
+    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch} --json url)`,
     `Run ID: ${opts.runId}`,
     `Review directory: ${opts.reviewDir}`,
     `Synthesis output file: ${synthesisPath}`,
@@ -163,6 +165,7 @@ export function buildReviewRolePrompt(opts: {
     'After writing the synthesis report, signal the verdict with Overdeck CLI:',
     `  pan admin specialists done review ${opts.issueId} --status passed --notes "<one-line summary>" --run-id "${opts.runId}"`,
     `  pan admin specialists done review ${opts.issueId} --status blocked --notes "<one-line top blocker>" --run-id "${opts.runId}"`,
+    VERDICT_NEVER_WAITS_PROMPT_LINE,
     VERDICT_HELD_PROMPT_LINE,
     '',
     `Your final chat message is exactly this shape: first line \`✓ Review verdict: APPROVED for ${opts.issueId}.\` or \`✗ Review verdict: CHANGES REQUESTED for ${opts.issueId}.\`, then one or two sentences saying why, then the report path.`,
@@ -209,7 +212,7 @@ export function buildSelfReviewPrompt(opts: {
     `Issue: ${opts.issueId}`,
     `Branch: ${opts.branch}`,
     `Workspace: ${opts.workspace}`,
-    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch})`,
+    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch} --json url)`,
     `Run ID: ${opts.runId}`,
     `Review directory: ${opts.reviewDir}`,
     `Review output file: ${reviewReportPath}`,
@@ -239,6 +242,7 @@ export function buildSelfReviewPrompt(opts: {
     'Then signal the verdict with the Overdeck CLI (exactly one):',
     `  pan admin specialists done review ${opts.issueId} --status passed --notes "<one-line summary>" --run-id "${opts.runId}"`,
     `  pan admin specialists done review ${opts.issueId} --status blocked --notes "<one-line top blocker>" --run-id "${opts.runId}"`,
+    VERDICT_NEVER_WAITS_PROMPT_LINE,
     VERDICT_HELD_PROMPT_LINE,
     '',
     `Your final chat message is exactly this shape: first line \`✓ Review verdict: APPROVED for ${opts.issueId}.\` or \`✗ Review verdict: CHANGES REQUESTED for ${opts.issueId}.\`, then one or two sentences saying why, then the report path.`,

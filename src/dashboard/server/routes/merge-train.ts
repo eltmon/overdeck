@@ -21,7 +21,9 @@ import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { resolve } from 'node:path';
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
-import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { autoMergeCanceller } from '../auto-merge-canceller.js';
+import { SENDER_HEADER } from '../linked-conversation-proxy.js';
+import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import {
   findProjectByPath,
   getProjectSync,
@@ -236,6 +238,20 @@ export async function getMergeTrainGenerationsPayload(): Promise<MergeTrainGener
 }
 
 /**
+ * PAN-7177: which issue is in which batch, for the sidebar's train chips. They are read
+ * every minute, and the full answer was 550 KB.
+ */
+export function mergeTrainMembersView(entries: readonly MergeTrainGenerationsEntry[]) {
+  return entries.map(({ projectKey, generations }) => ({
+    projectKey,
+    generations: (generations as Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }>)
+      .map(({ name, status, members = [] }) => ({
+        name, status, members: members.map(({ issueId, mergeOrder }) => ({ issueId, mergeOrder })),
+      })),
+  }));
+}
+
+/**
  * PAN-1696 AC3: merge the first N issues of the named project's ready set,
  * one at a time, stopping at the first failure (the rest would need
  * re-rebasing). An unknown project key is a 4xx, never a silent empty merge.
@@ -399,7 +415,10 @@ const getMergeTrainGenerationsRoute = HttpRouter.add(
   'GET',
   '/api/merge-train/generations',
   httpHandler(Effect.gen(function* () {
-    return jsonResponse(yield* Effect.promise(() => getMergeTrainGenerationsPayload()));
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const entries = yield* Effect.promise(() => getMergeTrainGenerationsPayload());
+    const view = new URL(request.url, 'http://localhost').searchParams.get('view');
+    return jsonResponse(view === 'members' ? mergeTrainMembersView(entries) : entries);
   })),
 );
 
@@ -727,7 +746,8 @@ function removeQueuedMergeAndRun(issueId: string): number {
   return removed;
 }
 
-export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCancelDeps = {}) {
+/** `cancelledBy` is recorded on the row and shown on the merge train (PAN-7352). */
+export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCancelDeps = {}, cancelledBy = 'operator') {
   const issueId = issueIdParam.trim().toUpperCase();
   if (!issueId) return { status: 400, body: { error: 'issueId must be a non-empty string' } };
 
@@ -748,7 +768,7 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
   }
 
   const cancelledAt = (deps.now ?? (() => new Date()))().toISOString();
-  const cancelled = (deps.cancel ?? cancelPending)(entry.id, 'operator');
+  const cancelled = (deps.cancel ?? cancelPending)(entry.id, cancelledBy);
   if (!cancelled) {
     const raced = (deps.getPending ?? getActionableAutoMerge)(issueId);
     if (raced?.status === 'merging') {
@@ -771,7 +791,7 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
       ...entry,
       status: 'cancelled' as const,
       cancelledAt,
-      cancelledBy: 'operator',
+      cancelledBy,
       remainingActionable: (deps.countRemaining ?? countActionableAutoMerges)(issueId),
     },
   };
@@ -912,7 +932,8 @@ const deleteAutoMergeRoute = HttpRouter.add(
     const originError = requireTrustedOrigin(request);
     if (originError) return originError;
     const params = yield* HttpRouter.params;
-    const result = deleteAutoMergePayload(params['id'] ?? '');
+    const sender = (request.headers as Record<string, string | undefined>)[SENDER_HEADER];
+    const result = deleteAutoMergePayload(params['id'] ?? '', {}, autoMergeCanceller(resolveRequestCredential(request), sender));
     return jsonResponse(result.body, { status: result.status });
   })),
 );

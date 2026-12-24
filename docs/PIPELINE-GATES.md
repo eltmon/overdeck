@@ -326,22 +326,24 @@ failure surfaces.
 
 | When | Command | What it covers |
 | --- | --- | --- |
-| Per item (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
+| Once, before `pan done` (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
 | Before `pan done` (optional) | `npm run lint` | Every step. |
 | `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
 | Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
 | CI | `lint-group` (`core`, `effect`, `skills`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all three groups. |
 
+Until PAN-7333 the changed-file lint ran after every item, 12.9 times per issue on average.
+
 `lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
-and `lint:slash-commands` — because each one dominates a per-item wall clock on its
-own: a full tsc pass, and per-file grep spawns over every skill and every
+and `lint:slash-commands` — because each one dominates the wall clock of a local run
+on its own: a full tsc pass, and per-file grep spawns over every skill and every
 slash-command. A failure in one of them still reaches the agent, but through the CI-failure
 relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
 verification failure; unlike a red test job, it is not counted against the
 verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
 run, which it skips and why) without running anything.
 
-Every agent runs these guards for every item, so a guard must not start a program for
+Every work agent runs these guards before `pan done`, so a guard must not start a program for
 each file or each match (PAN-7178: `lint:changed` started more than 14,800 programs, and
 starts about 180 now; keep it under 200). Count with `strace -f -c -e trace=execve`
 (calls minus errors); lines of a plain `strace` log can be split and are easy to miss. Pass the whole file list to one `grep`, `rg`, `perl` or `node`, and read
@@ -721,6 +723,11 @@ Work agents run only the tests they touched (the work prompt names
 `npx vitest run <files>` only in a vitest project, and says "the suite runs on
 CI" only in a CI-mode project); reviewers never run the suite — they read the
 CI result on the head (`gh pr checks <pr>`) where tests run on CI.
+Since PAN-7333 a work agent runs an item's tests after it closes the item, in the
+background, one run per agent at a time, and runs the touched tests of the whole
+issue once more before `pan done`. A red background result is rerun once on a
+clean tree before the agent believes it. [roles/work.md](../roles/work.md)
+"Local gates" holds the rule.
 
 ### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
@@ -1039,6 +1046,26 @@ already queued, without killing them:
   relieve a stall, free memory or lower `resources.governor_soft_reserve_gb`;
   queued gates pick up the new value on their next poll.
 
+#### The gate log (PAN-7338)
+
+Each admission leaves one line in `gate-log-<YYYY-MM-DD>.jsonl` (UTC day of the release), next to the
+tickets in `~/.overdeck/verification-workers/admission/`
+(`src/lib/cloister/gate-admission-log.ts`):
+
+```json
+{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000}
+```
+
+The gate ran for `ranMs` before `releasedAt` and waited for `waitedMs` before that; the 1.5 s settle time
+counts as running. `issueId` is there only when the caller gave it. A gate that gave up waiting leaves a
+line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
+when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
+older than 30 days when it starts.
+
+The line is written after the slot is given back, and a failed write is ignored, so the log never delays
+or refuses a gate. The admission queue never reads it; it feeds **Where the time goes** in Work → Analytics
+([Delivery metrics in Work](DASHBOARD-ARCHITECTURE.md#delivery-metrics-in-work-pan-6519)).
+
 ### Verifying the PR head without a merge commit (PAN-6113)
 
 A push to the PR starts CI. Verification used to merge `origin/<target>` into
@@ -1341,6 +1368,71 @@ release wait is pinned in the consumer's receipt at the first work start, and
 a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
 `releasePrereqs`) still permits planning; claiming, completing or dispatching
 that task, and `pan done`, refuse until the tag is verified.
+
+## The review beside verification (PAN-7335)
+
+The review no longer waits for the slow gates. The verification worker signals
+(`onQuickChecksPassed`, `reviewableAt` in its state file) once the PR-head and
+target-branch syncs, the test-skip gate and the plan-integrity gate have passed.
+The request door then pushes the head, which is new when the sync merged the
+target branch, and starts the reviewer (`cloister/early-review.ts`). Before that
+point the head can still change, so an earlier start would review the wrong
+commit. Measurements: [#7335](https://github.com/eltmon/overdeck/issues/7335).
+
+**A verdict still counts only for a commit whose verification passed.** The merge
+gate checks approval, CI and mergeability, not verification, so the verdict waits
+instead. `pan admin specialists done review` asks `admitVerdict`:
+
+| Verification of the commit | The verdict |
+| --- | --- |
+| passed | is recorded at once |
+| running, could not finish, or failed | is saved as `review.verdict-held`, and the reviewer is done. It is recorded only if verification of that commit passes |
+
+The answer comes from the worker's result under `<home>/verification-workers/`,
+never from the workspace journal, which the work agent can write. The operator's
+own verdict is never held. When verification passes, the door records the held
+verdict through the same command under the original caller
+(`cloister/held-review-verdict.ts`), so every guard runs then and the journal keeps
+its order: `verification.passed`, then `review.verdict`. If the dashboard died in
+between, `recoverUndispatchedReviews` records it. A claim file beside the worker
+state lets only one side record it.
+
+| Verification ends | The early reviewer |
+| --- | --- |
+| passed | keeps running, or its held verdict is recorded; no second dispatch |
+| failed, also because CI turned red while it ran | is stopped at once |
+| deferred or error | keeps running; its verdict stays held for the retry |
+| a new commit restarted it | is replaced by one for the new commit |
+
+A CI test that turns red after verification passed does not stop a reviewer, so
+the author gets both in one round.
+
+- **An early review belongs to one verification.** `early-review.json` beside the worker
+  state names its run and head, so a restarted dashboard finds it. When Overdeck
+  itself retries a verification that decided nothing (deferred, error), the retry
+  takes the working reviewer over. Whoever asks for a review again gets a new one,
+  also while the old reviewer's pane is open: a pane stays open after the turn, so it
+  does not say that a review is going on. Only a held verdict is always kept, because
+  the pass records it.
+- **When the early start fails** (push refused, spawn failed, reviewer died), the
+  review starts after verification, as it did before.
+- **After verification, as before:** the dashboard's `POST /api/review/:id/trigger`
+  and rerun doors, a request boot adoption resumes, and remote workspaces.
+- **The pass can hide a step of the review**: an operator's abort, a pause's halt, a
+  convoy's dispatch, a verdict the forge did not take. The recoveries judge the last
+  step, so for a `verification.passed` tail they read the last step of the early
+  review instead (`reviewStepBehindPass`), as if the pass had come first. An abort
+  stays an abort, and dead convoy lanes are relaunched.
+- **Three journal types are no step** (`isPipelineStepEntry`): `review.started`,
+  `review.verdict-held` and `review.reminded`. Readers of the last step see the
+  verification entry around them.
+
+**A verdict never waits for CI either.** The merge gate checks CI on the same commit.
+A reviewer that ended its turn 5 minutes ago without a verdict gets one reminder per
+dispatch from deacon-lite's `remindReviewersWithoutVerdict`
+(`cloister/reviewer-reminder.ts`). PAN-7177's reviewer had waited 50 minutes for a
+cancelled CI run. Not reminded: a convoy parent whose lanes have not all reported, an
+open `pan ask`, a paused issue, and a pane that waits on a person.
 
 ## Verification artifacts (FR-8)
 
@@ -2961,12 +3053,15 @@ What happens when a loop does not converge:
 1. **The verdict goes to the author's conversation or the work agent, as
    always.** The message and the feedback file say that the same blocker came
    back, and that whoever disagrees with the reviewer should say why in a comment
-   on the pull request. The next reviewer gets that reply in its context
+   on the pull request (on GitLab, where replies are not read, that they should
+   ask the operator). The next reviewer gets that reply in its context
    (`author-replies.ts`). Because anyone can comment on a public repository, code
    picks the comments: only those written since the verdict by the account that
    opened the pull request (not from a fork) or by Overdeck's own identities,
    matched by login and account type. They are quoted in the untrusted-text
    envelope, and a reply never settles a blocker: the reviewer checks the code.
+   The reviewer cannot read the other comments with `gh` either: its shim refuses
+   and names `pan review discussion` (PAN-7309, [AGENT-ISOLATION.md](AGENT-ISOLATION.md)).
    A second review of the same commit has the run id of the first one,
    so its verdict gets a delivery key of its own (`reviewRunFeedbackKey`).
 2. **The Flywheel gets one line** for the newest verdict, from the deacon's undelivered
@@ -2976,9 +3071,9 @@ What happens when a loop does not converge:
    request from the PR webhook, deacon-lite, conflict repair, the merge train or
    the stale-approval check (`automatic-review-hold.ts`, HTTP 409
    `not-converging`). `pan review request` and `pan done` start a round, and so
-   do unpause and the operator's push; from then on automatic requests work
-   again. The dashboard's review buttons start one too, past this door, and the
-   hold lasts until its verdict.
+   do unpause, the operator's push and a review started from the dashboard
+   (`POST /api/review/:issueId/trigger`); from then on automatic requests work
+   again. Restarting a reviewer goes around this door and does not end the hold.
 
 This mechanical gate is separate from reviewer judgment: `roles/review.md`
 requires checking prior fixes first and explaining newly discovered
@@ -4010,6 +4105,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that has not started (or for the deferring run still rebuilding past its grace, PAN-5766); `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
 | `verification.failed` (`failedCheck: 'test'`, `cycleCount`, `via: 'ci'`) | `cloister/ci-failure-feedback.ts`, when a `verification.tests: ci` project's CI test job is red on the PR head (once per head). It announces the failure itself, so deacon-lite skips it |
 | `review.requested` | `startRequestReviewPipeline` — the one door the HTTP route, `pan review request`, `pan done` and the PR webhook all pass through; also reached over that same door by deacon-lite's `recoverUndispatchedReviews` (source `deacon-lite`), re-requesting a review a dashboard restart left undispatched, and by the conflict-repair review backstop (source `conflict-repair`) |
+| `review.started` (`runId`, `before: 'verification'`) | `cloister/early-review.ts`, before a reviewer starts beside verification (PAN-7335) |
+| `review.verdict-held` (`status`, `runId`, `notes`, `callerId`) | `pan admin specialists done review`, when the verification of the commit is not decided yet (PAN-7335) |
+| `review.reminded` (`runId`, `reviewer`, `idleMinutes`) | deacon-lite's `remindReviewersWithoutVerdict`, before it reminds a reviewer that stopped without a verdict (PAN-7335) |
 | `review.dispatched` | `cloister/review-convoy.ts` `launchConvoyReviewers`, once reviewers exist |
 | `review.redispatched` | deacon-lite's `recoverStalledReviews` |
 | `review.verdict` | `pan admin specialists done review`, once the verdict reaches the forge |
@@ -5263,8 +5361,8 @@ dispatched since its tail. Convoy lanes had the same hole. The routine reads eac
   of the same run does not count.
 - Its transcript has not been written since the stamp. The clock is anchored to
   the dispatch, not to idleness, so a convoy parent that read its prompt and now
-  waits for its lanes is not silent. A reviewer that started and later hung is
-  out of scope.
+  waits for its lanes is not silent. A reviewer that started and later stopped
+  without a verdict gets a reminder instead (PAN-7335).
 - Its run is the current head's run, the issue is unpaused, the reviewer is not
   operator-held (`decideResumeGate`), and the journal has no verdict for the run
   and no `review.aborted` since the stamp.

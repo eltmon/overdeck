@@ -553,6 +553,30 @@ export async function listOpenIssuesWithLabels(
     }));
 }
 
+/** PAN-7251: issues of any state changed at or after `since`, one page. `complete` is false when there are more. */
+export async function listIssuesChangedSince(
+  owner: string,
+  repo: string,
+  since: string,
+): Promise<{ issues: GitHubIssueLabels[]; complete: boolean }> {
+  const rows = await withDefaultGitHubCaller('pipeline-membership', () => githubApi<Array<{
+    number: number;
+    state: 'open' | 'closed';
+    pull_request?: unknown;
+    labels?: Array<string | { name?: string | null }>;
+  }>>(withPerPage(`/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=asc&since=${encodeURIComponent(since)}`, 100)));
+  return {
+    complete: rows.length < 100,
+    issues: rows.filter((issue) => issue.pull_request == null).map((issue) => ({
+      number: issue.number,
+      state: issue.state,
+      labels: (issue.labels ?? [])
+        .map((label) => typeof label === 'string' ? label : label.name)
+        .filter((name): name is string => typeof name === 'string' && name.length > 0),
+    })),
+  };
+}
+
 export async function listIssuesWithAnyLabel(
   owner: string,
   repo: string,

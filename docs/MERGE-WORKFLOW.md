@@ -34,7 +34,8 @@ verdict, every time it's asked.
 > per-PR (see below), or it already has a `pending`/`merging` auto-merge row
 > (and is not held), the per-PR path merges it and no batch includes it. Held
 > features, normal-priority features while the merge train is on, Deft
-> human-merge features, a cancelled auto-merge, an auto-merge that failed at
+> human-merge features, a cancelled auto-merge of the open PR (PAN-7352: a
+> cancel holds its own PR, never a later one), an auto-merge that failed at
 > the current PR head, single-repo GitLab projects (PAN-6075), polyrepo
 > projects without `auto_merge_polyrepo: true`, and every feature while the
 > kill switch is set stay on the batch path.
@@ -87,7 +88,7 @@ the ready set. Features the train may merge with no click go to the
 **window lane**: its batches are named `uat/<prefix>-train-<codename>-<MMDD>`
 and merge on the window. Features only a human may merge go to the **UAT
 lane**: held for UAT by their own `hold-for-uat` label, a Deft
-`requireHumanMerge` hold, an auto-merge the operator cancelled, or an
+`requireHumanMerge` hold, a cancelled auto-merge of the open PR, or an
 auto-merge that failed at the PR's current head (`needsHumanMerge` in
 `src/dashboard/server/services/merge-train-batching.ts`). UAT-lane batches
 keep the plain `uat/<prefix>-<codename>-<MMDD>` names and today's semantics,
@@ -850,13 +851,15 @@ flaky-test issue is opened; the activity feed names the test instead.
    gets the same text.
 3. **One re-run.** `runRedMainTick` (`services/red-main.ts`, every 60 seconds)
    lets GitHub run only the failed jobs again, once: the newest attempt number of
-   the run says that it was done. When it fails again, a second entry says that it
-   is no flaky test. Nothing runs again while a newer run of `main` is unfinished:
+   the run says that it was done. When it fails again, an entry that says it is no
+   flaky test replaces the first one. Nothing runs again while a newer run of `main` is unfinished:
    all runs share one concurrency group, so a re-run would cancel the newer run
    that waits, and that one holds the red commit too and gives the verdict. When
    the re-run was cancelled and no newer run is left, or GitHub refused it three
-   times, a "Needs you" entry says that a person must start it. The entries leave
-   "Needs you" when `main` is green.
+   times, a "Needs you" entry says that a person must start it. "Needs you" holds one
+   entry per red `main`: the newest is written first, then the others of this run
+   and of older red runs leave. After a restart the current one is written once
+   more. All leave when `main` is green.
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
    issue "Flaky on main: …" with a count and the runs. It points at issues that
    name the test file already. A closed one is opened again. A repository gets at
@@ -876,6 +879,14 @@ flaky-test issue is opened; the activity feed names the test instead.
    (`src/lib/ci/red-main-repairs.ts`), and the merge route rule asks that note.
    An operator's merge that waits in the queue loses its exemption when the
    dashboard restarts; asking again merges it.
+7. **Quiet projects (PAN-7331).** When the newest run on the default branch was
+   pushed more than 7 days ago and no pull request was opened in that time, a red
+   `main` is nobody's news. Overdeck runs nothing again, holds nothing, messages
+   nobody and takes its entry out of "Needs you". The CI word on the project page
+   says "main red since <date> (<commit>)" in the muted colour. The next push or new pull
+   request wakes the project at the next look. If GitHub does not answer the
+   question, the project counts as active. An old pull request that merges into a
+   quiet red `main` is not held; its merge is the push that wakes the project.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 
@@ -1572,8 +1583,39 @@ and the activity feed names the workspace that was kept, and why.
   generated code. Most workspaces hold some, so keeping them all would keep nearly
   every folder;
 - the pipeline's own records and the files Overdeck wrote and nobody changed;
-- the Docker volumes of the workspace's stack, together with the folder: the data
-  of a database that runs in a container is not checked.
+- the caches among the Docker volumes of the workspace's stack, and its anonymous
+  volumes.
+
+**Databases in containers (PAN-7308).** A clean-up that nobody asked for by name
+(merge, close-out, reaper, slot clean-up, `pan close`, the clean-up button, **Tear
+down** on the Resources page, `pan workspace reap --apply`, `pan workspace migrate`) keeps every other named volume for 7 days
+(`src/lib/workspace-manager/kept-volumes.ts`). The images and mount paths of the
+containers, read before the stack goes down, say what is in a volume. Only the
+volume's own name or the folder it is mounted on can say "cache" (`/app/dist/media`
+is none), and a word for data in either keeps it. What is not clearly a cache is
+kept, and so is everything when Docker cannot be read twice.
+
+- The date is a file per volume in `~/.overdeck/kept-volumes/`. A later clean-up
+  does not move it; a close-out starts the 7 days again. A volume without a
+  readable file stays. So does one whose stack names no issue, or whose issue has
+  no project here: it shows "until you remove it" instead of a date.
+- An hourly pass (`removeExpiredVolumes` in `hygiene-scheduler.ts`) removes what is
+  due. Right before that the tracker must say "closed", no workspace folder may be
+  back and no container may use the volume. If the issue is open, the folder is back
+  or a container uses the volume, the date is dropped and the volume stays. The
+  volume of a merged slot does not wait for its issue.
+- A volume that a container of another stack mounts, or whose name is not
+  `<project>_<volume>`, is never removed: another stack may use it.
+- `pan close` names the volumes, their size and the date. The Resources page lists
+  them with **Remove now** (`pan resources remove-kept-volume <target>`), and the
+  low-disk warning names them.
+- When a kept volume goes, on its date or earlier, the activity feed says which one
+  and why.
+- When the disk gets low, Overdeck prunes Docker's build cache by itself
+  (`disk-pressure-patrol.ts`), and no volume. The warning names the kept volumes, so
+  a person can remove one.
+- `pan workspace destroy`, `pan workspace rebuild --wipe-volumes` and a deep-wipe
+  delete every volume at once.
 
 Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches

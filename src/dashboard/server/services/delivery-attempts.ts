@@ -16,6 +16,9 @@
  * - merges: `mergeCommitsSince` on `origin/<base>` and the local `<base>`,
  *   unioned by sha (D-3); a git failure leaves the merge unknown, never a 500;
  * - delivery facts: `delivery_facts` (`src/lib/cloister/delivery-facts.ts`);
+ * - timelines: `delivery_timelines` (`src/lib/cloister/delivery-timelines.ts`,
+ *   PAN-7338), the merged pull requests of an issue; a failed read gives none,
+ *   and a timeline alone does not make an issue an attempt;
  * - tracker rows: the shared issue cache (request time and closed state);
  * - release records (PAN-6518, only with `verification.release.enabled`):
  *   environment, and the seven-day regressions and rollbacks (D-10);
@@ -39,10 +42,12 @@ import type {
   DeliveryMetricsResponse,
   DeliveryOutcome,
   DeliverySourceName,
+  DeliveryTimeline,
   DeliveryWindowDays,
 } from '@overdeck/contracts';
 
 import { deliveryCaptureStartedAt, listDeliveryFacts, type DeliveryFact } from '../../../lib/cloister/delivery-facts.js';
+import { listDeliveryTimelines, type DeliveryTimelineRow } from '../../../lib/cloister/delivery-timelines.js';
 import { resolveReleaseVerificationConfig } from '../../../lib/cloister/factory-release-checks.js';
 import { mergeCommitsSince, type MergeCommit } from '../../../lib/cloister/factory-release-git.js';
 import { listReleaseRecords, type ReleaseRecord } from '../../../lib/cloister/factory-release-store.js';
@@ -98,6 +103,8 @@ export interface DeliveryAttemptsDeps {
   /** Facts at or after `sinceMs`, only for `issueIds` when given. */
   listFacts(query: { issueIds?: readonly string[]; sinceMs: number }): Promise<DeliveryFact[]>;
   captureStartedAt(): Promise<number | null>;
+  /** Timelines of the project's pull requests merged in the range, oldest first. */
+  listTimelines(query: { projectKey: string; startMs: number; endMs: number }): Promise<DeliveryTimelineRow[]>;
   listReleaseRecords(projectKey: string, sinceIso: string): Promise<ReleaseRecord[]>;
   releaseEnabled(project: ProjectConfig): boolean;
   /** PAN-6944: the issue merges through a merge set (it spans registered projects); throws on a bad record. */
@@ -134,6 +141,7 @@ export const defaultDeliveryAttemptsDeps: DeliveryAttemptsDeps = {
   listReviewRecords: async (issueIds) => listReviewRunRecordsForIssues(issueIds),
   listFacts: async (query) => listDeliveryFacts(query),
   captureStartedAt: async () => deliveryCaptureStartedAt(),
+  listTimelines: async (query) => listDeliveryTimelines(query),
   listReleaseRecords: (projectKey, sinceIso) => listReleaseRecords(projectKey, { since: sinceIso }),
   releaseEnabled: (project) => resolveReleaseVerificationConfig(project).enabled,
   mergesAsSet: (issueId, project) => requiresMergeSet(issueId, project),
@@ -404,6 +412,11 @@ function groupByIssue<T extends { issueId: string }>(rows: readonly T[]): Map<st
   return groups;
 }
 
+/** A stored timeline without the columns that are not in the contract. */
+function wireTimeline({ issueId: _issue, projectKey: _project, repository: _repository, journaledAt: _journaled, ...timeline }: DeliveryTimelineRow): DeliveryTimeline {
+  return timeline;
+}
+
 function tryPromise<T>(source: string, run: () => Promise<T>): Effect.Effect<T, DeliveryAttemptsError> {
   return Effect.tryPromise({ try: run, catch: () => new DeliveryAttemptsError({ source }) });
 }
@@ -482,6 +495,8 @@ export function buildDeliveryAttempts(
     // D-9: an issue's whole fact history, not only the facts inside the lookback.
     const factsById = groupByIssue(ids.length > 0 ? yield* tryPromise('facts', () => deps.listFacts({ issueIds: ids, sinceMs: 0 })) : []);
 
+    const timelinesById = groupByIssue(yield* optional<DeliveryTimelineRow[]>(() => deps.listTimelines({ projectKey, startMs, endMs }), []));
+
     const attempts: DeliveryAttempt[] = kept.map((entry) => {
       const trackerRow = trackerById.get(entry.issueId);
       const requestedAt = trackerRow?.createdAt ? Date.parse(trackerRow.createdAt) : Number.NaN;
@@ -528,6 +543,7 @@ export function buildDeliveryAttempts(
         regressions: release?.regressions ?? null,
         rollbacks: release?.rollbacks ?? null,
         cost: entry.cost,
+        timelines: (timelinesById.get(entry.issueId) ?? []).map(wireTimeline),
       };
     });
 

@@ -635,6 +635,16 @@ describe('KanbanBoard drawer wiring', () => {
     useDashboardStore.getState().closeXbriefViewer();
   });
 
+  // The board shows no cost at all when its read fails, so nothing else would tell.
+  it('shows what an issue cost on its card', async () => {
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => (input.toString() === '/api/costs/by-issue'
+      ? Promise.resolve(Response.json({ issues: [{ issueId: 'PAN-1', totalCost: 12.5 }] }))
+      : other(input, init)));
+    renderBoard();
+    expect(await screen.findByTestId('card-cost-PAN-1')).toHaveTextContent('12.5');
+  });
+
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {
     renderBoard();
 

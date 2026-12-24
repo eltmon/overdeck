@@ -36,7 +36,7 @@ import { promisify } from 'node:util';
 
 import { deriveProjectCi, type ProjectCiSnapshot } from '@overdeck/contracts';
 
-import { clearStaleActivity, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
+import { clearStaleActivity, emitActivityEntryOncePortable, emitActivityEntryPortable } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { projectCiGhApi } from '../../../lib/ci/project-ci-github.js';
 import {
@@ -151,7 +151,7 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
     const project = acting((deps.project ?? projectOf)(issueId));
     if (!project) return null;
     const { verdict } = await (deps.state ?? mainCiState)(project);
-    if (verdict.kind !== 'red') return null;
+    if (verdict.kind !== 'red' || verdict.quiet) return null;
     if (prNumber && repairsMain(await (deps.prText ?? defaultPrText)(project.repo, prNumber), verdict)) return null;
     return holdSentence(verdict, project.branch);
   } catch (err) {
@@ -164,7 +164,7 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
 export async function redMainProjectHold(projectKey: string): Promise<string | null> {
   const project = acting(watched(projectKey, getProjectSync(projectKey)));
   const verdict = project && (await mainCiState(project)).verdict;
-  return project && verdict?.kind === 'red' ? holdSentence(verdict, project.branch) : null;
+  return project && verdict?.kind === 'red' && !verdict.quiet ? holdSentence(verdict, project.branch) : null;
 }
 
 /** How long a merge waits for the first look at a project. A project whose CI cannot be read must not wait for ever. */
@@ -194,6 +194,8 @@ export interface RedMainTickDeps {
   repairBranches?: (repo: string, red: RedMain) => Promise<string[]>;
   /** `new` when this id was not said before, `known` when it was, `failed` when nothing was written. */
   announce?: (id: string, message: string, options: { needsYou: boolean; link?: string }) => Promise<'new' | 'known' | 'failed'>;
+  /** Puts an entry that was taken out of Needs you back into it. False when nothing was written. */
+  repeat?: (id: string, message: string, link: string) => Promise<boolean>;
   /** Takes an entry out of Needs you, also when it was never there. */
   clear?: (id: string, message: string) => Promise<boolean>;
   /** Messages the live author of a merge, or who started it. */
@@ -219,6 +221,9 @@ async function defaultAnnounce(id: string, message: string, options: { needsYou:
   });
   return outcome === 'duplicate' ? 'known' : outcome === 'failed' ? 'failed' : 'new';
 }
+
+const defaultRepeat = (id: string, message: string, link: string): Promise<boolean> =>
+  emitActivityEntryPortable({ id, message, source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, details: JSON.stringify({ url: link }) });
 
 const defaultClear = (id: string, message: string): Promise<boolean> =>
   clearStaleActivity({ id, message, source: 'cloister', level: 'success', audience: 'diagnostic' });
@@ -304,7 +309,16 @@ const rerunRequests = new Map<string, number>();
 const rerunRefused = new Map<string, string>();
 /** When a flaky-test issue that could not be written is tried again, by run. */
 const flakyRetryAt = new Map<string, number>();
+/** The entry that this process left in Needs you, by project; '' when it left none. Unset after a restart. */
+const standing = new Map<string, string>();
+/** Projects whose `main` is red while nobody works there. */
+const quietRed = new Map<string, QuietRedMain>();
 let ticking = false;
+
+export interface QuietRedMain { sha: string; url: string; since: string | null }
+
+/** For the project page: the one place that names a red `main` nobody works on (PAN-7331). */
+export const quietRedMain = (projectKey: string): QuietRedMain | null => quietRed.get(projectKey) ?? null;
 
 /** Test seam. */
 export function _resetRedMainForTests(): void {
@@ -319,6 +333,8 @@ export function _resetRedMainForTests(): void {
   rerunRefused.clear();
   firstLookAsked.clear();
   flakyRetryAt.clear();
+  standing.clear();
+  quietRed.clear();
 }
 
 /** The last commit this process saw green, by project, for `show`. */
@@ -358,13 +374,28 @@ const redEntryId = (project: WatchedProject, runId: number, entry: (typeof RED_E
 const mayRunAgain = (verdict: MainCiState['verdict']): verdict is RedMain =>
   verdict.kind === 'red' && !verdict.again && verdict.runAttempt === verdict.attempt && !verdict.rechecking && !verdict.newerRun;
 
+/** Why a red run gets no second verdict by itself, or null. */
+function noSecondVerdict(project: WatchedProject, red: RedMain): string | null {
+  if (red.runAttempt > red.attempt && !red.rechecking && !red.newerRun) return 'the second check was cancelled before it finished';
+  return mayRunAgain(red) ? rerunRefused.get(`${project.repo}:${red.runId}`) ?? null : null;
+}
+
+/** Takes these entries but one out of Needs you. False when one could not be written. */
+async function clearRedEntries(project: WatchedProject, ids: readonly string[], keep: string, message: string, deps: RedMainTickDeps): Promise<boolean> {
+  let all = true;
+  for (const id of ids) {
+    if (id !== keep) all = await (deps.clear ?? defaultClear)(id, message) && all;
+  }
+  return all;
+}
+
 /** The one re-run of a red run. Answers why there is no second verdict and will be none, or null. */
 async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTickDeps): Promise<string | null> {
-  if (red.runAttempt > red.attempt && !red.rechecking && !red.newerRun) return 'the second check was cancelled before it finished';
-  if (!mayRunAgain(red)) return null;
+  const why = noSecondVerdict(project, red);
+  if (why || !mayRunAgain(red)) return why;
   const key = `${project.repo}:${red.runId}`;
   const asked = rerunRequests.get(key) ?? 0;
-  if (asked >= MAX_RERUN_REQUESTS) return rerunRefused.get(key) ?? null;
+  if (asked >= MAX_RERUN_REQUESTS) return null;
   // The verdict is up to 30 s old, and a merge starts a run at once.
   states.delete(project.key);
   const { verdict: now } = await (deps.state ?? mainCiState)(project);
@@ -385,12 +416,25 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
 }
 
 async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
-  if (project.role === 'show') return showProject(project, deps);
+  if (project.role === 'show') {
+    quietRed.delete(project.key);
+    return showProject(project, deps);
+  }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
   const announce = deps.announce ?? defaultAnnounce;
   const { verdict, recovered, settled } = await (deps.state ?? mainCiState)(project);
+  /** Every entry that can stand: after a restart nobody knows which one does. */
+  const allEntries = [...(verdict.kind === 'red' ? [verdict.runId] : []), ...settled].flatMap((runId) => RED_ENTRIES.map((entry) => redEntryId(project, runId, entry)));
 
-  if (verdict.kind === 'red') {
+  if (verdict.kind === 'red' && verdict.quiet) {
+    quietRed.set(project.key, { sha: verdict.sha, url: verdict.url, since: verdict.since });
+    setRedMainRepairs(project.key, []);
+    seenRed.delete(project.key);
+    clearedEntries.delete(project.key);
+    const stands = standing.get(project.key);
+    if (stands !== '' && await clearRedEntries(project, stands ? [stands] : allEntries, '', `${project.key}: nobody works on ${project.branch} now.`, deps)) standing.set(project.key, '');
+  } else if (verdict.kind === 'red') {
+    quietRed.delete(project.key);
     seenRed.set(project.key, verdict.sha);
     clearedEntries.delete(project.key);
     const first = !verdict.again;
@@ -398,36 +442,58 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     await (deps.repairBranches ?? ((repo, red) => readRepairBranches(repo, red, projectCiGhApi)))(project.repo, verdict)
       .then((branches) => setRedMainRepairs(project.key, branches.flatMap((branch) => issueIdFromBranch(branch) ?? [])))
       .catch((err: unknown) => console.warn(`[red-main] ${project.key}: could not read which pull requests repair ${project.branch}: ${err instanceof Error ? err.message : String(err)}`));
+
+    const before = standing.get(project.key);
+    let current = before;
+    const written = new Set(before ? [before] : []);
+    /**
+     * Writes the entry that stands from now on. `known` says only that it was written once: it may have been
+     * cleared since, also before a restart, so it is written again.
+     */
+    const stand = async (id: string, message: string, repeat = true): Promise<'new' | 'known' | 'failed'> => {
+      const said = await announce(id, message, { needsYou: true, link: verdict.url });
+      if (said === 'failed' || (said === 'known' && !repeat)) return said;
+      if (said === 'known' && !await (deps.repeat ?? defaultRepeat)(id, message, verdict.url)) return 'failed';
+      written.add(id);
+      current = id;
+      return said;
+    };
     const id = redEntryId(project, verdict.runId, first ? 'first' : 'again');
-    if (!recorded.has(id)) {
+    const unfinishedId = redEntryId(project, verdict.runId, 'unfinished');
+    if (before !== id && !(before === unfinishedId && noSecondVerdict(project, verdict))) {
       const tests = await failedTests(project.repo, verdict.runId, verdict.attempt);
       const merges = await (deps.merges ?? ((repo, red, failed) => readMergesSince(repo, red, failed, projectCiGhApi)))(project.repo, verdict, tests);
       const message = redMessage(project, verdict, tests, merges, first);
-      const said = await announce(id, message, { needsYou: true, link: verdict.url });
       // Not written: the next look says it again. The re-run below does not wait for that.
-      if (said !== 'failed') recorded.add(id);
-      if (said === 'new') {
+      // When "nobody checks it again" follows below, a known first entry need not come back for a moment.
+      if (await stand(id, message, !noSecondVerdict(project, verdict)) === 'new') {
         // Not awaited: a conversation that does not answer must not hold up the re-run, or the next look.
         void Promise.all(merges.map((merge) => (deps.tell ?? defaultTell)(project, merge, `${message}\n\nYour pull request #${merge.number} is one of these merges. If it is the cause, repair ${project.branch} with a pull request that says "Repairs main".`)
           .catch((err: unknown) => console.warn(`[red-main] #${merge.number}: could not tell its conversation: ${err instanceof Error ? err.message : String(err)}`))));
       }
     }
-    const unfinished = await checkAgain(project, verdict, deps);
-    const unfinishedId = redEntryId(project, verdict.runId, 'unfinished');
-    if (unfinished && !recorded.has(unfinishedId)) {
-      const said = await announce(unfinishedId, `${project.key}: ${project.branch} is still red since ${verdict.sha.slice(0, 9)}, because ${unfinished}. Overdeck does not start another one. Automatic merges wait until you run the failed jobs again on GitHub, or a pull request that says "Repairs main" merges. ${verdict.url}`, { needsYou: true, link: verdict.url });
-      if (said !== 'failed') recorded.add(unfinishedId);
+    try {
+      const unfinished = await checkAgain(project, verdict, deps);
+      if (unfinished && current !== unfinishedId) {
+        await stand(unfinishedId, `${project.key}: ${project.branch} is still red since ${verdict.sha.slice(0, 9)}, because ${unfinished}. Overdeck does not start another one. Automatic merges wait until you run the failed jobs again on GitHub, or a pull request that says "Repairs main" merges. ${verdict.url}`);
+      }
+    } finally {
+      // One entry per red branch: what stood before leaves once the new one is written.
+      if (current !== undefined && current !== before
+        && await clearRedEntries(project, before === undefined ? allEntries : [...written], current, `${project.key}: a newer entry says how ${project.branch} is.`, deps)) standing.set(project.key, current);
     }
   } else if (verdict.kind === 'green') {
     setRedMainRepairs(project.key, []);
+    quietRed.delete(project.key);
     const was = seenRed.get(project.key);
     // What could not be written is said at the next look.
     if (was && await announce(`red-main-ended:${project.repo}:${was}`, `${project.key}: ${project.branch} is green again at ${verdict.sha.slice(0, 9)}. Automatic merges go on.`, { needsYou: false }) !== 'failed') seenRed.delete(project.key);
     // Also after a restart: the entry may be older than this process.
     if (!clearedEntries.has(project.key)) {
-      let all = true;
-      for (const runId of settled) for (const entry of RED_ENTRIES) all = await (deps.clear ?? defaultClear)(redEntryId(project, runId, entry), `${project.key}: ${project.branch} is green again.`) && all;
-      if (all) clearedEntries.add(project.key);
+      if (await clearRedEntries(project, allEntries, '', `${project.key}: ${project.branch} is green again.`, deps)) {
+        clearedEntries.add(project.key);
+        standing.set(project.key, '');
+      }
     }
   }
 

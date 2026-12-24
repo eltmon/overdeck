@@ -9,6 +9,7 @@ import { useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { WS_METHODS } from '@overdeck/contracts';
 import type { ProjectSessionTree, SessionTreeDelta } from '@overdeck/contracts';
+import { refetchWhenShown } from '../../../lib/refetchWhenShown';
 import { getTransport, type PanRpcProtocolClient } from '../../../lib/wsTransport';
 import type { ProjectData } from '../../CommandDeck/projectsData';
 import { projectNamesKeyOf, sessionTreesQueryKey } from './useDeckProjects';
@@ -93,7 +94,7 @@ export function useSessionTreeSubscription(projects: readonly ProjectData[]): vo
           const tree = bulkData.find(t => t.projectKey === project.name);
           if (!tree) return;
           if (delta.kind === 'session_added') {
-            void queryClient.invalidateQueries({ queryKey: bulkKey, exact: true });
+            refetchWhenShown(queryClient, { queryKey: bulkKey, exact: true });
             return;
           }
 

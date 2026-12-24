@@ -505,7 +505,12 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/costs/request-digest`
 - `/api/costs/summary`
 - `/api/disk-alert`
+- `/api/epics`
 - `/api/epics/:key`
+- `/api/epics/:key/answers`
+- `/api/epics/:key/items`
+- `/api/epics/:key/items/:id`
+- `/api/epics/:key/items/:id/deployed`
 - `/api/explorer/download`
 - `/api/explorer/edit-workspaces/:workspaceId`
 - `/api/explorer/edit-workspaces/:workspaceId/changes`
@@ -526,6 +531,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/app`
 - `/api/github/ci/:owner/:repo`
 - `/api/github/ci/:owner/:repo/wait`
+- `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`

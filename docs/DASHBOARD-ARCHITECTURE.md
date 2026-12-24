@@ -1595,7 +1595,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
   - **The server builds it for one caller.** `services/needs-you-list.ts` takes the feeds above and eight sources of its own: waiting agents, issue states, the Flywheel's requests, the Activity rows that need a person, the disk alert, harness updates, the GitHub App check and plan usage. What the caller may not read on a source's own route is left out before the list is built, so a budget hold that a phone may not see does not hide the issue row it stands for.
   - **A set of its own.** A feed that does not answer sends every page back to polling; the eight sources are a separate watched set, so that none of them can. One that fails keeps its last answer. One that never answered is named, and the list is then not sent.
-  - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
+  - **Only for a visible page.** `GET /api/needs-you/feeds?list=1` adds `list`. The eight sources are checked while a client holds `pan.subscribePageStatus`, which only a visible page does; a change raises the same revision and sends the same `needs_you.changed`. A list ends with its news: `NeedsYouSync` drops it when the stream goes down or the tab is hidden, starts a read that was under way again, and the page builds its own until the next answer. `NeedsYouSync` sends `list=1` only from a tab that is shown, so nothing is built for a hidden one. The Live Activity needs the list all day while a phone is paired; without a visible page it takes answers up to 15 s old, and the Flywheel's requests up to 5 minutes old.
   - **A page only removes.** `openNeedsYouItems()` takes out what this tab answered or dismissed, and `withNewerAnswers()` (`lib/needsYouNewerAnswers.ts`) what a feed that the page read after the list no longer has, so an answer never waits for the server's next list. A page without a list from the server (an older server, a stream that is down) runs the same function on its own feeds. While the stream is down, `NeedsYouSync` also reads `GET /api/activity/feed`, so that the Activity rows count on every page.
   - **Every surface shows the same item.** They read `useNeedsYouItems()` and render `NeedsYouRowActions` (`components/needsYou/`) beside their Open button: Retry start, Open conversation, Start agent, and one button per question when several agents ask about one issue.
   - **The phone** (`MobileNeedsYou`) lists what waits on linked machines apart, under **On other machines**. The number above its first group is what the Live Activity counts for this machine.
@@ -1607,11 +1607,11 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Age.** The answer gives each status's age. A page takes one only when it was read later than what the page holds, so an older shared answer never undoes a click. The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
   - **Access.** Each status follows its own route's row in `route-scopes.ts`.
   - **A new status** needs a route and a source in `page-status.ts` and a query key in `PageStatusSync`. A route file that announces its own write calls `wakePageStatus('<name>')` from `services/page-status-wake.ts`; importing `page-status.ts` there would be an import cycle.
-- **The conversation list sends only what changed (PAN-7177).** `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and `services/conversation-list-delta.ts` answers with the changed rows, and with all names in order when a row came, went or moved.
+- **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/useIssueCosts.ts`) is the one reader of the costs. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved.
   - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
   - **The whole list** goes to a page without a mark, or with one from another server run (after a restart, or when the phone shows another machine). A client that sends no header gets it as before, and so does a request with a query (`?linked=0`, `?limit=`) or from an isolated agent. An older server ignores the header.
-- **A sidebar row at rest reads every 5 minutes (PAN-7177).** An expanded issue row reads `workspaces/:id`, and each session row reads `issues/:id/costs`. They poll every 30 s only while the issue has a container or a running stack operation, and while the session is live (`RESTING_ROW_REFETCH_MS`).
-- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
+- **A sidebar row reads little (PAN-7177).** An expanded issue row reads `workspaces/:id` every 5 minutes (`RESTING_ROW_REFETCH_MS`), and every 30 s only while the issue has a container or a running stack operation. A session row reads nothing: it shows the cost that an open issue view has loaded. The train chips read `GET /api/merge-train/generations?view=members`, which has only the fields a chip shows.
+- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. A refetch that a server event starts (a new agent, a new conversation, a reconnect) goes through `refetchWhenShown()` (`lib/refetchWhenShown.ts`): a hidden tab reads once, when it is shown. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
 - **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
@@ -5380,11 +5380,23 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     a frequent caller without it is a candidate to move, if it only reads.
 - **The server's malloc setting** (PAN-7253, `src/lib/server-malloc-env.ts`):
   what the server still starts itself costs time for each page of memory
-  outside the JavaScript heap. `pan restart` and `pan reload` start the server
-  with `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
+  outside the JavaScript heap. Every command that starts the server (`pan up`,
+  `pan restart`, `pan reload`, `pan serve`, `pan dev`, the local dashboard of
+  `pan join`, and the supervisor through `pan restart`) sets
+  `MALLOC_MMAP_THRESHOLD_=131072`, so that glibc gives the buffers of large
   file reads back once they are freed; by default it keeps them. A value the
   operator set wins. `path-env.ts` removes it from the environment, so nothing
-  the server starts inherits it.
+  the server starts inherits it. The desktop app does not set it: Electron has
+  its own allocator, and the setting changed nothing there.
+- **A new build starts its own server** (PAN-7253, `src/cli/dashboard-launcher.ts`):
+  `pan reload` runs in the old version. It keeps the lock, the approval, the
+  stop, the health check and the way back, and lets
+  `dist/dashboard-launcher.js` of the new build start the server, so that a new
+  start setting holds on the first reload. It asks the launcher with `--check`
+  before the old server stops, and starts the server itself when the build has
+  no launcher that runs. After the start there is no second try, because a
+  launcher that failed may have started a server. Older versions call this
+  file: keep accepting `--check` and the fields of `LaunchRequest`.
 - **The limit on background children** (PAN-6176, `src/lib/background-exec.ts`):
   `backgroundExecFile` runs at most 8 children together and starts at most 2
   in one turn of the event loop; the rest wait, first come, first served. Every
@@ -5881,6 +5893,74 @@ fact measures of attempts whose first in-window activity precedes it are null (u
 | `review-approved`, `review-changes-requested` | `recordReviewVerdictFact`, called by `refreshOnPipelineJournalEntry` (`services/issue-pr-refresh.ts`) for each `review.verdict` journal entry the dashboard receives, from its own appends or the reviewer CLI's forward | `<kind>:<ISSUE>:<runId or at>` |
 
 No pipeline, merge or review code reads `delivery_facts`; it is never pipeline state.
+
+**`delivery_timelines`** (PAN-7338, `overdeck.db`, `src/lib/cloister/delivery-timelines.ts`) holds one
+row per merged pull request: where its time went between the start and the merge. The DDL is in
+`src/lib/overdeck/delivery-timelines-schema.ts`, applied by the top-up loop in `infra.ts`. Columns: `id`,
+`issue_id` (upper-case), `project_key`, `repository`, `pr_number` (unique with `repository`), `way`
+(`pipeline` when a plan, work or strike agent was active before the pull request opened, else
+`conversation`), `started_at`, `work_started_at`, `opened_at`, `merged_at`, `journaled_at` (time of the
+`merge.completed` entry), `recorded_at` (all epoch ms), and the milliseconds `reviewer_ms`, `model_ms`,
+`tool_ms`, `gate_ms`, `gate_running_ms`, `gate_waiting_ms`, `ci_running_ms`, `runner_wait_ms`,
+`review_wait_ms`, `still_ms`. NULL is unknown, never 0. Rows are inserted once and never updated, and
+no pipeline, merge or review code reads them.
+
+A moment belongs to the first step that covers it (`splitSteps`, `src/lib/cloister/delivery-timeline-steps.ts`),
+so the steps add up to exactly merge minus start, and a number is what is left after the steps above it.
+CI running 1 min means that for 1 min nothing above it happened while CI ran.
+
+| # | Step | Covered by |
+| --- | --- | --- |
+| 1 | Reviewer working | model, tool and gate intervals in the transcripts of `review` and `test` agents |
+| 2 | Model | model intervals in the transcripts of the authors: every other agent of the issue, and conversations |
+| 3 | Tool | their tool calls, without gate commands and waiting (`sleep`, `pan ci wait`, questions, subagents). A build is a tool. |
+| 4 | Gate running | the ran part of the [gate log](PIPELINE-GATES.md#the-gate-log-pan-7338); then, after line 5, the rest of the authors' gate commands (Vitest, Playwright, tsc, ESLint) and the verification |
+| 5 | Gate waiting | the waited part of the gate log |
+| 6 | CI running | `started_at` to `completed_at` of any GitHub job |
+| 7 | Waiting for a runner | `created_at` to `started_at` of any GitHub job |
+| 8 | Waiting for the review | `review.requested` to the next `review.verdict`, `verification.failed`, `review.aborted` or the merge |
+| 9 | Standing still | everything else |
+
+A step is unknown when its source, or a source above it, is unknown:
+
+| Source | Unknown when | Steps |
+| --- | --- | --- |
+| Reviewer | the journal has a `review.verdict` but no reviewer record was read, or a reviewer transcript in the window cannot be read | all |
+| Author | no author record was found, or an author transcript from after the previous merge cannot be read | 2 and below |
+| Journal | the timeline starts more than 7 days before the computation and the workspace journal is gone | 4 and below |
+| CI | GitHub could not be read for 24 hours after the merge | 6 and below |
+| Gate log | the timeline starts before the log did, or an author ran a gate that uses the queue and no line belongs to the timeline | only the split of 4 and 5; `gate_ms` stays known |
+
+The timeline starts at the first author record after the previous merge of the issue, so an issue with
+several pull requests does not count its time twice. When the author is unknown, `started_at` is NULL and
+the steps are counted from `opened_at`. An unreadable plan, work or strike agent that started before the
+pull request opened still makes the way `pipeline`; an unreadable work or strike agent makes
+`work_started_at` NULL.
+Readers exist for Claude Code and Codex transcripts (`src/lib/cloister/transcript-activity.ts`, on the
+database worker's `long` lane). A model gap over 10 minutes is no model time.
+
+**Recorder** (`services/delivery-timeline-recorder.ts`): `refreshOnPipelineJournalEntry` queues each
+`merge.completed` entry, and one merge is built at a time (`services/delivery-timeline-builder.ts`, GitHub
+reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
+the merges of the last 7 days without a row follow, newest first, one start every 20 s. A build that fails
+or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
+nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
+
+Known limits:
+
+- Work of a conversation in a folder without the branch, or on a detached `HEAD`, is not counted. About
+  half of the pull requests built in conversations therefore have unknown author steps.
+- In a workspace that gets the gate log while its issue is being built, the wait of the gates before
+  that counts as running.
+- A conversation's gates count only in folders where it had the branch checked out.
+- Time between a finished plan and the start of work counts as standing still.
+- A local Playwright run gives its slot back after 10 minutes at most, so the log shows at most that;
+  the transcript covers the rest as gate running.
+- Single-repository projects with `github_repo` only.
+- The published PAN-7326 numbers count `npm run build` as a local gate; here a build is a tool. Local
+  gates are lower than those numbers by the build time: PAN-7060 shows 133 min here and 162 min there.
+- A session that signed a commit of the pull request and lost one of its transcripts makes the author
+  unknown, also when it is a standing one such as the sequencer.
 
 **Routes** (`src/dashboard/server/routes/delivery-metrics.ts`). Both run the per-route dashboard
 guard before any read.

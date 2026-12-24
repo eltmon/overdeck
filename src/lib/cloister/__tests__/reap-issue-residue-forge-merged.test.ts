@@ -159,7 +159,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
   it('reaps a squash-merged issue whose branch tips equal the merged PR head', async () => {
     await reapIssueResidue(projectPath, ISSUE);
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
     expect(existsSync(workspacePath)).toBe(false);
     expect(hasLocalBranch(projectPath)).toBe(false);
     expect(hasRemoteBranch(projectPath)).toBe(false);
@@ -269,7 +269,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
       expect(hasLocalBranch(projectPath)).toBe(false);
     });
@@ -328,7 +328,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
     });
 
@@ -354,7 +354,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       await reapIssueResidue(projectPath, ISSUE);
 
-      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
+      expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
     });
   });

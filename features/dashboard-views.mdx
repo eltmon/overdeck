@@ -345,6 +345,31 @@ for subscription plan accounts at API list prices, and **Unknown account** for e
 is not known. **Per verified outcome** divides each figure by the verified attempts; with no
 verified attempt it says "No verified outcomes yet" instead of dividing by zero.
 
+**Where the time goes** shows, for each merged pull request, how the time from its start to its merge
+was spent. The first table gives the median minutes per week of the merge, for all pull requests or
+one **Way**: **Pipeline** (a planner or work agent built it) or **Conversation**. The second lists the
+pull requests, and **Show steps** opens the steps of one. The first four rows are phases: **Planning**,
+**Building**, **Open until merged** and **Start to merge**. Below them, each minute counts once, for the
+first step in this list that covers it, so a number is what is left after the steps above it:
+
+| Step | The minute counts here when |
+| --- | --- |
+| Reviewer working | A review or test agent was working. |
+| Model | The model of an agent or conversation that built the pull request was working. |
+| Tool | One of its tools ran, such as an edit, a search or a build. |
+| Gate running | A local lint, test, type-check or browser-test run was running. |
+| Gate waiting | Such a run waited for its turn, because Overdeck limits how many run at once. |
+| CI running | A GitHub Actions job was running. |
+| Waiting for a runner | A GitHub Actions job waited for a machine. |
+| Waiting for the review | A review was requested and had no verdict yet. |
+| Standing still | None of the above happened. |
+
+**Local gates** is Gate running and Gate waiting together. A step is **Unknown** when Overdeck could not
+read what it needs, for example the transcript of an agent that runs in a harness other than Claude Code
+or Codex; every step below it is then Unknown too. Gate running and Gate waiting are also Unknown for
+work that began before Overdeck started to log the waits, but their sum is known. "20.0 (5 of 7)" is the
+median of the 5 pull requests, of 7, whose value is known.
+
 A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
 so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
 and the coverage line names what is missing: verified attempts without a request time, closed issues
@@ -394,6 +419,9 @@ Limits:
 - Regressions and rollbacks need [deployed revision verification](/features/issue-pipeline#deployed-revisions) on the project
   (`verification.release.enabled`); without it they show as unknown. A rollback is detected as a
   redeploy of the failed deployment's previous revision.
+- **Where the time goes** covers pull requests that merged after you installed this version, and those
+  of the 7 days before it. Work that a conversation did in a folder without the pull request's branch is
+  not counted, so its steps can be Unknown.
 - Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
   the intervention-free rate can be too high.
 - Review verdicts are recorded when the reviewer's verdict reaches the running dashboard. A verdict
@@ -725,10 +753,12 @@ frees, and nothing changes until you confirm. The bytes count only what the acti
 file that a workspace hard-links stays on disk, so it is left out. Workspaces of open issues fold
 into one row and have no button; removing a closed issue's workspace comes with
 [#5921](https://github.com/eltmon/overdeck/issues/5921). Closed-issue Docker stacks are listed below
-the ranked list with a **Tear down** button. An "Everything else on /" row shows the used space the
+the ranked list with a **Tear down** button. **Kept after a clean-up** lists the Docker volumes that
+may hold data, such as a database: Overdeck keeps them for 7 days after it cleans up a workspace, shows
+the date, and **Remove now** deletes one earlier. They do not count as reclaimable. An "Everything else on /" row shows the used space the
 list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
 shows "Measuring disk…". The same actions run from the CLI as `pan resources prune-volumes`,
-`prune-images`, `prune-build-cache`, `delete-venv <target>`, `clean-npm-cache`, `clean-bun-cache`
+`prune-images`, `prune-build-cache`, `delete-venv <target>`, `remove-kept-volume <target>`, `clean-npm-cache`, `clean-bun-cache`
 and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view

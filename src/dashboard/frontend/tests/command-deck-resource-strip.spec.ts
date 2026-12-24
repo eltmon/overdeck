@@ -222,7 +222,7 @@ test.describe('Command Deck resource strip', () => {
       });
     });
     // PAN-1696: the merge-train surfaces read the aggregate namespace now.
-    await page.route('**/api/merge-train/generations', async (route) => {
+    await page.route('**/api/merge-train/generations?view=members', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

@@ -311,7 +311,7 @@ export async function invalidateFinishedPlan(homeWs: string, steps: string[]): P
     if (!doc.plan?.status || !FINISHED_PLAN_STATUSES.has(doc.plan.status)) continue;
     doc.plan.status = 'draft';
     await writeFile(path, `${JSON.stringify(doc, null, 2)}\n`);
-    steps.push(`Marked ${path} draft: run pan plan finalize again for the new member set`);
+    steps.push(`Marked ${path} draft: the plan must be finalized again for the new member set. A planner or the operator runs pan plan finalize; a work agent stops and asks for re-planning`);
   }
 }
 

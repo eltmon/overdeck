@@ -172,7 +172,9 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   if (opened.id !== subjectId) setOpened(() => ({ id: subjectId, at: Date.now() }));
   // Until the reset above lands, the previous subject's time must not pass the check.
   const subjectOpenedAt = opened.id === subjectId ? opened.at : Number.POSITIVE_INFINITY;
-  const subjectRow = subjectId === null ? undefined : rows.find((d) => d.id === subjectId);
+  // The usage-limit entry stands for every session that it holds (PAN-7318).
+  const subjectRow = subjectId === null ? undefined : rows.find((d) => d.id === subjectId)
+    ?? rows.find((d) => d.usageLimitHold?.entries.some((entry) => entry.id === subjectId));
   const subjectChecked = freshness.loaded && freshness.live && freshness.conversationsAt >= subjectOpenedAt;
   const subjectMissing = subjectId !== null && subjectRow === undefined;
   // Its own feed can know a question before the list does; then it is on its way, not answered.

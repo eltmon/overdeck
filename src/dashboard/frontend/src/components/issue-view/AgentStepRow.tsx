@@ -304,9 +304,9 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
   return <PhaseIcon runtime={runtime} dotStatus={dotStatus} />;
 }
 
-function useSessionCost(issueId: string | undefined, isLive: boolean): (session: SessionNodeType) => string | undefined {
-  // The sidebar shows many ended sessions, and an ended session spends nothing more (PAN-7177).
-  const costs = useIssueCostsQuery(issueId ?? '', { resting: !isLive });
+function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
+  // The sidebar has many rows, so a row must not poll by itself. An open issue view reads this answer (PAN-7177).
+  const costs = useIssueCostsQuery(issueId ?? '', { read: false });
   const { display } = useMoneyFormat();
   const sessions = costs.data?.sessions ?? [];
   return useCallback((session: SessionNodeType) => {
@@ -579,7 +579,7 @@ export function AgentStepRow({
   const dotStatus = session.awaitingInput ? 'waiting' : deriveDotStatus(runtime, session.presence);
   const activity = effectiveActivity(runtime, session.presence);
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
-  const costOf = useSessionCost(issueId, isLive);
+  const costOf = useSessionCost(issueId);
   // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
   // bare status word for an ended session; null while the session is live.
   const outcome = useSessionNodeOutcome(session, issueId);

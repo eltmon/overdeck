@@ -592,7 +592,7 @@ function toneForTag(key: HomeStageTag['key']): RowTone {
 export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): RowStatus {
   const tag = homeStageTag(entry, needsYou, options);
   // PAN-7280: the dot of live work needs somebody at work.
-  const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && !entry.derived);
+  const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
   const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
   return { tone: unattended ? 'wait' : toneForTag(tag.key), headline, rest: `: ${homeWhoFor(entry, options)}` };
 }

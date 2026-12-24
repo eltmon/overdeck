@@ -50,6 +50,15 @@ describe('buildTicketWorkSources', () => {
     expect(sources.find((s) => s.repoKey === 'api')!.forge).toBe('gitlab');
   });
 
+  it('marks a GitHub member that declares ci: none, and no other', async () => {
+    const config: ProjectConfig = {
+      name: 'proj', path: '/repos/proj', github_repo: 'acme/proj',
+      workspace: { type: 'polyrepo', repos: [{ name: 'fe', path: 'fe', forge: 'github', ci: 'none' }, { name: 'be', path: 'be', forge: 'github' }] },
+    };
+    const sources = await buildTicketWorkSources({ projects: async () => [{ key: 'proj', config }], githubSlug: async (path) => `acme/${path.split('/').at(-1)}` });
+    expect(sources.map((source) => [source.repository, source.ciNone])).toEqual([['acme/fe', true], ['acme/be', undefined]]);
+  });
+
   it('skips a project with neither github_repo nor gitlab_repo, and dedupes two projects naming the same repository to the first', async () => {
     const neither: ProjectConfig = { name: 'no-forge', path: '/repos/no-forge' };
     const first: ProjectConfig = { name: 'first', path: '/repos/first', github_repo: 'acme/web' };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epicCounts, epicTicketState, type EpicTicketStateInput } from '../../../../src/lib/epics/epic-state.js';
+import { epicCounts, epicSignal, epicTicketState, loosePullRequestState, type EpicTicketStateInput } from '../../../../src/lib/epics/epic-state.js';
 
 type Pr = EpicTicketStateInput['pullRequests'][number];
 type Tracker = NonNullable<EpicTicketStateInput['tracker']>;
@@ -15,6 +15,11 @@ describe('epicTicketState', () => {
     ['1 tracker not read', { tracker: null, pullRequests: [open()], agentLive: true }, 'unknown', 'Status unknown: Jira did not answer'],
     ['2 done', { tracker: tracker({ done: true, status: 'Done' }), agentLive: true }, 'finished', 'Finished'],
     ['2 cancelled', { tracker: tracker({ done: true, cancelled: true }) }, 'finished', 'Closed'],
+    ['0 replaced', { replacedBy: 'ABC-7', pullRequests: [open({ waiting: true })] }, 'finished', 'Replaced by ABC-7'],
+    ['0 replaced, tracker not read', { replacedBy: 'ABC-7', tracker: null }, 'finished', 'Replaced by ABC-7'],
+    ['2a an open pull request waits', { pullRequests: [open({ checks: 'failing', waiting: true })], attention: 'needs-you', agentLive: true }, 'blocked', 'Blocked'],
+    ['2a done with one that waits', { tracker: tracker({ done: true }), pullRequests: [open({ waiting: true })] }, 'blocked', 'Blocked'],
+    ['2a only a merged one waits', { pullRequests: [{ ...settled('merged'), waiting: true }] }, 'merged-not-finished', 'Merged, To Do'],
     ['3 an agent asks', { attention: 'needs-you', pullRequests: [open({ checks: 'failing' })] }, 'needs-you', 'Needs you'],
     ['4 checks failing', { pullRequests: [open({ checks: 'failing', review: 'changes-requested' })], agentLive: true }, 'needs-you', 'Checks failing'],
     ['5 changes requested', { pullRequests: [open({ review: 'changes-requested' })] }, 'needs-you', 'Changes requested'],
@@ -68,11 +73,41 @@ describe('epicTicketState', () => {
   });
 });
 
+describe('loosePullRequestState', () => {
+  it.each<[string, Pr, string, string]>([
+    ['unread', settled('unknown'), 'unknown', 'Could not be read'],
+    ['merged', { ...settled('merged'), waiting: true }, 'finished', 'Merged'],
+    ['closed', settled('closed'), 'finished', 'Closed without merging'],
+    ['waiting', open({ waiting: true, checks: 'failing' }), 'blocked', 'Blocked'],
+    ['failing', open({ checks: 'failing' }), 'needs-you', 'Checks failing'],
+    ['sent back', open({ review: 'changes-requested' }), 'needs-you', 'Changes requested'],
+    ['approved', open({ review: 'approved' }), 'needs-you', 'Ready to merge'],
+    ['running', open({ checks: 'running' }), 'in-progress', 'Checks running'],
+    ['approved, checks unknown', open({ review: 'approved', checks: 'unknown' }), 'in-progress', 'Pull request open'],
+  ])('%s', (_name, pr, state, text) => {
+    expect(loosePullRequestState(pr)).toEqual({ state, text });
+  });
+});
+
+describe('epicSignal', () => {
+  const needed = epicCounts(['finished', 'finished']);
+  const working = epicCounts(['finished', 'in-progress']);
+  it.each<[string, Parameters<typeof epicSignal>[0], ReturnType<typeof epicSignal>]>([
+    ['finished in the tracker', { finished: true, needed, states: ['needs-you'] }, { name: 'finished', count: 0 }],
+    ['needs you before blocked', { finished: false, needed: working, states: ['blocked', 'needs-you', 'blocked'] }, { name: 'needs-you', count: 1 }],
+    ['work finished before a blocked optional one', { finished: false, needed, states: ['finished', 'finished', 'blocked'] }, { name: 'work-finished', count: 0 }],
+    ['blocked', { finished: false, needed: working, states: ['blocked', 'in-progress', 'blocked'] }, { name: 'blocked', count: 2 }],
+    ['nothing needed', { finished: false, needed: epicCounts([]), states: [] }, { name: 'in-progress', count: 0 }],
+  ])('%s', (_name, input, signal) => {
+    expect(epicSignal(input)).toEqual(signal);
+  });
+});
+
 describe('epicCounts', () => {
   it('counts every state, zeros included', () => {
     expect(epicCounts(['finished', 'finished', 'needs-you'])).toEqual({
       total: 3,
-      byState: { unknown: 0, finished: 2, 'needs-you': 1, 'in-progress': 0, 'merged-not-finished': 0, 'not-started': 0 },
+      byState: { unknown: 0, finished: 2, blocked: 0, 'needs-you': 1, 'in-progress': 0, 'merged-not-finished': 0, 'not-started': 0 },
     });
   });
 });

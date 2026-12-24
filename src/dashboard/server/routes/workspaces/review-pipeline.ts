@@ -62,6 +62,7 @@ import {
   TREE_STATUS_CMD,
   type TreeStatusReader,
 } from './review-dirty-check.js';
+import { settleEarlyReview, startEarlyReview, stopEarlyReview } from '../../../../lib/cloister/early-review.js';
 import { automaticReviewHold } from '../../../../lib/cloister/automatic-review-hold.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
@@ -262,13 +263,80 @@ export async function startRequestReviewPipeline(
   // is triggered rather than waiting for the next tracker poll.
   refreshIssuePullRequestStateNow(canonicalIssueId);
 
+  const pushBranch = async (): Promise<void> => {
+    await pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName);
+    console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
+  };
+  /** Whether a reviewer runs now. `early`: verification still runs, so a refusal only means that review starts after it. */
+  const dispatchReview = async (early: boolean): Promise<boolean> => {
+    if (workspaceInfo.externalBranch) {
+      // PAN-7003: nobody ran `pan done` here, so the PR the verdict is posted on may not exist yet.
+      const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
+      const { artifacts } = await createReviewArtifactsForIssue(issueId, workspacePath);
+      if (!artifacts.some((artifact) => artifact.url)) {
+        throw new Error(`${branchName} has no pull request and Overdeck could not open one, so a verdict would have nowhere to go. Commit work that differs from the target branch, or open the pull request, then run pan review request ${canonicalIssueId}.`);
+      }
+    }
+    const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
+    const result = await Effect.runPromise(spawnReviewRoleForIssue({
+      issueId,
+      workspace: workspacePath,
+      branch: branchName,
+      force: true,
+    }));
+
+    if (result.success) {
+      clearVerificationDispatchOwed(issueId); // PAN-4622: first, before anything that can stall
+      console.log(`[request-review] Review role spawned for ${issueId}`);
+      options.onReviewSpawned?.();
+      try {
+        const { initEventStore } = await import('../../event-store.js');
+        const store = await initEventStore();
+        await store.appendAsync({
+          type: 'pipeline.review-started',
+          timestamp: new Date().toISOString(),
+          payload: { issueId },
+        });
+      } catch { /* non-fatal */ }
+      return true;
+    }
+
+    if (result.gated || result.skippedAsMerged) {
+      console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
+      if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
+      if (!early) completePendingOperation(issueId, result.message);
+      return false;
+    }
+
+    const dispatchError = result.error || result.message || 'Failed to dispatch review';
+    console.warn(`[request-review] Dispatch failed for ${issueId}: ${dispatchError}`);
+    if (!early) completePendingOperation(issueId, `Dispatch failed: ${dispatchError}`);
+    return false;
+  };
+
   const started = requestReviewPipeline.start(canonicalIssueId, {
-    verify: () => Effect.runPromise(runVerificationForIssue(
+    verify: (onQuickChecksPassed) => Effect.runPromise(runVerificationForIssue(
       issueId,
       workspacePath,
       workspaceInfo,
-      'request-review'
+      'request-review',
+      { onQuickChecksPassed },
     )),
+    // PAN-7335: a local reviewer cannot read a remote workspace.
+    earlyReview: workspaceInfo.isRemote ? undefined : {
+      start: () => startEarlyReview({
+        issueId: canonicalIssueId,
+        workspacePath,
+        // Overdeck's own second try, not somebody asking for a review.
+        retry: options.source === 'deacon-lite' || options.source === 'verification-adoption',
+        // A resumed request's tree is checked only after the pass (PAN-4622), and review mode `none` has no reviewer.
+        mayStart: async () => !options.resume && (await import('../../../../lib/cloister/review-agent.js')).resolveReviewMode(issueId) !== 'none',
+        push: pushBranch,
+        dispatch: () => dispatchReview(true),
+      }),
+      settle: () => settleEarlyReview(canonicalIssueId, workspacePath),
+      stop: () => stopEarlyReview(canonicalIssueId, workspacePath),
+    },
     onVerificationFailed: (outcome) => {
       // FR-8: the detail is in `verification-latest.json` and the check run.
       console.log(`[request-review] Verification failed for ${issueId} at ${outcome.failedCheck}`);
@@ -285,54 +353,8 @@ export async function startRequestReviewPipeline(
     confirmDispatch: options.resume
       ? () => confirmResumedDispatch(issueId, workspacePath, () => getResumeDispatchTreeReason(issueId, workspacePath, treeStatusReader(workspaceInfo)))
       : undefined,
-    pushBranch: async () => {
-      await pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName);
-      console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
-    },
-    dispatchReview: async () => {
-      if (workspaceInfo.externalBranch) {
-        // PAN-7003: nobody ran `pan done` here, so the PR the verdict is posted on may not exist yet.
-        const { createReviewArtifactsForIssue } = await import('../../../../lib/review-artifacts.js');
-        const { artifacts } = await createReviewArtifactsForIssue(issueId, workspacePath);
-        if (!artifacts.some((artifact) => artifact.url)) {
-          throw new Error(`${branchName} has no pull request and Overdeck could not open one, so a verdict would have nowhere to go. Commit work that differs from the target branch, or open the pull request, then run pan review request ${canonicalIssueId}.`);
-        }
-      }
-      const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
-      const result = await Effect.runPromise(spawnReviewRoleForIssue({
-        issueId,
-        workspace: workspacePath,
-        branch: branchName,
-        force: true,
-      }));
-
-      if (result.success) {
-        clearVerificationDispatchOwed(issueId); // PAN-4622: first, before anything that can stall
-        console.log(`[request-review] Review role spawned for ${issueId}`);
-        options.onReviewSpawned?.();
-        try {
-          const { initEventStore } = await import('../../event-store.js');
-          const store = await initEventStore();
-          await store.appendAsync({
-            type: 'pipeline.review-started',
-            timestamp: new Date().toISOString(),
-            payload: { issueId },
-          });
-        } catch { /* non-fatal */ }
-        return;
-      }
-
-      if (result.gated || result.skippedAsMerged) {
-        console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
-        if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
-        completePendingOperation(issueId, result.message);
-        return;
-      }
-
-      const dispatchError = result.error || result.message || 'Failed to dispatch review';
-      console.warn(`[request-review] Dispatch failed for ${issueId}: ${dispatchError}`);
-      completePendingOperation(issueId, `Dispatch failed: ${dispatchError}`);
-    },
+    pushBranch,
+    dispatchReview: async () => { await dispatchReview(false); },
     onError: (error) => { // PAN-5619: journalled, so `pan show` and deacon-lite see it
       completePendingOperation(issueId, `Review pipeline error: ${recordReviewPipelineFailure(issueId, workspacePath, error)}`);
     },
@@ -474,6 +496,10 @@ const postWorkspaceReviewRoute = HttpRouter.add(
         pipeline: 'deferred',
       }, { status: 409 });
     }
+
+    // PAN-7309: a person asked for this round. Without the entry a retry of its
+    // deferred verification met the hold for a repeated blocker and was dropped.
+    appendPipelineEntry(workspacePath, { type: 'review.requested', issueId: issueId.toUpperCase(), source: 'api' });
 
     // Respond immediately
     // Run pipeline in background
