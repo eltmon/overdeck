@@ -4,7 +4,8 @@
  * and the batch branches run everything.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -119,6 +120,23 @@ describe('jobs that a pull request can skip', () => {
     const inputs = tracked.filter((file) => /(^|\/)package\.json$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
     expect(inputs.length).toBeGreaterThan(50);
     expect(inputs.filter((file) => !covered('install', file))).toEqual([]);
+  });
+});
+
+describe('the action that packs the bare-host subject', () => {
+  it('packs the package unchanged without an install, although npm runs `prepare`', () => {
+    const action = parse(readFileSync(join(root, '.github/actions/bare-host-subject/action.yml'), 'utf8')) as { runs: { steps: Step[] } };
+    const { prepare } = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
+    const work = mkdtempSync(join(tmpdir(), 'pan-7336-'));
+    try {
+      const checkout = join(work, 'checkout');
+      mkdirSync(checkout);
+      writeFileSync(join(checkout, 'package.json'), JSON.stringify({ name: 'subject', version: '1.0.0', scripts: { prepare } }));
+      const packed = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', action.runs.steps.at(-1)!.run!], { cwd: checkout, env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: work, RUNNER_TEMP: work }, encoding: 'utf8' });
+      expect(packed.stderr).not.toContain('npm error');
+      const manifest = execFileSync('tar', ['-xOzf', join(work, 'subject', 'subject-1.0.0.tgz'), 'package/package.json'], { encoding: 'utf8' });
+      expect((JSON.parse(manifest) as { scripts: unknown }).scripts).toEqual({ prepare });
+    } finally { rmSync(work, { recursive: true, force: true }); }
   });
 });
 

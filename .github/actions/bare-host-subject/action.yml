@@ -9,4 +9,12 @@ runs:
     - shell: bash
       run: |
         mkdir -p "$RUNNER_TEMP/subject"
-        npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"
+        # npm runs `prepare` here in spite of --ignore-scripts, and its two tools
+        # come with an install, which a bare host must not have. They do nothing for
+        # the package, so empty ones stand in.
+        mkdir -p "$RUNNER_TEMP/no-tools"
+        for tool in husky effect-language-service; do
+          printf '#!/bin/sh\n' > "$RUNNER_TEMP/no-tools/$tool"
+          chmod +x "$RUNNER_TEMP/no-tools/$tool"
+        done
+        PATH="$RUNNER_TEMP/no-tools:$PATH" npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/subject"
