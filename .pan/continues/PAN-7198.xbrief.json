@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:44:46.378Z",
+  "updated": "2026-12-24T04:51:00.290Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -324,6 +324,11 @@
     "plan-tab.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:44:46.377Z"
+    },
+    "other-hosts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7198",
+      "claimedAt": "2026-12-24T04:51:00.290Z"
     }
   }
 }
