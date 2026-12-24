@@ -86,6 +86,10 @@
   --success: #3f720f;
   --success-foreground: #3a6b0a;
   --success-ink: #ffffff;
+  --destructive-ink: #ffffff;
+  --warning-ink: #ffffff;
+  --info-ink: #ffffff;
+  --step-done: var(--success-foreground);
   --warning: #a34a0c;
   --warning-foreground: #92400e;
   --signal-review: #8b2fdb;
@@ -224,6 +228,10 @@
   --success: #8fcf4c;
   --success-foreground: #a5dc68;
   --success-ink: #04120c;
+  --destructive-ink: #04120c;
+  --warning-ink: #04120c;
+  --info-ink: #04120c;
+  --step-done: var(--success-foreground);
   --warning: #f59e0b;
   --warning-foreground: #fbbf24;
   --signal-review: #c792ff;

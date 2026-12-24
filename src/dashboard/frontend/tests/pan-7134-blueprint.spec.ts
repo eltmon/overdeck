@@ -1,5 +1,5 @@
 /**
- * PAN-7134: Blueprint in a real browser, on the nine pages of `fixtures/theme-pages.ts`.
+ * PAN-7134: Blueprint in a real browser, on the nine pages of `fixtures/theme-pages.ts` and Simple mode.
  *
  * Text contrast against what is really painted behind it, menus that keep the page colors under the
  * navy top bar, focus rings, the choice in Settings, the meaning of the colors, and the terminal.
@@ -8,9 +8,10 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { DESIGN_LANGUAGES } from '@overdeck/contracts';
 import type { IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { setLook, startLookDashboard, THEME_PAGES, withLookPage, type Mode } from './fixtures/theme-pages.js';
+import { setLook, SIMPLE_PAGES, startLookDashboard, THEME_PAGES, withLookPage, type Mode } from './fixtures/theme-pages.js';
 
 const MODES = ['light', 'dark'] as const;
+const PAGES = [...THEME_PAGES, ...SIMPLE_PAGES];
 
 /**
  * Text below 4.5 to 1 that comes from a literal in the component and fails in Broadsheet too, which
@@ -32,7 +33,7 @@ test.afterAll(async () => { await dashboard?.stop(); });
  * page load takes seconds and CI has a time budget. Every page starts in the first mode.
  */
 async function inBlueprint(browser: Browser, pageId: string, run: (page: Page, mode: Mode) => Promise<void>, modes: readonly Mode[] = MODES): Promise<void> {
-  const themePage = THEME_PAGES.find(({ id }) => id === pageId)!;
+  const themePage = PAGES.find(({ id }) => id === pageId)!;
   await withLookPage(browser, dashboard.baseUrl, themePage, modes[0]!, async (page) => {
     // The page has the theme from the server.
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'blueprint');
@@ -140,7 +141,7 @@ const token = (page: Page, name: string) => page.evaluate((prop) => window.__pai
 /** A color of an element, painted over nothing. */
 const painted = (locator: Locator, property: string) => locator.evaluate((el, name) => window.__paint.over([getComputedStyle(el).getPropertyValue(name)]), property);
 
-for (const { id, skip } of THEME_PAGES) {
+for (const { id, skip } of PAGES) {
   test(`every text on ${id} reaches 4.5 to 1`, async ({ browser }) => {
     await inBlueprint(browser, id, async (page, mode) => {
       const failures = await lowContrast(page, 'body', [...LITERAL_COLORS.map(({ selector }) => selector), ...(skip ? [skip] : [])]);
@@ -148,6 +149,39 @@ for (const { id, skip } of THEME_PAGES) {
     });
   });
 }
+
+test('buttons on a solid color are readable in Blueprint and keep their text color elsewhere', async ({ browser }) => {
+  const ratioOf = (locator: Locator) => locator.evaluate((el) => {
+    const { over, layers, ratio } = window.__paint;
+    return ratio(over(layers(el)), over([...layers(el), getComputedStyle(el).color]));
+  });
+  for (const [id, label] of [['simple-ready', 'Merge to main'], ['simple-planned', 'Start work']] as const) {
+    await inBlueprint(browser, id, async (page, mode) => {
+      const button = page.getByRole('button', { name: label, exact: true });
+      expect(await ratioOf(button), `${label}, ${mode}`).toBeGreaterThanOrEqual(4.5);
+      for (const theme of ['ledger', 'broadsheet']) {
+        await setLook(page, theme, mode === 'dark');
+        expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
+      }
+    });
+  }
+  await inBlueprint(browser, 'simple-home', async (page, mode) => {
+    for (const signal of ['destructive', 'success', 'warning', 'info']) {
+      // The classes of the real buttons, such as Stop on the emergency-stop dialog.
+      await page.evaluate((name) => {
+        document.getElementById('solid')?.remove();
+        document.body.insertAdjacentHTML('beforeend', `<button id="solid" class="bg-${name} text-${name}-foreground">Stop</button>`);
+      }, signal);
+      const button = page.locator('#solid');
+      await setLook(page, 'blueprint', mode === 'dark');
+      expect(await ratioOf(button), `${signal}, ${mode}`).toBeGreaterThanOrEqual(4.5);
+      for (const theme of ['ledger', 'broadsheet']) {
+        await setLook(page, theme, mode === 'dark');
+        expect(await painted(button, 'color'), `${signal}, ${theme} ${mode}`).toEqual(await token(page, `--${signal}-foreground`));
+      }
+    }
+  });
+});
 
 test('menus under the top bar keep the page colors', async ({ browser }) => {
   await inBlueprint(browser, 'work-board', async (page, mode) => {

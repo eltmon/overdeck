@@ -311,6 +311,32 @@ export const THEME_PAGES: readonly ThemePage[] = [
   } },
 ];
 
+/** Simple mode with three issues: one ready to merge, one planned, and one being built. */
+async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string, marker: string): Promise<void> {
+  const issue = (number: number, title: string) => ({
+    id: `PAN-${number}`, identifier: `PAN-${number}`, title, status: 'Todo', state: 'todo', priority: 3, labels: [], source: 'github',
+    url: `https://github.test/issues/${number}`, createdAt: ago(600), updatedAt: ago(number - 300),
+  });
+  const pr = { number: 7301, url: 'https://github.test/pull/7301', state: 'open', reviewState: 'approved', checks: 'passing', mergeable: true };
+  await seedStore(page, mode, {
+    issues: [issue(301, 'Issue that is ready to merge'), issue(302, 'Issue with a finished plan'), issue(303, 'Issue with a running agent')],
+    derivedIssueStates: [{ issueId: 'PAN-301', state: 'ready', pr }, { issueId: 'PAN-302', state: 'planned' }, { issueId: 'PAN-303', state: 'working' }],
+    agents: [{ id: 'agent-pan-303', issueId: 'PAN-303', role: 'work', status: 'running', model: MODEL, startedAt: ago(40), lastActivity: ago(1) }],
+  }, { 'overdeck:ui-mode': 'simple', 'overdeck:bots-hint-seen': '1', 'overdeck.ui.sessionFeedSidebarOpen': 'false' });
+  await answer(page, 'registered-projects', [PROJECT]);
+  await answer(page, 'conversations', []);
+  await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator(marker).first()).toBeVisible({ timeout: 30_000 });
+  await delayedBanner(page);
+}
+
+/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the nine pages above. */
+export const SIMPLE_PAGES: readonly ThemePage[] = [
+  { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
+  { id: 'simple-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', '[data-slot="primary-action"]') },
+  { id: 'simple-planned', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-302', '[data-slot="primary-action"]') },
+];
+
 export interface Probe { page: string; name: string; selector: string }
 
 const on = (page: string, probes: Record<string, string>): Probe[] => Object.entries(probes).map(([name, selector]) => ({ page, name, selector }));
@@ -430,7 +456,6 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/CommandDeck/styles/command-deck.module.css', site: 'active fork step', reason: 'Shown only while a conversation is forked.' },
   { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the nine pages.' },
   { file: 'components/drawer/DrawerSecondaryPanels.tsx', site: 'work entry', reason: 'On the Activity tab; the Overview tab draws the same entries in the rail.' },
-  { file: 'components/simple/parts.tsx', site: 'success button', reason: 'Simple mode only.' },
   { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone page shows the Needs you tab.' },
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
 ];

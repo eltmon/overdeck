@@ -117,6 +117,7 @@ const IDENTITY: Record<string, string | null> = {
   '--chrome-success': '--success', '--chrome-warning': '--warning', '--chrome-warning-foreground': '--warning-foreground',
   '--chrome-destructive': '--destructive', '--chrome-warning-ink': null, '--chrome-lockup': null, '--chrome-lockup-mark': null, '--selection': null,
   '--selection-foreground': null, '--selection-rail': null, '--selection-rail-width': null, '--bubble-user': null, '--success-ink': null,
+  '--destructive-ink': null, '--warning-ink': null, '--info-ink': null, '--step-done': null,
 };
 
 async function identityProblems(page: Page): Promise<string[]> {

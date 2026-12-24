@@ -2435,7 +2435,7 @@
 
 .archiveConfirmYesInline:hover {
   background: var(--destructive);
-  color: var(--destructive-foreground);
+  color: var(--destructive-ink, var(--destructive-foreground));
   border-color: var(--destructive);
 }
 
@@ -2784,7 +2784,7 @@
 
 .archiveConfirmYes:hover {
   background: var(--destructive);
-  color: var(--destructive-foreground);
+  color: var(--destructive-ink, var(--destructive-foreground));
   border-color: var(--destructive);
 }
 
@@ -4189,7 +4189,7 @@
 
 .voiceStopButton {
   background: var(--destructive);
-  color: var(--destructive-foreground);
+  color: var(--destructive-ink, var(--destructive-foreground));
   border-color: var(--destructive);
 }
 
@@ -5218,7 +5218,7 @@
 }
 
 .forkProgressStep--done .forkProgressStepLine {
-  background: var(--primary);
+  background: var(--step-done, var(--primary));
 }
 
 .forkProgressStepContent {
@@ -5241,7 +5241,7 @@
 }
 
 .forkProgressStep--done {
-  color: var(--primary);
+  color: var(--step-done, var(--primary));
 }
 
 .forkProgressStep--done .forkProgressStepDesc {

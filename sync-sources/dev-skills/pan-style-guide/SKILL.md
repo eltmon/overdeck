@@ -87,7 +87,8 @@ you test in Broadsheet, where a mistake is invisible:
    accents use `--activity` (`bg-activity`, `text-activity`,
    `badge-bg-activity`).
 2. **"Done" is leaf green there instead of emerald.** Text on a solid
-   `--success` reads `var(--success-ink, <your literal>)`.
+   signal color reads its ink, such as `var(--success-ink, <your literal>)`;
+   `bg-destructive text-destructive-foreground` and its like already do.
 
 | Role | Write | Never |
 |---|---|---|

@@ -42,6 +42,8 @@ The bar is 48 px high, the mockup 52 px, and it has the controls the product has
 - The "!" on the "Auto-resume frozen" chip was amber on amber. It now reads `--chrome-warning-ink`.
 - The badges and the model name on a selected issue were below 4.5 to 1 on the mint fill. They now read `--selection-foreground`.
 - A selected conversation or agent row lost its mint fill under the pointer, because the hover rule won. Both rows now have their own hover rule.
+- The action buttons of Simple mode were white on light mint in dark mode, 1.48 to 1. Buttons on a solid red, green, amber or blue had a text shade of that same color, as low as 1.13 to 1. Both now read an ink token. Ledger and Broadsheet keep their colors.
+- A finished step of a conversation fork was teal, the action color. It is now green.
 - Three text colors of the mockup changed, because they were too faint on a selected row or a tint: "stuck" and "waiting" in dark mode, and warning text in light mode.
 
 ### Accepted, the same in every theme

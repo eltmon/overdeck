@@ -920,6 +920,10 @@
   --selection-rail-width: initial;
   --bubble-user: initial;
   --success-ink: initial;
+  --destructive-ink: initial;
+  --warning-ink: initial;
+  --info-ink: initial;
+  --step-done: initial;
 }
 
 .dark[data-theme="ledger"],
@@ -954,6 +958,10 @@
   --selection-rail-width: initial;
   --bubble-user: initial;
   --success-ink: initial;
+  --destructive-ink: initial;
+  --warning-ink: initial;
+  --info-ink: initial;
+  --step-done: initial;
 }
 
 /* ─── F-9: motion vocabulary — tokens only, no rewiring. Landing the
@@ -1604,6 +1612,13 @@ body::after {
 [data-radix-context-menu-subcontent][data-state="closed"] {
   animation: context-menu-out 80ms ease-in;
 }
+
+/* PAN-7134: text on a solid signal color. The -foreground tokens are text shades for a page or a
+   tint; on their own solid color they are too faint. A theme may set an ink for it. */
+.bg-destructive.text-destructive-foreground { color: var(--destructive-ink, var(--destructive-foreground)); }
+.bg-success.text-success-foreground { color: var(--success-ink, var(--success-foreground)); }
+.bg-warning.text-warning-foreground { color: var(--warning-ink, var(--warning-foreground)); }
+.bg-info.text-info-foreground { color: var(--info-ink, var(--info-foreground)); }
 
 /* ─── Prose notes (review/test notes in inspector) ─────────────────────────── */
 .prose-notes p          { margin: 0 0 0.4em; line-height: 1.5; }
