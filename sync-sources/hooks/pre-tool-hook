@@ -10,7 +10,7 @@
 
 set +e
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+case "$0" in */*) SCRIPT_DIR="${0%/*}" ;; *) SCRIPT_DIR="." ;; esac
 # shellcheck source=pan-hook-lib.sh
 . "$SCRIPT_DIR/pan-hook-lib.sh" 2>/dev/null || exit 0
 
@@ -23,21 +23,10 @@ if [ -f "${OVERDECK_HOME:-$HOME/.overdeck}/shutdown.json" ]; then
   exit 0
 fi
 
-TOOL_INFO=$(cat 2>/dev/null || echo '{}')
-TOOL_NAME="unknown"
-if command -v jq >/dev/null 2>&1; then
-  TOOL_NAME=$(echo "$TOOL_INFO" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
-fi
-TOOL_DESCRIPTION=$(pan_tool_description "$TOOL_INFO")
-
-TS=$(date -Iseconds)
-# jq -n produces correctly-escaped JSON even if TOOL_NAME contains quotes.
-if command -v jq >/dev/null 2>&1; then
-  BODY=$(jq -n --arg tool "$TOOL_NAME" --arg ts "$TS" --arg desc "$TOOL_DESCRIPTION" \
-    '{kind: "activity", activity: "working", tool: $tool, toolDescription: $desc, hookName: "PreToolUse", timestamp: $ts}')
-else
-  BODY="{\"kind\":\"activity\",\"activity\":\"working\",\"tool\":\"$TOOL_NAME\",\"toolDescription\":\"$TOOL_DESCRIPTION\",\"hookName\":\"PreToolUse\",\"timestamp\":\"$TS\"}"
-fi
+pan_timestamp
+# jq reads the payload from stdin and builds the whole body.
+BODY=$(jq -c --arg ts "$PAN_TS" "$PAN_TOOL_EVENT_JQ"'activityBody("PreToolUse"; $ts)' 2>/dev/null)
+[ -n "$BODY" ] || BODY=$(pan_fallback_activity_body PreToolUse "$PAN_TS")
 
 pan_emit_event "$AGENT_ID" "$BODY"
 exit 0

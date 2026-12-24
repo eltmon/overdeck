@@ -3,11 +3,15 @@
  * a stub record-cost-event.js, and checks that pan_record_cost_event hands the
  * hook payload to the cost script only under the per-session lock (PAN-6221).
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eventually } from '../helpers/eventually.js'
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Each case starts real processes, which is slow on a loaded CI runner.
+vi.setConfig({ testTimeout: 30_000 })
 
 const HOOKS_DIR = join(process.cwd(), 'sync-sources', 'hooks')
 const SESSION = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
@@ -150,19 +154,81 @@ describe('pan_record_cost_event without a flock binary (PAN-6221)', () => {
   })
 })
 
-describe('heartbeat-hook cost path after the pan_record_cost_event extraction (PAN-6221)', () => {
-  it('passes the exact PostToolUse payload to the cost script', async () => {
-    const payload = JSON.stringify({
+describe('heartbeat-hook cost path (PAN-6221, PAN-7178)', () => {
+  const toolCall = (id: string) => JSON.stringify({
+    hook_event_name: 'PostToolUse',
+    session_id: SESSION,
+    transcript_path: `/p/${SESSION}.jsonl`,
+    tool_name: 'Bash',
+    tool_use_id: id,
+    tool_input: { command: 'true' },
+    tool_response: { stdout: 'x'.repeat(1000) },
+  })
+  const pendingFile = () => join(home, '.overdeck', 'costs', 'state', `${SESSION}.pending`)
+
+  /** Counts cost runs, and holds each scheduled run until `release` exists. */
+  function stubs(): { env: NodeJS.ProcessEnv; release: () => void; runs: () => string[] } {
+    const tools = join(tempDir, 'stub-tools')
+    const gate = join(tempDir, 'release')
+    const log = join(home, 'runs.log')
+    mkdirSync(tools)
+    writeFileSync(join(tools, 'sleep'), `#!/bin/bash\nwhile [ ! -e '${gate}' ]; do /bin/sleep 0.02; done\n`)
+    chmodSync(join(tools, 'sleep'), 0o755)
+    writeFileSync(
+      join(home, '.overdeck', 'bin', 'record-cost-event.js'),
+      "const fs = require('fs'); fs.appendFileSync(require('path').join(process.env.HOME, 'runs.log'), fs.readFileSync(0, 'utf8').trim() + '\\n');\n",
+    )
+    return {
+      env: { ...hookEnv({ OVERDECK_AGENT_ID: 'agent-test' }), PATH: `${tools}:${process.env.PATH}` },
+      release: () => writeFileSync(gate, ''),
+      runs: () => (existsSync(log) ? readFileSync(log, 'utf-8').split('\n').filter(Boolean) : []),
+    }
+  }
+
+  it('returns before the cost script runs, and records a burst of tool calls with one run', async () => {
+    const { env, release, runs } = stubs()
+
+    for (const id of ['t1', 't2', 't3']) expect(await runHook('heartbeat-hook', toolCall(id), env)).toBe(0)
+
+    expect(runs()).toEqual([])
+    expect(existsSync(pendingFile())).toBe(true)
+
+    release()
+    await eventually(() => expect(runs()).toHaveLength(1))
+    expect(JSON.parse(runs()[0]!)).toEqual({
       hook_event_name: 'PostToolUse',
       session_id: SESSION,
       transcript_path: `/p/${SESSION}.jsonl`,
       tool_name: 'Bash',
-      tool_input: { command: 'true' },
+      tool_use_id: 't1',
     })
+    expect(existsSync(pendingFile())).toBe(false)
 
-    const code = await runHook('heartbeat-hook', payload, hookEnv({ OVERDECK_AGENT_ID: 'agent-test' }))
+    expect(await runHook('heartbeat-hook', toolCall('t4'), env)).toBe(0)
+    await eventually(() => expect(runs()).toHaveLength(2))
+  })
 
-    expect(code).toBe(0)
-    expect(readFileSync(stubInput(), 'utf-8')).toBe(payload)
+  it('replaces a pending mark that a killed run left behind', async () => {
+    const { env, release, runs } = stubs()
+    release()
+    mkdirSync(join(home, '.overdeck', 'costs', 'state'), { recursive: true })
+    writeFileSync(pendingFile(), `${Math.floor(Date.now() / 1000) - 3600}\n`)
+
+    expect(await runHook('heartbeat-hook', toolCall('t1'), env)).toBe(0)
+
+    await eventually(() => expect(runs()).toHaveLength(1))
+  })
+
+  it('writes one session index line for repeated calls and a new one when the session changes', async () => {
+    const { env, release } = stubs()
+    release()
+    const index = () => readFileSync(join(home, '.overdeck', 'agents', 'agent-test', 'sessions.json'), 'utf-8')
+      .split('\n').filter(Boolean).map((line) => (JSON.parse(line) as { sessionId: string }).sessionId)
+
+    for (const id of ['t1', 't2', 't3']) await runHook('heartbeat-hook', toolCall(id), env)
+    expect(index()).toEqual([SESSION])
+
+    await runHook('heartbeat-hook', toolCall('t4').replaceAll(SESSION, 'other-session'), env)
+    expect(index()).toEqual([SESSION, 'other-session'])
   })
 })

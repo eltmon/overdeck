@@ -9,6 +9,7 @@
  * Same limits as the other harnesses' reader (`incremental-transcript-reader.ts`, PAN-5211).
  */
 import { open, stat, type FileHandle } from 'node:fs/promises';
+import { conversationWork } from '../../../../lib/conversation-work.js';
 import type { WorkLogEntry } from '@overdeck/contracts';
 import { lineStartAtOrAfter } from './line-starts.js';
 import { mergeFileEdits, parseChunksToEnd, parseConversationMessages } from './parser.js';
@@ -155,11 +156,11 @@ export async function readClaudeTranscript(
       const appended = await parseChunksToEnd(sessionFile, parsedTo, parseStateFromSnapshot(previous.result));
       // The file was cut or removed after the check above: the rows already held may be gone.
       if (appended && appended.byteOffset < parsedTo) return await readClaudeTranscript(sessionFile, undefined, options);
-      result = appended ? appendTo(previous.result, appended) : previous.result;
+      result = appended ? conversationWork('appendTo', sessionFile, () => appendTo(previous.result, appended)) : previous.result;
     } else {
       result = await readFromEnd(handle, sessionFile, size, options);
     }
-    result = slideWindow(result, options);
+    result = conversationWork('slideWindow', sessionFile, () => slideWindow(result, options));
     return { dev, ino, size, mtimeMs, head: await headOf(handle, result.byteOffset), tail: await tailOf(handle, result.byteOffset), result };
   } finally {
     await handle.close();

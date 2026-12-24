@@ -1,4 +1,5 @@
 import { Effect, Queue, Stream } from 'effect';
+import { conversationWork } from '../../../lib/conversation-work.js';
 import { stat } from 'node:fs/promises';
 import type { ConversationEvent, ConversationResume, PanRpcError } from '@overdeck/contracts';
 import { contextUsageFromParseResult, gateSnapshotEmission, watchConversation } from './conversation-service.js';
@@ -67,8 +68,10 @@ export function streamClaudeTranscript(
           compactBoundaries: initial.compactBoundaries?.length ? initial.compactBoundaries : undefined,
           contextUsage: currentContextUsage,
         };
-        const resumed = resume ? selectResumeDelta(rows, resume, transcript) : null;
-        const firstRows = resumed ?? selectInitialWindow(rows, transcript);
+        const { resumed, firstRows } = conversationWork('selectFirstRows', sessionFile, () => {
+          const delta = resume ? selectResumeDelta(rows, resume, transcript) : null;
+          return { resumed: delta, firstRows: delta ?? selectInitialWindow(rows, transcript) };
+        });
         if (resumed) {
           offer({ kind: 'messages', ...resumed, ...initialMetadata, snapshot: false, metadataSnapshot: true });
         } else {

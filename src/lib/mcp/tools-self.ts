@@ -64,7 +64,7 @@ const taskDone: OverdeckTool = {
   name: 'task_done',
   title: 'Mark checklist items done',
   description:
-    'Mark checklist items done after their commit is pushed (runs pan task done). Each id needs a body line "Item: <id>" on a pushed commit; put the item and its acceptance-criterion ids (<item>.ac1, <item>.ac2, ...) on the item\'s commit and close them all with one call through itemIds. If any id lacks its line, nothing is recorded and stderr names each one. Answers status "done" with exitCode and stdout, or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
+    'Mark checklist items done (runs pan task done). An item closes in one of three ways: a pushed commit with the body line "Item: <id>"; that commit while still local, when the project sets push_policy: operator (only the operator pushes); or, for a research or decision item, evidence (a document path) or result (a written decision) with no commit, never both. Put the item and its acceptance-criterion ids (<item>.ac1, <item>.ac2, ...) on the item\'s commit and close them all with one call through itemIds. If any id fails, nothing is recorded and stderr names each one. Answers status "done" with exitCode and stdout, or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -72,20 +72,30 @@ const taskDone: OverdeckTool = {
     properties: {
       itemId: { type: 'string', description: 'One checklist item id to mark done.' },
       itemIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500, description: 'Several checklist item ids to mark done in one call, for example an item and its <item>.acN ids.' },
+      evidence: { type: 'string', description: 'Research or decision items only: the path of the document that closes them (an existing, non-empty file).' },
+      result: { type: 'string', description: 'Research or decision items only: the written result that closes them (1 to 4000 characters).' },
     },
   },
   async run(args, ctx) {
+    if (args['evidence'] !== undefined && args['result'] !== undefined) return errorResult('pass evidence or result, not both');
+    const closing: Record<string, string> = {};
+    for (const field of ['evidence', 'result'] as const) {
+      const value = args[field];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || !value.trim()) return errorResult(`${field} must be a non-empty string`);
+      closing[field] = value;
+    }
     const itemIds = args['itemIds'];
     if (itemIds !== undefined) {
       if (args['itemId'] !== undefined) return errorResult('pass itemId or itemIds, not both');
       if (!Array.isArray(itemIds) || itemIds.length === 0 || itemIds.some((value) => typeof value !== 'string')) {
         return errorResult('itemIds must be a non-empty list of strings');
       }
-      return postSelf(ctx, '/api/self/tasks/done', { itemIds });
+      return postSelf(ctx, '/api/self/tasks/done', { itemIds, ...closing });
     }
     const itemId = requiredString(args, 'itemId');
     if (!itemId.ok) return itemId.error;
-    return postSelf(ctx, '/api/self/tasks/done', { itemId: itemId.value });
+    return postSelf(ctx, '/api/self/tasks/done', { itemId: itemId.value, ...closing });
   },
 };
 
