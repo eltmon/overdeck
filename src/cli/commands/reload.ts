@@ -40,7 +40,7 @@ import {
   StageError,
   type DashboardRestartResult,
 } from '../../lib/platform-lifecycle.js';
-import { writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
+import { GREEN_TARGET_UNKNOWN_REASON, writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
 import { SHUTDOWN_REFUSAL, isShutdownDrainingSync } from '../../lib/shutdown/drain-record.js';
 import { restartGateRequesterId, waitForRestartApproval } from '../../lib/restart-gate-client.js';
 import {
@@ -205,6 +205,7 @@ async function recordReloadStatus(
   success: boolean,
   error?: string,
   phase: RestartPhase = success ? 'healthy' : 'failed',
+  reason?: string,
 ): Promise<void> {
   await writeRestartStatus({
     ts: new Date().toISOString(),
@@ -212,6 +213,7 @@ async function recordReloadStatus(
     success,
     phase,
     error,
+    reason,
     durationMs: Date.now() - startedAt,
     attempts: 1,
     pid: process.pid,
@@ -382,7 +384,7 @@ async function runReload(
     } catch (error) {
       const message = `${(error as Error)?.message || String(error)} — old dashboard left running`;
       console.error(chalk.red(message));
-      await recordReloadStatus(startedAt, false, message);
+      await recordReloadStatus(startedAt, false, message, 'failed', options.green ? GREEN_TARGET_UNKNOWN_REASON : undefined);
       process.exitCode = 1;
       return;
     }
@@ -405,6 +407,8 @@ async function runReload(
     return;
   }
   const lock = acquired.lock;
+  // PAN-7173: true only while the second --green check runs, so a later restart failure keeps its own wording.
+  let greenTargetUnknown = false;
 
   try {
     const config = readPlatformConfig();
@@ -412,7 +416,9 @@ async function runReload(
     // deployed a newer build meanwhile, or a CI re-run of the target may have
     // failed.
     if (options.green && targetSha) {
+      greenTargetUnknown = true;
       const stop = await recheckGreenTarget({ repoRoot, apiPort: config.dashboardApiPort }, targetSha);
+      greenTargetUnknown = false;
       if (stop) {
         console.log(chalk.green(`✓ ${stop}`));
         return 'unchanged';
@@ -653,7 +659,7 @@ async function runReload(
     } else {
       console.error(chalk.red('✗ Reload failed:'), message);
     }
-    await recordReloadStatus(startedAt, false, message);
+    await recordReloadStatus(startedAt, false, message, 'failed', greenTargetUnknown ? GREEN_TARGET_UNKNOWN_REASON : undefined);
     process.exitCode = 1;
   } finally {
     await lock.release();

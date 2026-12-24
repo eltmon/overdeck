@@ -149,28 +149,33 @@ These are two different things, and the page keeps them apart.
 
 ## The backlog sequencer
 
-The Backlog Sequencer page, at `/backlog` (open it from **More → Operations → Backlog**), ranks the open backlog in pickup order with dependency context and the gates that control pickup and planning.
+The Backlog page, at `/backlog` (open it from **More → Operations → Backlog**), lists every open issue of one project in the order the Flywheel picks them up, and says for each one why it is not running.
 
-It has three views: **List**, **DAG** and **Forecast**. The List view lists every open issue the sequencer covers, not only the ones it has ranked. An issue the sequencer has not ranked yet, such as one created after the last pass, shows **Not ranked yet** in the rank and Why columns, with its title, and still gets a Pickup status. Unranked issues sort after ranked ones in pickup order and under most sorts; the header counts include them, and a **Not ranked yet** chip filters the list to them. They are not drawn in the DAG or Forecast views. The List view's columns are rank, importance, the issue with status markers, a one-line why, size, condition, a 0 to 100 score, and a **Pickup** column with one status: Not ready, Needs plan, Needs release, Pickable, Parked, Vetoed, Objection or In flight, plus a Blocks main badge when the label is on. These are the same words the issue view uses. Status chips with counts above the list filter it to one status. The DAG view draws the dependency graph, collapsing to the top issues plus their neighbors once the backlog gets large. The Forecast view shows a stat bar of counts (in flight, ready, planned, pickable, and more) and two sub-tabs: **Waves**, which groups pickable work into the order it would run, and **Lanes**, which shows the same work spread across a modeled number of parallel agents. Its cards and its empty state use the same status words as the list; when nothing is pickable, the empty state says what is missing and links to the list filtered to that status.
+**One look.** Four facts at the top say what is in progress, which issue starts next, how many issues wait, and how many planned issues need your release. Click a fact to see its rows.
 
-The **Sort** menu next to Filters picks the List order: Pickup order (the default), Newest issue first, Oldest issue first, Title, Size or Score. Newest and Oldest sort by issue number and mix unranked issues in with ranked ones. Clicking a column header also sorts by that column, and clicking it again reverses the order; every sortable header shows a sort icon, and the active one shows its direction. Sorting by Pickup puts ready-labeled issues first, then planned ones, then the rest, with ties breaking by rank. The dashboard remembers your sort for each project in the browser. Sorting never changes the DAG or Forecast views.
+**The list** is the table of the [project home](/features/mission-control) at full size. First come the issues in flight: Building, In review, Ready to merge and Stalled. Then comes the backlog, in sections:
 
-Clicking a List row opens a side panel with the issue's rationale, metrics and a full set of issue actions (Plan, Start work, and the rest of the registry) for that issue. Right-clicking a List row opens the same set of actions as a context menu, without leaving the page.
+- **Starts next:** nothing holds these back but a free agent slot. They keep their number in line while every slot is in use.
+- **Waiting for another issue** and **Waiting for a code area:** each row names the issue that must land first, or that holds the area, and says where that issue stands. A row turns amber when its blocker is parked, because only you can change that.
+- **Queued**, **Not released**, **Needs a plan** and **Held**, as on the project home.
 
-Filters narrow by importance, condition, pipeline membership, release status, having a PRD, free text (issue id, title or why), and a stale toggle.
+The number in the `#` column is the issue's place in pickup order, waiting issues included. An issue that a more valuable one waits for moves up. The **Sort** menu picks the order: Pickup order, Newest issue first, Oldest issue first, Title, Size or Score. A column header also sorts, and a second click reverses it. The dashboard remembers the sort for each project. The menu beside the filter box narrows the list to issues that need a clearer description, could be closed, or are not ranked yet. Right-click a row for its pickup items and every issue action.
 
-Four buttons run a sequencing pass, one at a time:
+**Click a row** to open the issue beside the list. The panel says in sentences what holds the issue back and what can start when it lands, draws the map around it, and lets you [correct the sequencer](/features/backlog-sequencing#correct-the-sequencer). The panel also adds the issue to an order book of this project, in the parallel lane or the one-at-a-time lane, and closes an issue the sequencer marked as out of date. **All actions and pickup settings** at its end holds the full issue actions and the same Pickup panel as the issue view: Ready, Planned and Released, then **Its turn** (**In order**, **First** or **Never**), **Park** and **Blocks main**.
 
-- **Run creation pass** ranks the open backlog from scratch; it shows only when there is no sequence yet.
-- **Update changed** re-reads only the issues that changed since the last pass and keeps every other rank.
-- **Re-rank all** re-ranks the whole open backlog; slower and more expensive than an incremental pass.
-- **Clear** deletes the sequence file and its cache so a creation pass can rebuild it.
+**Forecast** shows what would run when, for a modeled number of agents. **Waves** groups the work into rounds and **Lanes** spreads it over the agents. An issue that starts later because of another one says so, for example `After PAN-H, same area: Map drawing`.
+
+These actions run a sequencing pass, one at a time:
+
+- **Rank the backlog** ranks it from scratch. It shows when there is no ranking yet.
+- **Update changed** reads only the issues that changed since the last pass and keeps the order of the others.
+- **Rank every issue again**, in the menu at the top right, reads every open issue. It is slower and costs more.
+
+The same menu has **Edit code areas…** and **Delete the ranking…**, which asks first and also deletes your corrections.
 
 Each registered project has its own sequence and its own sequencer. The picker at the top of the Backlog page chooses the project, and the choice stays in the address as `?project=<key>`. Each pass runs a `sequencer-<project>` agent for that project (for example `sequencer-overdeck`) on `roles.sequencer.model`; see [Model routing](/configuration/model-routing) for what that role resolves to. The sequencer reads each issue's body from a file the dashboard writes, so projects on any tracker can be ranked.
 
 The dashboard also starts an automatic incremental pass on its own, at most once every 30 minutes per project, whenever that project's backlog changes, and runs one automatic pass at a time. The dashboard's own project gets automatic passes as before. Any other project gets them only after its first pass was started from the Backlog page. To stop a project's passes, run `pan pause sequencer-<project>`.
-
-Hovering a row shows **+ Order book**, which adds the issue to the active order book's Lane A or Lane B; a row already in a book shows **Open order book** instead. Clicking a row opens its detail panel, with the same Pickup panel found in the issue view. It states a verdict (whether the Flywheel will pick the issue up, and why not), then "It needs all three": Ready, Planned and Released, with **Release** to move a planned issue to released and **Recall** to undo it. Under "Your call", **Its turn** sets **In order**, **First** (picked up ahead of its rank) or **Never** (kept out of pickup, planning and the sequence's own ranking entirely), and **Park** sets the issue aside. Under "When it merges", **Blocks main** makes its pull request merge on its own, without waiting for a merge batch.
 
 The sequence lives at `.pan/backlog/sequence.md` in the plan home, committed on `main`. `pan backlog write-sequence <file>` is how the sequencer agent writes it: it validates the file's fields (`issue`, `rank`, `size`, `importance`, `score`, `condition`, `zones`, `why`, `gate`, `planning`) and its dependency and conflict-zone edges, refuses a dependency cycle, renumbers every rank, commits and pushes; see [Pipeline commands](/cli/pipeline-commands) for the full command. Never hand-edit the file.
 
@@ -187,7 +192,6 @@ The loop and the sequencer each keep their state in a few plain files under the 
 ## Known limits
 
 - The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or the Overdeck GitHub App bot `overdeck-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
-- The Backlog page and its automatic pass read the sequence from the dashboard server's working directory, the Overdeck checkout or install it runs from. There is no project picker yet, and a pass ranks only issues whose id starts with `PAN-` (Overdeck's own tracker), so on any other project the sequencer has nothing to rank.
 - The agent cap (`roles.flywheel.maxAgents`) and the pickup rule, including hard dependencies and conflict zones, are applied by `pan backlog next`, which the loop runs every tick. `pan start` warns about a dependency or a busy area but does not refuse, and it checks neither the cap nor the rest of the pickup rule on its own.
 - There is one Flywheel conversation per Overdeck install, `conv-flywheel`.
 
