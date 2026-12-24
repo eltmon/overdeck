@@ -16,13 +16,11 @@
  *
  * Async process execution only: the dashboard server calls this.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
+import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
 import { readHeadFs } from '../git/git-dir-fs.js';
 
-const execFileAsync = promisify(execFile);
 
 export interface RepoState {
   /** Full HEAD sha, '' when the repository has no commits. */
@@ -47,9 +45,9 @@ const entries = new Map<string, Entry>();
 async function git(repoRoot: string, args: string[]): Promise<string | null> {
   try {
     const env = await gitEnvForFolder(repoRoot);
-    const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+    const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, ...args], {
       ...(env ? { env } : {}),
-      encoding: 'utf8',
+      timeout: 60_000,
       maxBuffer: STATUS_MAX_BUFFER,
     });
     return stdout;

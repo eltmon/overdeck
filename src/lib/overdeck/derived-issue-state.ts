@@ -96,6 +96,7 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { externalReviewCheckout, type ExternalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
+import { backgroundExecFile } from '../background-exec.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
@@ -395,7 +396,7 @@ function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undef
 }
 
 async function gitWorktreeList(projectPath: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+  const { stdout } = await backgroundExecFile('git', ['worktree', 'list', '--porcelain'], { cwd: projectPath, timeout: 15_000 });
   return stdout;
 }
 

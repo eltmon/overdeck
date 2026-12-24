@@ -13,15 +13,11 @@
  * concurrent readers share one in-flight read, so the batch door and the
  * server's single-issue door never spawn `git` per issue.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import type { DerivedBranchState } from '@overdeck/contracts';
 
+import { backgroundExecFile } from '../background-exec.js';
 import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { settleWithin } from '../time-limit.js';
-
-const execFileAsync = promisify(execFile);
 
 /** PAN-7164: one shared listing is given up after this; its git calls stop after 45 s at most. */
 export const FEATURE_BRANCH_READ_LIMIT_MS = 60_000;
@@ -56,7 +52,7 @@ export function isDeterministicGitFailure(error: unknown): boolean {
 
 async function runGit(projectPath: string | undefined, args: string[]): Promise<GitRun> {
   try {
-    const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
+    const { stdout } = await backgroundExecFile('git', args, { cwd: projectPath, timeout: 15_000 });
     return { ok: true, stdout };
   } catch (error) {
     return { ok: false, deterministic: isDeterministicGitFailure(error) };

@@ -8,7 +8,8 @@
  *
  * Rules for callers:
  * - Only reads nobody waits for: refreshes, polls, listings. A merge, a kill, a message to an agent, a push and
- *   a liveness check before an action use `execFile` directly, so they never wait here.
+ *   a liveness check before an action use `execFile` directly, so they never wait here. `runGh` decides by its
+ *   caller: `NON_ESSENTIAL_GITHUB_CALLERS` wait here, all others do not.
  * - The slot covers one child and nothing else. Prepare what the command needs before the call.
  */
 import { execFile, type ExecFileOptions } from 'node:child_process';
@@ -17,7 +18,7 @@ import { promisify } from 'node:util';
 export const BACKGROUND_CHILDREN_MAX = 8;
 export const BACKGROUND_STARTS_PER_TURN = 2;
 export const BACKGROUND_CHILD_TIMEOUT_MS = 30_000;
-/** A child that outlives its timeout signal gives its slot back after this. */
+/** A child that ignores the SIGTERM of its timeout (procps `ps` does) is killed, and its slot given back, after this. git needs the SIGTERM: it removes its lock files. */
 export const BACKGROUND_KILL_GRACE_MS = 5_000;
 
 const execFileAsync = promisify(execFile);
@@ -44,32 +45,48 @@ function startWaiting(): void {
   });
 }
 
+/** Resolves when the caller may start one child; the caller gives the slot back. */
+function takeSlot(): Promise<void> {
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    startWaiting();
+  });
+}
+
 /**
  * `execFile` with text output, in its turn. `timeout` (default 30 s) counts from the start of the child, not
  * from the call, and cannot be turned off: a hung child must give its slot back.
+ *
+ * The child starts after an `await` in this function, not in a queue callback, so its stack still names the
+ * caller for the spawn counts in `/api/metrics/summary`.
  */
-export function backgroundExecFile(
+export async function backgroundExecFile(
   file: string,
   args: readonly string[],
   options: Omit<ExecFileOptions, 'encoding'> = {},
 ): Promise<{ stdout: string; stderr: string }> {
   const timeout = options.timeout || BACKGROUND_CHILD_TIMEOUT_MS;
-  return new Promise((resolve, reject) => {
-    waiting.push(() => {
-      let held = true;
-      const release = (): void => {
-        if (!held) return;
-        held = false;
-        clearTimeout(overdue);
-        running -= 1;
-        startWaiting();
-      };
-      const overdue = setTimeout(release, timeout + BACKGROUND_KILL_GRACE_MS);
-      overdue.unref?.();
-      execFileAsync(file, args, { ...options, timeout, encoding: 'utf-8' }).then(resolve, reject).finally(release);
-    });
+  await takeSlot();
+  let held = true;
+  const release = (): void => {
+    if (!held) return;
+    held = false;
+    running -= 1;
     startWaiting();
-  });
+  };
+  let overdue: NodeJS.Timeout | undefined;
+  try {
+    const started = execFileAsync(file, args, { ...options, timeout, encoding: 'utf-8' });
+    overdue = setTimeout(() => {
+      started.child?.kill('SIGKILL');
+      release();
+    }, timeout + BACKGROUND_KILL_GRACE_MS);
+    overdue.unref?.();
+    return await started;
+  } finally {
+    clearTimeout(overdue);
+    release();
+  }
 }
 
 /** How many background children run and how many calls wait. */

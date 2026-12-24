@@ -16,6 +16,7 @@ import { Effect } from 'effect';
 import type { ForgeType } from './forge.js';
 import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
+import { backgroundExecFile } from './background-exec.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
 import { createRefStoreMemo } from './git/ref-store-memo.js';
 import { prListingActiveTtlMs } from './overdeck/pr-freshness.js';
@@ -431,6 +432,12 @@ export interface PipelineMembershipGatherDeps {
 // repo where the App is not installed (a 404), and skip the App there for 6 h.
 const appFallbackListers = createAppFallbackIssueListers();
 
+const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
+
+/** For a question about one issue, which close-out waits for: not behind the limit of the project-wide gather. */
+const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
+  (await execFileAsync(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
+
 const defaultDeps: PipelineMembershipGatherDeps = {
   listOpenIssues: appFallbackListers.listOpenIssues,
   listPhaseLabeledIssues: appFallbackListers.listPhaseLabeledIssues,
@@ -442,15 +449,7 @@ const defaultDeps: PipelineMembershipGatherDeps = {
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
-  run: async (command, args, cwd) => {
-    const { stdout } = await execFileAsync(command, args, {
-      cwd,
-      encoding: 'utf-8',
-      timeout: 15_000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    return stdout;
-  },
+  run: async (command, args, cwd) => (await backgroundExecFile(command, args, { cwd, ...RUN_LIMITS })).stdout,
 };
 
 function issueNumber(issueId: string): number {
@@ -527,7 +526,7 @@ async function hasGitRef(
 export async function resolveRepositoryDefaultBranch(
   repoPath: string,
   configured: string | undefined,
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<string> {
   if (configured) {
     if (await hasGitRef(repoPath, configured, run)) return configured;
@@ -557,7 +556,7 @@ export async function snapshotBranchRefs(
   repoPath: string,
   defaultBranch: string,
   refPatterns: string[],
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<BranchRefSnapshot> {
   const unavailable = () => new PipelineMembershipUnavailableError(
     'repo_unavailable',
@@ -627,7 +626,7 @@ function classifyBranchRefLine(
 export async function gatherIssueBranchContainment(
   project: ProjectConfig,
   issueId: string,
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<IssueBranchContainment> {
   const normalizedIssueId = issueId.toLowerCase();
   const refPatterns = [

@@ -2,14 +2,18 @@
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-interface Child { args: string[]; options: { timeout?: number }; settle: (error?: Error) => void }
+interface Child { kill: ReturnType<typeof vi.fn>; args: string[]; options: { timeout?: number }; settle: (error?: Error) => void }
 const children = vi.hoisted(() => [] as Child[]);
 vi.mock('node:child_process', () => {
   function execFile(): void { /* the exempt, direct call */ }
   (execFile as unknown as Record<symbol, unknown>)[Symbol.for('nodejs.util.promisify.custom')] =
-    (_file: string, args: string[], options: Child['options']) => new Promise((resolve, reject) => {
-      children.push({ args, options, settle: (error) => (error ? reject(error) : resolve({ stdout: args[0], stderr: '' })) });
-    });
+    (_file: string, args: string[], options: Child['options']) => {
+      const kill = vi.fn();
+      const exited = new Promise((resolve, reject) => {
+        children.push({ kill, args, options, settle: (error) => (error ? reject(error) : resolve({ stdout: args[0], stderr: '' })) });
+      });
+      return Object.assign(exited, { child: { kill } });
+    };
   return { execFile };
 });
 
@@ -40,6 +44,7 @@ afterEach(async () => {
 describe('backgroundExecFile', () => {
   it('starts a few children in each turn, and never more than the limit', async () => {
     const calls = burst(20);
+    await Promise.resolve();
     expect(children).toHaveLength(BACKGROUND_STARTS_PER_TURN);
     await turns(30);
     expect(children).toHaveLength(BACKGROUND_CHILDREN_MAX);
@@ -61,11 +66,12 @@ describe('backgroundExecFile', () => {
     expect(children).toHaveLength(BACKGROUND_CHILDREN_MAX + 1);
   });
 
-  it('gives every child a timeout, and takes the slot back from one that outlives it', async () => {
+  it('gives every child a timeout, and kills one that outlives it and takes the slot back', async () => {
     const calls = [...burst(BACKGROUND_CHILDREN_MAX), backgroundExecFile('git', ['last'], { timeout: 1_000 })];
     await turns(10);
     expect(children.every((child) => child.options.timeout === BACKGROUND_CHILD_TIMEOUT_MS)).toBe(true);
     vi.advanceTimersByTime(BACKGROUND_CHILD_TIMEOUT_MS + BACKGROUND_KILL_GRACE_MS);
+    expect(children[0]!.kill).toHaveBeenCalledWith('SIGKILL');
     await turns(3);
     expect(children.at(-1)).toMatchObject({ args: ['last'], options: { timeout: 1_000 } });
 

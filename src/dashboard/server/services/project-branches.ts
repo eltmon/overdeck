@@ -1,11 +1,7 @@
 /** The issue branches of a project's checkout, for resource discovery. */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
+import { backgroundExecFile } from '../../../lib/background-exec.js';
 import { createRefStoreMemo } from '../../../lib/git/ref-store-memo.js';
 import { isDeterministicGitFailure } from '../../../lib/overdeck/feature-branch-cache.js';
-
-const execFileAsync = promisify(execFile);
 
 const PROJECT_BRANCH_PATTERNS = [
   'refs/heads/feature/*',
@@ -31,14 +27,13 @@ export function loadProjectBranchSnapshot(projectPath: string): Promise<ProjectB
 
 async function listProjectBranches(projectPath: string): Promise<ProjectBranchSnapshot> {
   let complete = true;
-  const run = (extraArgs: string[] = []) => execFileAsync('git', [
+  const run = (extraArgs: string[] = []) => backgroundExecFile('git', [
     'for-each-ref',
     '--format=%(refname:short)',
     ...extraArgs,
     ...PROJECT_BRANCH_PATTERNS,
   ], {
     cwd: projectPath,
-    encoding: 'utf-8',
     timeout: 10000,
   }).catch((error: unknown) => {
     if (!isDeterministicGitFailure(error)) complete = false;
