@@ -26,6 +26,7 @@ import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-se
 import { agentPushRefusal } from './merge-agent-push.js';
 import { POLYREPO_READY_POLL_MS, POLYREPO_READY_TIMEOUT_MS } from './polyrepo-merge-readiness.js';
 import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
+import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -754,16 +755,27 @@ export async function rebaseWithAgentFallback(options: {
       console.log(`[merge] Server-side rebase completed for ${issueId}`);
       return { success: true, newHead: result.newHead };
     } catch (error: unknown) {
-      const detail = error as { conflictedFiles?: unknown; message?: unknown };
+      const detail = error as { conflictedFiles?: unknown; message?: unknown; stderr?: unknown };
       conflictFiles = Array.isArray(detail.conflictedFiles)
         ? detail.conflictedFiles.filter((file): file is string => typeof file === 'string')
         : [];
-      const message = error instanceof Error ? error.message : typeof detail.message === 'string' ? detail.message : undefined;
+      const message = (error instanceof Error ? error.message : typeof detail.message === 'string' ? detail.message : undefined)
+        || (typeof detail.stderr === 'string' ? detail.stderr : undefined);
       serverRebaseReason = conflictFiles.length > 0
         ? `Rebase conflicts in: ${conflictFiles.join(', ')}`
         : message || 'Server-side rebase failed';
       if (!expectedHead) console.warn(`[merge] ${serverRebaseReason} — escalating to the work agent for ${issueId}`);
     }
+  }
+
+  // PAN-7128: only the operator rebases and pushes an operator-push branch, so the refusal (for example
+  // "<branch> is N commit(s) behind origin/<base>. Rebase it and push it, then merge again.") goes to the
+  // operator and the work agent is never asked to update and push it.
+  const policyRefusal = operatorPushRefusal(issueId);
+  if (policyRefusal) {
+    const reason = serverRebaseReason ?? policyRefusal;
+    console.log(`[merge] ${reason} (${issueId})`);
+    return { success: false, reason, conflictFiles, retryable: false };
   }
 
   if (expectedHead) {

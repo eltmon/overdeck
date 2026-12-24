@@ -41,6 +41,7 @@ import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, t
 import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 import { isAdoptedMember } from './workspace-manager/issue-members.js';
+import { operatorPushRefusal } from './projects/push-policy.js';
 
 /** PAN-6983: why an adopted member is not rebased. */
 export const ADOPTED_REBASE_BLOCKED = 'adopted PR: Overdeck does not rebase it';
@@ -78,6 +79,13 @@ export async function rebaseAndPushRepos(
   deps: RebaseHelperDeps = {},
 ): Promise<RebaseAllResult> {
   const results: RebaseResult[] = [];
+
+  // PAN-7128: only the operator rebases and pushes an operator-push issue's branch.
+  const policyRefusal = operatorPushRefusal(mergeSet.issueId);
+  if (policyRefusal) {
+    const blocked = mergeSet.repos.map((repo): RebaseResult => ({ repoKey: repo.repoKey, outcome: 'blocked', message: policyRefusal }));
+    return { success: false, results: blocked, ...(blocked[0] ? { firstFailure: blocked[0] } : {}) };
+  }
 
   // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
   const members = mergeSet.layout === 'members';

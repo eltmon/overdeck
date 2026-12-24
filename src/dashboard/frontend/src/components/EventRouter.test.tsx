@@ -523,6 +523,21 @@ describe('EventRouter memory updates', () => {
     expect(recoveryOverlay()).toBeNull()
   })
 
+  it('stays live when a health probe from before the new snapshot times out after it', async () => {
+    render(<EventRouter />)
+    await act(async () => { await Promise.resolve() })
+    let answerProbe: (response: Response) => void = () => {}
+    healthResponse = () => new Promise<Response>((resolve) => { answerProbe = resolve })
+    act(() => wsTransport.subscribeOptions!.onRetry!(1))
+    act(() => wsTransport.subscribeOptions!.onReconnect!())
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_100) })
+    expect(connectionPhase()).toBe('live')
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+    expect(connectionPhase()).toBe('live')
+    answerProbe(Response.json({ status: 'ok' }))
+  })
+
   it('reports unreachable when the stream fails and /api/health answers a proxy error page', async () => {
     healthResponse = () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })
     render(<EventRouter />)

@@ -4,6 +4,12 @@
 #   pan_resolve_agent_id     — sets AGENT_ID, returns 1 if cannot attribute
 #   pan_emit_event           — POST a heartbeat body; on failure buffer in pending-events.jsonl
 #   pan_record_cost_event    — run record-cost-event.js under the per-session cost lock (PAN-6221)
+#   pan_schedule_cost_event  — the same, shortly after the hook returns, once for a burst of tool calls
+#   pan_timestamp            — sets PAN_TS (ISO 8601, local offset) and PAN_EPOCH
+#
+# These run on every tool call of every agent (PAN-7178). Start as few programs
+# as possible: read all the fields of a payload with one jq, and use shell
+# builtins that bash 3.2 (stock macOS) has.
 #
 # Hooks that emit runtime events go through pan_emit_event. No hook directly
 # writes runtime.json — the SubscriptionRef inside AgentStateService is the
@@ -122,19 +128,18 @@ pan_release_singleflight_lock() {
 pan_append_session_index() {
   local agent_dir="$1" session_id="$2" observed_at="$3" source="$4" harness="${5:-}" model="${6:-}" path="${7:-}"
   [ -n "$session_id" ] && command -v jq >/dev/null 2>&1 || return 1
-  mkdir -p "$agent_dir" 2>/dev/null || return 1
+  [ -d "$agent_dir" ] || mkdir -p "$agent_dir" 2>/dev/null || return 1
   if [ -f "$agent_dir/state.json" ]; then
     [ -n "$harness" ] || harness=$(jq -r '.harness // ""' "$agent_dir/state.json" 2>/dev/null || true)
     [ -n "$model" ] || model=$(jq -r '.model // ""' "$agent_dir/state.json" 2>/dev/null || true)
   fi
   [ -n "$harness" ] || harness="unknown"
   [ -n "$model" ] || model="unknown"
-  local line byte_count
+  local LC_ALL=C line
   line=$(jq -cn --arg sid "$session_id" --arg at "$observed_at" --arg source "$source" \
     --arg harness "$harness" --arg model "$model" --arg path "$path" \
     '{sessionId: $sid, at: $at, source: $source, harness: $harness, model: $model} + (if $path == "" then {} else {path: $path} end)') || return 1
-  byte_count=$(printf '%s' "$line" | LC_ALL=C wc -c) || return 1
-  [ "$byte_count" -le 4095 ] || return 1
+  [ "${#line}" -le 4095 ] || return 1
   printf '%s\n' "$line" >> "$agent_dir/sessions.json"
 }
 
@@ -278,11 +283,13 @@ pan_llm_rate_check() {
 PAN_INTERNAL_TOKEN=""
 PAN_AGENT_TOKEN=""
 if [ -n "${OVERDECK_AGENT_TOKEN_FILE:-}" ]; then
-  PAN_AGENT_TOKEN=$(cat "$OVERDECK_AGENT_TOKEN_FILE" 2>/dev/null || true)
+  { IFS= read -r PAN_AGENT_TOKEN < "$OVERDECK_AGENT_TOKEN_FILE"; } 2>/dev/null || true
   PAN_AUTH_HEADER="Authorization: Bearer $PAN_AGENT_TOKEN"
 else
   _pan_token_path="${OVERDECK_HOME:-$HOME/.overdeck}/internal-token"
-  [ -f "$_pan_token_path" ] && PAN_INTERNAL_TOKEN=$(cat "$_pan_token_path" 2>/dev/null || true)
+  if [ -f "$_pan_token_path" ]; then
+    { IFS= read -r PAN_INTERNAL_TOKEN < "$_pan_token_path"; } 2>/dev/null || true
+  fi
   if [ -z "$PAN_INTERNAL_TOKEN" ]; then
     PAN_INTERNAL_TOKEN="${OVERDECK_INTERNAL_TOKEN:-}"
   fi
@@ -303,9 +310,22 @@ pan_resolve_agent_id() {
   fi
   [ -z "$AGENT_ID" ] && return 1
   # Scrub to the same character class the legacy hooks accepted.
-  AGENT_ID=$(printf '%s' "$AGENT_ID" | tr -cd 'A-Za-z0-9._-')
+  local LC_ALL=C
+  AGENT_ID="${AGENT_ID//[^A-Za-z0-9._-]/}"
   [ -z "$AGENT_ID" ] && return 1
   return 0
+}
+
+# Set PAN_TS to the local time like `date -Iseconds` (2026-12-23T21:53:18-05:00)
+# and PAN_EPOCH to Unix seconds. Bash 4.2+ needs no program for it.
+pan_timestamp() {
+  local stamp
+  if ! printf -v stamp '%(%Y-%m-%dT%H:%M:%S%z %s)T' -1 2>/dev/null; then
+    stamp=$(date '+%Y-%m-%dT%H:%M:%S%z %s')
+  fi
+  PAN_EPOCH="${stamp##* }"
+  PAN_TS="${stamp% *}"
+  PAN_TS="${PAN_TS%??}:${PAN_TS#"${PAN_TS%??}"}"
 }
 
 # Derive a short human-readable description of a tool invocation from its
@@ -316,18 +336,17 @@ pan_resolve_agent_id() {
 # tool_input.skill -> empty. Result is the first line only, trimmed, capped
 # at 120 characters. Requires jq; without it, prints nothing.
 #
-# Args:
-#   $1 = raw hook payload JSON (the PreToolUse/PostToolUse event body)
-pan_tool_description() {
-  local tool_info="$1"
-  command -v jq >/dev/null 2>&1 || { printf ''; return 0; }
-  printf '%s' "$tool_info" | jq -r '
-    def asString: if type == "string" then . else "" end;
-    (.tool_input.description | asString) as $d |
-    (.tool_input.file_path | asString) as $f |
-    (.tool_input.pattern | asString) as $p |
-    (.tool_input.url | asString) as $u |
-    (.tool_input.skill | asString) as $s |
+# PAN_TOOL_EVENT_JQ defines `toolDescription` and `activityBody($hook; $ts)`, the
+# heartbeat body both tool hooks POST, for use at the start of a jq program.
+PAN_TOOL_EVENT_JQ='
+  def asString: if type == "string" then . else "" end;
+  def toolDescription:
+    (.tool_input | if type == "object" then . else {} end) as $input |
+    ($input.description | asString) as $d |
+    ($input.file_path | asString) as $f |
+    ($input.pattern | asString) as $p |
+    ($input.url | asString) as $u |
+    ($input.skill | asString) as $s |
     (if $d != "" then $d
      elif $f != "" then ($f | split("/") | last)
      elif $p != "" then $p
@@ -335,10 +354,17 @@ pan_tool_description() {
      elif $s != "" then $s
      else ""
      end) as $raw |
-    ($raw | split("\n")[0]) as $line |
+    ($raw | split("\n")[0] // "") as $line |
     ($line | gsub("^\\s+|\\s+$"; "")) as $trimmed |
-    $trimmed[0:120]
-  ' 2>/dev/null || printf ''
+    $trimmed[0:120];
+  def activityBody($hook; $ts):
+    {kind: "activity", activity: "working", tool: (.tool_name // "unknown"),
+     toolDescription: toolDescription, hookName: $hook, timestamp: $ts};
+'
+
+# The body to POST when the payload cannot be read (no jq, or not JSON).
+pan_fallback_activity_body() {
+  printf '{"kind":"activity","activity":"working","tool":"unknown","toolDescription":"","hookName":"%s","timestamp":"%s"}' "$1" "$2"
 }
 
 # Emit a runtime event body to the dashboard.
@@ -361,7 +387,7 @@ pan_emit_event() {
   [ -z "$agent_id" ] || [ -z "$body" ] && return 0
 
   local dir="$HOME/.overdeck/agents/$agent_id"
-  mkdir -p "$dir" 2>/dev/null || return 0
+  [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 0
 
   local url="$PAN_DASHBOARD_URL/api/agents/$agent_id/heartbeat"
   local pending="$dir/pending-events.jsonl"
@@ -467,11 +493,10 @@ pan_record_cost_event() {
   fi
   [ -n "$cost_script" ] || return 0
 
-  local git_branch workspace
-  git_branch=$(git branch --show-current 2>/dev/null || echo "")
-  workspace=$(pwd)
+  local git_branch workspace="$PWD"
 
   if [ -z "$OVERDECK_ISSUE_ID" ]; then
+    git_branch=$(git branch --show-current 2>/dev/null || echo "")
     if [[ "$git_branch" =~ (pan|min|aud|krux|cli|PAN|MIN|AUD|KRUX|CLI)[-]([0-9]+) ]]; then
       OVERDECK_ISSUE_ID="${BASH_REMATCH[1]^^}-${BASH_REMATCH[2]}"
     fi
@@ -498,4 +523,55 @@ pan_record_cost_event() {
     fi
   } 200>"$lock_file"
   return 0
+}
+
+# Run pan_record_cost_event after the hook has returned, once for all the tool
+# calls of a session in the next OVERDECK_COST_DELAY_SECONDS (PAN-7178). The
+# cost script reads everything the transcript gained since its last run, so one
+# run records every call before it; running it on each call added 0.15 s to it.
+# The `.pending` file holds the time the waiting run was started. One left by a
+# killed run counts for a minute. OVERDECK_COST_DELAY_SECONDS exists for tests.
+pan_schedule_cost_event() {
+  local session_id="$1" payload="$2"
+  [ -n "$session_id" ] || return 0
+  local state_dir="$HOME/.overdeck/costs/state"
+  [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null || return 0
+  local pending="$state_dir/$session_id.pending" since=""
+  [ -n "${PAN_EPOCH:-}" ] || pan_timestamp
+
+  if ! { set -C; printf '%s\n' "$PAN_EPOCH" > "$pending"; } 2>/dev/null; then
+    set +C
+    { read -r since < "$pending"; } 2>/dev/null || true
+    case "$since" in ''|*[!0-9]*) since=0 ;; esac
+    [ $((PAN_EPOCH - since)) -gt 60 ] || return 0
+    printf '%s\n' "$PAN_EPOCH" > "$pending" 2>/dev/null || true
+  fi
+  set +C
+
+  (
+    trap '' HUP
+    sleep "${OVERDECK_COST_DELAY_SECONDS:-10}"
+    # Removed before the run: a call that arrives while it reads schedules the next one.
+    rm -f "$pending"
+    pan_record_cost_event "$session_id" "$payload"
+  ) </dev/null >/dev/null 2>&1 &
+  return 0
+}
+
+# Append a session index line when the session, model or transcript changed, and
+# otherwise once a minute: a line for every tool call grew the index to 30,000
+# lines (PAN-7178). `.session-index-last` holds the last line's facts. Needs
+# pan_timestamp first. Same arguments as pan_append_session_index.
+pan_refresh_session_index() {
+  local agent_dir="$1" facts="$2|$5|$6|$7" last_facts="" last_epoch=0
+  local mark="$agent_dir/.session-index-last"
+  if [ -s "$agent_dir/sessions.json" ]; then
+    { { IFS= read -r last_facts && read -r last_epoch; } < "$mark"; } 2>/dev/null || true
+    case "$last_epoch" in ''|*[!0-9]*) last_epoch=0 ;; esac
+    if [ "$last_facts" = "$facts" ] && [ $((PAN_EPOCH - last_epoch)) -lt 60 ]; then
+      return 0
+    fi
+  fi
+  pan_append_session_index "$@" || return 1
+  printf '%s\n%s\n' "$facts" "$PAN_EPOCH" > "$mark" 2>/dev/null || true
 }

@@ -1308,3 +1308,27 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Free memory (17 GB) hid it. Look at CPU queue, disk pressure and swap, not only MemAvailable.
 - PAN-7156: agent work needs its own systemd slice with low CPU and I/O weight and a memory ceiling. Until it lands: at most 3 working agents on this machine, no builds or benchmarks outside the gate queue, CI proves tests, and check /proc/pressure before every start.
 - Paused by me until the machine is calm: PAN-7128, PAN-7130, PAN-7135. Resume them one at a time.
+
+## 2026-12-24 02:50 UTC — UI lock-out, freezes, performance sweep
+
+- **Lock-out (PAN-7164).** Node 22.22.0 can lose a gzip response body when an abort fires within about 1 ms of its end: `res.json()` never settles. One shared in-flight GitLab read had no time limit, so every later request for that project waited forever. At `http://localhost:3011` a browser has six connections for all tabs, so the hung polls also blocked every message and upload. A dashboard restart clears it. PR #7170 is merged; "sending goes first" follows as PR 2.
+- **Freezes (PAN-7159).** Finding the turn of an edit sorted all messages for every edit. GET changes on a 1.2 GB conversation: 19.7 s before, 0.017 s after.
+- **Deploy trap (PAN-7173).** `pan reload --green` gives up after one unanswered version check and tells nobody. If a deploy script waits without processor use, read the reload output.
+- **`/proc/pressure/io` is false on this machine:** about 40 % while `total` stays at 24. Use cpu and memory.
+- **Unstable test on main (PAN-7174):** `pan-7110-conversation-thread.spec.ts:91`, a race between hover and row movement. Rerun the failed job when it is the only failure.
+- **Performance sweep (operator, 2026-12-23):** PAN-5972 with PAN-6176 (started programs), PAN-7176 (server processor, reads, database), PAN-7177 (browser tab), PAN-7178 (lint guards, hooks, temporary folders). One owner for each area.
+
+## 2026-12-24 03:45 UTC — deadline: agents' scratch folders
+
+- **Before 19:45 local time on 2026-12-24 (2026-12-25 00:45 UTC)** PR #7196 must be merged AND live. Until then the 14-day sweep (`src/lib/cloister/agent-tmp-sweep.ts`) does not recognize live agents under `~/.overdeck/tmp/claude-<uid>/s/` and would delete their folders (PAN-7190). Fallback: pause the Deacon; the sweep does not run while it is paused.
+- Two answers are open with the operator: delete about 43 GB of old release-check folders (first table in the PAN-7178 comment 8019315464), and the size rule for scratch folders (proposed: over 500 MB after 3 idle days, the rest after 14). Delete nothing before the answer.
+- PR #7180 (PAN-7164, sending goes first) is a draft on purpose until its author's 300-run experiment shows whether `pan-7160-attachment-upload.spec.ts:221` hangs because of the test or the read gate.
+
+## 2026-12-24 05:00 UTC — night of the performance sweep
+
+- **Queue for local tests (PAN-7218, P0).** Every waiting gate polled once a second and walked `/proc` and all tickets: 27 waiters used 7.3 cores. High load then stops admissions, so the queue grows. Until the fix is live, few agents help more than more slots. Paused for that: PAN-7134, 7200, 7208, 6087 (resume with `pan unpause` and `pan resume`). `maxAgents` 16, `quality_gate_slots` 4 (config backup `config.yaml.bak-20261223-limits`).
+- **Pull requests of handoff agents.** The branch must be exactly `feature/pan-<open issue>`; anything else is never reviewed and nobody is told (PAN-7222). The worktree must be detached (`git switch --detach`, no untracked files in the way of the check) BEFORE `pan review request`. Otherwise Overdeck reviews in that worktree, and `pan merge` refuses at the end ("built outside pan start"): then merge on GitHub with `gh pr merge --squash --match-head-commit`, only when approved on that head, green and CLEAN (PAN-7097). Done so for #7196; #7224 (PAN-7201) needs it too.
+- **Unstable browser tests.** `pan-7160-attachment-upload.spec.ts:221` and `pan-7144-conversation-room.spec.ts:153`; the repair is #7220 (PAN-7210). The banner "Live updates are delayed" moves the page by 35 px (PAN-7212).
+- **CI.** #7202 cut a run from 28-30 to 15 minutes; the second round is moving from #7209 to `feature/pan-7199`. GitHub's runners are the bottleneck: combine changes, one push per round.
+- **After the deploy of #7224:** ask the operator one real question with `pan ask` and check that the answer arrives. **After #7219:** `curl -I` with `Accept-Encoding: gzip` on one `/assets` script. **After #7180:** two tabs at http://localhost:3011, send a message.
+- **Release 0.101.0** waits for the performance fixes to be live and quiet; ask the operator for the go.

@@ -113,6 +113,9 @@ Steps:
   cherry-pick or merge it onto the feature branch (re-add the `Item:`
   lines if you squash; nothing to pick for a `--shared` worker), `git
   push`, then close the item and its ACs in one call: `pan task done <id> <item-id> <item-id>.ac1 <item-id>.ac2 ...`.
+  If `pan task push` answers that `push_policy` is operator, skip the push:
+  `pan task done` closes the item on the local commit. A `research` or
+  `decision` item closes with `--evidence <path>` or `--result "<text>"`.
 - **Own messaging.** Only the foreman's pane (`role: work`) or an operator
   conversation may `pan tell` a worker pane; a worker pane refuses a prompt
   from anything else (backend-enforced, FR-17). Workers do not message each

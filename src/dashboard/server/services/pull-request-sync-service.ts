@@ -549,9 +549,20 @@ export async function runPullRequestSyncOnce(
     unobserved: new Set(),
   };
   const groups = new Map<string, { project: ProjectConfig; conversations: PullRequestSyncConversation[] }>();
+  // Many conversations share a folder, and each lookup reads the file system (PAN-7159).
+  const githubProjects = new Map<string, ProjectConfig | null>();
+  const githubProjectOf = (cwd: string): ProjectConfig | null => {
+    let project = githubProjects.get(cwd);
+    if (project === undefined) {
+      const found = findProjectByPath(cwd);
+      project = found && forgeForProject(found.path) === 'github' ? found : null;
+      githubProjects.set(cwd, project);
+    }
+    return project;
+  };
   for (const conversation of conversations) {
-    const project = findProjectByPath(conversation.cwd);
-    if (!project || forgeForProject(project.path) !== 'github') continue;
+    const project = githubProjectOf(conversation.cwd);
+    if (!project) continue;
     const group = groups.get(project.path) ?? { project, conversations: [] };
     group.conversations.push(conversation);
     groups.set(project.path, group);

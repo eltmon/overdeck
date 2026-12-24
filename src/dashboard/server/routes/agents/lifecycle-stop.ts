@@ -346,6 +346,7 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
       return { requested: false, reason: `the re-review limit is reached (${outcome.autoRequeueCount} requests)` };
     case 'dirty-workspace':
     case 'external-worktree':
+    case 'awaiting-push':
       return { requested: false, reason: outcome.error };
     case 'no-workspace':
       return { requested: false, reason: 'the workspace does not exist' };

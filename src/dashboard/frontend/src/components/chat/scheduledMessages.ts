@@ -7,10 +7,11 @@
  * unconditional `useQuery` call there would break every one (see
  * heldKickoff.tsx). One module-level store keyed by conversation name holds
  * the latest answer; every mounted, enabled subscriber shares one 15 s poller
- * per conversation, so the composer and the timeline rows never fetch twice.
+ * per conversation (paused while the tab is hidden), so the composer and the timeline rows never fetch twice.
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { startVisiblePoll } from '../../lib/visiblePoll';
 import type { ChatMessage, ConversationLimitState, ScheduledMessage } from './chat-types';
 
 export type { ConversationLimitState, ScheduledMessage, ScheduledMessageStatus } from './chat-types';
@@ -33,7 +34,7 @@ const EMPTY: ScheduledMessagesSnapshot = { supported: false, limit: null, messag
 
 const snapshots = new Map<string, ScheduledMessagesSnapshot>();
 const listeners = new Map<string, Set<() => void>>();
-const pollers = new Map<string, { count: number; timer: ReturnType<typeof setInterval> }>();
+const pollers = new Map<string, { count: number; stop: () => void }>();
 
 function basePath(name: string): string {
   return `/api/conversations/${encodeURIComponent(name)}/scheduled-messages`;
@@ -73,8 +74,8 @@ function retainPoller(name: string): void {
     existing.count += 1;
     return;
   }
-  const timer = setInterval(() => { void refreshScheduledMessages(name); }, SCHEDULED_POLL_MS);
-  pollers.set(name, { count: 1, timer });
+  const stop = startVisiblePoll(() => { void refreshScheduledMessages(name); }, SCHEDULED_POLL_MS);
+  pollers.set(name, { count: 1, stop });
   void refreshScheduledMessages(name);
 }
 
@@ -83,7 +84,7 @@ function releasePoller(name: string): void {
   if (!existing) return;
   existing.count -= 1;
   if (existing.count > 0) return;
-  clearInterval(existing.timer);
+  existing.stop();
   pollers.delete(name);
 }
 

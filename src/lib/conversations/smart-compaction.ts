@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as self from './smart-compaction.js';
@@ -12,6 +12,8 @@ import type { RuntimeName } from '../runtimes/types.js';
 import { recordBackgroundAiCost } from '../background-ai/cost.js';
 import type { AIProvider } from '../cost.js';
 import { isContextOverflowError } from '../context-overflow.js';
+import { streamAllLines } from '../costs/transcript-line-stream.js';
+import { findLastRecord } from '../transcript-last-record.js';
 import { buildSummaryPrompt, buildTurnPrefixPrompt } from './summary-prompts.js';
 
 /** Record summary-fork/compaction spend from a `claude -p --output-format json`
@@ -78,17 +80,24 @@ interface CutPointResult {
 // Entry parsing
 // ============================================================================
 
+/**
+ * The entries a summary needs: from the last compaction summary to the end, or all of them without one.
+ * `findPreviousCompactBoundary` starts at that same record, so what comes before it is never used and is
+ * not read (PAN-7161).
+ */
 export async function parseEntries(jsonlPath: string): Promise<any[]> {
-  const content = await readFile(jsonlPath, 'utf-8');
+  const lastSummary = await findLastRecord(jsonlPath, '"isCompactSummary"', (record) => {
+    const message = record['message'] as { content?: unknown } | undefined;
+    return record['type'] === 'user' && record['isCompactSummary'] && message?.content ? true : null;
+  });
   const entries: any[] = [];
-  for (const line of content.split('\n')) {
-    if (!line.trim()) continue;
+  await streamAllLines(jsonlPath, (line) => {
     try {
       entries.push(JSON.parse(line));
     } catch {
       // skip malformed
     }
-  }
+  }, lastSummary?.offset ?? 0);
   return entries;
 }
 

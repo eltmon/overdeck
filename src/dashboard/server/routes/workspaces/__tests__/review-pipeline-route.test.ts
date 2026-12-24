@@ -49,7 +49,16 @@ const routeMocks = vi.hoisted(() => ({
   recheckExternalReviewWorktree: vi.fn(),
   createReviewArtifactsForIssue: vi.fn(),
   resolveRequestCredential: vi.fn(),
+  issuePushPolicy: vi.fn(),
+  settleOperatorPush: vi.fn(),
 }));
+
+// PAN-7128: every issue is ordinary unless a test sets push_policy: operator.
+vi.mock('../../../../../lib/projects/push-policy.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/projects/push-policy.js')>()),
+  issuePushPolicy: routeMocks.issuePushPolicy,
+}));
+vi.mock('../../../../../lib/cloister/operator-push-observe.js', () => ({ settleOperatorPush: routeMocks.settleOperatorPush }));
 
 // PAN-7003: no recorded external worktree unless a test says otherwise.
 vi.mock('../../../../../lib/workspace-manager/issue-members.js', async (importOriginal) => ({
@@ -740,6 +749,38 @@ describe('POST /api/review/:issueId/request — adoption in flight (PAN-4995)', 
       expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
     });
     expect(routeMocks.runVerificationForIssue).toHaveBeenCalledOnce();
+  });
+});
+
+// PAN-7128: an operator-push issue is reviewed only after the operator's push lands.
+describe('POST /api/review/:issueId/request — push_policy operator (PAN-7128)', () => {
+  beforeEach(() => {
+    routeMocks.issuePushPolicy.mockReturnValue('operator');
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId: 'PAN-3342' }));
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: '/repo/workspaces/feature-pan-3342' });
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+  });
+
+  it('answers 409 awaiting-push and starts no verification while the push wait is open (ac1)', async () => {
+    routeMocks.settleOperatorPush.mockResolvedValue({ kind: 'waiting', message: 'Waiting for your push of feature/pan-3342 in /repo.' });
+
+    const result = await post('/api/review/PAN-3342/request', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result).toEqual({ status: 409, body: { success: false, error: 'Waiting for your push of feature/pan-3342 in /repo.', code: 'awaiting-push' } });
+    expect(routeMocks.settleOperatorPush).toHaveBeenCalledWith('PAN-3342', '/repo/workspaces/feature-pan-3342');
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+  });
+
+  it('starts verification from the webhook once the push has landed (ac2)', async () => {
+    routeMocks.settleOperatorPush.mockResolvedValue({ kind: 'settled' });
+
+    const starter = getRequestReviewStarter();
+    expect(await starter!('PAN-3342', { source: 'webhook' })).toMatchObject({ started: true });
+    await eventually(() => expect(routeMocks.runVerificationForIssue).toHaveBeenCalledOnce());
+    expect(routeMocks.settleOperatorPush.mock.invocationCallOrder[0]).toBeLessThan(routeMocks.runVerificationForIssue.mock.invocationCallOrder[0]!);
   });
 });
 

@@ -297,7 +297,10 @@ route × send mode table (PAN-6034).
 `useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
 `attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
 and `/delete-image` (`routes/conversation-drafts.ts`; files land in
-`conversation-attachments/draft-<draftId>/`). `POST /api/conversations` takes
+`conversation-attachments/draft-<draftId>/`). While an attachment is unfinished or
+failed, `planHomeSend` returns the `uploads` plan kind: Home runs `uploadsBeforeSend`
+and then plans again; the terminal route never waits. Leaving Home cancels the wait,
+because a send navigates (PAN-7160). `POST /api/conversations` takes
 `draftId`, `attachments` and `deliverFirstMessage` (default true):
 `prepareFirstMessage` (`lib/overdeck/conversation-first-message.ts`) validates
 them before any row exists, renames the draft folder into the conversation's
@@ -741,6 +744,14 @@ door that does not exist; a real record read door would be a separate change.
       file. `GET /api/agents/:id/conversation` returns the partial sums; nothing displays them.
       Effort, permission mode, a plan and compaction markers from before the part read are not
       known. `?window=all` still reads a bounded Claude conversation whole, in the parse lane.
+    - **Forks and compactions (PAN-7161)** read a Claude transcript from its last compaction, not
+      from byte 0. `findLastRecord` (`src/lib/transcript-last-record.ts`) reads back from the end
+      of the file to the newest record of a kind and decodes only lines that hold its marker. The
+      fork copy starts at the last `compact_boundary`, a smart summary at the last compaction
+      summary, and `estimateContextTokens` stops at the last turn with usage. They then read
+      line by line (`streamAllLines`), so a transcript longer than Node's longest string (about
+      512 MB) works. The heuristic fallback summary still reads every line, because it lists the
+      first messages and all files.
     - Windows of a bounded conversation (initial, paged and WebSocket) carry
       `bounded: true` and `hasOlder: true`. The timeline shows "Large conversation: the
       dashboard keeps recent history in memory and loads older history from the
@@ -1267,6 +1278,30 @@ door that does not exist; a real record read door would be a separate change.
   composer thumbnail and the sent-message thumbnails open one shared lightbox
   (`components/chat/ImageLightbox.tsx`, host mounted in `main.tsx`); sent-message
   thumbnails come from `extractAttachmentImageRefs()` in `messagesTimeline/helpers.ts`.
+  Uploads (PAN-7160) run in three frontend modules:
+  - `lib/attachmentUpload.ts` makes one attempt. It ends after 15 s without new bytes
+    or an answer (`UPLOAD_STALL_MS`), so a slow upload that moves is never stopped.
+    There are two transports. The browser uses `XMLHttpRequest`, because `fetch` reports
+    no upload progress over HTTP/1.1. The phone app uses `fetch` with
+    `onUploadProgress`, because its channel shims replace only `fetch` and `WebSocket`
+    (`packages/anywhere-channel/README.md`). The `fetch` observer cannot see an
+    `XMLHttpRequest`, so failed browser uploads call `reportRequestFailure`
+    (`lib/requestFailures.ts`). Frontend tests send `XMLHttpRequest` through `fetch`
+    (`test-utils/fetchBackedXhr.ts`).
+  - `lib/composerUploads.ts` is the queue: three uploads at a time, one
+    `AbortController` per card, and at most one automatic retry. A stalled attempt is
+    repeated at once. A lost connection, a 502, 503 or 504, and a stall in degraded mode
+    wait until `/api/health` answers (checked every 2 s for up to 60 s). Every other
+    HTTP error fails at once. The card's **Retry** starts over; it is not offered when the
+    file itself was refused (400, 413, 415, or over `MAX_ATTACHMENT_BYTES` in
+    `lib/attachmentTypes.ts`, which the browser checks because the server answers an
+    oversized file with an empty 500). The queue reports to `composerStore` through a
+    callback and never imports it.
+  - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
+    `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
+    The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
+    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
   for every harness, no server route changed. `lib/composerCitations.ts` persists
@@ -1446,6 +1481,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
+- **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only for what a desktop notification needs (`conversations/pending-input`, `mcp-oauth/approvals`, and `notifications/pause` every 60 s) and for reachability. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
 - **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
@@ -1949,7 +1985,9 @@ reads agent cost only when a live agent pane exists, for the history's cost-per-
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
-caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
+which stops while the tab is hidden (PAN-7177). The exception is `GET /api/resources?view=containers`
+(PAN-7176): it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -2290,7 +2328,7 @@ wait until the conversation is unarchived.
 | `DELETE /api/conversations/:name/scheduled-messages/:id` | 200 `{ removed: true }`; 404; 409 `already-sent` (row `sending` or `sent`) |
 
 **Client.** `useScheduledMessages` (`components/chat/scheduledMessages.ts`) polls the GET every
-15 s through one shared poller per conversation. The composer offers **Send: when the limit resets** in
+15 s through one shared poller per conversation, which rests while the tab is hidden. The composer offers **Send: when the limit resets** in
 the Send menu and, while the conversation is limited, a notice with a **Send when limits
 reset** button. Queued rows render at the end of the timeline as dimmed user bubbles
 (`messagesTimeline/ScheduledMessageRow.tsx`) with the expected send time, Edit and Cancel
@@ -2354,8 +2392,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   string `status` field, at any HTTP status. `/api/health` answers 503 with
   JSON in its "incoherent" states, and the server is still up then. A network
   error, a 3 s timeout, or a non-JSON body (a proxy's 502/503/504 HTML page) is
-  *unreachable*. Two sources write reachability: the App's 5 s `/api/version`
-  poll (2 failed polls mean unreachable, one success means reachable) and
+  *unreachable*. Two sources write reachability: the App's `/api/version`
+  poll (2 failed polls mean unreachable, one success means reachable; every 60 s
+  while the stream is live, because the stream then proves that the server answers,
+  and every 5 s while the stream is down, the server is marked unreachable or the last
+  poll failed) and
   EventRouter's `probeServerHealth()` (`GET /api/health`). EventRouter probes on
   every stream retry, staleness strike and bootstrap failure, so a stream
   outage reads `delayed`, never `unreachable`, while HTTP still works.
@@ -4343,8 +4384,8 @@ still sees it.
 | `deckNavigation.tsx` | `DeckTarget`, `DeckNavigationProvider` and `useDeckNavigation()` (`openInDeck`, `selectProject`), the pure `deckNavigationActions` rules, and `TestDeckNavigationProvider` for tests. |
 | `useDeckProjects.ts` | The `['command-deck-projects']` query (one key for every reader, 30 s) merged with the session-tree bulk query (`sessionTreesQueryKey`). It reuses the previous merge per project, so untouched projects and features keep object identity. |
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
-| `useContainerStats.ts` | Polls `/api/resources` every 5 s, only while some issue reports containers, and returns the stats by container name. |
-| `useIssueCosts.ts` | The `['costs-by-issue']` query (15 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
+| `useContainerStats.ts` | Reads the `['resources']` query (30 s, shared with the Resources page), only while some issue reports containers and the tab is visible, and returns the stats by container name. |
+| `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?)`: the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
 | `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
@@ -4403,7 +4444,7 @@ none of them.
 
 - `DeckDataHost`, mounted by `LeftColumn`, owns the session-tree subscription.
   It is always mounted, so the tree stays live on every desktop route.
-- `IssuesSection` owns the 5 s container-stats poll (`useContainerStats`). The
+- `IssuesSection` owns the 30 s container-stats poll (`useContainerStats`). The
   section mounts only when a project is selected and the column is not
   collapsed, and the poll runs only while an issue reports containers.
 - `NewConversationButton` owns the `N` shortcut (`deck.new-conversation`). It
@@ -4894,6 +4935,31 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   memo (`resetFirstRunCheckMemo`) and prerequisite catalog
   (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
   again so the rows reflect the tools the server can use.
+- **Transcript index (PAN-7161).** What needs the whole history of a Claude conversation
+  is read from its transcript once and stored in `transcript_index` and
+  `transcript_outline` (`services/conversation/transcript-index.ts`). Later updates read
+  only the added bytes, also after a restart; a replaced, shortened or rewritten file is
+  indexed again. One step reads at most 64 MiB (more only for one longer line), in the
+  `parse` worker lane. `GET /api/conversations/:name/outline?after=<position>` runs one
+  step and returns the user side's messages and the compactions after that position; ask
+  again while `complete` is false. A `pan tell` from another agent still counts as
+  `typed`, and other harnesses answer `supported: false`. Raise `INDEX_VERSION` when the
+  rows change.
+- **Work on one conversation (PAN-7161).** The p99 line says that the server stopped;
+  `[conversation-work] <function> blocked the main thread for <n> ms: <transcript>` says
+  why, when one synchronous step on one conversation took over 200 ms. It is logged once
+  a minute for each function and transcript, and never from a worker. Wrap a new step
+  whose cost follows the length of a conversation with `conversationWork`
+  (`src/lib/conversation-work.ts`). It covers the Claude, pi, ohmypi, kimi, muse and
+  prime-agent parsers, the window selection and every step of a changes refresh. Not
+  covered: the ACP and Codex readers, discovered sessions, the activity summary and
+  attachments. `tests/unit/lib/overdeck/long-conversation-visits.test.ts` counts how often
+  one action reads the rows of a 20,000-message conversation; an action that starts to
+  read them more often fails there.
+- **Project lookup (PAN-7159).** `findContainingProject` indexes the canonical roots
+  once per loaded projects.yaml (and again after 30 s) and walks up from the path,
+  so a lookup does not compare the path with every project. The pull request sweep
+  looks up each folder once, not each conversation.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
@@ -5040,9 +5106,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
-  subcommand names them); each 60 s sample carries the top 8 as
+  subcommand names them); each 60 s sample carries the top 60 as
   `childSpawnCallers` (`/api/metrics/summary` `.eventLoop.childSpawnCallers`),
-  and the p99 warning appends `; top spawn callers: …`.
+  and the p99 warning appends the top 8 as `; top spawn callers: …`.
+- **Worktree settings** (PAN-5972): host git in a worktree is told the harmless
+  settings of its `config.worktree` (`worktreeSettings`,
+  `src/lib/git/host-git-dir.ts`). Reading them starts a `git config`, so the
+  answer is kept until the file changes (inode, size, mtime, ctime). A failed
+  read, or a file that changed in the last 2 s, is not kept.
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
   is single-flight. A failed prerequisite check keeps the last good report.

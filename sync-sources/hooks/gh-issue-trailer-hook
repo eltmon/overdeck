@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The trailer names a Flywheel run, so without one there is nothing to add. This
+# runs before every Bash call: start node only when it can act (PAN-7178).
+[ -n "${OVERDECK_FLYWHEEL_RUN_ID:-}" ] || exit 0
+INPUT=$(cat)
+case "$INPUT" in *gh*issue*) ;; *) exit 0 ;; esac
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # PAN-6079: the bundle is build output; a writer may skip it when it is not built.
 [ -f "$SCRIPT_DIR/gh-issue-trailer-hook.js" ] || exit 0
-exec node "$SCRIPT_DIR/gh-issue-trailer-hook.js"
+exec node "$SCRIPT_DIR/gh-issue-trailer-hook.js" <<< "$INPUT"

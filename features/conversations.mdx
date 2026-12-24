@@ -290,9 +290,15 @@ When a turn ends with a background command still running — a Flywheel tick
 timer, `pan pr wait`, a build, a long test run — the conversation does not
 read as idle. Below the timeline, a strip names each still-running command
 (its description, or **Background command** when the entry has not loaded
-yet) with a running duration that ticks every second, up to 3 at once with a
+yet) with its time, which ticks every second, up to 3 at once with a
 **+N more** line past that. Click a named row to jump to its card in the
 timeline and expand it.
+
+A plain timer (a command that is only `sleep`) counts down, for example
+**6m 25s left**, so you can see when the agent goes on. Its tooltip says when it
+ends, and the row reads **finishing** once the time is up. Other commands show
+how long they have run, for example **running 2m 35s**. A timer longer than 30
+minutes leaves the strip after 30 minutes without output.
 
 The conversation list shows the same thing at a glance: a live row with a
 background command still running draws an hourglass instead of the idle dot,
@@ -355,6 +361,33 @@ a lowercase letter, as skill names do, so `$HOME` and `$5` stay plain text.
 The `@` menu is not offered for a linked conversation, a
 conversation whose folder is outside every project, or a conversation opened
 outside a project tab.
+
+### Attaching files
+
+Paste a picture, drop files on the composer, or click **+**. You can attach
+pictures and text, code or PDF files of up to 5 MB each; a larger file is
+refused at once with the reason. See [Attachments](#attachments) for the file
+types.
+
+Each file gets a card that shows how much of it has been sent. If an upload
+makes no progress for 15 seconds, Overdeck tries it once more. If that fails
+too, the card says **Upload failed** and offers **Retry**; hover the card's
+status to see why. When the connection drops or the dashboard restarts during
+an upload, the card says "Connection lost, retrying…" and the upload is sent
+again as soon as Overdeck answers, for up to a minute. To cancel an upload,
+remove its card.
+
+You don't have to wait for an upload before you press Send. The composer
+locks, says "Waiting for 1 upload, then sending", and sends the message when
+the upload is done, even if you switch to another conversation meanwhile.
+**Cancel** gives the composer back with your text and the upload still running.
+If the upload fails, nothing is sent and your text stays: retry the file, or
+choose **Send without it** to send the message alone. `/pan` commands never
+carry attachments, so they don't wait.
+
+The same rules hold in the phone app and on Home. On Home, leaving the page
+cancels a waiting send, because sending would open the new conversation; your
+text stays there.
 
 ### Sending to a busy agent
 
@@ -833,7 +866,7 @@ vision-capable model (for example, Claude Sonnet 5.5) to include images.
 
 ### File size and limits
 
-- Maximum attachment size: **5 MB** per file.
+- Maximum attachment size: **5 MB** per file. A larger file is not sent, and its card says why.
 - Maximum message length: **50,000** characters.
 - Unsupported or binary file types are rejected at selection time with a toast.
 

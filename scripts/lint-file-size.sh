@@ -131,6 +131,9 @@ if [[ "$MODE" == "lower" ]]; then
   exit 0
 fi
 
+# file_list prints the files to check, line_counts one "<newlines> <path>" row for
+# each of them. One program counts all files (PAN-7178): one `wc` per file started
+# 10,800 processes on every lint, and more on every push (--at).
 if [[ "$MODE" == "at" ]]; then
   file_list() {
     git ls-tree -r --name-only "$AT_REF" -- src \
@@ -138,7 +141,25 @@ if [[ "$MODE" == "at" ]]; then
       | grep -vE '(\.test\.tsx?$|\.d\.ts$|/__tests__/|/node_modules/|/dist/)' \
       | sort
   }
-  line_count() { git show "$AT_REF:$1" | wc -l; }
+  line_counts() {
+    local paths
+    paths=$(file_list || true)
+    [[ -n "$paths" ]] || return 0
+    printf '%s\n' "$AT_REF:${paths//$'\n'/$'\n'$AT_REF:}" | git cat-file --batch | perl -e '
+      open(my $list, "<", $ARGV[0]) or die "file list: $!\n";
+      binmode(STDIN);
+      while (my $path = <$list>) {
+        chomp $path;
+        my $header = <STDIN> // "";
+        $header =~ /^[0-9a-f]+ blob ([0-9]+)$/ or die "cannot read $path: $header\n";
+        my $size = $1;
+        my $blob = "";
+        (read(STDIN, $blob, $size + 1) // 0) == $size + 1 or die "cannot read $path\n";
+        chop $blob;
+        print(($blob =~ tr/\n//), " $path\n");
+      }
+    ' <(printf '%s\n' "$paths")
+  }
 else
   file_list() {
     find src -type f \( -name '*.ts' -o -name '*.tsx' \) \
@@ -146,12 +167,15 @@ else
       ! -path '*/__tests__/*' ! -path '*/node_modules/*' ! -path '*/dist/*' \
       | sort
   }
-  line_count() { wc -l < "$1"; }
+  # Every path starts with src/, so the sed drops only the "total" rows of wc.
+  line_counts() { file_list | tr '\n' '\0' | xargs -0 -r wc -l | sed -nE 's|^ *([0-9]+) (src/.*)$|\1 \2|p'; }
 fi
 
+rows=$(line_counts)
+
 fail=0
-while IFS= read -r f; do
-  n=$(line_count "$f")
+while read -r n f; do
+  [[ -z "$f" ]] && continue
   if (( n <= CEILING )); then
     continue
   fi
@@ -175,7 +199,7 @@ while IFS= read -r f; do
     echo "  Raising a ceiling is an operator decision made in its own commit — see docs/codebase-health/A3-file-size-guard.md."
     fail=1
   fi
-done < <(file_list)
+done <<< "$rows"
 
 if (( fail )); then
   echo ""
