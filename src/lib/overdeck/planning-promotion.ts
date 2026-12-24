@@ -49,7 +49,7 @@ import { assertSpanningHomeWorkspace, resolvePlanMembershipContext } from '../xb
 import { checkPlanFactoryPolicy } from '../xbrief/factory-recipes-load.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
-import { checkInlineFinalize, inlineSpecDocument } from './planning-inline.js';
+import { checkInlineFinalize, inlineSpecDocument, promoteOrRestoreProvisional } from './planning-inline.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
@@ -645,7 +645,7 @@ export async function completePlanningForIssue(options: {
     }
 
     // Git operations: write planning marker, commit (complex nested async — kept as async block)
-    const { taskWarning, specPath, gitAccess, operatorPush } = await (async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null; operatorPush: boolean }> => {
+    const promoteSpec = async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null; operatorPush: boolean }> => {
       if (!projectPath) {
         throw new Error(`Cannot complete planning for ${id}: project path could not be resolved`);
       }
@@ -665,7 +665,17 @@ export async function completePlanningForIssue(options: {
       // PAN-7128: an operator-push issue moves the spec into the local plan store and commits no plan file.
       const committed = await commitCompletePlanningForPolicy(gitRoot, id, taskWarning, proposed.path, gitAccess);
       return { ...committed, specPath: proposed.path, gitAccess };
-    })();
+    };
+    let promotedSpec: Awaited<ReturnType<typeof promoteSpec>>;
+    try {
+      promotedSpec = await (inline ? promoteOrRestoreProvisional(id, workspacePath, promoteSpec) : promoteSpec());
+    } catch (error) {
+      if (!inline) throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      emitCompletePlanningPhase(id, 'terminal', 'failure', reason);
+      return jsonResponse({ error: reason }, { status: 500 });
+    }
+    const { taskWarning, specPath, gitAccess, operatorPush } = promotedSpec;
 
     // Update Linear/GitHub issue state
     let newState = 'Planned';

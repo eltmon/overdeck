@@ -3,9 +3,13 @@
  * finalizes its own plan (the small path, PAN-7326). Split out of
  * planning-promotion.ts, which calls it before any promotion write.
  */
-import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
+import { hostGitEnv } from '../git/folder-git.js';
+import { findSpecByIssue, writeSpecDocument } from '../pan-dir/specs.js';
 import { asPanSpecDocument, type PanSpecDocument } from '../pan-dir/types.js';
 import { inlinePlanPending, stagedOutsidePan, withinInlineLimit, withoutInlineTag } from '../planning/inline-plan.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
@@ -14,6 +18,8 @@ import { findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 import { resolvePlanningWorkspaceGit } from './planning-workspace-git.js';
+
+const execFileAsync = promisify(execFile);
 
 export type InlineFinalizeCheck =
   | { ok: true; /** The plan is short enough to need no PRD. */ noPrd: boolean }
@@ -59,4 +65,29 @@ export async function checkInlineFinalize(issueId: string, workspacePath: string
 export function inlineSpecDocument(doc: XBriefDocument): PanSpecDocument {
   const spec = asPanSpecDocument(withoutInlineTag(doc), 'active');
   return { ...spec, plan: { ...spec.plan, status: 'running' } };
+}
+
+/**
+ * Writes and commits the agent's plan through `promote`, and puts the provisional spec back when
+ * that fails or leaves the spec uncommitted (a failed commit in a nested plan home only warns).
+ * The marker is in the spec, so without this the agent could not finalize again.
+ */
+export async function promoteOrRestoreProvisional<T extends { specPath: string }>(
+  issueId: string,
+  workspacePath: string,
+  promote: () => Promise<T>,
+): Promise<T> {
+  const spec = await Effect.runPromise(findSpecByIssue(workspacePath, issueId));
+  if (!spec) throw new Error(`The provisional spec of ${issueId} is missing`);
+  try {
+    const result = await promote();
+    const cwd = dirname(result.specPath);
+    const env = await hostGitEnv(cwd);
+    const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--', result.specPath], { cwd, encoding: 'utf-8', ...(env ? { env } : {}) });
+    if (stdout.trim()) throw new Error(`the plan commit left ${result.specPath} uncommitted`);
+    return result;
+  } catch (error) {
+    await Effect.runPromise(writeSpecDocument(workspacePath, spec.path, spec.document));
+    throw error;
+  }
 }

@@ -340,7 +340,14 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
 
   // PAN-7326: the small path. The issue's own work agent may finalize while the spec is
   // provisional, and never again; a planner over a leftover provisional spec finalizes as before.
-  const byWorkAgent = process.env.OVERDECK_AGENT_ID === `agent-${issueId.toLowerCase()}`;
+  // For an isolated agent this command is a forwarded job with the dashboard's rights, so these
+  // refusals are the only guard; a swarm slot (`agent-<issue>-slot-N`) never finalizes.
+  const callerId = process.env.OVERDECK_AGENT_ID ?? '';
+  const workAgentId = `agent-${issueId.toLowerCase()}`;
+  if (callerId.startsWith(`${workAgentId}-`)) {
+    return refuse(`${callerId} may not finalize the plan of ${issueId}; only its planner or its work agent may.`);
+  }
+  const byWorkAgent = callerId === workAgentId;
   const inline = byWorkAgent && await inlinePlanPending(workspacePath);
   if (byWorkAgent && !inline) {
     return refuse(`The plan of ${issueId} is already finalized. If it is wrong, stop and ask for re-planning.`);
@@ -540,6 +547,12 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     promoted = promotion.success;
     promoteMessage = promotion.message;
     promoteError = promotion.error;
+    // PAN-7326: the answer can be lost (a timeout) after the server finalized the plan. The server
+    // puts the provisional spec back when it fails, so a spec that is no longer provisional is final.
+    if (inline && !promoted && !(await inlinePlanPending(workspacePath))) {
+      promoted = true;
+      promoteError = null;
+    }
 
     workAgentSpawned = promotion.workAgentSpawned;
     workAgentMessage = promotion.workAgentMessage;

@@ -42,13 +42,16 @@ const home = await vi.hoisted(async () => {
 });
 const world = vi.hoisted(() => ({ autoSpawnConsent: false }));
 
+const exits = vi.hoisted(() => [] as number[]);
+vi.mock('../../../cli/exit.js', () => ({ exitCli: async (code: number) => { exits.push(code); } }));
+vi.mock('../../jev/client.js', () => ({ assess: async () => ({ status: 'unavailable', reason: 'disabled' }) }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: vi.fn(), emitActivityTts: vi.fn(), emitFinalFailure: vi.fn(async () => true) }));
 vi.mock('../../agent-enrichment.js', () => ({ countPendingAskUserQuestionsForAgent: async () => 0 }));
 vi.mock('../../remote/remote-agents.js', () => ({ loadRemoteAgentState: () => null }));
 vi.mock('../../../dashboard/server/routes/agents.js', () => ({ invalidateAgentsCache: vi.fn() }));
 vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => ({ getSharedIssueService: () => ({ patchIssue: vi.fn() }) }));
 vi.mock('../../../dashboard/server/services/agent-projection.js', () => ({ saveAgentStateAndEmitEvent: vi.fn() }));
-vi.mock('../../planning/plan-critique-io.js', () => ({ applyCritiqueGateForPromotion: async () => ({ ok: true, result: { ok: true, kind: 'not-required' } }) }));
+vi.mock('../../planning/plan-critique-io.js', () => ({ applyCritiqueGateForPromotion: async () => ({ ok: true, result: { ok: true, kind: 'not-required' } }), isPlanFlagged: async () => false, loadCritiqueGateInput: vi.fn() }));
 vi.mock('../../planning/spawn-planning-session.js', () => ({ resolveAutoSpawnOnFinalize: async () => world.autoSpawnConsent }));
 vi.mock('../../agents/liveness.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agents/liveness.js')>()),
@@ -62,6 +65,9 @@ vi.mock('../../terminal-backends/launch.js', async (importOriginal) => ({
 
 import { completePlanningForIssue } from '../planning-promotion.js';
 import { inlineFinalizeAllowed } from '../planning-inline.js';
+import { planFinalizeCommand } from '../../../cli/commands/plan-finalize.js';
+import { handleSelfCli } from '../../../dashboard/server/routes/self-cli.js';
+import { createSelfJobs } from '../../../dashboard/server/services/self-jobs.js';
 import { closeAgentPane } from '../../terminal-backends/launch.js';
 import { resolvePlanReference } from '../../cloister/plan-integrity-run.js';
 import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
@@ -69,7 +75,7 @@ import { inlinePlanPending } from '../../planning/inline-plan.js';
 import { writeAutoStartXBrief } from '../../xbrief/auto-synthesize.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
 
-const fetchMock = vi.fn(async () => new Response('{"success":true}', { status: 200 }));
+const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response('{"success":true}', { status: 200 }));
 let number = 0;
 let issue: string;
 let ws: string;
@@ -143,6 +149,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  fetchMock.mockImplementation(async () => new Response('{"success":true}', { status: 200 }));
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => undefined);
   world.autoSpawnConsent = false;
   number += 1;
@@ -226,6 +233,55 @@ describe('complete-planning for a work agent that planned its own issue (PAN-732
     expect(snapshot()).toEqual(before);
   });
 
+  it('keeps the plan provisional when the commit fails, so the same agent can finalize again', async () => {
+    writeDraft(draft(1));
+    const lock = join(git(ws, 'rev-parse', '--absolute-git-dir'), 'index.lock');
+    writeFileSync(lock, '');
+    const head = git(ws, 'rev-parse', 'HEAD');
+
+    expect(await finalize()).toMatchObject({ status: 500, json: { error: expect.stringContaining('index.lock') } });
+    expect(await inlinePlanPending(ws)).toBe(true);
+    expect(git(ws, 'rev-parse', 'HEAD')).toBe(head);
+    expect(readPipelineJournal(ws).some((entry) => entry.type === 'planning.finalized')).toBe(false);
+
+    rmSync(lock);
+    expect((await finalize()).status).toBe(200);
+    expect(await resolvePlanReference(ws, issue, 'main')).toMatchObject({ kind: 'trailer' });
+  });
+
+  it('takes an isolated work agent from the forwarded verb to the committed plan, once', async () => {
+    writeDraft(draft(1));
+    const agentId = `agent-${issue.toLowerCase()}`;
+    fetchMock.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+      const { status, json } = await finalize(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(json), { status });
+    });
+    // The job as the server runs it: the command with the environment and folder the job gets.
+    const jobs = createSelfJobs({
+      runner: async (job) => {
+        exits.length = 0;
+        for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'OVERDECK_DASHBOARD_URL']) vi.stubEnv(name, job.env[name]);
+        const flag = job.args.find((arg) => arg.startsWith('--issue='));
+        await planFinalizeCommand({ workspace: job.cwd, issue: flag?.slice('--issue='.length) });
+        vi.unstubAllEnvs();
+        return { exitCode: exits[0] ?? 0, signal: null, timedOut: false, stdout: '', stderr: '', error: null };
+      },
+    });
+    const run = () => handleSelfCli(
+      { kind: 'token', tokenId: 't', scopes: ['operate'], agentId, agentKind: 'agent', role: 'work' },
+      { argv: ['plan', 'finalize'] },
+      undefined,
+      { jobs, caller: { getAgentState: () => ({ workspace: ws, issueId: issue }), getConversationByName: () => null } },
+    );
+
+    expect(await run()).toMatchObject({ status: 200, body: { status: 'done', exitCode: 0 } });
+    expect(await resolvePlanReference(ws, issue, 'main')).toMatchObject({ kind: 'trailer' });
+    const before = snapshot();
+    expect(await run()).toMatchObject({ status: 200, body: { status: 'done', exitCode: 1 } });
+    expect(snapshot()).toEqual(before);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses the provisional spec itself when no draft was written', async () => {
     expect(await finalize()).toMatchObject({ status: 422, json: { error: expect.stringContaining('only a provisional spec') } });
   });
@@ -258,6 +314,15 @@ describe('a polyrepo issue whose plan home is a member repository (PAN-7326)', (
     const before = snapshot();
     expect(await finalize()).toMatchObject({ status: 409, json: { error: expect.stringContaining('infra/deploy.yaml') } });
     expect(snapshot()).toEqual(before);
+  });
+
+  it('keeps the plan provisional when only the plan home commit fails', async () => {
+    const lock = join(git(planHome, 'rev-parse', '--absolute-git-dir'), 'index.lock');
+    writeFileSync(lock, '');
+    expect(await finalize()).toMatchObject({ status: 500, json: { error: expect.stringContaining('uncommitted') } });
+    expect(await inlinePlanPending(ws)).toBe(true);
+    rmSync(lock);
+    expect((await finalize()).status).toBe(200);
   });
 
   it('commits the spec in the plan home', async () => {

@@ -155,6 +155,28 @@ describe('pan plan finalize on the small path (PAN-7326)', () => {
     expect(posted()).toHaveLength(0);
   });
 
+  it.each([true, false])('refuses a swarm slot of the issue, provisional spec or not (%s)', async (inline) => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-9999-slot-2');
+    await provisional(inline);
+    draft(1);
+    await planFinalizeCommand({ workspace });
+    expect(exits).toEqual([1]);
+    expect(output()).toContain('agent-pan-9999-slot-2 may not finalize the plan of PAN-9999');
+    expect(posted()).toHaveLength(0);
+  });
+
+  it('continues when the answer is lost after the server finalized the plan', async () => {
+    const { specPath, document } = await provisional();
+    draft(1);
+    fetchMock.mockImplementationOnce(async () => {
+      writeFileSync(specPath, JSON.stringify({ ...document, status: 'active', plan: { ...document.plan, tags: [] } }));
+      throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    });
+    await planFinalizeCommand({ workspace });
+    expect(exits).toEqual([]);
+    expect(output()).toContain('✓ Plan committed. Continue with pan task next PAN-9999.');
+  });
+
   it("keeps a planner's PRD gate over a leftover provisional spec (ac4)", async () => {
     vi.stubEnv('OVERDECK_AGENT_ID', 'planning-pan-9999');
     await provisional();

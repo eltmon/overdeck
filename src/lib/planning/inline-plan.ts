@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import type { NodePlanning, NodeSize } from '../backlog/types.js';
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { issueIdFromWorkspacePath } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
@@ -176,11 +177,13 @@ function realpathOrSelf(path: string): string {
  * Staged paths outside `.pan/` in every repository the finalize commit takes
  * the whole index of: the workspace root and, in a polyrepo with
  * `pan_records.repo`, the plan home. Throws when git fails. A root without a
- * `.git` is skipped, because git would answer for the checkout around it.
+ * `.git` is skipped, because git would answer for the checkout around it. By
+ * default git runs through `hostGitEnv`: a forwarded finalize is host git in a
+ * folder the agent can write.
  */
 export async function stagedOutsidePan(
   workspacePath: string,
-  envFor: (dir: string) => Promise<NodeJS.ProcessEnv | undefined> = async () => undefined,
+  envFor: (dir: string) => Promise<NodeJS.ProcessEnv | undefined> = hostGitEnv,
 ): Promise<string[]> {
   const dirs = new Map([workspacePath, resolvePlanHome(workspacePath)].map((dir) => [realpathOrSelf(dir), dir]));
   const staged: string[] = [];
