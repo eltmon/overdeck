@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BACKGROUND_STARTS_PER_TURN, backgroundExecFile } from '../../../../lib/background-exec.js';
-import { startSpawnHelper, stopSpawnHelper } from '../../../../lib/spawn-helper/client.js';
+import { execFileOnce, execFileRead, startSpawnHelper, stopSpawnHelper } from '../../../../lib/spawn-helper/client.js';
 import {
   _recordChildSpawnCallerForTests,
   _resetChildSpawnCounterForTests,
@@ -69,6 +69,23 @@ describe('the spawn counter (ac2)', () => {
     } finally {
       stopSpawnHelper();
     }
+  });
+
+  it.each([['execFileRead', execFileRead], ['execFileOnce', execFileOnce]])('names the caller of %s, with a helper and without (PAN-7387)', async (_name, exec) => {
+    startChildSpawnCounter();
+    startSpawnHelper();
+    try {
+      await (async function viaTheHelper() { await exec('git', ['--version']); })();
+    } finally {
+      stopSpawnHelper();
+    }
+    await (async function startedDirectly() { await exec('git', ['--version']); })();
+    // After `<` comes what called it, here at times the test runner.
+    const named = takeChildSpawnCallers().map(({ caller, ...counts }) => ({ caller: caller.split('<')[0], ...counts }));
+    expect(named.filter(({ caller }) => caller?.startsWith('git'))).toEqual([
+      { caller: 'git startedDirectly', count: 1 },
+      { caller: 'git viaTheHelper', count: 1, viaHelper: 1 },
+    ]);
   });
 
   it('counts a spawn, hands the counts over once, then counts nothing after stop', async () => {

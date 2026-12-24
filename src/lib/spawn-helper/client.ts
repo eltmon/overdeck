@@ -1,11 +1,13 @@
 /**
- * `execFile` for reads, through the small helper process when one runs (PAN-7253).
+ * `execFile` through the small helper process when one runs (PAN-7253).
  *
  * The dashboard server starts the helper; every other process (a `pan` command, a test) has none, and there
- * `execFileRead` is `execFile`. The two give the same results and the same errors.
+ * both functions are `execFile`. They give the same results and the same errors.
  *
- * Only for reads: when the helper dies, what it was running is asked again directly. A merge, a push, a commit
- * or a message to an agent must not run twice, so it uses `execFile`.
+ * - `execFileRead` is for a program that only reads: when the helper dies, it is asked again directly.
+ * - `execFileOnce` is for a program that writes only what its caller can throw away and begin anew, such as a
+ *   temporary git index (PAN-7387). When the helper dies, it rejects with `SpawnHelperLostError`.
+ * - A merge, a push, a commit on a branch or a message to an agent can do neither, so it uses `execFile`.
  */
 import { execFile, spawn, type ChildProcess, type ExecFileOptions } from 'node:child_process';
 import { channel } from 'node:diagnostics_channel';
@@ -182,13 +184,34 @@ function execFileError(file: string, args: readonly string[], answer: Answer, st
   return Object.assign(error, { code, ...(system.syscall ? { ...system, spawnargs: [...args] } : {}), cmd, stdout, stderr });
 }
 
-/** `execFile` with text output, for a program that only reads. Not queued: `backgroundExecFile` is, and uses this. */
-export async function execFileRead(file: string, args: readonly string[], options: ReadOptions = {}): Promise<ReadResult> {
-  const { killAfterMs, input, ...plain } = options;
-  const current = helper;
-  if (!current || typeof (plain.cwd ?? '') !== 'string' || Object.keys(plain).some((name) => !HELPER_OPTIONS.has(name))) {
-    return execDirectly(file, args, plain, killAfterMs, input);
+/** The helper died while it ran the program. The program may have done all, some or none of its work, and may still run. */
+export class SpawnHelperLostError extends Error {
+  override readonly name = 'SpawnHelperLostError';
+  constructor(file: string, args: readonly string[]) {
+    super(`The spawn helper ended while it ran: ${[file, ...args].join(' ')}`);
   }
+}
+
+/** `execFile` with text output, for a program that only reads. Not queued: `backgroundExecFile` is, and uses this. */
+export function execFileRead(file: string, args: readonly string[], options: ReadOptions = {}): Promise<ReadResult> {
+  return startProgram(file, args, options, (startDirectly) => startDirectly());
+}
+
+/** `execFile` with text output that never starts the program twice: rejects with `SpawnHelperLostError` when the helper dies. */
+export function execFileOnce(file: string, args: readonly string[], options: ReadOptions = {}): Promise<ReadResult> {
+  return startProgram(file, args, options, () => Promise.reject(new SpawnHelperLostError(file, args)));
+}
+
+async function startProgram(
+  file: string,
+  args: readonly string[],
+  options: ReadOptions,
+  whenLost: (startDirectly: () => Promise<ReadResult>) => Promise<ReadResult>,
+): Promise<ReadResult> {
+  const { killAfterMs, input, ...plain } = options;
+  const startDirectly = (): Promise<ReadResult> => execDirectly(file, args, plain, killAfterMs, input);
+  const current = helper;
+  if (!current || typeof (plain.cwd ?? '') !== 'string' || Object.keys(plain).some((name) => !HELPER_OPTIONS.has(name))) return startDirectly();
   const { encoding: _text, ...sent } = plain;
   if (starts.hasSubscribers) starts.publish({ file, args });
   const id = ++lastId;
@@ -201,7 +224,7 @@ export async function execFileRead(file: string, args: readonly string[], option
       resolve(result);
     };
     current.waiting.set(id, {
-      answer: (answer, stdout, stderr) => settle(answer.refused === undefined ? { answer, stdout: stdout.toString('utf8'), stderr: stderr.toString('utf8') } : null),
+      answer: (answer, stdout, stderr) => settle({ answer, stdout: stdout.toString('utf8'), stderr: stderr.toString('utf8') }),
       lost: () => settle(null),
     });
     // The whole environment each time: the server's own can change, and a git environment must arrive as given.
@@ -211,8 +234,10 @@ export async function execFileRead(file: string, args: readonly string[], option
     json.copy(frame, 12);
     current.process.stdin!.write(frame);
   });
-  if (!settled) return execDirectly(file, args, plain, killAfterMs, input);
+  if (!settled) return whenLost(startDirectly);
   const { answer, stdout, stderr } = settled;
+  // Nothing was started: `execFile` does not take these arguments, and says why.
+  if (answer.refused !== undefined) return startDirectly();
   if (answer.failed) throw execFileError(file, args, answer, stdout, stderr);
   return { stdout, stderr };
 }

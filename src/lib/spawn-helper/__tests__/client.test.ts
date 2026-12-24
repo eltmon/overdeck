@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../tests/helpers/eventually.js';
-import { execFileRead, HELPER_START_CHANNEL, spawnHelperPid, startSpawnHelper, stopSpawnHelper, type ReadOptions } from '../client.js';
+import { execFileOnce, execFileRead, HELPER_START_CHANNEL, SpawnHelperLostError, spawnHelperPid, startSpawnHelper, stopSpawnHelper, type ReadOptions } from '../client.js';
 
 const direct = promisify(execFile);
 let dir: string;
@@ -43,7 +43,7 @@ async function outcome(run: () => Promise<{ stdout: unknown; stderr: unknown }>)
 }
 const sh = (script: string): [string, string[]] => ['sh', ['-c', script]];
 
-describe('execFileRead', () => {
+describe.each([['execFileRead', execFileRead], ['execFileOnce', execFileOnce]])('%s', (_function, execFileRead) => {
   it.each<[string, [string, string[]], ReadOptions]>([
     ['both outputs', sh('printf "ä\\n"; printf warning >&2'), {}],
     ['no output', ['true', []], {}],
@@ -139,6 +139,18 @@ describe('the helper process', () => {
     direct_starts = 0;
     expect((await execFileRead('echo', ['again'])).stdout).toBe('again\n');
     expect(direct_starts).toBe(0);
+  });
+
+  it('never starts a program of execFileOnce twice', async () => {
+    const runs = join(dir, 'runs');
+    const answer = execFileOnce('sh', ['-c', 'echo run >> "$0"; sleep 0.2; echo done', runs]);
+    await eventually(() => expect(existsSync(runs)).toBe(true));
+    process.kill(spawnHelperPid()!, 'SIGKILL');
+    await expect(answer).rejects.toBeInstanceOf(SpawnHelperLostError);
+    // Until there is a new helper, the next one starts directly.
+    direct_starts = 0;
+    expect((await execFileOnce('echo', ['next'])).stdout).toBe('next\n');
+    expect([direct_starts, readFileSync(runs, 'utf8')]).toEqual([1, 'run\n']);
   });
 
   it('is given up when it does not answer', async () => {
