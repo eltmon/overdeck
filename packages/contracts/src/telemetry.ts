@@ -191,6 +191,7 @@ const TELEMETRY_MCP_TOOLS = [
  * PAN-5100: every `ROUTE_SCOPES` path (`src/dashboard/server/route-scopes.ts`),
  * sorted, then `other`. Literal so the type stays a closed union; regenerate with:
  *   grep -oE "path: '[^']*'" src/dashboard/server/route-scopes.ts | sed "s/path: '//; s/'//" | { cat; echo /api/telemetry/client-config; } | LC_ALL=C sort -u
+ * Then run npx tsx scripts/generate-telemetry-docs.ts to update docs/TELEMETRY.md.
  */
 const TELEMETRY_CLIENT_ROUTES = [
   "/api/activity",

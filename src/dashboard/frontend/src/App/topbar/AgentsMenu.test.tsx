@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../lib/store';
 import type { AgentsWorking, WorkingRow } from '../../lib/selectors/agentsWorking';
 import type { Agent, Issue } from '../../types';
+import type { TokenRateSnapshot } from '@overdeck/contracts';
 
 const mocks = vi.hoisted(() => ({
   working: { count: 0, byRole: {}, rows: [] } as unknown as AgentsWorking,
   triggerEmergencyStop: vi.fn(),
+  subscribe: vi.fn(() => () => undefined),
 }));
 
 vi.mock('../../lib/selectors/agentsWorking', () => ({
@@ -21,7 +23,13 @@ vi.mock('../../components/EmergencyStopOverlay', () => ({
   triggerEmergencyStop: mocks.triggerEmergencyStop,
 }));
 
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  getTransport: () => ({ subscribe: mocks.subscribe }),
+}));
+
 import { isRunningAgentStatus } from '../../components/AgentPillPopoverRow';
+import { useTokenRateStore } from '../../lib/tokenRate';
 import { AgentsMenu } from './AgentsMenu';
 
 const CONVERSATIONS = [
@@ -75,6 +83,22 @@ function setWorking(rows: WorkingRow[]) {
   mocks.working = { count: rows.length, byRole: {} as AgentsWorking['byRole'], rows };
 }
 
+/** What the stream sends; call it after rendering, as a snapshot from before it opened counts as old. */
+function setTokenRate(output: number, extra: Partial<TokenRateSnapshot> = {}) {
+  useTokenRateStore.setState({
+    stale: false,
+    snapshot: {
+      lastMinute: '2026-07-18T11:59:00.000Z',
+      outputByMinute: Array.from({ length: 30 }, () => output),
+      average: { output, input: 0, cacheWrite: 0, cacheRead: 0, requests: 1 },
+      sessions: [],
+      providers: [],
+      costUsdLastHour: 0,
+      ...extra,
+    },
+  });
+}
+
 function renderMenu() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conversations'], CONVERSATIONS);
@@ -107,7 +131,10 @@ describe('AgentsMenu', () => {
 
   afterEach(() => {
     useDashboardStore.setState({ agentsById: {}, issuesRaw: [] } as Parameters<typeof useDashboardStore.setState>[0]);
+    useTokenRateStore.setState({ snapshot: null, stale: false });
+    localStorage.removeItem('overdeck.ui.preferences');
     mocks.triggerEmergencyStop.mockReset();
+    mocks.subscribe.mockClear();
     setWorking([]);
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -138,16 +165,16 @@ describe('AgentsMenu', () => {
     if (rows.length === 0) expect(menu).toHaveTextContent('Nothing is running.');
   });
 
-  it('shows title, project · role · model and age, newest first', () => {
+  it('shows title, project · role · model, rate and age, newest first', () => {
     setWorking([agentRow('agent-pan-2', 'PAN-2'), CONVERSATION_ROW, agentRow('agent-pan-1', 'PAN-1')]);
     renderMenu();
     fireEvent.click(screen.getByTestId('agents-menu-trigger'));
 
     const rows = screen.getAllByTestId('agents-menu-row');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Fort 3D pop-in fixesconversation · claude-fable-5-26m ago',
-      'PAN-1 — First issueoverdeck · building · claude-opus-5-512m ago',
-      'PAN-2 — Second issueoverdeck · building · gpt-6.141m ago',
+      'Fort 3D pop-in fixesconversation · claude-fable-5-2—6m ago',
+      'PAN-1 — First issueoverdeck · building · claude-opus-5-5—12m ago',
+      'PAN-2 — Second issueoverdeck · building · gpt-6.1—41m ago',
     ]);
   });
 
@@ -305,6 +332,182 @@ describe('AgentsMenu', () => {
     });
 
     expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('3m ago');
+  });
+
+  describe('token rate in the button (PAN-7208)', () => {
+    const graph = () => within(screen.getByTestId('agents-menu-trigger')).getByTestId('token-rate-graph');
+
+    it('shows the graph and the rate, and still opens the menu', () => {
+      setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+      renderMenu();
+      act(() => setTokenRate(47_000));
+
+      const trigger = screen.getByRole('button', { name: '1 agent working, 47k tokens per minute' });
+      expect(within(trigger).getByTestId('token-rate-value')).toHaveTextContent('47k/min');
+      expect(graph()).toHaveAttribute('data-state', 'active');
+      expect(graph()).toHaveAttribute('width', '48');
+      expect(graph()).toHaveAttribute('height', '16');
+
+      fireEvent.click(trigger);
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+    });
+
+    it('shows 0/min and a flat grey line when only Claude Code works and writes nothing', () => {
+      setWorking([{ ...agentRow('agent-pan-1', 'PAN-1'), harness: 'claude-code' }]);
+      renderMenu();
+      act(() => setTokenRate(0));
+      expect(screen.getByRole('button', { name: '1 agent working, 0 tokens per minute' })).toHaveTextContent('0/min');
+      expect(graph()).toHaveAttribute('data-state', 'idle');
+      expect(graph()).toHaveClass('text-state-waiting');
+    });
+
+    it('shows a dash, never zero, when a harness that reports late works', () => {
+      setWorking([{ ...agentRow('agent-pan-1', 'PAN-1'), harness: 'codex' }]);
+      renderMenu();
+      act(() => setTokenRate(0));
+      expect(screen.getByTestId('token-rate-value')).toHaveTextContent('—');
+      expect(graph()).toHaveAttribute('data-state', 'missing');
+    });
+
+    it('shows a dash and the plain label without a snapshot and with a stale one', () => {
+      setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+      renderMenu();
+      const expectMissing = () => {
+        expect(screen.getByRole('button', { name: '1 agent working' })).toBeInTheDocument();
+        expect(screen.getByTestId('token-rate-value')).toHaveTextContent('—');
+        expect(graph()).toHaveAttribute('stroke-dasharray', '2 2');
+      };
+      expectMissing();
+
+      act(() => setTokenRate(47_000));
+      expect(screen.getByTestId('token-rate-value')).toHaveTextContent('47k/min');
+      act(() => useTokenRateStore.setState({ stale: true }));
+      expectMissing();
+    });
+  });
+
+  describe('token rate card (PAN-7208)', () => {
+    const trigger = () => screen.getByTestId('agents-menu-trigger');
+    const card = () => screen.queryByTestId('token-rate-card');
+
+    it('opens on focus and closes on blur', () => {
+      renderMenu();
+      act(() => setTokenRate(47_000));
+      expect(card()).toBeNull();
+
+      act(() => trigger().focus());
+      expect(card()).toHaveTextContent('Output47k');
+      act(() => trigger().blur());
+      expect(card()).toBeNull();
+    });
+
+    it('gives way to the menu, and stays closed when Escape returns the focus until the next focus', () => {
+      renderMenu();
+      act(() => trigger().focus());
+      expect(card()).not.toBeNull();
+
+      fireEvent.click(trigger());
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(card()).toBeNull();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      expect(trigger()).toHaveFocus();
+      expect(card()).toBeNull();
+
+      act(() => trigger().blur());
+      expect(card()).toBeNull();
+      act(() => trigger().focus());
+      expect(card()).not.toBeNull();
+    });
+
+    /** Opens the menu with a click and closes it with Escape, which returns the focus to the button. */
+    function openAndEscape() {
+      fireEvent.click(trigger());
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(trigger()).toHaveFocus();
+    }
+
+    it('stays closed when the pointer leaves the button after Escape', () => {
+      renderMenu();
+      openAndEscape();
+      fireEvent.pointerLeave(trigger(), { pointerType: 'mouse' });
+      expect(card()).toBeNull();
+    });
+
+    it('stays closed after a click elsewhere closes the menu', () => {
+      renderMenu();
+      fireEvent.click(trigger());
+      fireEvent.mouseDown(document.body);
+      act(() => trigger().blur());
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      expect(card()).toBeNull();
+    });
+
+    it('opens on the next hover after Escape', async () => {
+      vi.useFakeTimers();
+      renderMenu();
+      openAndEscape();
+      fireEvent.pointerLeave(trigger(), { pointerType: 'mouse' });
+
+      fireEvent.pointerEnter(trigger(), { pointerType: 'mouse' });
+      fireEvent.pointerMove(trigger(), { pointerType: 'mouse' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(card()).not.toBeNull();
+    });
+
+    it('does not exist when the Appearance switch is off', () => {
+      localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+      renderMenu();
+      act(() => trigger().focus());
+      expect(card()).toBeNull();
+    });
+  });
+
+  it('shows the larger graph, the rate, and a rate for each row in the menu (PAN-7208)', () => {
+    setWorking([
+      { ...CONVERSATION_ROW, sessionId: 'conv-20260718-aa01', harness: 'codex' },
+      { ...agentRow('agent-pan-1', 'PAN-1'), sessionId: 'agent-pan-1', harness: 'claude-code' },
+      { ...agentRow('agent-pan-2', 'PAN-2'), sessionId: 'agent-pan-2', harness: 'kimi-code' },
+    ]);
+    renderMenu();
+    act(() => setTokenRate(47_000, { sessions: [{ sessionId: 'conv-20260718-aa01', output: 4_720 }] }));
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+
+    const menu = within(screen.getByTestId('agents-menu'));
+    expect(menu.getByTestId('token-rate-graph')).toHaveAttribute('width', '96');
+    expect(menu.getByTestId('token-rate-graph')).toHaveAttribute('height', '24');
+    expect(menu.getByTestId('agents-menu-rate')).toHaveTextContent('47k/min');
+    // No breakpoint hides them in the menu.
+    expect(menu.getByTestId('agents-menu-rate').parentElement!.outerHTML).not.toMatch(/(max-(sm|md|lg|xl)|min-\[\d+px\]):/);
+
+    const rates = menu.getAllByTestId('agents-menu-row-rate');
+    expect(rates.map((rate) => rate.textContent)).toEqual(['4.7k/min', '0/min', '—']);
+    expect(rates[1]).not.toHaveAttribute('title');
+    expect(rates[2]).toHaveAttribute('title', 'Kimi Code does not report its tokens while it runs.');
+  });
+
+  it('shows no graph and no rates in the menu when the Appearance switch is off (PAN-7208)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    const menu = within(screen.getByTestId('agents-menu'));
+    expect(menu.queryByTestId('token-rate-graph')).toBeNull();
+    expect(menu.queryByTestId('agents-menu-rate')).toBeNull();
+    expect(menu.queryByTestId('agents-menu-row-rate')).toBeNull();
+  });
+
+  it('shows no token rate and opens no stream when the Appearance switch is off (PAN-7208)', () => {
+    localStorage.setItem('overdeck.ui.preferences', JSON.stringify({ tokenRate: false }));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    act(() => setTokenRate(47_000));
+
+    const trigger = screen.getByRole('button', { name: '1 agent working' });
+    expect(within(trigger).queryByTestId('token-rate-graph')).toBeNull();
+    expect(within(trigger).queryByTestId('token-rate-value')).toBeNull();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
   });
 
   describe('passive conversations read (PAN-6485)', () => {

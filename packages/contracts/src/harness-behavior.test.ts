@@ -180,6 +180,22 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(getHarnessBehavior(runtime).capabilities.agentIsolation).toBe(tier)
   })
 
+  it.each([
+    ["claude-code", "per-request"],
+    ["codex", "swept"],
+    ["pi", "swept"],
+    ["ohmypi", "swept"],
+    ["acp", "not-live"],
+    ["kimi-code", "not-live"],
+    ["opencode", "not-live"],
+    ["muse", "not-live"],
+    ["prime-agent", "not-live"],
+    ["grok", "not-live"],
+    ["antigravity", "not-live"],
+  ] as const)("%s declares tokenReporting=%s (PAN-7208)", (runtime, reporting) => {
+    expect(getHarnessBehavior(runtime).capabilities.tokenReporting).toBe(reporting)
+  })
+
   it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
     for (const runtime of RUNTIMES) {
       expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")

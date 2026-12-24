@@ -3319,7 +3319,8 @@ dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in
 through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
-`components/Stage/renderPane.tsx`.
+`components/Stage/renderPane.tsx`. With `plan=` in its address the window shows a
+plan that is no tab, and uses no deck, lock or link (see "Plan viewer").
 
 **Pane windows for deck tabs (PAN-6404).** Home, issue and pipeline agent tabs
 (`needsDeckData()` in `poppable.ts`) render in the pane window through
@@ -3682,7 +3683,10 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    and is disabled at 0, and **Shut down Overdeck…** (sub-line "Lets each
    agent finish its current step, then stops everything. Safe to reboot
    after."), which opens `ShutdownDialog` (`triggerShutdownDialog`) and is never
-   disabled (PAN-5342).
+   disabled (PAN-5342). Unless the browser preference `tokenRate` is off, the
+   button also shows the token graph and the rate (graph hidden below 1280 px,
+   number below 1100 px), a `TokenRateCard` on hover and focus, and a rate for
+   each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
    amber only when N > 0. The menu groups items by project (items without one
@@ -5102,8 +5106,8 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   memoized `ConversationListItem`, so expanding a 100-lane parent mounts only
   the visible lanes and a poll re-renders only the lanes that changed.
 - **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
-  REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
-  while closed. `useSharedTick` keeps one timer per interval, so a 30 s
+  REST queries. `AgentsMenu` subscribes only to `useAgentsWorking` and
+  the token rate, which changes once a minute (PAN-7208), while closed. `useSharedTick` keeps one timer per interval, so a 30 s
   subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
   own agent's status and permission flag, and its uptime uses the shared
   1 s tick. `Breadcrumb` and `AgentsMenuPopover` read `['conversations']`
@@ -5172,18 +5176,29 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   discovery branch listing and the pipeline membership refs ask git again only
   after a branch moved. `createRefStoreMemo` (`src/lib/git/ref-store-memo.ts`)
   compares the state of the ref folders, `packed-refs` and `HEAD`, and starts
-  no process to do it. Use it for a new question that depends only on issue
-  branches and the default branch. The feature-branch map also lists nested
-  names (`feature/a/b`), whose folders are not watched, so it asks again after
-  60 s; the other two ask again after an hour.
+  no process to do it. The SageOx merge guard and the Flywheel health strip use
+  it too. Use it for a new question that depends only on issue branches (at any
+  depth, `feature/a/b`), the default branch, tags and commits; an answer lasts
+  an hour at most. `gitWorktreeList` (`src/lib/git/worktree-list.ts`) does the
+  same for the worktree list, a minute at most.
 - **Checkpoints on activity** (PAN-5972): `startCheckpointCaptureOnActivity`
   compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
   `git status` and the times of the files it lists) with the agent's last
   checkpoint and takes none when they match. A checkpoint, its listing and its
-  diff start about 15 processes.
+  diff start about 13 processes. A conversation's turn snapshots
+  (`captureTurnCheckpoint`) always get a ref, but commit the last tree again
+  while the stamp matches: 3 processes. A message to the agent waits for that
+  snapshot, so its stamp uses `{ atOnce: true }`: a direct `git status`, outside
+  the limit on background children. A capture whose caller gave up writes no ref.
+- **Plain `gh api` reads** (PAN-5972): the server sends these itself
+  (`src/lib/github-quota/gh-api-fetch.ts`) with the token `gh` uses, so
+  `runGh` meters and pauses them as before. An option it does not know, a
+  proxy, or a failed connection goes to `gh`. CLI commands always start `gh`.
 - **Timers** (PAN-5972): a poller that needs only tmux session names uses
   `readTmuxSessions`, not the runtime census, which starts `ps` and
-  `list-panes`. The Docker collector polls every 10 s
+  `list-panes`. A census of the last 5 s answers it without a process. Check
+  and status webhooks refresh a repository's open PR listing every 15 s, a
+  change of the PR itself every 6 s (`pr-webhook-freshness.ts`). The Docker collector polls every 10 s
   (`DOCKER_POLL_INTERVAL_MS`).
 - **Branch map failures**: a deterministic failure is cached like a listing;
   a transient one is not and serves the last good map; the git version probe
@@ -5199,7 +5214,7 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
     status, the Conversation Changes reads, and every `gh` call whose caller is
     in `NON_ESSENTIAL_GITHUB_CALLERS`.
   - Never behind it: merges, verdicts, pushes, the git questions close-out
-    asks about one issue, tmux, and `docker ps` for a pending stack operation. They call
+    asks about one issue, turn snapshots, tmux, and `docker ps` for a pending stack operation. They call
     `execFile` directly.
   - A slot covers one child. Do not call `backgroundExecFile` from code that
     already holds a slot, and prepare the environment before the call.
@@ -6124,6 +6139,47 @@ resubscribes never receives a command published before it subscribed.
   (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
 
+## Token rate stream (PAN-7208)
+
+The top bar's tokens per minute come from the cost ledger, `cost_events`. Other
+processes write almost all of its rows (the Claude Code hook, the Deacon's cost
+sweep), so no event of the dashboard server covers them, and the table is too
+large to aggregate for each update. The server reads the new rows by id instead.
+
+- **Reads:** `src/lib/overdeck/token-rate-rows.ts`, run in the database worker
+  (`runDashboardDbJob('readTokenRateRows', …)`). A **seed** reads the last 60
+  minutes through `cost_ts_idx`; the unary `+` on `id` keeps SQLite on that
+  index. A **tail** reads the rows with a higher `id` than the last one seen, by
+  primary key.
+- **Ring:** `services/token-rate-ring.ts` holds one bucket per minute for 60
+  minutes. A row counts in the minute of its own `ts`, so a row that arrives late
+  changes a past minute. No window includes the running minute.
+- **Timer:** `services/token-rate-service.ts` runs only while someone is
+  subscribed. The first subscriber seeds the ring and starts one timer, which
+  fires 5 s into each minute; the last one to leave stops it. Each run does one
+  tail and sends every subscriber a complete `TokenRateSnapshot`.
+- **A new seed replaces the tail** on the first run, more than 5 minutes after
+  the last good one, when the wall clock and the monotonic clock moved apart by
+  more than 30 s (a clock change or sleep), when a tail finds 5,000 rows or more
+  (a cost backfill), and when the highest id is below the last one seen (a
+  replaced database). A failed read sends nothing and logs one warning.
+- **Stream:** `pan.subscribeTokenRate` (payload `{}`), handler in
+  `ws-rpc-token-rate.ts`. Its scope is `read:events`, the same as
+  `pan.subscribeDomainEvents`, so every client that can open the event stream may
+  call it. An isolated agent may not: the snapshot names other sessions and
+  carries costs.
+- **Browser:** `lib/tokenRate.ts` shares one subscription between all surfaces and
+  closes it while the tab is hidden. A snapshot older than 150 s is stale.
+  `tokenRateView` and `rowRate` decide between a rate, `0/min` and `—`: zero
+  output while a harness with `tokenReporting` other than `per-request` works is
+  unknown, not zero.
+- **Phone gate:** the phone app bundles its screens and can be newer than its
+  server. A server answers an RPC method it does not know with a defect, and the
+  RPC client then ends every stream on that socket and retries forever. So
+  `MobileTokenRate` subscribes only after `GET /api/environment` reports
+  `capabilities.tokenRate: true`. Gate every new RPC method the phone calls in the
+  same way.
+
 ## File explorer server (PAN-5183)
 
 The file explorer's server half lives in `src/dashboard/server/services/explorer/`
@@ -6699,13 +6755,36 @@ document and callbacks and does no file I/O. `packages/xbrief` bundles it for
 Its layout uses container queries, because a pane is narrower than the window. Parsing, validation and
 recognition live in `packages/xbrief/model.mjs` for every host.
 
-- **Theme (PAN-7198):** in the dashboard the viewer follows the theme and mode in
-  use. `style.css` names its variables `--x-*`, because the dashboard's own
-  variables inherit into the shadow root, and each color literal is the fallback
-  of such a name. `dashboard-theme.css`, which only `PlanFrame` loads, maps the
-  names to dashboard variables. The fixed palette is for the standalone viewer
-  only. A new color needs both: a fallback in `style.css` and a row in
-  `dashboard-theme.css`.
+- **Colors (PAN-7198, PAN-7200):** `style.css` names its variables `--x-*`, because
+  the dashboard's own variables inherit into the shadow root, and has no color
+  literal. `dashboard-theme.css` sets every name from the variables of the page
+  around it. In the dashboard these are the theme's, so a theme or mode change
+  reaches the viewer without a render. The npx page has no theme: its `#app` carries
+  the light and dark palette of `src/themes/blueprint.css`, which
+  `packages/xbrief/build.mjs` puts before the viewer's rules, and `app.jsx` sets the
+  class `dark` from the system's setting. A new color needs one row in
+  `dashboard-theme.css`, and a variable in the palette when it has none.
+- **Dependency map (PAN-7200):** `DependencyMap.jsx` draws both directions with
+  the shared `DagRenderer`. Top to bottom is its wrapped view (`rows`, the layout
+  of the Backlog page's focus map in `dagRows.ts`): the map always fits the width,
+  and a step with more boxes than fit continues on the next row. The module CSS of
+  that view does not reach the shadow root, so `document/style.css` styles it
+  through `data-component` and `data-tone`. Left to right is the plain
+  `DagRenderer`. `mapView.js` has the Fit zoom (the smallest text stays at 11 px
+  or more) and the stored direction, `overdeck.xbrief.mapDirection`.
+- **Its own window (PAN-7200):** the viewer takes a `place` (page, item, zoom)
+  and reports its own through `onOpenWindow(place, modified)`; the host opens the
+  window or refuses when there are unsaved edits. A file tab uses its pane window
+  with `&place=`. A plan with no tab opens
+  `/popout/pane?plan=<target>&place=<place>` (`planWindow.ts`, `PlanWindowPage.tsx`),
+  where the target is `{"file": <absolute path>}` or
+  `{"issue": <id>, "view": "live" | "copy"}`. The address holds everything, so a
+  reload works, and it is no pane type: that would need a deck, docking and
+  adoption for a plan that is no tab. The address is untrusted: `decodeTarget` and
+  `decodePlace` accept only a plan and a place, and the server still decides which
+  files it reads. `live` shows the issue's plan read only, with its live statuses, and
+  `copy` opens it for editing; both are `IssuePlanDocument`, like the Plan tab and
+  full screen, whose viewers open these windows.
 - **Props that only the dashboard passes:** `statuses`, `criticalPath`, `rich`
   (Markdown and links, `planRichText.tsx`), `inspection`, `follow` (show a new
   document in place) and `keepsDraft`. Each is optional and does nothing when it

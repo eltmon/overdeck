@@ -70,6 +70,7 @@ export type DashboardDbOperation =
   | 'pruneConversationSearchSessions'
   | 'removeConversationSearchFile'
   | 'listDeliveryCostRows'
+  | 'readTokenRateRows'
   | 'transcriptOutline';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
@@ -578,6 +579,10 @@ async function executeInline(
     case 'listDeliveryCostRows': {
       const { listDeliveryCostRowsJob } = await import('./delivery-cost-rows-job.js');
       return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
+    }
+    case 'readTokenRateRows': {
+      const { readTokenRateRows } = await import('../../../lib/overdeck/token-rate-rows.js');
+      return readTokenRateRows(payload as Parameters<typeof readTokenRateRows>[0]);
     }
     case 'transcriptOutline': {
       const { transcriptOutlineJob } = await import('./conversation/transcript-index.js');

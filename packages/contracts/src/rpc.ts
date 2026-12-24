@@ -18,6 +18,7 @@ import {
 import { BrowserIdSchema, EditorIdSchema, OpenInBrowserInput, OpenInEditorInput } from "./editor"
 import { EffortLevelSchema } from "./effort"
 import { UiCommand } from "./ui-commands"
+import { TokenRateSnapshot } from "./token-rate"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
@@ -76,6 +77,7 @@ export const WS_METHODS = {
   subscribeConversationMessages: "pan.subscribeConversationMessages",
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
   subscribeUiCommands: "pan.subscribeUiCommands",
+  subscribeTokenRate: "pan.subscribeTokenRate",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -407,6 +409,13 @@ export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvent
 export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
   payload: Schema.Struct({}),
   success: UiCommand,
+  stream: true,
+})
+
+/** Token use per minute: one complete snapshot a minute while subscribed (stream, PAN-7208) */
+export const SubscribeTokenRateRpc = Rpc.make(WS_METHODS.subscribeTokenRate, {
+  payload: Schema.Struct({}),
+  success: TokenRateSnapshot,
   stream: true,
 })
 
@@ -990,6 +999,7 @@ export const GetConversationStatsRpc = Rpc.make(WS_METHODS.getConversationStats,
 export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
   SubscribeUiCommandsRpc,
+  SubscribeTokenRateRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,
