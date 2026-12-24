@@ -213,6 +213,7 @@ function ComposerFooterInput({
     handleAttachClick,
     handleFileInputChange,
     removePendingAttachment,
+    retryPendingAttachment,
     handlePaste,
     handleDrop,
     handleDragOver,
@@ -661,6 +662,7 @@ function ComposerFooterInput({
             openImageLightbox(attachment.previewUrl!, attachment.file.name);
           }}
           onRemove={removePendingAttachment}
+          onRetry={retryPendingAttachment}
         />
 
         {subagentNotice && (

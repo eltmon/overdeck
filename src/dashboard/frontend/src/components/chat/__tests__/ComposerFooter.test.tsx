@@ -1254,7 +1254,7 @@ describe('ComposerFooter attachments', () => {
 
     expect(await screen.findByText('broken.png')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('The server answered 500')).toBeInTheDocument();
+      expect(screen.getByText('Upload failed')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTitle('Send message (Enter)'));
@@ -1265,6 +1265,23 @@ describe('ComposerFooter attachments', () => {
       expect.anything(),
     );
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('sends a failed upload again when Retry is pressed (PAN-7160)', async () => {
+    let uploads = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/upload-image')) {
+        uploads += 1;
+        return uploads === 1 ? new Response('', { status: 500 }) : Response.json({ path: '/tmp/again.md' });
+      }
+      return Response.json({});
+    });
+    render(<ComposerFooter conversation={conversation} />);
+    fireEvent.change(screen.getByTestId('composer-attach-input'), { target: { files: [new File(['# x'], 'notes.md', { type: 'text/markdown' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry upload of notes.md' }));
+    expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+    expect(uploads).toBe(2);
   });
 
   it('uploads files selected through the paperclip attach button', async () => {

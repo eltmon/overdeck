@@ -245,6 +245,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     handleAttachClick,
     handleFileInputChange,
     removePendingAttachment,
+    retryPendingAttachment,
     handlePaste,
     handleDrop,
     handleDragOver,
@@ -361,6 +362,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           attachments={pendingAttachments}
           onOpenImage={(attachment) => openImageLightbox(attachment.previewUrl!, attachment.file.name)}
           onRemove={removePendingAttachment}
+          onRetry={retryPendingAttachment}
         />
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}

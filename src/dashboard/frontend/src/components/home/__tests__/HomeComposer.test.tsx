@@ -511,6 +511,18 @@ describe('HomeComposer', () => {
       expect(conversationPosts()).toHaveLength(0);
     });
 
+    it('sends a failed upload again when Retry is pressed (PAN-7160)', async () => {
+      let answers = 0;
+      withUploads(async () => (++answers === 1
+        ? new Response('', { status: 500 })
+        : Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' })));
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      attach();
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry upload of shot.png' }));
+      expect(await screen.findByText('Uploaded')).toBeInTheDocument();
+      expect(draftUploads()).toHaveLength(2);
+    });
+
     it('the terminal route leaves attachments out and says so', async () => {
       withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
       renderWithProviders(<HomeComposer mode="advanced" />);
