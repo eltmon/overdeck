@@ -133,6 +133,16 @@ export const DerivedOperatorPush = Schema.Struct({
 })
 export type DerivedOperatorPush = typeof DerivedOperatorPush.Type
 
+/** PAN-7108: a merged issue whose ticket status the tracker owns. Present only while `state` is `merged`. */
+export const DerivedTicket = Schema.Struct({
+  tracker: Schema.Literals(["jira", "linear", "rally"]),
+  /** The status name the tracker reports; absent when no tracker answered. */
+  status: Schema.optional(Schema.String),
+  /** Overdeck finished its own close-out. */
+  closedOut: Schema.Boolean,
+})
+export type DerivedTicket = typeof DerivedTicket.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -165,6 +175,8 @@ export const DerivedIssueState = Schema.Struct({
   requiredCount: Schema.optional(Schema.Number),
   /** PAN-7128: the open operator-push wait, while the operator has the next move. */
   operatorPush: Schema.optional(DerivedOperatorPush),
+  /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
+  ticket: Schema.optional(DerivedTicket),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

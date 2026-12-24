@@ -1292,3 +1292,19 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - From the work laptop: PAN-7119 (npx replaced a running dashboard's files) and PAN-7121 (handoff needs an author model after 0.100.0) are started and belong in 0.101.0. PAN-7128 (close items without a push) is next when a slot frees.
 - PAN-7123: a gathered ticket whose home repository provably has no CI skips "verified on main" (Flywheel decision; the operator was told).
 - The weekly limit stopped every agent at once and none came back by itself after the reset; each needed a pan tell.
+
+## 2026-12-23 22:40 UTC
+
+- PAN-7144 is urgent: PAN-6979's Workspaces section took 40 % of the left column and listed every ordinary issue. The operator: a workspace in that list is something made on purpose, for work that spans repositories. Rule: only spanning or gathered tickets and the operator's own workspaces; conversations are the largest block; every line can be dragged. No release before it is in. PAN-7130 keeps the server side (finished tickets that read as "working").
+- PAN-7123 passed its live test: OTC-1 closed once. The three overdeck-ticket-check-* GitHub repositories are the operator's to delete; the operator has the links.
+- The epic page is PAN-7137, 7138, 7139 (in the order book, after PAN-7130). A pull request found by key counts only after a confirm.
+- PAN-7146: with free memory just under the soft reserve, every gate waited its own 5 minutes with nothing running. This cost most of the afternoon. Check verification-workers/admission for an empty owner slot before blaming memory.
+- Three red verification rounds pause a work agent ("verification stuck after 3/3"). It looks idle, not paused, in the pipeline view: read lifecycle.log, then pan unpause.
+- PAN-7122 needs no deploy: mcp.overdeck.ai is not switched on. The runbook reserves the relay deploy for the operator.
+
+## 2026-12-24 00:47 UTC (19:47 local)
+
+- The operator had to reboot at 19:37: the machine was unusable. Causes found: up to ten agents and their tests all day; the dashboard re-reading a 1.24 GB transcript 23 times in ten minutes (PAN-7155: a viewer reconnects every 10 to 50 s, the result is over the cache cap, and the subagent list reads the whole file on the main thread); and, in the last three minutes, a full build plus a 1.24 GB benchmark by the conversation I had just started. A backup, a film encode, a game and a stream ran too. sar has no sample after 19:30, so the last minutes are not measured.
+- Free memory (17 GB) hid it. Look at CPU queue, disk pressure and swap, not only MemAvailable.
+- PAN-7156: agent work needs its own systemd slice with low CPU and I/O weight and a memory ceiling. Until it lands: at most 3 working agents on this machine, no builds or benchmarks outside the gate queue, CI proves tests, and check /proc/pressure before every start.
+- Paused by me until the machine is calm: PAN-7128, PAN-7130, PAN-7135. Resume them one at a time.

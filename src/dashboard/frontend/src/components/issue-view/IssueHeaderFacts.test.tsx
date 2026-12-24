@@ -6,9 +6,9 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { useDashboardStore } from '../../lib/store';
 import { IssueCostChip, IssueStateBadge } from './IssueHeaderFacts';
 
-function seedDerived(state: DerivedIssueState['state'] | null) {
+function seedDerived(state: DerivedIssueState['state'] | null, extra: Partial<DerivedIssueState> = {}) {
   useDashboardStore.setState({
-    derivedIssueStateByIssueId: state ? { 'PAN-1': { issueId: 'PAN-1', state } as DerivedIssueState } : {},
+    derivedIssueStateByIssueId: state ? { 'PAN-1': { issueId: 'PAN-1', state, ...extra } as DerivedIssueState } : {},
   } as Parameters<typeof useDashboardStore.setState>[0]);
 }
 
@@ -47,6 +47,23 @@ describe('IssueStateBadge', () => {
   it('IssueStateBadge renders nothing without a state or a tracker status', () => {
     const { container } = render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  // PAN-7108 (WI-14, issue-page-both-facts.ac1/ac4): the tracker's own status,
+  // beside the Merged badge, plain text — never a second badge.
+  it('ac1: shows the Merged badge and the tracker status text when derived.ticket is set', () => {
+    seedDerived('merged', { ticket: { tracker: 'jira', status: 'QA', closedOut: false } });
+    render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Merged');
+    const ticketStatus = screen.getByTestId('ticket-status');
+    expect(ticketStatus).toHaveTextContent('QA in Jira');
+    expect(ticketStatus).toHaveAttribute('title', "The tracker owns this ticket's status. Overdeck does not change it.");
+  });
+
+  it('ac4: renders no ticket-status text without derived.ticket', () => {
+    seedDerived('merged');
+    render(<IssueStateBadge issueId="PAN-1" agents={[]} />);
+    expect(screen.queryByTestId('ticket-status')).toBeNull();
   });
 });
 

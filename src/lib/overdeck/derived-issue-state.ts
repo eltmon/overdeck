@@ -68,6 +68,7 @@ import type {
   DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
+  DerivedTicket,
   DerivedWorkStart,
   IssueAttention,
   IssueState,
@@ -99,6 +100,7 @@ import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, 
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
+import { mergedTicketFacts } from '../lifecycle/ticket-close-out.js';
 
 export {
   type GhPrRow,
@@ -197,6 +199,8 @@ export interface IssueStateFacts {
   readonly requiredCount?: number;
   /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
   readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
+  /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
+  readonly ticket?: DerivedTicket;
 }
 
 // ─── the pure function ───────────────────────────────────────────────────────
@@ -286,10 +290,12 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
 /** The FR-6 table, as a pure function over an extracted snapshot. */
 export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   const attention = deriveAttention(facts);
+  const state = deriveState(facts);
   const derived: { -readonly [K in keyof DerivedIssueState]: DerivedIssueState[K] } = {
     issueId: facts.issueId,
-    state: deriveState(facts),
+    state,
   };
+  if (state === 'merged' && facts.ticket) derived.ticket = facts.ticket;
   if (attention) derived.attention = attention;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
@@ -355,6 +361,8 @@ export interface TrackerIssueFacts {
   readonly labels: readonly string[];
   /** The tracker's title, when the read carried one. */
   readonly title?: string;
+  /** PAN-7108: the tracker's own status name (`issue.rawState`), when the read carried one. */
+  readonly status?: string;
 }
 
 /**
@@ -652,7 +660,7 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
   if (resolveTrackerType(issueId) === 'jira') {
     try {
       const issue = await Effect.runPromise(createJiraTrackerForIssue(issueId).getIssue(issueId));
-      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}) };
+      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
       // Jira did not answer; the configured trackers below may.
     }
@@ -682,7 +690,7 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
         ? createTracker({ ...trackers.github, type: 'github', owner: gh.owner, repo: gh.repo })
         : createTrackerFromConfig(trackers, type);
       const issue = await Effect.runPromise(tracker.getIssue(issueId));
-      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}) };
+      return { open: issue.state !== 'closed', labels: issue.labels ?? [], ...(issue.title ? { title: issue.title } : {}), ...(issue.rawState ? { status: issue.rawState } : {}) };
     } catch {
       // This tracker does not know the issue (or could not be reached); the
       // next one may.
@@ -762,6 +770,7 @@ export async function loadIssueStateFacts(
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
     ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
+    ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
 }
@@ -968,6 +977,7 @@ export async function loadIssueStatesForProject(
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
       ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
+      ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));
   }

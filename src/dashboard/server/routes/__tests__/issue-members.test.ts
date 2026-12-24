@@ -233,7 +233,7 @@ describe('GET /api/issues/:id/members (PAN-6944)', () => {
   it('returns no members for an ordinary issue and 409 for a corrupt record', async () => {
     expect(await call(fakeDeps(), 'GET', '/api/issues/WEB-9/members', operator)).toEqual({
       status: 200,
-      body: { issueId: 'WEB-9', home: 'web', members: [] },
+      body: { issueId: 'WEB-9', home: 'web', members: [], trackerOwnsStatus: false },
     });
     const corrupt = fakeDeps({ resolveMembers: () => { throw new IncompleteMembershipError('WEB-1', 'member service is listed twice'); } });
     const get = await call(corrupt, 'GET', '/api/issues/WEB-1/members', operator);

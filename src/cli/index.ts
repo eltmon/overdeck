@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
-import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
+import { maybePrintVersionAndExit, preparseYoloFlag, runEarlyCliSteps } from './cli-preflight.js';
 import { ignoreClosedReaders } from './stdio.js';
 
 // PAN-6907: `pan … | head` ends quietly; the command still runs to its end.
@@ -62,7 +62,7 @@ preparseYoloFlag();
 if (process.argv.length === 2) {
   process.argv.push('serve');
 }
-await maybeForwardIsolatedVerbEarly();
+await runEarlyCliSteps();
 
 const program = new Command();
 program.enablePositionalOptions();
@@ -405,7 +405,7 @@ program
   .option('--role <role>', 'Pane role for the new conversation: conversation (default), work, review, test, plan. With --issue, review makes the handoff the issue\'s Review row')
   .option('--title <title>', 'Title for the new conversation; defaults to "Handoff: <focus>" (first ~70 chars) or "Handoff: <source title>" without focus')
   .option('--author <author>', 'Who authors the handoff doc: external (default) or source', 'external')
-  .option('--author-model <model>', 'Model for the external authoring session (only when --author=external)')
+  .option('--author-model <model>', 'Model for the external authoring session (only when --author=external); defaults to conversations.handoff_author_model, else the source conversation\'s model')
   .option('--author-harness <harness>', 'Ignored: author harness is provider-default-only (PAN-1984)')
   .option('--skill <name>', 'Turn this skill on for the new conversation only (repeatable); a pack skill is <pack>/<skill>', (value: string, previous: string[]) => [...previous, value], [] as string[])
   .option('--pack <id>', 'Turn on every non-opt-in skill of this cached skill pack for the new conversation only (repeatable)', (value: string, previous: string[]) => [...previous, value], [] as string[])

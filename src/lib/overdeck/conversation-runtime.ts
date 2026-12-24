@@ -45,7 +45,7 @@ import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
-import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
+import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
 import {
@@ -518,7 +518,7 @@ export async function waitForPtySupervisorOrFallback(
     );
   }
 }
-async function extractModelFromSessionFile(sessionFile: string): Promise<string | null> {
+export async function extractModelFromSessionFile(sessionFile: string): Promise<string | null> {
   try {
     if (!existsSync(sessionFile)) return null;
     const stream = createReadStream(sessionFile, { encoding: 'utf-8' });
@@ -1043,7 +1043,7 @@ export async function startConversationRuntime(
       }
     }
   } catch (spawnErr: unknown) {
-    const msg = spawnErr instanceof Error ? spawnErr.message : String(spawnErr);
+    const msg = startFailureMessage(spawnErr); // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
     console.error(`[conversations] background spawn failed for ${tmuxSession}: ${msg}`);
     // PAN-1837: a failed capture must not leave a running session with no owned native identity.
     if (caps.stopRuntimeOnStartFailure) await stop(conv, name);

@@ -12,6 +12,7 @@ import {
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
+import { ticketStatusText } from '../../../lib/ticketStatus'
 import type { DerivedIssueState, Issue } from '../../../types'
 
 export interface PlanCounts { done: number; total: number }
@@ -61,6 +62,18 @@ export function deriveNarrative(args: {
     }
     return { headline: 'Closed', next: 'This issue is closed. Nothing needs you.', needsYou: false }
   } else if (issue?.state === 'merged') {
+    // PAN-7108: a kept ticket's own status, not the issue's — Overdeck never
+    // writes it, so this sub-case returns its exact text, skipping the
+    // generic "Nothing needs you yet." suffix below.
+    if (issue.ticket) {
+      return {
+        headline: 'Shipped — this change is on main',
+        next: issue.ticket.closedOut
+          ? `The ticket is ${ticketStatusText(issue.ticket)}. Nothing needs you.`
+          : `The ticket is ${ticketStatusText(issue.ticket)}. Close out cleans up the workspace and leaves the ticket alone.`,
+        needsYou: false,
+      }
+    }
     headline = 'Shipped — this change is on main'
     next = 'Wrapping up: closing the issue out.'
   } else if (issue?.mergedSlice && !workRunning && issue.state !== 'working') {

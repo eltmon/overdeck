@@ -45,6 +45,8 @@ export type ConversationStatusVariant =
 
 export interface ConversationStatusInput {
   forkStatus?: string | null;
+  /** The reason a fork failed, for the activity word's tooltip (PAN-7110). */
+  forkError?: string | null;
   spawnError?: string | null;
   stalledSince?: string | null;
   isWorking?: boolean | null;
@@ -82,6 +84,8 @@ export interface ConversationStatus {
   activityWord: string | null;
   /** PAN-7057: "Waiting for approval, 22 h", which the row shows in place of its meta line; null otherwise. */
   approvalWait: string | null;
+  /** PAN-7110: the reason behind the activity word (a spawn or fork error, a stall, a fork step), for its tooltip; null otherwise. */
+  detail: string | null;
 }
 
 const ACTIVITY_WORD: Partial<Record<ConversationStatusKind, string>> = {
@@ -90,13 +94,32 @@ const ACTIVITY_WORD: Partial<Record<ConversationStatusKind, string>> = {
   limited: 'Limited',
 };
 
+/** PAN-7110: these variants name themselves on the meta line instead of the kind's word. */
+const VARIANT_ACTIVITY_WORD: Partial<Record<ConversationStatusVariant, string>> = {
+  stalled: 'Stalled',
+  'spawn-failed': 'Spawn failed',
+  'fork-failed': 'Fork failed',
+};
+
+/** PAN-7110: the fork progress word, as the row's fork chip has always said it. */
+function forkProgressWord(forkStatus: string): string {
+  if (forkStatus === 'summarizing') return 'Summarizing…';
+  if (forkStatus === 'spawning') return 'Spawning…';
+  if (forkStatus === 'handoff') return 'Handing off…';
+  return 'Injecting…';
+}
+
+function formatStalledTime(timestamp: string): string {
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 function approvalStatus(variant: 'permission' | 'pending-input', input: ConversationStatusInput): ConversationStatus {
   const label = permissionWaitLabel(input.approvalWaitingSince, input.nowMs ?? Date.now());
   return { ...status('needs-you', variant, label, true), approvalWait: label };
 }
 
-function status(kind: ConversationStatusKind, variant: ConversationStatusVariant, label: string, pulse = false): ConversationStatus {
-  return { kind, variant, label, pulse, activityWord: ACTIVITY_WORD[kind] ?? null, approvalWait: null };
+function status(kind: ConversationStatusKind, variant: ConversationStatusVariant, label: string, pulse = false, detail: string | null = null): ConversationStatus {
+  return { kind, variant, label, pulse, activityWord: VARIANT_ACTIVITY_WORD[variant] ?? ACTIVITY_WORD[kind] ?? null, approvalWait: null, detail };
 }
 
 /** Resolves a row's status, highest priority first (PRD §4.3). */
@@ -104,9 +127,11 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   // Any fork status but 'failed' is in flight ('summarizing', 'spawning',
   // 'injecting', 'handoff', …), the same rule the list, the lifecycle sweeper
   // and the row's fork badge use.
-  if (input.forkStatus && input.forkStatus !== 'failed') return status('live', 'forking', 'Forking');
-  if (input.spawnError) return status('error', 'spawn-failed', 'Spawn failed');
-  if (input.forkStatus === 'failed') return status('error', 'fork-failed', 'Fork failed');
+  if (input.forkStatus && input.forkStatus !== 'failed') {
+    return { ...status('live', 'forking', 'Forking', false, `Fork: ${input.forkStatus}`), activityWord: forkProgressWord(input.forkStatus) };
+  }
+  if (input.spawnError) return status('error', 'spawn-failed', 'Spawn failed', false, input.spawnError);
+  if (input.forkStatus === 'failed') return status('error', 'fork-failed', 'Fork failed', false, input.forkError || 'Fork failed');
   // A Codex approval keeps the pending-input glyph: its dialog opens from there.
   const codexApproval = input.pendingAskUserQuestion?.toolUseId.startsWith('codex-approval:') ?? false;
   if (input.isAwaitingPermission || (input.approvalWaitingSince && !codexApproval)) return approvalStatus('permission', input);
@@ -116,7 +141,9 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   if (input.firstMessageUnsent && input.sessionAlive) {
     return status('needs-you', 'unsent', 'First message not sent: open the terminal', true);
   }
-  if (input.stalledSince) return status('stuck', 'stalled', 'Agent stalled');
+  if (input.stalledSince) {
+    return status('stuck', 'stalled', 'Agent stalled', false, `Waiting on agent: no activity since ${formatStalledTime(input.stalledSince)}`);
+  }
   if (input.isCompacting) return status('live', 'compacting', 'Compacting', true);
   if (input.isWorking) {
     return status('live', 'working', input.currentTool ? getPhaseLabel(toolNameToPhase(input.currentTool)) : getPhaseLabel('thinking'));
@@ -131,6 +158,7 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
       pulse: false,
       activityWord: 'Waiting',
       approvalWait: null,
+      detail: null,
     };
   }
   if (input.offlineLinked) return status('offline', 'offline', 'Offline');

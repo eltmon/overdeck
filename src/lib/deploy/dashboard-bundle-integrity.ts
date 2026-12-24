@@ -32,7 +32,9 @@ import { unresolvedBundleImports } from '../bundle-imports.js';
 export function dashboardServerBootFailure(serverPath: string): string | null {
   if (!existsSync(serverPath)) return `Dashboard bundle missing at ${serverPath}`;
 
-  const missing = unresolvedBundleImports(serverPath);
+  // Only what Node resolves at boot: a lazily imported optional package
+  // missing from an npm install does not stop the server (PAN-7119).
+  const missing = unresolvedBundleImports(serverPath, { staticOnly: true });
   if (missing.length === 0) return null;
   return `Deployment cannot resolve ${missing.join(', ')} from ${serverPath} — `
     + 'the dashboard server would die on ERR_MODULE_NOT_FOUND at boot. '

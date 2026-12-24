@@ -278,4 +278,18 @@ describe('background model select fallbacks (PAN-5124)', () => {
     expect(selects[0].value).toBe('claude-haiku-5-5');
     expect(selects[1].value).toBe('claude-haiku-5-5');
   });
+
+  it('labels an unset Handoff author model as the source conversation model (PAN-7121)', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConversationSettingsSection formData={settings()} onSettingsChange={vi.fn()} openRouterFavoriteModels={[]}>
+          {null}
+        </ConversationSettingsSection>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Writes external handoff documents. Without one, the source conversation's own model does.")).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: "Source conversation's model" })).toBeInTheDocument();
+    expect(screen.queryByText(/required for pan handoff/)).toBeNull();
+  });
 });

@@ -383,6 +383,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       operatorPush: issueState.operatorPush ?? null,
       pr: issueState.pr,
       mergedSlice: issueState.mergedSlice ?? null,
+      ticket: issueState.ticket ?? null,
       branch: issueState.branch,
       health: healthData,
       liveness: liveness ? { backend, ...liveness } : null,
@@ -413,6 +414,12 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
     for (const repo of issueState.operatorPush.repos) {
       for (const commit of repo.commits) console.log(`           ${repo.branch}  ${commit.sha.slice(0, 8)} ${commit.subject}`);
     }
+  }
+  // PAN-7108: a merged, kept ticket's own status — Overdeck never wrote it.
+  if (issueState.ticket) {
+    const trackerLabel = { jira: 'Jira', linear: 'Linear', rally: 'Rally' }[issueState.ticket.tracker];
+    console.log(`  Ticket: ${issueState.ticket.status ?? 'status unknown'} in ${trackerLabel} (status owned by the tracker)`);
+    if (issueState.ticket.closedOut) console.log(`  Closed out in Overdeck`);
   }
 
   // What Overdeck DID — the last few journal entries, newest last. This is a

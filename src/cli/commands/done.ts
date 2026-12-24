@@ -52,6 +52,7 @@ import { finishForOperatorPush } from './done-operator-push.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
+import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -69,7 +70,17 @@ interface DoneOptions {
 
 // ─── Tracker ─────────────────────────────────────────────────────────────────
 
-async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
+/** PAN-7108 (done-gate.ac3): the Step 3 tracker-status line, factored out so it's testable without running doneCommand end to end. */
+export function trackerStatusLine(issueId: string, trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? `Updated ${issueId} to In Review` : kept ? 'Ticket status left to the tracker' : 'Tracker not updated';
+}
+
+/** PAN-7108 (done-gate.ac3): the Summary "Tracker:" line's text, factored out for the same reason. */
+export function trackerSummaryLine(trackerUpdated: boolean, kept: boolean): string {
+  return trackerUpdated ? 'In Review' : kept ? 'Left to the tracker' : 'Not updated';
+}
+
+export async function updateLinearToInReview(apiKey: string, issueIdentifier: string, comment?: string): Promise<boolean> {
   try {
     const { LinearClient } = await import('@linear/sdk');
     const client = new LinearClient({ apiKey });
@@ -80,6 +91,14 @@ async function updateLinearToInReview(apiKey: string, issueIdentifier: string, c
     if (!searchHit) return false;
 
     const issue = await client.issue(searchHit.id);
+
+    // PAN-7108: status_owner: tracker — skip the state lookup and the write,
+    // but still post the comment the agent asked for.
+    if (trackerOwnsStatus(issueIdentifier)) {
+      if (comment) await client.createComment({ issueId: issue.id, body: `🤖 **Agent completed work:**\n\n${comment}` });
+      return false;
+    }
+
     const { findLinearStateByName, getLinearStateName } = await import('../../core/state-mapping.js');
     const team = await issue.team;
     if (!team) return false;
@@ -515,12 +534,18 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     }
 
     // Step 3: move the tracker to In Review.
+    // PAN-6979: a ticket gathered from existing PRs keeps its tracker's own workflow —
+    // Overdeck writes nothing for it at all, not even a PR link or comment. A project's
+    // own status_owner: tracker setting (PAN-7108) is milder: updateJiraToInReview and
+    // updateLinearToInReview still run and still link the PR / post the comment, because
+    // their own trackerOwnsStatus check (the same one, see status-owner.ts) only skips
+    // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
+    const { trackerOwnsStatus } = await import('../../lib/tracker/status-owner.js');
     const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
-    // PAN-6979: a ticket gathered from existing PRs keeps the status its tracker's own workflow gives it.
-    const trackerOwnsStatus = trackerOwnsTicketStatus(issueId);
-    const trackerUpdated = trackerOwnsStatus
+    const gathered = trackerOwnsTicketStatus(issueId);
+    const trackerUpdated = gathered
       ? false
       : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
@@ -530,11 +555,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
         const apiKey = await Effect.runPromise(getLinearApiKey());
         return apiKey ? updateLinearToInReview(apiKey, issueId, options.comment) : false;
       })();
-    console.log(trackerOwnsStatus
+    const kept = trackerOwnsStatus(issueId);
+    console.log(gathered
       ? chalk.dim(`  ${trackerOwnsStatusMessage(issueId)}`)
-      : trackerUpdated
-      ? chalk.green(`  ✓ Updated ${issueId} to In Review`)
-      : chalk.yellow('  ⚠ Tracker not updated'));
+      : (trackerUpdated || kept ? chalk.green : chalk.yellow)(
+          `  ${trackerUpdated || kept ? '✓' : '⚠'} ${trackerStatusLine(issueId, trackerUpdated, kept)}`,
+        ));
 
     // Step 4: ask the dashboard to start verification and the review convoy —
     // the same request `pan review request` makes. Without it `pan done` left
@@ -570,7 +596,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     console.log(chalk.bold('Summary:'));
     console.log(`  Issue:   ${chalk.cyan(issueId)}`);
     console.log(`  PR:      ${chalk.cyan(opened.map((pr) => pr.url).filter(Boolean).join(', ') || 'unknown')}`);
-    console.log(`  Tracker: ${trackerUpdated ? chalk.green('In Review') : chalk.dim('Not updated')}`);
+    console.log(`  Tracker: ${trackerUpdated ? chalk.green(trackerSummaryLine(trackerUpdated, kept)) : chalk.dim(trackerSummaryLine(trackerUpdated, kept))}`);
     console.log(`  Review:  ${reviewStarted.started
       ? chalk.green('verification started')
       : chalk.yellow(`not started — run pan review request ${issueId}`)}`);

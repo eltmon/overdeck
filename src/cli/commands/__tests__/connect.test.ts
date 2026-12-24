@@ -50,6 +50,7 @@ function fakeDeps(overrides: Partial<ConnectDeps> = {}) {
     }),
     primaryIdentity: () => PRIMARY,
     waitForDashboardHealth: vi.fn(async () => undefined),
+    runningBuildMatches: vi.fn(async () => true),
     probeDashboardRepoRoot: vi.fn(async () => null),
     acquireRestartLock: vi.fn(async () => ({ release })),
     restartDashboard: vi.fn(async () => undefined),
@@ -559,5 +560,40 @@ describe('pan connect on macOS (WI-10)', () => {
     const result = JSON.parse(stdout[0]!) as { service: unknown; linger: unknown };
     expect(result.service).toEqual({ manager: 'launchd', name: 'ai.overdeck.supervisor', enabled: true });
     expect(result.linger).toBe('not-applicable');
+  });
+});
+
+describe('pan connect with a dashboard copy (PAN-7119)', () => {
+  it('restarts nothing when the dashboard has the same identity and build', async () => {
+    const { deps } = fakeDeps();
+
+    await expect(runConnect({}, deps)).resolves.toBe(0);
+
+    expect(deps.runningBuildMatches).toHaveBeenCalledWith(3011);
+    expect(deps.restartDashboard).not.toHaveBeenCalled();
+  });
+
+  it('restarts a dashboard with the same identity and another build from the new copy', async () => {
+    const { deps, release } = fakeDeps({ runningBuildMatches: vi.fn(async () => false) });
+
+    await expect(runConnect({}, deps)).resolves.toBe(0);
+
+    expect(deps.acquireRestartLock).toHaveBeenCalledWith('pan connect');
+    expect(deps.restartDashboard).toHaveBeenCalledWith(expect.objectContaining({ dashboardApiPort: 3011 }), PRIMARY);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('names the connect runtime after the re-run, even from a copy', async () => {
+    const copyRoot = '/home/alice/.overdeck/dashboard-copies/1.2.3-aaaaaaaaaaaa/node_modules/@overdeck/core';
+    const runtimeRoot = '/home/alice/.overdeck/runtime/node_modules/@overdeck/core';
+    const json = fakeDeps({ packageRoot: copyRoot, env: { OVERDECK_CONNECT_REEXEC: '1', SSH_CONNECTION: '198.51.100.4 51234 203.0.113.7 22' } });
+    const text = fakeDeps({ packageRoot: copyRoot, env: { OVERDECK_CONNECT_REEXEC: '1', SSH_CONNECTION: '198.51.100.4 51234 203.0.113.7 22' } });
+
+    await expect(runConnect({ json: true }, json.deps)).resolves.toBe(0);
+    await expect(runConnect({}, text.deps)).resolves.toBe(0);
+
+    expect(JSON.parse(json.stdout[0]!).runtime).toBe(runtimeRoot);
+    expect(plain(text.stdout).split('\n').at(-1)).toContain('/home/alice/.overdeck/runtime/node_modules/.bin/pan');
+    expect(plain(text.stdout)).not.toContain('dashboard-copies');
   });
 });

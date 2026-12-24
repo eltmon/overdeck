@@ -94,7 +94,7 @@ describe('redeploySupervisor defaults from a source checkout (PAN-5729)', () => 
     const outcome = await redeploySupervisor(SHA, { env: {}, platform: 'linux', fetchHealth });
 
     expect(outcome).toMatchObject({ kind: 'restarted', manager: 'systemd' });
-    expect(mocks.retargetSupervisorUnit).toHaveBeenCalledWith(promoted);
+    expect(mocks.retargetSupervisorUnit).toHaveBeenCalledWith(promoted, undefined, undefined);
     mocks.supervisorUnitAllowed.mockReturnValue(false);
   });
 
