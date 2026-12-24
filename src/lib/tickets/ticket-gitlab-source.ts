@@ -103,7 +103,7 @@ export function createGitLabTicketSource(input: GitLabTicketSourceInput, deps: G
     )) as GitLabTicketMrRow[];
     const searchTruncated = rows.length === 50;
 
-    const needsCommits = rows.filter(
+    const needsCommits = opts.skipCommitReads ? [] : rows.filter(
       (row) => !textNamesTicket(row.source_branch, key) && !textNamesTicket(row.title, key) && !textNamesTicket(row.description ?? '', key),
     );
     const toRead = needsCommits.slice(0, MAX_COMMIT_READS);
@@ -154,6 +154,7 @@ export function createGitLabTicketSource(input: GitLabTicketSourceInput, deps: G
     repoKey: input.repoKey,
     forge: 'gitlab',
     repository: input.repository,
+    repoPath: input.repoPath,
     candidatePullRequests,
     pullRequestsForBranches,
     remoteBranches: (opts) => remoteBranchesFn(input.repoPath, opts.timeoutMs),
