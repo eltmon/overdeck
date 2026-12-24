@@ -1,0 +1,139 @@
+/**
+ * PAN-7336: what the CI workflow promises. `test` stays a positive proof that the
+ * tests ran, a job skipped by its paths is never skipped by mistake, and `main`
+ * and the batch branches run everything.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, matchesGlob, normalize } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { withoutAggregateChecks } from '../../src/lib/cloister/ci-check-run-failures.js';
+
+const root = join(import.meta.dirname, '..', '..');
+interface Step { id?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> }
+interface Job { needs?: string | string[]; if?: string; outputs?: Record<string, string>; strategy?: { matrix?: { group?: string[] } }; steps: Step[] }
+const jobs = (parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+const needs = (job: Job): string[] => [job.needs ?? []].flat();
+const filters = parse(String(jobs.integrations!.steps.find((step) => step.id === 'f')!.with!.filters)) as Record<string, string[]>;
+const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+
+/** Jobs that are a check of their own, with what they prove. A job that runs tests belongs into `needs` of `test`. */
+const OWN_CHECKS = {
+  dist: 'every job that needs it fails or is skipped without it, and `build` says so',
+  build: 'the type check and the CLI',
+  lint: 'collects lint-group', 'lint-group': 'collected by lint',
+  'bare-host-linux': 'the packed package on a bare host', 'bare-host-macos': 'the same on macOS',
+  'bare-host-linux-spawner-canary': 'the smoke itself', 'bare-host-macos-known-bad': 'the smoke itself',
+  'npx-replace-linux': 'a replaced npx folder', 'clean-install': 'a fresh install and the whole build',
+  'flake-lane': 'blocks nothing',
+};
+
+describe('the check `test` is a positive proof', () => {
+  it('needs every job that is no check of its own', () => {
+    expect([...needs(jobs.test!), ...Object.keys(OWN_CHECKS), 'test'].sort()).toEqual(Object.keys(jobs).sort());
+  });
+
+  const step = jobs.test!.steps[0]!;
+  type Result = { result: string; outputs?: Record<string, string> };
+  const verdict = (change: Record<string, Result>, event = 'pull_request') => {
+    const results = { ...Object.fromEntries(needs(jobs.test!).map((name): [string, Result] => [name, { result: 'success', outputs: {} }])), ...change };
+    return spawnSync('bash', ['-e', '-c', step.run!], { env: { ...process.env, RESULTS: JSON.stringify(results), EVENT: event }, encoding: 'utf8' }).status;
+  };
+  const untouched = { integrations: { result: 'success', outputs: { mobile: 'false' } } };
+  const skipped = { 'mobile-android': { result: 'skipped' } };
+
+  it('reads the results and the event from GitHub', () => {
+    expect(step.env).toEqual({ RESULTS: '${{ toJSON(needs) }}', EVENT: '${{ github.event_name }}' });
+    expect(jobs.test!.if).toBe('always()');
+  });
+
+  it('is green when every job passed', () => { expect(verdict({})).toBe(0); });
+
+  it.each(needs(jobs.test!).flatMap((name) => ['failure', 'cancelled', 'skipped'].map((result) => [name, result])))('is red when %s is %s', (name, result) => {
+    expect(verdict({ [name!]: { result: result! } })).not.toBe(0);
+  });
+
+  it('accepts the skipped phone app only on a pull request whose path check passed and said "false"', () => {
+    expect(verdict({ ...skipped, ...untouched })).toBe(0);
+    expect(verdict({ ...skipped, ...untouched }, 'push')).not.toBe(0);
+    expect(verdict({ ...skipped, integrations: { result: 'success', outputs: { mobile: 'true' } } })).not.toBe(0);
+    expect(verdict({ ...skipped, integrations: { result: 'success', outputs: {} } })).not.toBe(0);
+    expect(verdict({ ...skipped, integrations: { result: 'failure', outputs: { mobile: 'false' } } })).not.toBe(0);
+    expect(verdict({ 'mobile-android': { result: 'failure' }, ...untouched })).not.toBe(0);
+    expect(verdict({ 'test-shard': { result: 'skipped' }, ...untouched })).not.toBe(0);
+  });
+
+  it('names each result in the log, in the words that ci-check-run-failures.ts reads', () => {
+    const { stdout } = spawnSync('bash', ['-e', '-c', step.run!], { env: { ...process.env, RESULTS: JSON.stringify({ 'test-shard': { result: 'failure' } }), EVENT: 'push' }, encoding: 'utf8' });
+    const failures = [{ name: 'test', log: stdout }, { name: 'test-shard (4/4)' }];
+    expect(withoutAggregateChecks(failures).map(({ name }) => name)).toEqual(['test-shard (4/4)']);
+  });
+
+  it('is red without any result', () => {
+    expect(spawnSync('bash', ['-e', '-c', step.run!], { env: { ...process.env, RESULTS: '{}', EVENT: 'push' } }).status).not.toBe(0);
+  });
+});
+
+describe('jobs that a pull request can skip', () => {
+  it('run on every push, and whenever the path check gives no clear "false"', () => {
+    for (const [name, output] of [['mobile-android', 'mobile'], ['clean-install', 'install']] as const) {
+      expect(needs(jobs[name]!)).toEqual(['integrations']);
+      expect(jobs[name]!.if).toBe(`\${{ !cancelled() && (github.event_name != 'pull_request' || needs.integrations.outputs.${output} != 'false') }}`);
+      expect(jobs.integrations!.outputs![output]).toBe(`\${{ steps.f.outputs.${output} }}`);
+    }
+    expect(jobs['flake-lane']!.if).toBe("github.event_name != 'pull_request'");
+  });
+
+  it('no other job that `test` or `lint` needs has a condition', () => {
+    for (const name of [...needs(jobs.test!), ...needs(jobs.lint!)]) if (name !== 'mobile-android') expect(jobs[name]!.if, name).toBeUndefined();
+  });
+
+  it('a change of the workflow or its actions runs all of them', () => {
+    for (const name of ['macos', 'mobile', 'install']) expect(filters[name]).toContain('.github/**');
+  });
+
+  const covered = (filter: string, file: string) => filters[filter]!.some((glob) => matchesGlob(file, glob));
+
+  it('`mobile` covers every file that the phone app imports, also through the dashboard', () => {
+    const files = new Set<string>();
+    const resolve = (path: string): string | undefined => {
+      const stem = path.replace(/\.(js|mjs)$/, '');
+      return [path, `${stem}.ts`, `${stem}.tsx`, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`, `${path}/index.tsx`].find((file) => existsSync(join(root, file)) && statSync(join(root, file)).isFile());
+    };
+    const walk = (file: string): void => {
+      if (files.has(file)) return;
+      files.add(file);
+      for (const [, name] of readFileSync(join(root, file), 'utf8').matchAll(/(?:from|import|mock)\s*\(?\s*['"]([^'"?]+)/g)) {
+        const path = name!.startsWith('@/') ? `src/dashboard/frontend/src/${name!.slice(2)}` : name!.startsWith('.') ? normalize(join(dirname(file), name!)) : null;
+        const found = path && resolve(path);
+        if (found) walk(found);
+      }
+    };
+    tracked.filter((file) => /^apps\/mobile\/.*\.(m?[jt]sx?|css)$/.test(file)).forEach(walk);
+    expect(files.size).toBeGreaterThan(300); // The walk works: the app bundles the dashboard's pages.
+    expect([...files].filter((file) => !covered('mobile', file))).toEqual([]);
+  });
+
+  it('`install` covers every manifest, the lockfile and every script', () => {
+    const inputs = tracked.filter((file) => /(^|\/)package\.json$/.test(file) || file === 'bun.lock' || file.startsWith('scripts/'));
+    expect(inputs.length).toBeGreaterThan(50);
+    expect(inputs.filter((file) => !covered('install', file))).toEqual([]);
+  });
+});
+
+describe('`lint` runs every step of `npm run lint`', () => {
+  it('has a job for each group of scripts/run-lint-group.mjs', () => {
+    const groups = execFileSync(process.execPath, ['scripts/run-lint-group.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').map((line) => line.split(':')[0]);
+    expect(jobs['lint-group']!.strategy!.matrix!.group).toEqual(groups);
+  });
+
+  it('compares the prompt files with main, and fails when it cannot', () => {
+    const steps = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
+    expect(steps.lint).toContain('npm run lint:prompt-trailer');
+    expect(steps['lint:prompt-trailer']).toBe('bash scripts/check-prompt-change-trailer.sh');
+    // The whole history, so that main is there. Without it the check fails; it never passes unasked.
+    expect(jobs['lint-group']!.steps.find((step) => step.with?.['fetch-depth'])!.with!['fetch-depth']).toBe("${{ matrix.group == 'core' && '0' || '1' }}");
+    expect(spawnSync('bash', ['scripts/check-prompt-change-trailer.sh'], { cwd: root, env: { ...process.env, PROMPT_CHANGE_BASE_REF: 'origin/no-such-branch' } }).status).not.toBe(0);
+  });
+});

@@ -427,8 +427,6 @@ jobs:
         uses: ./.github/actions/restore-build
 
       - name: Lint (${{ matrix.group }})
-        env:
-          PROMPT_CHANGE_REQUIRE_BASE: '1' # Without main to compare with, the prompt check fails instead of passing.
         run: node scripts/run-lint-group.mjs ${{ matrix.group }}
 
   # `lint` is a check name the close-out gate requires on main
