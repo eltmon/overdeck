@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7239",
+  "created": "2026-12-24T06:44:25.258Z",
+  "updated": "2026-12-24T06:44:25.258Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "generate-telemetry-lists": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7239",
+      "claimedAt": "2026-12-24T06:44:25.258Z"
+    }
+  }
+}
