@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7198",
   "created": "2026-12-24T04:12:19.655Z",
-  "updated": "2026-12-24T04:34:22.680Z",
+  "updated": "2026-12-24T04:44:15.347Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -260,6 +260,50 @@
     "viewer-inspection-policy.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T04:34:22.679Z"
+    },
+    "plan-file-query": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "plan-file-query.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "plan-file-query.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "plan-file-query.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "plan-file-query.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
+    },
+    "issue-plan-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:44:15.346Z"
     }
   }
 }
