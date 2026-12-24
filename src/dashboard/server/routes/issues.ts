@@ -26,7 +26,6 @@ import { httpHandler } from './http-handler.js';
 import { exec, execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { listIssueCostConversations } from '../../../lib/costs/issue-conversations.js';
 import { spawnPlanningSession, type PlanningIssue } from '../../../lib/planning/spawn-planning-session.js';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -53,6 +52,8 @@ import {
   startPlanningForIssue,
 } from '../../../lib/overdeck/planning-sessions.js';
 import { readIssueBrief } from '../../../lib/overdeck/issue-brief.js';
+import { listConversationsOnIssue } from '../../../lib/overdeck/issue-conversations.js';
+import { conversationReadDependencies } from '../services/conversation-message-door.js';
 import { generateTasksForIssue } from '../../../lib/overdeck/task-generation.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../../../lib/remote/workspace-metadata.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
@@ -643,6 +644,27 @@ const getIssueBriefRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/issues/:id/conversations ────────────────────────────────
+//
+// PAN-7324: every conversation that worked on the issue, archived ones and those
+// of other issues included, each with why it is here.
+
+const getIssueConversationsRoute = HttpRouter.add(
+  'GET',
+  '/api/issues/:id/conversations',
+  httpHandler(Effect.gen(function* () {
+    const params = yield* HttpRouter.params;
+    const parsed = parseIssueId(params['id'] ?? '');
+    if (!parsed) {
+      return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
+    }
+
+    return jsonResponse({
+      conversations: yield* Effect.promise(() => listConversationsOnIssue(parsed.raw, conversationReadDependencies.tmuxSessionExists)),
+    });
+  })),
+);
+
 // ─── Route: GET /api/issues/:id/tasks ────────────────────────────────────────
 
 const getIssueTasksRoute = HttpRouter.add(
@@ -810,7 +832,6 @@ const getIssueCostsRoute = HttpRouter.add(
     }
 
     const issueData = getCostForIssueAggregate(id);
-    const conversations = listIssueCostConversations(id);
     const agents = yield* Effect.promise(() => getCachedRunningAgents());
     // PAN-6057 (D-13): today's spend against cost_limits.per_issue_usd, or null when unset.
     const dailyLimit = yield* Effect.promise(() => resolveIssueDailyLimit(id));
@@ -836,7 +857,6 @@ const getIssueCostsRoute = HttpRouter.add(
         providers: {},
         byModel: {},
         sessions: [],
-        conversations,
         byStage: {},
         budget: undefined,
         budgetWarning: false,
@@ -864,7 +884,6 @@ const getIssueCostsRoute = HttpRouter.add(
         ])
       ),
       sessions: (issueData as unknown as { sessions?: unknown[] }).sessions ?? [],
-      conversations,
       byStage: Object.fromEntries(
         Object.entries(issueData.stages || {}).map(([stage, stats]: [string, any]) => [
           stage,
@@ -922,6 +941,7 @@ export const issuesRouteLayer = Layer.mergeAll(
   postIssueCloseOutRoute,
   postIssuesBulkCloseOutRoute,
   getIssuePrdRoute,
+  getIssueConversationsRoute,
   getIssueBriefRoute,
   getIssueTasksRoute,
   getIssuePlanningStateRoute,

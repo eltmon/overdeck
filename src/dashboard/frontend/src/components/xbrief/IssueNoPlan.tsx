@@ -1,9 +1,14 @@
-/** What the Plan tab shows for an issue without a plan (PAN-7198): why, and what the agent worked from instead. */
+/**
+ * What the Plan tab shows for an issue without a plan (PAN-7198): why, and what the agent worked from instead.
+ * PAN-7324: an issue that a conversation built says so, with a link to that conversation.
+ */
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDerivedIssueState } from '../../lib/store';
 import type { DerivedIssueState } from '../../types';
 import { ChatMarkdown } from '../chat/ChatMarkdown';
+import { openConversationRoute } from '../chat/ConversationMachineBanner';
+import { useWorkedConversations, wroteIssue } from '../issue-detail/useIssueConversations';
 import { useIssueRecord } from '../issue-view/useIssueRecord';
 
 /** The answer of `GET /api/issues/:id/brief` (`src/lib/overdeck/issue-brief.ts`). */
@@ -67,9 +72,16 @@ export function IssueNoPlan({ issueId }: { issueId: string }) {
   const wentOn = plan === 'missing' || plan === 'unrecorded';
   const { data: brief, isLoading } = useIssueBrief(issueId, wentOn);
   const title = brief?.conversation.title;
+  // An agent works in the issue's own workspace; its sentence is `sentenceFor`'s.
+  const author = useWorkedConversations(issueId, wentOn).data?.find((row) => wroteIssue(row) && !row.name.startsWith('agent-'));
   return (
     <div data-testid="issue-no-plan" className="max-w-[860px] space-y-[18px]">
-      <p className="text-[13px] text-body-foreground">{sentenceFor(plan)}</p>
+      {author ? (
+        <p data-testid="issue-built-in-conversation" className="text-[13px] text-body-foreground">
+          This issue was built in a conversation without a plan:{' '}
+          <button type="button" className="text-primary-ink hover:underline" onClick={() => openConversationRoute(author.name)}>{author.title || author.name}</button>
+        </p>
+      ) : <p className="text-[13px] text-body-foreground">{sentenceFor(plan)}</p>}
       {isLoading ? null : brief ? (
         <Source
           heading={`What the agent worked from: the handoff ${brief.source === 'brief-file' ? 'brief' : 'document'}`}
@@ -81,7 +93,7 @@ export function IssueNoPlan({ issueId }: { issueId: string }) {
       ) : (
         <Description
           issueId={issueId}
-          heading={plan === 'missing' ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}
+          heading={plan === 'missing' && !author ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}
         />
       )}
     </div>

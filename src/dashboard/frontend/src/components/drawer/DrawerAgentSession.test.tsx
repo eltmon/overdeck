@@ -147,6 +147,15 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [other], 'PAN-1')).toBe('agent-work');
   });
 
+  it('takes the conversation that wrote the commits before a reviewer, never before a work agent (PAN-7324)', () => {
+    const author = {
+      ...linkedConversation({ name: '20261224-41cb', issueId: 'PAN-2', sessionAlive: false }),
+      issueWork: { reasons: ['commits' as const], pullRequests: [7], alsoWorkedOn: ['PAN-2'] },
+    };
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [author], 'PAN-1')).toBe('20261224-41cb');
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [author], 'PAN-1')).toBe('agent-work');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');

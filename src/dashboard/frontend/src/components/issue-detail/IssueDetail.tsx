@@ -30,6 +30,7 @@ import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueDetailShell } from './IssueDetailShell';
 import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
+import { IssueSessionList } from './IssueSessionList';
 import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
@@ -159,8 +160,10 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
 }
 
 export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, className }: IssueDetailProps) {
-  // PAN-6824: a supervised handoff works in a conversation, not an agent.
-  const conversations = useIssueConversations(issueId);
+  // PAN-6824: a supervised handoff works in a conversation, not an agent. PAN-7324: the rows of the agents
+  // that the snapshot has are left out here, so a finished agent it dropped still shows.
+  const { conversations: everyConversation, state: conversationsState } = useIssueConversations(issueId);
+  const conversations = everyConversation.filter((conversation) => !agents.some((agent) => agent.id === conversation.tmuxSession));
   // Selected agent or linked conversation for the Conversation/Terminal panes. Owned here so the
   // choice survives a Conversation ⇄ Terminal switch; falls back to the
   // default pick whenever the selection is cleared or no longer matches.
@@ -261,6 +264,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       view={view}
       agents={agents}
       conversations={conversations}
+      conversationsState={conversationsState}
       agentId={effectiveAgentId}
       onSelectAgent={setSelectedAgentId}
       onChangeView={onChangeView}
@@ -322,6 +326,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
+              <IssueSessionList agents={agents} conversations={conversations} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
               {sessionPane(resolved?.view === 'terminal' ? 'terminal' : 'conversation', onSelectTab, true)}
             </div>
           )

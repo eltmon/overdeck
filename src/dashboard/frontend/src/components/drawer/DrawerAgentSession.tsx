@@ -43,6 +43,7 @@ import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -84,12 +85,21 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * Pick the session to show by default: a live work agent, then a live linked
  * conversation, then the agent rules above, then the latest conversation.
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
- * is not linked to this issue only worked on it, so it never displaces an agent.
+ * neither is linked to this issue nor wrote its commits only visited it, so it
+ * never displaces an agent. One that wrote them goes before an agent that did
+ * not work on the issue, such as its reviewer (PAN-7324).
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[], issueId: string): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): string | null {
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
-  return conversations.find((conversation) => conversation.sessionAlive && (isLinkedTo(conversation, issueId) || !agent))?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+  const live = conversations.find((conversation) => conversation.sessionAlive && (ownsWork(conversation, issueId) || !agent));
+  const author = agent?.role === 'work' ? undefined : conversations.find(wroteIssue);
+  return live?.name ?? author?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+}
+
+/** Whether the issue's work is this conversation's: it is linked to the issue, or it wrote the commits. */
+function ownsWork(conversation: IssueConversation, issueId: string | null | undefined): boolean {
+  return isLinkedTo(conversation, issueId) || wroteIssue(conversation);
 }
 
 function isLinkedTo(conversation: Conversation, issueId: string | null | undefined): boolean {
@@ -115,8 +125,10 @@ function agentOptionLabel(agent: SessionAgent): string {
 interface DrawerAgentSessionProps {
   view: 'conversation' | 'terminal';
   agents: readonly SessionAgent[];
-  /** Conversations linked to the issue, best default first (PAN-6824). */
-  conversations?: readonly Conversation[];
+  /** Conversations that worked on the issue, best default first (PAN-6824, PAN-7324). */
+  conversations?: readonly IssueConversation[];
+  /** Whether `conversations` is complete. "No agent has run" shows only then. */
+  conversationsState?: IssueConversationsState;
   /** The agent id or linked-conversation name to display, resolved by the parent. */
   agentId: string | null;
   onSelectAgent: (agentId: string) => void;
@@ -314,9 +326,9 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
   );
 }
 
-const NO_CONVERSATIONS: readonly Conversation[] = [];
+const NO_CONVERSATIONS: readonly IssueConversation[] = [];
 
-export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
+export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, conversationsState = 'ready', agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
   const testId = `drawer-tab-panel-${view}`;
   const orderedAgents = useMemo(() => sortIssueAgents(agents), [agents]);
 
@@ -401,8 +413,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     const header = layout === 'conversation-header';
     // Never next to a working conversation: the fix can tell the operator to detach its worktree.
     const working = (linked.sessionAlive && linked.isWorking === true) || Boolean(derived?.prOutsidePipeline?.workingConversation);
-    // A chat that only worked on the issue does not own it, so the no-agent surface stays available.
-    const onlyVisited = agents.length === 0 && !isLinkedTo(linked, issueId);
+    // A chat that only visited the issue does not own it, so the no-agent surface stays available.
+    const onlyVisited = agents.length === 0 && !ownsWork(linked, issueId);
     const showPrNotice = prNotice !== null && (onlyVisited || Boolean(derived?.prOutsidePipeline) || derived?.pr?.isDraft === true);
     return (
       <LinkedConversationSession
@@ -437,14 +449,14 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     );
   }
 
-  if (!agent && !linked && !liveSnapshot) {
+  if (!agent && !linked && (!liveSnapshot || conversationsState !== 'ready')) {
     return (
       <div
         data-testid={testId}
         className={layout === 'conversation-header' ? 'flex min-h-0 flex-1 flex-col' : 'rounded-[var(--radius)] border border-dashed border-border bg-card/60 p-[18px]'}
       >
         <p data-section="AgentsLoading" className={`text-[12px] text-muted-foreground${layout === 'conversation-header' ? ' m-auto px-[20px] py-[32px]' : ''}`}>
-          Loading agents…
+          {liveSnapshot && conversationsState === 'failed' ? 'Overdeck could not read which conversations worked on this issue.' : 'Loading agents…'}
         </p>
       </div>
     );

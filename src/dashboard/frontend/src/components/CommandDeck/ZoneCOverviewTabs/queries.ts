@@ -114,8 +114,6 @@ export interface IssueCostData {
   inputTokens?: number;
   outputTokens?: number;
   sessions: SessionCost[];
-  /** PAN-6829: sessions (`conv-<name>`) of the conversations with cost on this issue. */
-  conversations?: string[];
   byModel: Record<string, { cost: number; tokens: number }>;
   byStage?: Record<string, { cost: number; tokens: number }>;
   /** PAN-6057: today's spend against cost_limits.per_issue_usd; null when that limit is unset. */
