@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7353",
   "created": "2026-12-24T16:04:19.062Z",
-  "updated": "2026-12-24T16:09:53.750Z",
+  "updated": "2026-12-24T16:09:55.316Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "start-door.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T16:09:53.749Z"
+    },
+    "book-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7353",
+      "claimedAt": "2026-12-24T16:09:55.315Z"
     }
   }
 }
