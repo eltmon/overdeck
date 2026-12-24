@@ -883,7 +883,8 @@ const getResourceAllocatedIssuesRoute = HttpRouter.add(
   'GET',
   '/api/issues/resource-allocated',
   httpHandler(Effect.gen(function* () {
-    return yield* getResourceAllocatedIssues();
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* getResourceAllocatedIssues(new URL(request.url, 'http://localhost').searchParams.get('scan') === '1');
   })),
 );
 

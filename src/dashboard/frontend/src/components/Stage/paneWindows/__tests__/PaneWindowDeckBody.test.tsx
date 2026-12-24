@@ -173,6 +173,14 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     expect(home().api.deckKey).toBe(DECK)
   })
 
+  it('tells Home that the project is not scanned yet (PAN-7251)', async () => {
+    mount(homePane(), (client) => {
+      client.setQueryData(['command-deck-projects'], [{ key: DECK, name: DECK, path: '/home/someone/proj', features: [], scan: 'waiting' }])
+      client.setQueryDefaults(['command-deck-projects'], { staleTime: Infinity })
+    })
+    expect(home().scan).toBe('waiting')
+  })
+
   it("Home's api.openPane posts stage-api", () => {
     const { post } = mount()
     const spec = { paneType: 'browser' as const, label: 'Browser' }

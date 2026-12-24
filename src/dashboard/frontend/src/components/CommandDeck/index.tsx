@@ -338,6 +338,7 @@ export function CommandDeck({
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
                   onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
                   agentDataPending={!sessionTreesLoaded}
+                  scan={selectedProjectData?.scan}
                   api={api}
                 />
               )}

@@ -104,7 +104,7 @@ async function routeOrders(page: Page): Promise<void> {
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: FLYWHEEL_STATUS }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 

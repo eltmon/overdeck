@@ -4,13 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useConnectionState, type ConnectionInputs } from '../../lib/connectionState';
 import {
-  DegradedModeBanner,
+  ConnectionNotice,
   FIRST_LOAD_DELAYED_GRACE_MS,
   RECONNECTED_CONFIRMATION_MS,
   formatDataTime,
-} from '../DegradedModeBanner';
+  useConnectionStatus,
+  type DashboardLifecycleView,
+} from '../ConnectionStatus';
 
-// PAN-4279 WI-3: one banner renders every outage state, with copy per phase.
+
+// PAN-4279 WI-3: one notice renders every outage state, with copy per phase.
 
 const LAST_LIVE_AT = Date.parse('2026-09-27T23:30:00.000Z');
 const LIVE: ConnectionInputs = {
@@ -28,20 +31,22 @@ function setInputs(inputs: Partial<ConnectionInputs>) {
   });
 }
 
-function renderBanner(props: Partial<React.ComponentProps<typeof DegradedModeBanner>> = {}) {
+interface BannerProps { lifecycle?: DashboardLifecycleView; isRestartBackendPending?: boolean }
+
+function renderBanner({ lifecycle = {}, isRestartBackendPending = false }: BannerProps = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const refetchQueries = vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue(undefined);
   const onRestartBackend = vi.fn();
-  render(
-    <QueryClientProvider client={queryClient}>
-      <DegradedModeBanner lifecycle={{}} onRestartBackend={onRestartBackend} isRestartBackendPending={false} {...props} />
-    </QueryClientProvider>,
-  );
+  function Host() {
+    const status = useConnectionStatus(lifecycle);
+    return status && <ConnectionNotice status={status} onRestartBackend={onRestartBackend} isRestartBackendPending={isRestartBackendPending} />;
+  }
+  render(<QueryClientProvider client={queryClient}><Host /></QueryClientProvider>);
   return { onRestartBackend, refetchQueries };
 }
 
 function banner() {
-  return document.querySelector<HTMLElement>('[data-component="degraded-mode-banner"]');
+  return document.querySelector<HTMLElement>('[data-testid="connection-notice"]');
 }
 
 /** Mount live (the tab has been live once), then move to the given inputs. */
@@ -52,7 +57,7 @@ function renderAfterLive(inputs: Partial<ConnectionInputs>, props?: Parameters<t
   return result;
 }
 
-describe('DegradedModeBanner', () => {
+describe('connection status', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -71,8 +76,6 @@ describe('DegradedModeBanner', () => {
     const { onRestartBackend } = renderAfterLive({ serverReachable: false });
     const el = banner();
     expect(el?.dataset.phase).toBe('unreachable');
-    expect(el?.getAttribute('role')).toBe('status');
-    expect(el?.getAttribute('aria-live')).toBe('polite');
     expect(el?.textContent).toMatch(/^Can't reach the Overdeck server — showing data from /);
     expect(el?.textContent).toContain(formatDataTime(LAST_LIVE_AT));
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();

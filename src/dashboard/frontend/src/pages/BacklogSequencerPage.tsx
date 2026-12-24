@@ -102,7 +102,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const statesLoaded = useDashboardStore(selectIsBootstrapped);
   const registration = registered.find((entry) => entry.key === project);
-  const features = projectsWithSessions.find((entry) => project !== null && entry.key === project)?.features ?? [];
+  const deckProject = projectsWithSessions.find((entry) => project !== null && entry.key === project);
+  const features = deckProject?.features ?? [];
+  const scan = deckProject?.scan;
   const nodes = mergeUnrankedNodes(data?.nodes ?? [], data?.unranked ?? []);
   const prefixes = registration?.issuePrefixes?.length
     ? registration.issuePrefixes
@@ -120,8 +122,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     projectName: project ?? '',
   });
   const agentsPending = !sessionTreesLoaded || features.length === 0;
-  // Neither source has answered: the page does not know yet whether anything runs.
-  const runningUnknown = features.length === 0 && entries.length === 0 && !statesLoaded;
+  // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
+  const runningUnknown = entries.length === 0 && (!statesLoaded || scan === 'waiting');
   const laneOptions = { agentsPending };
   const lanes = groupPipelineEntries(entries, laneOptions);
   const laneOf = laneByIssue(lanes);
@@ -238,6 +240,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           entries={entries}
           issueCosts={NO_COSTS}
           agentsPending={agentsPending}
+          scan={scan}
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}
@@ -341,7 +344,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
         {ranked && backlog.state === 'ready' && (
           <BacklogFacts
-            lanes={runningUnknown ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
+            scan={scan}
+            lanes={runningUnknown || (scan && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
             rows={backlog.rows}
             slots={slots}
             onJump={(target) => showList(target === 'lanes' ? 'all' : target, target)}

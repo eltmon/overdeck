@@ -4,13 +4,13 @@
  * and sits beside the single phase badge.
  */
 
-import { useQuery } from '@tanstack/react-query'
 import { CLOSE_OUT_HOLD_ACTIVITY_PREFIX } from '@overdeck/contracts'
 import { useIssueTimeline } from '../../activityFeed/useIssueTimeline'
 import {
   useIssueCheckRunsQuery,
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
+import { usePlanQuery } from '../../xbrief/usePlanQuery'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
@@ -152,15 +152,7 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   const row = useDashboardStore((s) => (s.issuesRaw as Issue[]).find((i) => i.identifier.toLowerCase() === issueId.toLowerCase()))
   const trackerClosed = row ? isClosedIssue(row) : false
   const ci = useIssueCheckRunsQuery(issueId)
-  const plan = useQuery<{ plan?: { items?: Array<{ status: string }> } }>({
-    queryKey: ['plan', issueId],
-    queryFn: async () => {
-      const res = await fetch(`/api/workspaces/${issueId}/plan`)
-      if (!res.ok) return {}
-      return res.json()
-    },
-    staleTime: 60_000,
-  })
+  const plan = usePlanQuery(issueId)
   const items = plan.data?.plan?.items ?? []
   const counts = planCountsOf(items)
 

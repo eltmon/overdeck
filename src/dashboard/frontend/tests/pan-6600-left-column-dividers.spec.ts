@@ -2,7 +2,6 @@
 /** PAN-6600. Run npm run build first. The isolated dashboard serves dist. */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { waitForDelayedBanner } from './fixtures/delayed-banner.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const screenshots = fileURLToPath(new URL('../../../../docs/screenshots/pan-6600/', import.meta.url));
@@ -35,7 +34,7 @@ async function openDeck(page: Page) {
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -43,7 +42,6 @@ async function openDeck(page: Page) {
   await expect(page.getByTestId('conversation-scope-all')).toHaveText('All 200', { timeout: 30_000 });
   await expect(page.getByTestId('issues-section-count')).toHaveText('40');
   await expect(page.locator('[data-conversation-name="conversation-1"]')).toBeInViewport();
-  await waitForDelayedBanner(page);
   await page.evaluate(() => document.fonts.ready);
 }
 
