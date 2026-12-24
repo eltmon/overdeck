@@ -26,10 +26,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaBucket, type GitHubQuotaCaller, type GitHubQuotaPool } from '@overdeck/contracts';
 import { backgroundExecFile } from '../background-exec.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
-import { fetchGhApi } from './gh-api-fetch.js';
+import { fetchGhApi, parseGhApiRead } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -85,11 +86,28 @@ export interface RunGhOptions {
  */
 function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
   const { env, ...rest } = options;
-  return execFileAsync('gh', args, {
+  return (isGhRead(args) ? execFileRead : execFileAsync)('gh', args, {
     encoding: 'utf-8',
     ...rest,
     env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' },
   });
+}
+
+const GH_READS: Record<string, readonly string[]> = {
+  pr: ['view', 'list', 'diff', 'checks', 'status'],
+  issue: ['view', 'list', 'status'],
+  repo: ['view', 'list'],
+  run: ['view', 'list'],
+  release: ['view', 'list'],
+};
+/** The options of `gh api` that make it send something. */
+const GH_API_SENDS = /^(?:-X|--method|-f|--raw-field|-F|--field|--input)/;
+
+/** Whether `gh <args>` surely changes nothing, so that it may run a second time (PAN-7253). */
+export function isGhRead(args: readonly string[]): boolean {
+  const [command = '', subcommand = ''] = args;
+  if (command === 'api') return parseGhApiRead(args) !== null || !args.some((arg) => arg === 'graphql' || GH_API_SENDS.test(arg));
+  return GH_READS[command]?.includes(subcommand) ?? false;
 }
 
 /** PAN-6176: a read-model poller's `gh` waits for its turn among the background children; a merge or a verdict does not. */
@@ -142,7 +160,8 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
 
   const waits = NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
-  const exec = opts.exec ?? (waits ? backgroundGh : defaultExec);
+  // Only a read waits: the limit's programs start in the spawn helper, and one that dies with it runs again.
+  const exec = opts.exec ?? (waits && isGhRead(args) ? backgroundGh : defaultExec);
   const timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS;
   const maxBuffer = opts.maxBuffer ?? DEFAULT_MAX_BUFFER;
   const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };

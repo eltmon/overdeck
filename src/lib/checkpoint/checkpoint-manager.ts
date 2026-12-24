@@ -18,6 +18,7 @@ import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
 import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js'
+import { execFileRead } from '../spawn-helper/client.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
 import { workingTreeStamp } from './working-tree-stamp.js'
@@ -26,14 +27,17 @@ const execFileAsync = promisify(execFile)
 
 /**
  * Every git call here. PAN-6850: an agent may write the `.git` in `cwd`, so git runs pinned to the
- * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that.
+ * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that. A command that only
+ * reads starts in the spawn helper (PAN-7253); one that writes must not run twice, so it never does.
  */
+const READS = new Set(['cat-file', 'diff', 'diff-files', 'for-each-ref', 'ls-files', 'rev-list', 'rev-parse', 'show'])
+
 async function git(
   args: string[],
   options: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number },
 ): Promise<{ stdout: string }> {
   const pinned = await gitEnvForFolder(options.cwd)
-  return execFileAsync('git', args, {
+  return (READS.has(args[0]!) ? execFileRead : execFileAsync)('git', args, {
     ...options,
     encoding: 'utf-8',
     ...(pinned || options.env ? { env: { ...(pinned ?? process.env), ...options.env } } : {}),

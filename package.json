@@ -120,7 +120,7 @@
     "build:dashboard:frontend:bundle": "npm --prefix ./src/dashboard/frontend run build:bundle",
     "build:dashboard:server": "npm run build:contracts && npm run build:timelapse && npm run build:dashboard:server:bundle",
     "build:dashboard:server:hot": "npm run build:contracts:incremental && npm run build:timelapse && npm run build:dashboard:server:bundle",
-    "build:dashboard:server:bundle": "npm --prefix ./src/dashboard/server run build && node scripts/fs-helper.mjs copy-ext .md src/lib/cloister/prompts dist/dashboard/prompts",
+    "build:dashboard:server:bundle": "npm --prefix ./src/dashboard/server run build && node scripts/fs-helper.mjs copy-ext .md src/lib/cloister/prompts dist/dashboard/prompts && node scripts/fs-helper.mjs copy-ext .mjs src/lib/spawn-helper dist/dashboard",
     "build:sidecar": "node scripts/build-moonshine-sidecars.js",
     "build:desktop": "cd apps/desktop && bun run build && bun run dist:linux && bun run dist:mac && bun run dist:win",
     "build:desktop:linux": "cd apps/desktop && bun run build && bun run dist:linux",

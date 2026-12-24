@@ -5,6 +5,7 @@
  * and correct for the `overdeck` npm package.
  */
 
+import { spawnSync } from "node:child_process";
 import * as FS from "node:fs";
 import * as OS from "node:os";
 import * as Path from "node:path";
@@ -163,6 +164,12 @@ describe("scripts/stamp-update-manifests.mjs", () => {
 
 describe("scripts/prepare-server-resources.mjs", () => {
   const scriptPath = Path.join(desktopDir, "scripts/prepare-server-resources.mjs");
+
+  it("has a check that asks the staged spawn helper for a program (PAN-7253)", () => {
+    const check = (helper: string) => spawnSync(process.execPath, [Path.join(desktopDir, "scripts/check-spawn-helper.mjs"), helper], { encoding: "utf8" });
+    expect(check(Path.join(desktopDir, "../../src/lib/spawn-helper/spawn-helper.mjs"))).toMatchObject({ status: 0, stderr: "" });
+    expect(check(Path.join(desktopDir, "no-such-helper.mjs")).status).toBe(1);
+  });
 
   it("stages and smoke-runs the packaged CLI runtime", () => {
     const script = FS.readFileSync(scriptPath, "utf8");
