@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7173",
   "created": "2026-12-24T04:00:56.102Z",
-  "updated": "2026-12-24T04:20:23.054Z",
+  "updated": "2026-12-24T04:20:25.662Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "feed-row-replaced.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T04:20:23.054Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7173",
+      "claimedAt": "2026-12-24T04:20:25.661Z"
     }
   }
 }
