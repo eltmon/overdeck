@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7208",
   "created": "2026-12-24T05:46:45.624Z",
-  "updated": "2026-12-24T05:54:41.433Z",
+  "updated": "2026-12-24T05:54:42.229Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -63,6 +63,11 @@
     "token-rate-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-24T05:54:41.432Z"
+    },
+    "token-rate-stream": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7208",
+      "claimedAt": "2026-12-24T05:54:42.228Z"
     }
   }
 }
