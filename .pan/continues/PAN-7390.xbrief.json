@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7390",
   "created": "2026-12-24T18:57:30.040Z",
-  "updated": "2026-12-24T19:04:43.683Z",
+  "updated": "2026-12-24T19:04:45.256Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "update-by-merge.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T19:04:43.683Z"
+    },
+    "checks-after-update": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7390",
+      "claimedAt": "2026-12-24T19:04:45.256Z"
     }
   }
 }
