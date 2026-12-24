@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7383",
   "created": "2026-12-24T19:04:09.094Z",
-  "updated": "2026-12-24T19:08:33.705Z",
+  "updated": "2026-12-24T19:08:35.017Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "index-time.ac3": {
       "status": "completed",
       "doneAt": "2026-12-24T19:08:33.704Z"
+    },
+    "marked-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7383",
+      "claimedAt": "2026-12-24T19:08:35.017Z"
     }
   }
 }
