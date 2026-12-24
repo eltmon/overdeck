@@ -120,7 +120,7 @@
 1 src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx
 1 src/dashboard/frontend/src/components/frame/LeftColumn.tsx
 6 src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts
-14 src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts
+13 src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts
 1 src/dashboard/frontend/src/components/home/GetSetUpCard.tsx
 1 src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx
 1 src/dashboard/frontend/src/components/issue-view/TellComposer.tsx

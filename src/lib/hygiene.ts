@@ -67,7 +67,7 @@ export const defaultHygieneRunner: HygieneRunner = {
   agents: () => listAgentStates(),
   sessions: () => listSessionsSync(),
   keepWorkspace: async (path, root) => {
-    const issueId = /\/feature-([a-z][a-z0-9]*-\d+)$/i.exec(path)?.[1]?.toUpperCase();
+    const issueId = /\/feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i.exec(path)?.[1]?.toUpperCase();
     if (!issueId) return null;
     return await workLostByRemoval(path, issueId, { projectPath: root }) ?? await confirmClosedForRemoval(issueId);
   },
