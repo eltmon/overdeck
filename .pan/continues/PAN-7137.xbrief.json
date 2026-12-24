@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7137",
   "created": "2026-12-24T08:01:21.456Z",
-  "updated": "2026-12-24T08:15:52.118Z",
+  "updated": "2026-12-24T08:15:52.688Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "counting-prs.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T08:15:52.117Z"
+    },
+    "epic-read-tickets": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7137",
+      "claimedAt": "2026-12-24T08:15:52.688Z"
     }
   }
 }
