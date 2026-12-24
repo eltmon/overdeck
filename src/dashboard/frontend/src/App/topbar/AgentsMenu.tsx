@@ -28,6 +28,7 @@ import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { navigateToIssue, relativeTime } from '../../components/AgentPillPopoverRow';
 import { fetchConversations, type Conversation } from '../../components/CommandDeck/ConversationList';
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState';
+import { CONNECTION_TEXT, CONNECTION_WORDS, useShownConnection } from '../../components/ConnectionStatus';
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
@@ -59,6 +60,12 @@ function rateText(view: TokenRateView): string {
   if (view.kind === 'missing') return '—';
   return `${formatTokenRate(view.kind === 'active' ? view.perMinute : 0)}/min`;
 }
+
+/**
+ * PAN-7212: while the connection is not live, the rate says nothing about now. From 1280 to 1499 px,
+ * where the bar has no room of its own for the connection words, they cover the rate; it keeps its size.
+ */
+const RATE_COVERED = 'xl:max-[1499px]:invisible';
 
 interface MenuRow {
   row: WorkingRow;
@@ -127,6 +134,7 @@ export function AgentsMenu() {
   const tokenRate = useTokenRate(prefs.tokenRate);
   const view = tokenRateView(tokenRate, working.rows.map(rowReporting));
   const label = agentsWorkingLabel(count);
+  const connection = useShownConnection((s) => s.phase);
 
   const trigger = (
     <button
@@ -153,13 +161,20 @@ export function AgentsMenu() {
       <span className="max-sm:hidden">{label}</span>
       <span className="sm:hidden" aria-hidden="true">{count}</span>
       {prefs.tokenRate && (
-        <>
-          <span className="inline-flex max-xl:hidden"><TokenRateGraph view={view} width={48} height={16} /></span>
-          {/* Not from 1024 px (lg): there the breadcrumb needs this room (pan-6977-responsive.spec.ts). */}
-          <span data-testid="token-rate-value" className="hidden min-w-[6ch] text-right tabular-nums text-muted-foreground min-[1100px]:block">
+        // Not from 1024 px (lg): there the breadcrumb needs this room (pan-6977-responsive.spec.ts).
+        <span className="relative hidden items-center gap-[7px] min-[1100px]:inline-flex">
+          <span className={`inline-flex max-xl:hidden ${connection ? RATE_COVERED : ''}`}><TokenRateGraph view={view} width={48} height={16} /></span>
+          {/* Room for the widest rate, "999k/min": a rate that changes or goes stale moves nothing. */}
+          <span data-testid="token-rate-value" className={`min-w-[7.5ch] text-right tabular-nums text-muted-foreground ${connection ? RATE_COVERED : ''}`}>
             {rateText(view)}
           </span>
-        </>
+          {connection && (
+            <span data-testid="token-rate-connection" aria-hidden="true"
+              className={`absolute inset-0 hidden items-center justify-center text-[11px] font-medium xl:max-[1499px]:flex ${CONNECTION_TEXT[connection]}`}>
+              {CONNECTION_WORDS[connection]}
+            </span>
+          )}
+        </span>
       )}
       <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" aria-hidden="true" />
     </button>

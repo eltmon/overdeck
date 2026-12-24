@@ -13,6 +13,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { connectionSign, type ConnectionSignal } from './fixtures/connection-sign.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { openSeededHome } from './fixtures/project-home.js';
+import { seedTokenRate, steadyLayout } from './fixtures/token-rate.js';
 
 test.setTimeout(240_000);
 
@@ -24,8 +25,16 @@ const CONVERSATION = {
   lastAttachedAt: '2026-12-24T08:00:00.000Z', sessionAlive: true, isFavorited: false, model: 'claude-opus-5-5', effort: 'high',
 };
 
+/** Three agents at work, so that the bar is as full as the operator's. */
+const WORKING = ['Release notes draft', 'Calendar sync rollout', 'Theme contrast review'].map((title, i) => ({
+  ...CONVERSATION, id: i + 1, name: `rate-${i}`, tmuxSession: `conv-rate-${i}`, title, isWorking: true,
+}));
+
 let dashboard: IsolatedDashboard;
-test.beforeEach(async () => { dashboard = await startIsolatedDashboard(); });
+test.beforeEach(async () => {
+  dashboard = await startIsolatedDashboard();
+  seedTokenRate(dashboard.home);
+});
 test.afterEach(async () => { await dashboard?.stop(); });
 
 /** Every control of the top bar, the conversation list, the page and the message box, in one frame. */
@@ -83,17 +92,18 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 for (const [name, viewport, words] of [
-  ['desktop', { width: 1600, height: 900 }, true],
-  ['laptop', { width: 1440, height: 900 }, false],
-  ['narrow', { width: 1000, height: 800 }, false],
-  ['phone', { width: 375, height: 780 }, false],
+  ['desktop', { width: 1600, height: 900 }, 'topbar-signal-slot'],
+  ['laptop', { width: 1440, height: 900 }, 'token-rate-connection'],
+  ['small-laptop', { width: 1280, height: 800 }, 'token-rate-connection'],
+  ['narrow', { width: 1000, height: 800 }, null],
+  ['phone', { width: 375, height: 780 }, null],
 ] as const) {
   test(`${name}: nothing moves while the connection goes and comes back`, async ({ browser }) => {
     const context = await browser.newContext({ viewport });
     try {
       await context.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
       await context.route('**/api/conversations', (route) => (
-        route.request().method() === 'GET' ? route.fulfill({ json: [CONVERSATION] }) : route.fallback()
+        route.request().method() === 'GET' ? route.fulfill({ json: [CONVERSATION, ...WORKING] }) : route.fallback()
       ));
       await context.route('**/api/conversations/**', (route) => {
         const url = route.request().url();
@@ -126,7 +136,8 @@ for (const [name, viewport, words] of [
       await page.goto(`${dashboard.baseUrl}/conv/${CONVERSATION.id}`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('conversation-composer-card')).toBeVisible({ timeout: 30_000 });
       await expect(connectionSign(page, 'none')).toBeVisible({ timeout: 30_000 });
-      await page.evaluate(() => document.fonts.ready);
+      await expect(page.getByTestId('agents-menu-trigger')).toHaveAttribute('aria-label', '3 agents working, 47k tokens per minute', { timeout: 30_000 });
+      await steadyLayout(page);
       const before = await settledPositions(page);
       expect(Object.keys(before)).toEqual(expect.arrayContaining(['page', 'message box']));
 
@@ -135,11 +146,19 @@ for (const [name, viewport, words] of [
         const sign = connectionSign(page, signal);
         await expect(sign).toBeVisible({ timeout: 45_000 });
         await expect(sign).toContainText(sentence);
-        const slot = page.getByTestId('topbar-signal-slot');
+        // The words stand in one place, or in none.
+        for (const place of ['topbar-signal-slot', 'token-rate-connection']) {
+          await expect(page.getByTestId(place), `${place} at ${name}`).toBeVisible({ visible: place === words });
+        }
+        await expect(page.getByTestId('token-rate-value')).toBeVisible({ visible: words === 'topbar-signal-slot' });
         if (words) {
-          await expect(slot).toHaveText(word);
-          expect(await slot.locator('button').evaluate((el) => el.scrollWidth <= el.clientWidth), `"${word}" fits its room`).toBe(true);
-        } else await expect(slot).toBeHidden();
+          await expect(page.getByTestId(words)).toHaveText(word);
+          expect(await page.getByTestId(words).evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getBoundingClientRect().width <= el.getBoundingClientRect().width;
+          }), `"${word}" fits its room`).toBe(true);
+        }
         await expect(outageLine).toHaveCount(sends ? 0 : 1);
         expect(await positions(page), `${signal} moved something`).toEqual(before);
         await shoot(page, `${name}-${signal}`);
@@ -194,8 +213,9 @@ for (const width of [1280, 1500]) {
     await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });
     // The seeded Home has no stream, so put in the widest rate the bar shows.
     await page.getByTestId('token-rate-value').first().evaluate((el) => { el.textContent = '999k/min'; });
-    await page.evaluate(() => document.fonts.ready);
+    await steadyLayout(page);
     const crumb = () => page.evaluate(() => ({
+      agents: document.querySelector('[data-testid="agents-menu-trigger"]')!.getBoundingClientRect().width,
       left: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().left,
       width: document.querySelector('[data-testid="topbar-crumb"]')!.getBoundingClientRect().width,
       cut: [...document.querySelectorAll<HTMLElement>('[data-testid="topbar-crumb"] span:not([aria-hidden])')]
@@ -208,6 +228,11 @@ for (const width of [1280, 1500]) {
     await page.route('**/api/version', (route) => route.abort());
     await expect(connectionSign(page, 'unreachable')).toBeVisible({ timeout: 45_000 });
     await expect(page.getByTestId('topbar-signal-slot')).toBeVisible({ visible: width >= 1500 });
+    await steadyLayout(page);
+    expect(await crumb()).toEqual(before);
+    // After 150 s without a snapshot the rate is unknown, and the bar must not notice.
+    await page.getByTestId('token-rate-value').first().evaluate((el) => { el.textContent = '—'; });
+    await steadyLayout(page);
     expect(await crumb()).toEqual(before);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
