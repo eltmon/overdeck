@@ -71,7 +71,9 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
       body: JSON.stringify(body),
     });
     if (res.ok) return null;
-    const payload = await res.json().catch(() => null) as { error?: unknown } | null;
+    const payload = await res.json().catch(() => null) as { error?: unknown; reason?: unknown } | null;
+    // A whole sentence from the server, which knows whether the answer may have arrived.
+    if (typeof payload?.reason === 'string') return payload.reason;
     const reason = typeof payload?.error === 'string' ? payload.error : `the dashboard answered HTTP ${res.status}`;
     return `${action === 'answer' ? 'Not sent' : 'Not dismissed'}: ${reason}`;
   } catch {

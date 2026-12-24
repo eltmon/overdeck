@@ -75,7 +75,12 @@ export interface AskerFacts {
   ended: boolean;
 }
 
-export type QuestionDelivery = { ok: true; receipt: AgentQuestionReceipt | null } | { ok: false; error: string };
+export type QuestionDelivery = { ok: true; receipt: AgentQuestionReceipt | null } | {
+  ok: false;
+  error: string;
+  /** The message may have arrived all the same. */
+  uncertain?: boolean;
+};
 
 export interface AgentQuestionDeps {
   now(): number;
@@ -84,7 +89,8 @@ export interface AgentQuestionDeps {
   isAgent(id: string): boolean;
   /** Null when the agent or conversation does not exist. */
   asker(asker: QuestionAsker): Promise<AskerFacts | null>;
-  deliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery>;
+  /** Sends as the person `credential` belongs to. */
+  deliver(asker: QuestionAsker, message: string, credential: DashboardCredential): Promise<QuestionDelivery>;
   /** True when the asker's transcript shows `message` after the receipt's offset. */
   landed(receipt: AgentQuestionReceipt, message: string, asker: QuestionAsker): Promise<boolean>;
 }
@@ -251,7 +257,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   }
 
   async function answer(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<QuestionResult> {
-    if (!isPersonCredential(credential)) return NOT_OPERATOR;
+    if (credential === null || !isPersonCredential(credential)) return NOT_OPERATOR;
     reopenCutOff();
     const question = getAgentQuestion(id);
     if (question === null) return UNKNOWN;
@@ -269,14 +275,15 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     delivering.add(id);
     let delivery: QuestionDelivery;
     try {
-      delivery = await deps.deliver(asker, answerMessage(question, picked));
+      delivery = await deps.deliver(asker, answerMessage(question, picked), credential);
     } catch (error) {
       delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
     delivering.delete(id);
     if (!delivery.ok) {
-      reopenAgentQuestion(id, `Not sent: ${delivery.error}`);
-      return refuse(502, 'delivery-failed', delivery.error);
+      const reason = delivery.uncertain ? delivery.error : `Not sent: ${delivery.error}`;
+      reopenAgentQuestion(id, reason);
+      return { status: 502, body: { error: delivery.error, code: 'delivery-failed', reason } };
     }
     if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
     else markAgentQuestionSent(id, delivery.receipt);
@@ -325,7 +332,7 @@ async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null> {
   return { issueId: state.issueId || null, label: asker.id, ended: isConfirmedDead(await isAlive(asker.id)) };
 }
 
-async function liveDeliver(asker: QuestionAsker, message: string): Promise<QuestionDelivery> {
+async function liveDeliver(asker: QuestionAsker, message: string, credential: DashboardCredential): Promise<QuestionDelivery> {
   if (asker.kind === 'agent') {
     const result = await deliverAgentMessage(asker.id, message, 'agent-question-answer', undefined, { sender: senderFromEnv({}) });
     return result.ok ? { ok: true, receipt: null } : { ok: false, error: result.failure ?? 'The agent did not take the message.' };
@@ -337,14 +344,10 @@ async function liveDeliver(asker: QuestionAsker, message: string): Promise<Quest
     const snapshot = await captureTranscriptUserRecordSnapshot(conversation.cwd, conversation.claudeSessionId);
     receipt = { workspace: conversation.cwd, sessionId: conversation.claudeSessionId, fromByteOffset: snapshot.readOffset ?? snapshot.fileSize ?? 0 };
   }
-  // Loaded late: the conversation routes import a large part of the server.
-  const [{ handleConversationMessage }, { conversationMessageDependencies }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-message.js'),
-    import('../routes/conversations.js'),
-  ]);
-  const response = await handleConversationMessage(conversation.name, { message }, { ...conversationMessageDependencies, sender: senderFromEnv({}) });
-  if (response.status < 300) return { ok: true, receipt };
-  return { ok: false, error: responseError(response) };
+  // The door of every message a person sends (PAN-7164). Loaded late: it brings a large part of the server.
+  const { sendConversationMessageAs } = await import('./conversation-message-door.js');
+  const response = await sendConversationMessageAs(credential, conversation.name, { message });
+  return response.status < 300 ? { ok: true, receipt } : { ok: false, ...failureOf(response) };
 }
 
 /**
@@ -366,14 +369,14 @@ export async function answerLanded(
   return (await deps.probe(receipt.workspace, current, 0, message)).matchedUserRecord;
 }
 
-/** The `error` of a JSON answer built by `jsonResponse`. Exported for its test. */
-export function responseError(response: { status: number; body: unknown }): string {
+/** Why the message door refused, from its JSON answer. Exported for its test. */
+export function failureOf(response: { status: number; body: unknown }): { error: string; uncertain: boolean } {
   const bytes = (response.body as { body?: unknown } | null)?.body;
   try {
-    const parsed = JSON.parse(bytes instanceof Uint8Array ? new TextDecoder().decode(bytes) : String(bytes)) as { error?: unknown };
-    if (typeof parsed.error === 'string') return parsed.error;
+    const parsed = JSON.parse(bytes instanceof Uint8Array ? new TextDecoder().decode(bytes) : String(bytes)) as { error?: unknown; deliveryUnknown?: unknown };
+    if (typeof parsed.error === 'string') return { error: parsed.error, uncertain: parsed.deliveryUnknown === true };
   } catch { /* fall through to the status */ }
-  return `The conversation did not take the message (HTTP ${response.status}).`;
+  return { error: `The conversation did not take the message (HTTP ${response.status}).`, uncertain: false };
 }
 
 export const agentQuestions: AgentQuestionService = makeAgentQuestionService({

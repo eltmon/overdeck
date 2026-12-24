@@ -5,7 +5,7 @@ import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { isPersonCredential } from '../../person-credential.js';
-import { responseError } from '../../services/agent-questions.js';
+import { failureOf } from '../../services/agent-questions.js';
 
 describe('who may answer a question', () => {
   it('needs approve, which a conversation token holds, so the credential kind decides', () => {
@@ -19,8 +19,9 @@ describe('who may answer a question', () => {
 });
 
 describe('why a conversation did not take the answer', () => {
-  it('is the error the message handler gave, else its status', () => {
-    expect(responseError(jsonResponse({ error: 'Session has ended' }, { status: 422 }))).toBe('Session has ended');
-    expect(responseError(jsonResponse({}, { status: 503 }))).toContain('HTTP 503');
+  it('is the error the message door gave, with its doubt, else its status', () => {
+    expect(failureOf(jsonResponse({ error: 'Session has ended' }, { status: 422 }))).toEqual({ error: 'Session has ended', uncertain: false });
+    expect(failureOf(jsonResponse({ error: 'Delivery could not be confirmed', deliveryUnknown: true }, { status: 500 }))).toEqual({ error: 'Delivery could not be confirmed', uncertain: true });
+    expect(failureOf(jsonResponse({}, { status: 503 })).error).toContain('HTTP 503');
   });
 });

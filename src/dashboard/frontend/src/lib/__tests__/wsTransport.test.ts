@@ -48,6 +48,19 @@ describe('dashboard session bootstrap', () => {
     )
   })
 
+  it('learns at sign-in which process takes messages on the socket, and that an older server takes none', async () => {
+    const answers = [{ csrfToken: 'csrf', messageSocket: 'boot-1' }, { csrfToken: 'csrf' }]
+    for (const [answer, boot] of [[answers[0], 'boot-1'], [answers[1], null]] as const) {
+      vi.resetModules()
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(answer)))
+      const { ensureDashboardSession } = await import('../wsTransport')
+      const { messageSocketBoot } = await import('../messageSocket')
+      expect(messageSocketBoot()).toBeNull()
+      await ensureDashboardSession('ws://localhost:3000/ws/rpc')
+      expect(messageSocketBoot()).toBe(boot)
+    }
+  })
+
   it('rejects when either host fails to mint a session', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ csrfToken: 'csrf' }))

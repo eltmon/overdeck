@@ -1332,3 +1332,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **CI.** #7202 cut a run from 28-30 to 15 minutes; the second round is moving from #7209 to `feature/pan-7199`. GitHub's runners are the bottleneck: combine changes, one push per round.
 - **After the deploy of #7224:** ask the operator one real question with `pan ask` and check that the answer arrives. **After #7219:** `curl -I` with `Accept-Encoding: gzip` on one `/assets` script. **After #7180:** two tabs at http://localhost:3011, send a message.
 - **Release 0.101.0** waits for the performance fixes to be live and quiet; ask the operator for the go.
+
+## 2026-12-24 06:55 UTC — what is live, what to check next
+
+- Live since 01:48 local: d9dce5478 (Backlog page, unread mark, cheap test queue, fewer reads). Next deploy after 02:14 local, because PAN-7176 takes a 60 s profile at 02:08.
+- **After the next deploy (504796ac4 or newer, with #7219):** `node /home/eltmon/.overdeck/tmp/claude-1000/s/340488328306/scratchpad/m.cjs idle /conv/<id> 90` (2.5 min, one headless page, reads only). Before: 235 requests a minute visible, 63 hidden, 12.7 MB a minute; expected 80-100 and under 10. Also: `GET /api/needs-you/feeds` about once a minute and none of the nine old routes; `Content-Encoding: gzip` and `Cache-Control: immutable` on an `/assets` script.
+- **PAN-6396 bug:** the Backlog page says "0 in progress" with live data; fix comes on `feature/pan-6396`.
+- **Order of merges** because of `docs/TELEMETRY.md` and the viewer files: #7224 (PAN-7201), #7241 (PAN-7204), #7240 (PAN-7200, after #7235), #7242 (PAN-7208), #7233 (PAN-7164; clashes with #7242 in `ws-rpc.ts`), #7245 (PAN-5972). #7224 must be merged on GitHub itself (built in a handoff worktree).
+- **PAN-7210 is no freeze:** 22 recorded hangs, the page kept working; only the old test was stuck in its cleanup.
+- Merge queue: a pull request that waits for CI blocks ready ones, and after a restart the queue stands still until the next `pan merge` (PAN-7238).

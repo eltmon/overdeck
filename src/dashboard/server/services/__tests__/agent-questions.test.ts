@@ -181,6 +181,14 @@ describe('answering', () => {
     expect(await s.answer(ROOT, 'q-00000001', { answer: 'Wait' })).toMatchObject({ body: { status: 'received' } });
   });
 
+  it('does not claim "Not sent" when the answer may have arrived', async () => {
+    const s = await service();
+    await s.ask(FLYWHEEL, QUESTION);
+    delivery = async () => ({ ok: false, error: 'Delivery could not be confirmed.', uncertain: true });
+    expect((await s.answer(ROOT, 'q-00000001', { answer: 'Wait' })).body.reason).toBe('Delivery could not be confirmed.');
+    expect(((await s.list(ROOT)).body as unknown as Listed).questions).toMatchObject([{ status: 'open', lastError: 'Delivery could not be confirmed.' }]);
+  });
+
   it('takes a typed answer only when the question allows one', async () => {
     const s = await service();
     await s.ask(FLYWHEEL, { ...QUESTION, allowFreeAnswer: false });

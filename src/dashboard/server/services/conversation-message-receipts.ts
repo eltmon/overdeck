@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { jsonResponse } from '../http-helpers.js';
 
@@ -35,6 +35,12 @@ export function cancelledBeforeDeliveryResponse(): Response {
     { status: 409 },
   );
 }
+
+/**
+ * PAN-7164: names this process, which holds the receipts. A retry that says it was sent to this process
+ * (`sentToBoot`) and has no receipt here never arrived, so it is delivered now.
+ */
+export const RECEIPTS_BOOT_ID = randomUUID();
 
 const RECEIPT_TTL_MS = 24 * 60 * 60 * 1_000;
 const MAX_RECEIPTS = 2_000;
@@ -100,7 +106,7 @@ export function createConversationMessageReceipts() {
       }
       return previous.result;
     }
-    if (body['retry'] === true) {
+    if (body['retry'] === true && body['sentToBoot'] !== RECEIPTS_BOOT_ID) {
       return jsonResponse({
         error: 'The previous delivery receipt is unavailable. Check the conversation before sending this text again.',
         deliveryUnknown: true,
