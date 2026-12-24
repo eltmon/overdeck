@@ -82,6 +82,8 @@ export interface KeptVolume {
   what: string;
   /** ISO time from which the 7 days count. */
   keptAt: string;
+  /** The issue has no project here, so the timer cannot ask about it and the volume has no date. */
+  noProject?: boolean;
 }
 
 /**
@@ -94,6 +96,8 @@ export interface DockerCleanupResult {
   steps: string[];
   /** PAN-7308: volumes with data that stay for 7 days. */
   keptVolumes?: KeptVolume[];
+  /** Why no volume can be named: Docker could not be read. */
+  volumesUnread?: string;
 }
 
 /**
@@ -109,4 +113,6 @@ export interface WorkspaceDockerTeardownResult {
   remainingNetworks?: string[];
   /** PAN-7308: volumes with data that stay for 7 days. */
   keptVolumes?: KeptVolume[];
+  /** Why no volume can be named: Docker could not be read. */
+  volumesUnread?: string;
 }
