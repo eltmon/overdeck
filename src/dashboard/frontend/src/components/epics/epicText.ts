@@ -2,7 +2,7 @@
  * The words and tones of an epic, for its page and its row in the Workspaces
  * section (PAN-7139). Every colored dot has one of these texts beside it.
  */
-import type { EpicPullRequest, EpicSignal, EpicTicketStateName, EpicTracker } from '@overdeck/contracts';
+import type { EpicPullRequest, EpicSignal, EpicTicketStateName, EpicTracker, EpicWait } from '@overdeck/contracts';
 
 import type { TicketSignalTone } from '../frame/ticketWorkspaces';
 import { CHECKS_TEXT, REVIEW_TEXT, trackerName } from '../workspace/ticketWorkspaceText';
@@ -34,6 +34,16 @@ export function foundStateText(state: 'open' | 'merged' | 'closed' | 'unknown', 
   if (state === 'open') return isDraft ? 'Draft' : 'Open';
   if (state === 'merged') return 'Merged';
   return state === 'closed' ? 'Closed, not merged' : 'Not read yet';
+}
+
+const WAIT_STATUS_TEXT: Partial<Record<EpicWait['status'], string>> = {
+  unknown: 'Not read yet',
+  'deploy-not-visible': 'Merged, not known to be deployed. Overdeck can\'t see deploys of this repository',
+};
+
+/** Where the pull request stands that another one waits for. */
+export function waitStatusText({ status, statusText, pullRequest }: Pick<EpicWait, 'status' | 'statusText' | 'pullRequest'>): string {
+  return `${WAIT_STATUS_TEXT[status] ?? statusText}.${pullRequest.stale ? ' Could not be read just now.' : ''}`;
 }
 
 /** The dot and text color of a row; a hollow dot marks work that rests before its last step or its first. */
