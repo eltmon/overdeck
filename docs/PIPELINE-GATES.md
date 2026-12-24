@@ -620,7 +620,8 @@ type check (PAN-6111).
 
 `test-e2e` is an aggregate: it passes only when the four `test-e2e-shard (N/4)`
 jobs (the frontend Playwright specs) and `test-e2e-anywhere` (the Anywhere AC-1
-two-machine test) concluded `success`. `test-frontend` runs the frontend
+two-machine test) concluded `success`. `test` needs those jobs directly, not
+`test-e2e`, so it waits for a runner only once. `test-frontend` runs the frontend
 subset, the desktop suite and the resource-discovery benchmark. How the Playwright shards are balanced is in
 [TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
