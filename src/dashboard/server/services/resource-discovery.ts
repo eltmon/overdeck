@@ -14,8 +14,9 @@ import {
 import { getBackendPanes } from './backend-inventory.js';
 import type { ResourceSource, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
 import {
-  buildFirstList, buildResourceScan, isFirstScan, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
+  buildFirstList, buildResourceScan, isFirstScan, isScanned, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
 } from './resource-first-list.js';
+import { keepProjectList, keptProjectList, setKeptListStore } from './resource-kept-list.js';
 import {
   PAN_CONTINUE_FILENAME,
   PAN_DIRNAME,
@@ -798,7 +799,10 @@ export async function refreshResourceAllocatedProjects(
       const reason = membership?.unavailableReason;
       // Without a tracker or any issue prefix a project has no pipeline issues, so nothing is missing.
       const noIssues = reason === 'tracker_unconfigured' || (reason === 'missing_issue_prefix' && !project.issue_prefixes?.length);
-      if (!membership?.error || noIssues) noteProjectScanEnded(project.path);
+      if (!membership?.error || noIssues) {
+        noteProjectScanEnded(project.path);
+        keepProjectList(project.path, sanitizeResourceAllocatedIssues(projectResourceSnapshots.get(project.path)?.public ?? []));
+      }
       // No reason: nothing has read that data yet, because an event started this scan before the start's own. Still waiting.
       else if (reason) noteProjectScanFailed(project.path);
     } catch (error) {
@@ -817,17 +821,25 @@ export async function refreshResourceAllocatedProjects(
   return cachedResourceIssues?.value ?? [];
 }
 
-/** The scanned projects' issues, plus the first list's rows of projects that have no scan yet (PAN-7251). */
-export async function getCachedResourceAllocatedIssues(): Promise<ResourceAllocatedIssue[]> {
+/**
+ * The scanned projects' issues, plus the first list's rows of projects that have no scan yet (PAN-7251).
+ * `withKept`: also the rows from before the start, for projects without a full scan; only for a reader that shows them as old.
+ */
+export async function getCachedResourceAllocatedIssues(withKept = false): Promise<ResourceAllocatedIssue[]> {
   const scanned = cachedResourceIssues?.value ?? [];
   const listed = new Set(scanned.map((issue) => issue.issueId));
   const early = [...firstList].flatMap(([path, rows]) => projectResourceSnapshots.has(path) ? [] : rows.filter((row) => !listed.has(row.issueId)));
-  return early.length === 0 ? scanned : [...scanned, ...early].sort((a, b) => compareIssueIds(a.issueId, b.issueId));
+  for (const row of early) listed.add(row.issueId);
+  // The project's name of today: pages group the rows by it, and it may have changed since.
+  const old = !withKept ? [] : listProjectsSync().flatMap(({ key, config }) =>
+    isScanned(config.path) ? [] : (keptProjectList(config.path)?.rows ?? [])
+      .filter((row) => !listed.has(row.issueId)).map((row) => ({ ...row, projectName: config.name ?? key })));
+  return early.length + old.length === 0 ? scanned : [...scanned, ...early, ...old].sort((a, b) => compareIssueIds(a.issueId, b.issueId));
 }
 
 /** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
-export function getResourceScan(): ResourceScan {
-  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null);
+export function getResourceScan(withKept = false): ResourceScan {
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined);
 }
 
 /** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */
@@ -946,6 +958,7 @@ export function resetResourceAllocatedIssuesCacheForTests(): void {
   projectResourceSnapshots.clear();
   firstList = new Map();
   resetProjectScansForTests();
+  setKeptListStore(null);
   cachedResourceIssues = null;
   cachedDetailedResourceIssues = null;
   resourceIssuesRefreshPromise = null;

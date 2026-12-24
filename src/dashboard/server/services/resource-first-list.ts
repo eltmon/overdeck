@@ -26,6 +26,8 @@ export interface ProjectScan {
   state: ProjectScanState;
   /** When the last successful scan ended; null before one did. */
   scannedAt: string | null;
+  /** The list has rows from this earlier scan, not checked since the start (`resource-kept-list.ts`). */
+  keptAt?: string;
 }
 
 export interface ResourceScan {
@@ -46,15 +48,22 @@ export function noteProjectScanFailed(projectPath: string): void {
 }
 export function noteProjectScanEnded(projectPath: string): void { scans.set(projectPath, 'ready'); }
 export function resetProjectScansForTests(): void { scans.clear(); }
+/** True once a full scan ended since the start. */
+export function isScanned(projectPath: string): boolean { return scans.get(projectPath) === 'ready'; }
 /** True until the project's first scan since the start has ended, well or not. */
 export function isFirstScan(projectPath: string): boolean { return !scans.has(projectPath); }
 
 /** `scannedAtMs`: when the project's list was last published, or null when it never was. */
-export function buildResourceScan(projects: readonly ProjectLike[], scannedAtMs: (projectPath: string) => number | null): ResourceScan {
+export function buildResourceScan(
+  projects: readonly ProjectLike[],
+  scannedAtMs: (projectPath: string) => number | null,
+  keptAt: (projectPath: string) => string | null = () => null,
+): ResourceScan {
   const states = projects.map(({ key, config }): [string, ProjectScan] => {
     const state = scans.get(config.path) ?? 'waiting';
     const at = state === 'ready' ? scannedAtMs(config.path) : null;
-    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString() }];
+    const from = state === 'ready' ? null : keptAt(config.path);
+    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }) }];
   });
   return { complete: states.every(([, scan]) => scan.state === 'ready'), projects: Object.fromEntries(states) };
 }

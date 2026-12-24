@@ -82,4 +82,6 @@ export interface ResourceAllocatedIssue {
   specOnlyPlanned?: boolean;
   /** Live resource residue attached to a resolver-rejected terminal issue. */
   resourceDrift?: boolean;
+  /** PAN-7251: from the last scan before this start, not checked yet; says nothing about now. */
+  kept?: true;
 }

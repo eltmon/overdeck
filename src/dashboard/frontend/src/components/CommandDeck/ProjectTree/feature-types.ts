@@ -76,6 +76,8 @@ export interface ProjectFeature {
   rawTrackerState?: string;
   pipelineBucket?: PipelineBucket;
   specOnlyPlanned?: boolean;
+  /** PAN-7251: from the last scan before the server's start, not checked yet; says nothing about now. */
+  kept?: true;
   sessions?: readonly SessionNode[];
   resourceSources?: ResourceSource[];
   resourceDetails?: ProjectFeatureResourceDetails;
