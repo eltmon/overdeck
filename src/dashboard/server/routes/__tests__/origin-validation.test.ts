@@ -7,6 +7,7 @@ import {
   _resetTrustedOriginsForTests,
   getTrustedOrigins,
   invalidateTrustedOriginsCache,
+  localHttpsOrigin,
   validateOriginHeaders,
 } from '../origin-validation.js';
 
@@ -54,6 +55,16 @@ describe('getTrustedOrigins', () => {
     for (const dir of tempDirs) {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('names the HTTPS address only when Traefik fronts this server (PAN-7164)', () => {
+    makeHome('traefik:\n  enabled: true\n  domain: deck.example\n');
+    expect(localHttpsOrigin()).toBe('https://deck.example');
+    process.env['OVERDECK_TRAEFIK_ENABLED'] = '0';
+    expect(localHttpsOrigin()).toBeNull();
+    process.env['OVERDECK_TRAEFIK_ENABLED'] = '1';
+    process.env['OVERDECK_TRAEFIK_DOMAIN'] = 'overdeck.localhost';
+    expect(localHttpsOrigin()).toBe('https://overdeck.localhost');
   });
 
   it('always trusts loopback origins', () => {

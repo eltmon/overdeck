@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initTelemetry } from './lib/telemetry';
+import { installReadGate } from './lib/readGate';
 import { installRequestFailureObserver } from './lib/requestFailures';
 import { DialogProvider } from './components/DialogProvider';
 import App from './App';
@@ -37,6 +38,9 @@ import './index.css';
 // member routes, so the operator's requests (telemetry reads /api/settings) would all
 // be refused, and each refusal writes a line to the host's team access log.
 const memberPage = isMemberPage(window.location.pathname);
+
+// PAN-7164: before every request, and inside the observer below, which then reports a read the gate gave up.
+installReadGate();
 
 if (!memberPage) {
   installRequestFailureObserver({ client: 'desktop' });

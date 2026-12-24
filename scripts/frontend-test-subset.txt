@@ -251,6 +251,7 @@ src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
+src/components/__tests__/HttpsAddressBanner.test.tsx
 src/components/__tests__/RestartRecoveryDialog.test.tsx
 src/components/__tests__/StoppedAgentsBanner.test.tsx
 src/components/dock/__tests__/activeDock.test.ts
@@ -1031,6 +1032,7 @@ src/lib/__tests__/pendingInputAnswer.test.ts
 src/lib/__tests__/permissionPromptView.test.ts
 src/lib/__tests__/planAction.test.ts
 src/lib/__tests__/queryClientOptions.test.ts
+src/lib/__tests__/readGate.test.ts
 src/lib/__tests__/remarkHeadingSlugs.test.ts
 src/lib/__tests__/requestFailures.test.ts
 src/lib/__tests__/restartRecoveryDialogStore.test.ts

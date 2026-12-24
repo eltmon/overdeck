@@ -51,6 +51,27 @@ function readTraefikConfigFromYaml(): TraefikYamlConfig | null {
   }
 }
 
+/**
+ * This machine's HTTPS address for the dashboard (`https://overdeck.localhost`
+ * by default), or null when Traefik is off. `/api/health` reports it so a page
+ * opened over plain HTTP can offer it (PAN-7164).
+ */
+export function localHttpsOrigin(): string | null {
+  const traefikDomain = process.env['OVERDECK_TRAEFIK_DOMAIN'] ?? process.env['TRAEFIK_DOMAIN'];
+  if (process.env['OVERDECK_TRAEFIK_ENABLED'] === '1' && traefikDomain) return `https://${traefikDomain}`;
+
+  // Bare-launch fallback: when the launcher provided NO origin configuration at
+  // all, trust the domain from the operator's config.yaml. Any explicit env
+  // (even an explicit disable) wins over the file.
+  const hasEnvOriginConfig =
+    process.env['OVERDECK_TRAEFIK_ENABLED'] !== undefined ||
+    traefikDomain !== undefined ||
+    process.env['OVERDECK_TRUSTED_ORIGINS'] !== undefined;
+  if (hasEnvOriginConfig) return null;
+  const fromYaml = readTraefikConfigFromYaml();
+  return fromYaml?.enabled ? `https://${fromYaml.domain}` : null;
+}
+
 export function getTrustedOrigins(): string[] {
   if (cachedTrustedOrigins !== undefined) {
     return cachedTrustedOrigins;
@@ -76,24 +97,7 @@ export function getTrustedOrigins(): string[] {
     addTrustedOrigin(origins, origin);
   }
 
-  const traefikDomain = process.env['OVERDECK_TRAEFIK_DOMAIN'] ?? process.env['TRAEFIK_DOMAIN'];
-  if (process.env['OVERDECK_TRAEFIK_ENABLED'] === '1' && traefikDomain) {
-    addTrustedOrigin(origins, `https://${traefikDomain}`);
-  }
-
-  // Bare-launch fallback: when the launcher provided NO origin configuration at
-  // all, trust the domain from the operator's config.yaml. Any explicit env
-  // (even an explicit disable) wins over the file.
-  const hasEnvOriginConfig =
-    process.env['OVERDECK_TRAEFIK_ENABLED'] !== undefined ||
-    traefikDomain !== undefined ||
-    process.env['OVERDECK_TRUSTED_ORIGINS'] !== undefined;
-  if (!hasEnvOriginConfig) {
-    const fromYaml = readTraefikConfigFromYaml();
-    if (fromYaml?.enabled) {
-      addTrustedOrigin(origins, `https://${fromYaml.domain}`);
-    }
-  }
+  addTrustedOrigin(origins, localHttpsOrigin() ?? undefined);
 
   // PAN-4445 D-4: origins saved from Settings → Anywhere apply in every launch mode.
   for (const origin of readSavedTrustedOriginsSync()) {
