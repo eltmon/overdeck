@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const fixture = join(import.meta.dirname, '../../../fixtures/dropped-connection-child.ts');
 
-async function runChild(mode: 'stdout' | 'stderr' | 'child' | 'reset'): Promise<{ code: number | null; log: string; stderr: string }> {
+async function runChild(mode: 'stdout' | 'stderr' | 'direct' | 'child' | 'reset'): Promise<{ code: number | null; log: string; stderr: string }> {
   const home = await mkdtemp(join(tmpdir(), 'pan-7249-child-'));
   const logPath = join(home, 'dashboard.log');
   let stderr = '';
@@ -43,7 +43,7 @@ describe('the exception handlers in a real process (PAN-7249)', () => {
     expect(log).toContain('ECONNRESET');
   }, 20_000);
 
-  it.each(['stdout', 'stderr'] as const)('ends with code 1 when the reader of its %s is gone, without a flood in the log', async (mode) => {
+  it.each(['stdout', 'stderr', 'direct'] as const)('ends with code 1 when the readers of its output are gone (%s), without a flood in the log', async (mode) => {
     const { code, log } = await runChild(mode);
     expect(code).toBe(1);
     expect(log).not.toContain('[connection-net]');

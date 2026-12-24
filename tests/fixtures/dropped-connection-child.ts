@@ -13,10 +13,13 @@ teeStreamToFile(process.stderr, file);
 new AnalyticsService('server', { captureProcessExceptions: true }).installProcessExceptionHandlers();
 
 process.once('message', () => {
-  // A process that neither ended nor finished its work: the parent tells it apart by this code.
-  setTimeout(() => process.exit(7), 2_000);
-  if (mode === 'stdout') console.log('one ordinary line');
-  if (mode === 'stderr') console.error('one ordinary line');
+  // A process that neither ended nor finished its work. Not 7: Node uses that when a handler throws.
+  setTimeout(() => process.exit(42), 10_000);
+  // Like a server, it goes on logging: Node's console may swallow the first failed write to a broken
+  // pipe and raises the next one.
+  if (mode === 'stdout') setInterval(() => console.log('an ordinary line'), 10);
+  if (mode === 'stderr') setInterval(() => console.error('an ordinary line'), 10);
+  if (mode === 'direct') process.stderr.write('a line that does not go through the console\n');
   if (mode === 'child') {
     // The child closes its stdin and says so; the write then fails with EPIPE on a stream nobody listens to.
     const child = spawn('sh', ['-c', 'exec 0<&-; echo closed; sleep 5'], { stdio: ['pipe', 'pipe', 'ignore'] });
