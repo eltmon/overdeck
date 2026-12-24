@@ -49,6 +49,7 @@ import { completePendingOperation, getPendingOperation, getProjectPath, getWorks
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
+import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { runPolyrepoMerge } from './merge-ops-polyrepo.js';
@@ -642,6 +643,9 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       );
       // #4066 review: stripping pushes a new head, which an automatic merge's pin refuses.
       if (hasPlanning.trim() && approvedHead) return refuseMerge(`Cannot merge automatically: ${branchName} tracks .planning/ files, which only a manual merge strips`);
+      // PAN-7128: the strip commit would be pushed, and only the operator pushes this branch.
+      const stripRefusal = hasPlanning.trim() ? operatorPushRefusal(issueId) : null;
+      if (stripRefusal) return refuseMerge(stripRefusal);
       if (hasPlanning.trim()) {
         // PAN-5780: the strip commit takes the whole index, so nothing else may be staged, Overdeck's own files included.
         const staged = (await wsGit('diff --cached --name-only')).stdout.trim().split('\n').filter(Boolean);
@@ -1312,14 +1316,17 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           }
         } catch {}
 
-        try {
-          await execAsync(`git push origin ${branchName}`, {
-            cwd: workspacePath,
-            encoding: 'utf-8',
-            env: wsEnv,
-          });
-        } catch (pushErr: any) {
-          console.log(`Feature branch push note: ${pushErr.message}`);
+        // PAN-7128: only the operator pushes an operator-push branch.
+        if (!operatorPushRefusal(issueId)) {
+          try {
+            await execAsync(`git push origin ${branchName}`, {
+              cwd: workspacePath,
+              encoding: 'utf-8',
+              env: wsEnv,
+            });
+          } catch (pushErr: any) {
+            console.log(`Feature branch push note: ${pushErr.message}`);
+          }
         }
 
         // Concurrent-merge detection: warn if another push to main succeeded in the last 30s.

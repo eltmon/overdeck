@@ -19,6 +19,7 @@ import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../remote/
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { readContinueState } from '../xbrief/continue-state.js';
+import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { findPrdAnywhere, readPrdContent } from '../prd-locations.js';
 
@@ -131,6 +132,11 @@ export function getIssueTasks(id: string) {
     const doc = workspacePath ? readWorkspacePlanSync(workspacePath) : null;
     if (!doc) return jsonResponse({ error: `The xBRIEF for ${id} is missing or unreadable.` }, { status: 404 });
     const items = workspacePath ? (readContinueState(resolvePlanHome(workspacePath), id)?.items ?? {}) : {};
+    // PAN-7128: an item closed on a local commit is "not pushed" until a later operator.push-observed
+    // entry. The journal is read only when some item carries commit evidence.
+    const lastPushObservedAt = Object.values(items).some((state) => state?.evidence?.kind === 'commit')
+      ? readPipelineJournal(workspacePath).filter((entry) => entry.type === 'operator.push-observed').at(-1)?.at ?? null
+      : null;
     const blockers = new Map<string, string[]>();
     for (const edge of doc.plan.edges) if (edge.type === 'blocks') blockers.set(edge.to, [...(blockers.get(edge.to) ?? []), edge.from]);
     // The dashboard task views (TasksRail/TasksPanel) contract is
@@ -146,7 +152,9 @@ export function getIssueTasks(id: string) {
           : [];
       const state = items[item.id];
       const claim = state?.claimedBy ? { agentId: state.claimedBy, claimedAt: state.claimedAt } : undefined;
-      return { ...item, labels, blockedBy: blockers.get(item.id) ?? [], claim };
+      const evidence = state?.evidence;
+      const notPushed = evidence?.kind === 'commit' && !!state?.doneAt && !(lastPushObservedAt && lastPushObservedAt > state.doneAt);
+      return { ...item, labels, blockedBy: blockers.get(item.id) ?? [], claim, ...(evidence ? { evidence } : {}), ...(notPushed ? { notPushed: true } : {}) };
     });
 
     // Suppress unused variable warning — remoteVmName available for callers if needed

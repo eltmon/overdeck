@@ -36,6 +36,7 @@ import { readRepoHeadFast, readRepoState } from './conversation-change-repo-stat
 import { listUncommittedFiles } from './conversation-change-uncommitted.js';
 import { conversationTurnEvidence } from './conversation-turn-evidence.js';
 import { messagesInTimeOrder } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 import {
   lookupConversation,
   repoRootForDir,
@@ -233,7 +234,7 @@ async function fullResult(
   const { commits, toolOutputOnly } = await listConversationCommits({
     repoRoot,
     sessionName: conv.tmuxSession,
-    since: sinceFor(conv, parsed),
+    since: parsed ? conversationWork('sinceFor', parsed, () => sinceFor(conv, parsed)) : sinceFor(conv, null),
     parsed,
     repoState: state,
   });

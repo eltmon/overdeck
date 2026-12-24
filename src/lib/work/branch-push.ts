@@ -28,6 +28,8 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { operatorPushRefusal } from '../projects/push-policy.js';
+
 import { pinnedGitEnv } from '../git/host-git-dir.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 
@@ -169,6 +171,9 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
 
 /** Push each repository's issue branch to `origin`, one after another; never throws for a repo. */
 export async function pushIssueBranches(issueId: string, repos: readonly BranchPushRepo[], git: BranchPushGit = defaultGit): Promise<BranchPushOutcome[]> {
+  // PAN-7128: only the operator pushes an operator-push issue's branch; no git runs.
+  const policyRefusal = operatorPushRefusal(issueId);
+  if (policyRefusal) return repos.map((repo) => ({ repoKey: repo.repoKey, dir: repo.dir, branch: null, ok: false, message: policyRefusal }));
   const outcomes: BranchPushOutcome[] = [];
   for (const repo of repos) outcomes.push(await pushOne(issueId, repo, git));
   return outcomes;
