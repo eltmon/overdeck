@@ -10,7 +10,7 @@ vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: vi.fn() }));
 const peer = vi.hoisted(() => ({ on: false }));
 
 import type { MainCiState, MainMerge, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
-import { _resetRedMainForTests, flakyIssueBody, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
+import { _resetRedMainForTests, flakyIssueBody, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
 const project = { key: 'overdeck', repo: 'o/r', branch: 'main' };
 const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, rechecking: false, lastGreenSha: 'aaa' };
@@ -136,6 +136,33 @@ describe('redMainHold (PAN-7272)', () => {
     await expect(hold({ kind: 'unknown' })).resolves.toBeNull();
     await expect(redMainHold('PAN-1', 9, { project: () => { throw new Error('no config'); } })).resolves.toBeNull();
     await expect(redMainHold('PAN-1', 9, { project: () => null })).resolves.toBeNull();
+  });
+});
+
+describe('recordFlakyTest (PAN-7272)', () => {
+  const title = 'Flaky on main: tests/pan-7160-upload.spec.ts › Home: a failed upload';
+  const fakeGh = (known: unknown[], related: unknown[] = []) => vi.fn(async (args: string[]) => (args[1] === 'list' ? JSON.stringify(args.some((arg) => arg.includes('Flaky on main')) ? known : related) : ''));
+  const bodyOf = (gh: ReturnType<typeof fakeGh>, verb: string) => { const call = gh.mock.calls.map(([args]) => args).find((args) => args[1] === verb); return call?.[call.indexOf('--body') + 1]; };
+
+  // All three red runs of 2026-12-24 had an issue in somebody's own words, and two were repaired already.
+  it('opens an issue that points at those which name the test file already', async () => {
+    const gh = fakeGh([], [{ number: 7210 }]);
+    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    expect(gh).toHaveBeenCalledWith(expect.arrayContaining(['create', title]));
+    expect(bodyOf(gh, 'create')).toContain('Issues that name this test file already: #7210.');
+  });
+
+  it('adds the run to its own issue, keeps the pointers, and opens a closed one again', async () => {
+    const gh = fakeGh([{ number: 9, title, state: 'CLOSED', body: flakyIssueBody(test, 'o/r', ['70'], [7210, 7212]) }]);
+    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    expect(bodyOf(gh, 'edit')).toBe(flakyIssueBody(test, 'o/r', ['70', '77'], [7210, 7212]));
+    expect(gh).toHaveBeenCalledWith(['issue', 'reopen', '9', '--repo', 'o/r']);
+  });
+
+  it('never counts one run twice', async () => {
+    const gh = fakeGh([{ number: 9, title, state: 'OPEN', body: flakyIssueBody(test, 'o/r', ['77']) }]);
+    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    expect(gh).toHaveBeenCalledTimes(1);
   });
 });
 

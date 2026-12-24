@@ -840,8 +840,8 @@ Overdeck starts by itself (not held for UAT, not polyrepo).
    lets GitHub run only the failed jobs again, once: the attempt number says that
    it was done. When it fails again, a second entry says that it is no flaky test.
 4. **Flaky tests.** When the re-run is green, each test that failed first gets an
-   issue "Flaky on main: …" with a count and the runs. A closed one is opened
-   again. More than five failed tests in one run are reported as a broken run
+   issue "Flaky on main: …" with a count and the runs. It points at issues
+   that name the test file already. A closed one is opened again. More than five failed tests in one run are reported as a broken run
    instead.
 5. **The hold.** `redMainHold` is asked by the auto-merge executor, the batch
    auto-promote and a merge that an agent asks for. An automatic merge keeps its

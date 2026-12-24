@@ -142,30 +142,37 @@ async function defaultRerunFailedJobs(repo: string, runId: number): Promise<void
 const testLabel = (test: FailedTest): string => (test.file ? `${test.file}${test.name ? ` › ${test.name}` : ''}` : `job ${test.job}`);
 
 /** The issue text for a flaky test. The runs are the count, so a run is never counted twice. */
-export function flakyIssueBody(test: FailedTest, repo: string, runIds: readonly string[]): string {
+export function flakyIssueBody(test: FailedTest, repo: string, runIds: readonly string[], related: readonly number[] = []): string {
   return [
     `<!-- overdeck-flaky-main runs=${runIds.join(',')} -->`,
     `\`${testLabel(test)}\` failed on \`main\` and passed when only the failed jobs ran again.`,
     '',
     `**Count: ${runIds.length}**`,
     ...runIds.map((id) => `- https://github.com/${repo}/actions/runs/${id}`),
+    ...(related.length > 0 ? ['', `Issues that name this test file already: ${related.map((number) => `#${number}`).join(', ')}. Look there first: the cause may be known, or repaired.`] : []),
     '',
     'Overdeck writes this list (PAN-7272). It opens the issue again when the test fails that way after it was closed.',
   ].join('\n');
 }
 
-async function defaultRecordFlaky(repo: string, run: MainRun, test: FailedTest): Promise<void> {
-  const gh = async (args: string[]) => (await runGh(args, { caller: 'ci-repair', timeout: 20_000, maxBuffer: 8 * 1024 * 1024 })).stdout;
+type Gh = (args: string[]) => Promise<string>;
+const defaultGh: Gh = async (args) => (await runGh(args, { caller: 'ci-repair', timeout: 20_000, maxBuffer: 8 * 1024 * 1024 })).stdout;
+
+/** One issue per test. Its title is its key. */
+export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, test: FailedTest, gh: Gh = defaultGh): Promise<void> {
   const title = `Flaky on main: ${testLabel(test)}`.slice(0, 240);
   const known = (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state'])) as Array<{ number: number; title: string; body: string; state: string }>)
     .find((issue) => issue.title === title);
   if (!known) {
-    await gh(['issue', 'create', '--repo', repo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)])]);
+    // People name such an issue in their own words, so it is found by the test file, and only pointed at.
+    const file = test.file?.split('/').pop()?.replace(/\.(?:test|spec)\.[cm]?[jt]sx?$/, '');
+    const related = file ? (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', `"${file}" in:title,body`, '--limit', '5', '--json', 'number'])) as Array<{ number: number }>).map((issue) => issue.number) : [];
+    await gh(['issue', 'create', '--repo', repo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)], related)]);
     return;
   }
   const runs = /<!-- overdeck-flaky-main runs=([\d,]*) -->/.exec(known.body)?.[1]?.split(',').filter(Boolean) ?? [];
   if (runs.includes(String(run.id))) return;
-  await gh(['issue', 'edit', String(known.number), '--repo', repo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)])]);
+  await gh(['issue', 'edit', String(known.number), '--repo', repo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)], [...known.body.matchAll(/#(\d+)(?=[^\n]*Look there first)/g)].map((match) => Number(match[1])))]);
   if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', repo]);
 }
 
@@ -224,7 +231,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     const key = `recovered:${project.repo}:${run.id}`;
     if (recorded.has(key) || (deps.now ?? Date.now)() - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS) continue;
     const tests = await failedTests(project.repo, run.id, 1);
-    if (tests.length <= MAX_FLAKY_ISSUES) for (const test of tests) await (deps.recordFlaky ?? defaultRecordFlaky)(project.repo, run, test);
+    if (tests.length <= MAX_FLAKY_ISSUES) for (const test of tests) await (deps.recordFlaky ?? recordFlakyTest)(project.repo, run, test);
     else await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: true, link: run.html_url });
     recorded.add(key);
   }
