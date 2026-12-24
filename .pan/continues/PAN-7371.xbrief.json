@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7371",
   "created": "2026-12-24T17:20:38.005Z",
-  "updated": "2026-12-24T17:35:29.217Z",
+  "updated": "2026-12-24T17:35:31.673Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "cost-day-rollup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-24T17:35:29.216Z"
+    },
+    "source-reuse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7371",
+      "claimedAt": "2026-12-24T17:35:31.672Z"
     }
   }
 }
