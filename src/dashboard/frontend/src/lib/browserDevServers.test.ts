@@ -6,7 +6,7 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts'
 
 import {
   loadBrowserDevServerListing,
-  loadBrowserDevServers,
+  loadIssuesDevServers,
   openDevServer,
   stopBrowserDevServer,
   useBrowserDevServers,
@@ -101,12 +101,12 @@ describe('useBrowserDevServers', () => {
   })
 })
 
-describe('loadBrowserDevServers', () => {
+describe('loadBrowserDevServerListing', () => {
   it('falls back to the Frontend and API URLs, with the default port as null', async () => {
     routes({
       '/api/workspaces/PAN-2': { frontendUrl: 'https://feature-pan-2.example.localhost', apiUrl: 'http://localhost:3011', services: [] },
     })
-    expect((await loadBrowserDevServers({ kind: 'issue', issueId: 'PAN-2' })).map(({ label, url, port }) => ({ label, url, port }))).toEqual([
+    expect((await loadBrowserDevServerListing({ kind: 'issue', issueId: 'PAN-2' })).servers.map(({ label, url, port }) => ({ label, url, port }))).toEqual([
       { label: 'Frontend', url: 'https://feature-pan-2.example.localhost/', port: null },
       { label: 'API', url: 'http://localhost:3011/', port: 3011 },
     ])
@@ -115,19 +115,35 @@ describe('loadBrowserDevServers', () => {
   it("marks a Docker workspace's service rows stopped when its stack is unhealthy or never provisioned", async () => {
     for (const stackHealth of [{ healthy: false }, { healthy: true, stackExpected: false }]) {
       routes({ '/api/workspaces/PAN-4': { hasDocker: true, stackHealth, services: [{ name: 'web', url: 'http://localhost:5173' }] } })
-      expect((await loadBrowserDevServers({ kind: 'issue', issueId: 'PAN-4' })).map((row) => row.status)).toEqual(['stopped'])
+      expect((await loadBrowserDevServerListing({ kind: 'issue', issueId: 'PAN-4' })).servers.map((row) => row.status)).toEqual(['stopped'])
     }
     routes({ '/api/workspaces/PAN-4': { hasDocker: true, stackHealth: { healthy: true }, services: [{ name: 'web', url: 'http://localhost:5173' }] } })
-    expect((await loadBrowserDevServers({ kind: 'issue', issueId: 'PAN-4' })).map((row) => row.status)).toEqual(['running'])
+    expect((await loadBrowserDevServerListing({ kind: 'issue', issueId: 'PAN-4' })).servers.map((row) => row.status)).toEqual(['running'])
   })
 
   it('yields no servers for a failed request or a non-http URL', async () => {
     fetchMock.mockResolvedValue(json({ error: 'nope' }, false))
-    expect(await loadBrowserDevServers({ kind: 'issue', issueId: 'PAN-3' })).toEqual([])
+    expect((await loadBrowserDevServerListing({ kind: 'issue', issueId: 'PAN-3' })).servers).toEqual([])
     routes({ '/api/workspaces/PAN-3': { services: [{ name: 'x', url: 'javascript:alert(1)' }] } })
-    expect(await loadBrowserDevServers({ kind: 'issue', issueId: 'PAN-3' })).toEqual([])
+    expect((await loadBrowserDevServerListing({ kind: 'issue', issueId: 'PAN-3' })).servers).toEqual([])
     fetchMock.mockRejectedValue(new Error('offline'))
     expect(await loadBrowserDevServerListing({ kind: 'conversation', name: 'c' })).toEqual({ servers: [], discovery: 'on', unreachable: [] })
+  })
+})
+
+describe('loadIssuesDevServers (PAN-7369)', () => {
+  it('asks for all issues in one request and reads no workspace', async () => {
+    const servers = [discovered(5173), discovered(5174, { owner: { kind: 'issue', issueId: 'PAN-2' } })]
+    routes({ [LIST]: { servers, discovery: 'on', unreachable: [] } })
+    expect(await loadIssuesDevServers(['PAN-1', 'PAN-2'])).toEqual(servers)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/browser/dev-servers?issues=PAN-1,PAN-2'])
+  })
+
+  it('asks for nothing without issues, and yields none for a refused request', async () => {
+    expect(await loadIssuesDevServers([])).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValue(json({ error: 'nope' }, false))
+    expect(await loadIssuesDevServers(['PAN-1'])).toEqual([])
   })
 })
 

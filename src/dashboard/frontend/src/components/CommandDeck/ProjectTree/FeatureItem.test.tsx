@@ -434,8 +434,9 @@ describe('FeatureItem', () => {
     expect(screen.getByText('Next step')).toBeInTheDocument();
     // PAN-4198 (FR-1/FR-4): only sections with an enabled row render. A queued
     // issue with no workspace offers Plan… as its Next step and Cancel issue in
-    // Danger, so every semantic group section is empty.
-    for (const section of ['Communicate', 'Actions', 'Inspect']) {
+    // Danger. Actions has only Run on Deft, which every unmerged issue offers (PAN-4849).
+    expect(within(menu).getByText('Run on Deft')).toBeInTheDocument();
+    for (const section of ['Communicate', 'Inspect']) {
       expect(within(menu).queryByText(section), section).not.toBeInTheDocument();
     }
 
