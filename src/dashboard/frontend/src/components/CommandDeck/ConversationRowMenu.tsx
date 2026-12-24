@@ -5,7 +5,7 @@
  */
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Check, Columns2, Info, SquareCheck, Star, X, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
+import { Archive, Check, Columns2, Info, SquareCheck, Star, X, Copy, ExternalLink, FileText, FolderInput, GitBranchPlus, Loader2, Mail, MailOpen, MonitorSmartphone, Pencil, Share2, Sparkles } from 'lucide-react';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
@@ -176,6 +176,13 @@ export function ConversationRowMenu({
           <MenuItemButton onClick={() => { onClose(); onPick(); }}>
             <SquareCheck size={14} />
             Select
+          </MenuItemButton>
+        )}
+        {/* PAN-7135: linked rows have their own menu above. */}
+        {(conv.origin ?? 'local') === 'local' && !conv.laneKey && !conv.criticOfConversationId && (
+          <MenuItemButton onClick={() => { onClose(); mutations.setUnread({ name: conv.name, unread: !conv.unread }); }}>
+            {conv.unread ? <MailOpen size={14} /> : <Mail size={14} />}
+            {conv.unread ? 'Mark as read' : 'Mark as unread'}
           </MenuItemButton>
         )}
         {/* PAN-7110: at 245 px or less, and on touch screens, the hover group hides Favorite and Stop; the menu keeps them. */}

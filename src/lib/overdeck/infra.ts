@@ -29,7 +29,8 @@ import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
 import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
-import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
+import { CONVERSATION_READ_STATE_TOP_UPS } from './conversation-read-state-schema.js';
+import { CONVERSATION_STARTED_BY_TOP_UPS } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { ensureCostSessionRollup } from './cost-session-rollup.js';
@@ -233,10 +234,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_environment_id` text');
   // PAN-5673: when the operator stopped the conversation on purpose (epoch ms); null = not stopped on purpose.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
-  // PAN-5849: who started the row and the starter row (no REFERENCES: vacateConversationName deletes rows).
-  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by` text');
-  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_conversation_id` text');
-  runSchemaTopUp(db, CONVERSATION_STARTED_BY_BACKFILL_SQL);
+  // PAN-5849: who started the row. PAN-7135: when the operator last looked at it.
+  for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS]) runSchemaTopUp(db, sql);
 }
 
 /** `app_settings` key recording that the pipeline-mirror drop already ran. */

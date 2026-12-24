@@ -304,7 +304,8 @@ end, and an optional one-sentence note. Successors share one left edge on a 2 px
 side branches and archived rows hang on a 1 px bar one step in. **Latest** is weight 600 under
 Broadsheet through `--thread-strong-weight` (Ledger keeps 500 via the `var()` fallback); titles
 are 450 via `--thread-title-weight`. Hover actions float over the title's end. On the phone every
-row and toggle is at least 44 px. Build new tree rows from `ConversationRowContent` and
+row and toggle is at least 44 px. Something new shows as `UnreadMark`, a 6 px square dot with
+required hidden text, plus the strong weight on the title. Build new tree rows from `ConversationRowContent` and
 `conversation-thread.module.css`, never a second row style.
 
 ### Page-not-modal doctrine (theme-independent)
