@@ -16,12 +16,33 @@ vi.mock('../../../src/lib/terminal-backends/inventory.js', async (importOriginal
   listLiveAgentIds: mocks.listLiveAgentIds,
 }));
 
+import { setActivityEventStoreProvider } from '../../../src/lib/activity-logger.js';
 import {
   bucketServerCount,
   captureServerBootTelemetry,
+  DROPPED_CONNECTION_FEED_INTERVAL_MS,
   listBootTelemetryAgents,
+  reportDroppedConnection,
   startServerBootTelemetry,
 } from '../../../src/dashboard/server/telemetry.js';
+
+describe('reportDroppedConnection (PAN-7249)', () => {
+  it('puts one row in the feed per interval', async () => {
+    const appendAsync = vi.fn(async () => 1);
+    setActivityEventStoreProvider(() => ({ append: () => 1, appendAsync }));
+    const error = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    reportDroppedConnection(error, 1_000);
+    reportDroppedConnection(error, 1_000 + DROPPED_CONNECTION_FEED_INTERVAL_MS - 1);
+    reportDroppedConnection(error, 1_000 + DROPPED_CONNECTION_FEED_INTERVAL_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(appendAsync).toHaveBeenCalledTimes(2);
+    setActivityEventStoreProvider(null);
+    expect(appendAsync).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'activity.entry',
+      payload: expect.objectContaining({ audience: 'feed', level: 'error', message: expect.stringContaining('ECONNRESET') }),
+    }));
+  });
+});
 
 describe('server boot telemetry', () => {
   it('buckets project and active-agent counts', async () => {
