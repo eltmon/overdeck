@@ -16,6 +16,7 @@ import { useDashboardStore } from '../../lib/store';
 import { getPipelineIssuePhase } from '../../lib/pipeline-state';
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { SCAN_WORDS } from '../CommandDeck/projectScan';
 import { fetchProjects, type ProjectData } from '../CommandDeck/projectsData';
 import { OwnerGroupHeader } from '../sidebar/OwnerGroupHeader';
 import { ProjectMachineCount } from '../sidebar/OtherMachineProjects';
@@ -55,7 +56,9 @@ export function projectStatusWord(working: number, inReview: number): string {
 export function useProjectStatus(project: ProjectData): { working: number; inReview: number; word: string } {
   const working = useAgentsWorking({ projectKey: project.key }).count;
   const inReview = useDashboardStore((state) => countInReview(state, project));
-  return { working, inReview, word: projectStatusWord(working, inReview) };
+  const word = projectStatusWord(working, inReview);
+  // PAN-7251: "idle" is a claim; make it only for a project that was scanned.
+  return { working, inReview, word: word === 'idle' && project.scan ? SCAN_WORDS[project.scan].short : word };
 }
 
 /** Its own component so only this row re-renders when the project's status changes. */

@@ -13,7 +13,7 @@
 import type { BackendPane } from '@overdeck/contracts';
 
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
-import type { ResourceAllocatedIssue } from './resource-discovery.js';
+import type { ResourceAllocatedIssue } from './resource-discovery-types.js';
 import type { SharedResourceSignals } from './resource-discovery-shared.js';
 
 /**

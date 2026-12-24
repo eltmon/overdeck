@@ -35,6 +35,7 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
+import { SCAN_WORDS } from './projectScan';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -50,6 +51,8 @@ export interface PipelineSectionProps {
   inReviewRef?: Ref<HTMLDivElement>;
   /** FR-15: the session trees have not answered yet. */
   agentsPending: boolean;
+  /** PAN-7251: the list may miss issues, so an empty one does not mean that none is in flight. */
+  scan?: 'waiting' | 'failed';
   filter: string;
   sort: IssueSort;
   /** Sequence nodes by upper-cased issue id: the rank and size columns. */
@@ -77,6 +80,7 @@ export function PipelineSection({
   needsYouIssueIds = NO_NEEDS_YOU,
   inReviewRef,
   agentsPending,
+  scan,
   filter,
   sort,
   nodeById,
@@ -141,6 +145,8 @@ export function PipelineSection({
       <div ref={inReviewRef} className={styles.empty} data-testid="pipeline-empty">
         {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
+        ) : scan ? (
+          SCAN_WORDS[scan].line
         ) : (
           <>
             {NO_ISSUES_IN_FLIGHT}{' '}

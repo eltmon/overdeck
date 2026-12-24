@@ -562,7 +562,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       // SimpleHomePage reads the project list (PAN-6033 fresh-install layout).
       vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url === '/api/issues/resource-allocated' || url === '/api/registered-projects') return Response.json([]);
+        if (url === '/api/issues/resource-allocated?scan=1' || url === '/api/registered-projects') return Response.json([]);
         return new Response('not found', { status: 404 });
       }));
 
