@@ -227,7 +227,7 @@ describe('remove-kept-volume (PAN-7308)', () => {
   beforeEach(() => {
     breakdown = snapshot([kept(), anonymousVolumes]);
     forget = vi.fn(async () => undefined);
-    setDiskActionDepsForTests({ ...baseDeps(), forgetKeptVolume: forget as unknown as DiskActionDeps['forgetKeptVolume'] });
+    setDiskActionDepsForTests({ ...baseDeps(), keptVolumeRemoved: forget as unknown as DiskActionDeps['keptVolumeRemoved'] });
     docker([]);
   });
 
@@ -236,7 +236,7 @@ describe('remove-kept-volume (PAN-7308)', () => {
     expect(result.status === 200 && result.body.whatHappens).toEqual([`Runs: docker volume rm ${NAME}`, expect.stringMatching(/^Frees about 90/), 'The data in it is gone for good']);
     expect((await execute(tokenOf(result))).body).toMatchObject({ items: [{ outcome: 'done' }] });
     expect(removals()).toEqual([`volume rm ${NAME}`]);
-    expect(forget).toHaveBeenCalledWith(NAME);
+    expect(forget).toHaveBeenCalledWith(NAME, 'somebody chose "Remove now"');
   });
 
   it.each([

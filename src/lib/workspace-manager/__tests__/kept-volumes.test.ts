@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  describeKeptVolumes, keptUntil, listKeptVolumes, planStackVolumes, readVolumeUse, removeExpiredVolumes, settleStackVolumes,
+  describeKeptVolumes, keptUntil, keptVolumeRemoved, listKeptVolumes, planStackVolumes, readVolumeUse, removeExpiredVolumes, settleStackVolumes,
   type ExpiryDeps,
 } from '../kept-volumes.js';
 
@@ -142,9 +142,10 @@ describe('a stack goes (PAN-7308)', () => {
 
 describe('removeExpiredVolumes (PAN-7308)', () => {
   const liveState = vi.fn<ExpiryDeps['liveState']>();
-  const look = (days: number) => removeExpiredVolumes({ run: docker.run, now: () => START + days * DAY, liveState, projectPath: async () => home });
+  const announce = vi.fn(async (_id: string, _message: string, _issue: string | null) => true);
+  const look = (days: number) => removeExpiredVolumes({ announce, run: docker.run, now: () => START + days * DAY, liveState, projectPath: async () => home });
   let pg: string;
-  beforeEach(async () => { liveState.mockReset().mockResolvedValue('closed'); pg = docker.volume('pgdata'); await takeDown(); });
+  beforeEach(async () => { announce.mockClear(); liveState.mockReset().mockResolvedValue('closed'); pg = docker.volume('pgdata'); await takeDown(); });
 
   it('waits 7 days, asks the tracker right then, and removes the volume', async () => {
     expect(await look(6.9)).toEqual([]);
@@ -153,6 +154,7 @@ describe('removeExpiredVolumes (PAN-7308)', () => {
     expect(liveState).toHaveBeenCalledWith('ABC-12');
     expect(docker.removed).toEqual([pg]);
     expect(await dates()).toEqual({});
+    expect(announce.mock.calls).toEqual([[`kept-volume-removed:${pg}`, expect.stringContaining(`Deleted the data of ABC-12 in Docker volume ${pg}`), 'ABC-12']]);
   });
 
   it.each([
@@ -163,6 +165,7 @@ describe('removeExpiredVolumes (PAN-7308)', () => {
     change();
     await look(days);
     expect(docker.removed).toEqual([]);
+    expect(announce).not.toHaveBeenCalled();
     expect(await dates()).toEqual({});
   });
 
@@ -188,6 +191,17 @@ describe('removeExpiredVolumes (PAN-7308)', () => {
     liveState.mockResolvedValue('open');
     await look(8);
     expect(docker.removed).toEqual([slot]);
+  });
+
+  it('says in the feed when a kept volume goes before its date, and nothing about any other volume', async () => {
+    vi.useFakeTimers({ now: START + DAY });
+    try {
+      await keptVolumeRemoved('shop-main_pgdata', 'x', announce);
+      expect(announce).not.toHaveBeenCalled();
+      await keptVolumeRemoved(pg, 'somebody chose "Remove now"', announce);
+      expect(announce.mock.calls[0]![1]).toBe(`Deleted the data of ABC-12 in Docker volume ${pg}, before its date (2026-12-31): somebody chose "Remove now"`);
+      expect(await dates()).toEqual({});
+    } finally { vi.useRealTimers(); }
   });
 
   it('forgets a volume that is gone', async () => {

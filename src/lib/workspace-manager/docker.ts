@@ -6,7 +6,7 @@ import type { DockerCleanupResult, KeptVolume, WorkspaceDockerTeardownResult } f
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../workspace/stack-health.js';
 import { checkDiskFloor } from '../disk-floor.js';
-import { forgetKeptVolume, listKeptVolumes, readVolumeUse, settleStackVolumes, type DockerVolumeUse } from './kept-volumes.js';
+import { keptVolumeRemoved, listKeptVolumes, readVolumeUse, settleStackVolumes, type DockerVolumeUse } from './kept-volumes.js';
 import { COMPOSE_PROJECT_RE } from '../workspace/stack-reclaim-docker.js';
 
 const execAsync = promisify(exec);
@@ -303,7 +303,7 @@ async function settleVolumes(
     result.steps.push(...settled.steps);
     if (settled.kept.length > 0) result.keptVolumes = [...(result.keptVolumes ?? []), ...settled.kept];
   } else if (wipe === 'all') {
-    for (const kept of await listKeptVolumes()) if (kept.project === project) await forgetKeptVolume(kept.volume);
+    for (const kept of await listKeptVolumes()) if (kept.project === project) await keptVolumeRemoved(kept.volume, 'its workspace was deleted with all data');
   }
 }
 

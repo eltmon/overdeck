@@ -135,6 +135,19 @@ export async function forgetKeptVolume(volume: string): Promise<void> {
   await rm(recordPath(volume), { force: true });
 }
 
+export type AnnounceRemoval = (id: string, message: string, issueId: string | null) => Promise<unknown>;
+const defaultAnnounce: AnnounceRemoval = async (id, message, issueId) =>
+  (await import('../activity-logger.js')).emitActivityEntryPortable({ id, message, source: 'cloister', level: 'info', audience: 'feed', ...(issueId ? { issueId } : {}) });
+
+/** A kept volume is deleted: its date goes, and the activity feed says so. Does nothing for any other volume. */
+export async function keptVolumeRemoved(volume: string, how: string, announce: AnnounceRemoval = defaultAnnounce): Promise<void> {
+  const kept = (await listKeptVolumes()).find((one) => one.volume === volume);
+  if (!kept) return;
+  await forgetKeptVolume(volume);
+  const early = Date.now() < Date.parse(keptUntil(kept)) ? `, before its date (${keptUntil(kept).slice(0, 10)})` : '';
+  await announce(`kept-volume-removed:${volume}`, `Deleted the ${kept.what}${kept.issueId ? ` of ${kept.issueId}` : ''} in Docker volume ${volume}${early}: ${how}`, kept.issueId).catch(() => undefined);
+}
+
 /** Notes the date once. Only a close-out starts the time again. */
 async function noteKeptVolume(kept: KeptVolume, startAgain: boolean): Promise<KeptVolume> {
   const path = recordPath(kept.volume);
@@ -163,11 +176,12 @@ export interface SettleOptions {
  * what Docker listed before `down`; null when that could not be read, and then
  * nothing is removed.
  */
-export async function settleStackVolumes(project: string, before: DockerVolumeUse | null, options: SettleOptions = {}): Promise<{ steps: string[]; kept: KeptVolume[] }> {
+export async function settleStackVolumes(project: string, before: DockerVolumeUse | null, options: SettleOptions = {}): Promise<{ steps: string[]; kept: KeptVolume[]; removed: string[] }> {
   const run = options.run ?? defaultRun;
   const steps: string[] = [];
   const kept: KeptVolume[] = [];
-  if (!before) return { steps: [`Kept the volumes of ${project}: Docker could not say what is in them`], kept };
+  const removed: string[] = [];
+  if (!before) return { steps: [`Kept the volumes of ${project}: Docker could not say what is in them`], kept, removed };
 
   for (const plan of planStackVolumes(project, before.containers, before.volumes)) {
     if (plan.action === 'leave') {
@@ -175,6 +189,7 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
     } else if (plan.action === 'remove') {
       try {
         await run(['volume', 'rm', plan.name]);
+        removed.push(plan.name);
         steps.push(`Removed ${plan.what} volume ${plan.name}`);
       } catch (error) {
         steps.push(`Volume rm attempted for ${plan.name} (${firstLine(error)})`);
@@ -193,7 +208,7 @@ export async function settleStackVolumes(project: string, before: DockerVolumeUs
       }
     }
   }
-  return { steps, kept };
+  return { steps, kept, removed };
 }
 
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
@@ -230,6 +245,7 @@ export interface ExpiryDeps {
   /** The tracker that holds the ticket, asked now. Throws without a clear answer. */
   liveState: (issueId: string) => Promise<'open' | 'closed'>;
   projectPath: (issueId: string) => Promise<string | null>;
+  announce: AnnounceRemoval;
 }
 
 const defaultExpiryDeps: ExpiryDeps = {
@@ -237,6 +253,7 @@ const defaultExpiryDeps: ExpiryDeps = {
   now: () => Date.now(),
   liveState: async (issueId) => (await import('../cloister/issue-closed.js')).readLiveTrackerIssueState(issueId),
   projectPath: async (issueId) => (await import('../overdeck/issue-projects.js')).resolveProjectForIssue(issueId)?.path ?? null,
+  announce: defaultAnnounce,
 };
 
 /** Why this volume must not go, or null. Asked right before it goes, by the timer and by "Remove now". */
@@ -287,8 +304,9 @@ export async function removeExpiredVolumes(overrides: Partial<ExpiryDeps> = {}):
     try {
       // Docker refuses when a container took the volume meanwhile.
       await deps.run(['volume', 'rm', kept.volume]);
-      await forgetKeptVolume(kept.volume);
-      actions.push(`removed ${kept.what} in volume ${kept.volume}, ${KEEP_MS / 86_400_000} days after its workspace`);
+      const days = `${KEEP_MS / 86_400_000} days after its workspace`;
+      await keptVolumeRemoved(kept.volume, `it goes ${days}`, deps.announce);
+      actions.push(`removed ${kept.what} in volume ${kept.volume}, ${days}`);
     } catch (error) {
       actions.push(`could not remove volume ${kept.volume}: ${firstLine(error)}`);
     }

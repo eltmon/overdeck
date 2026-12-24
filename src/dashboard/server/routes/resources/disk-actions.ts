@@ -21,7 +21,7 @@ import type { DiskBreakdownEntry, DiskBreakdownSnapshot, ResourceActionId, Resou
 
 import { isPathInside } from '../../../../lib/disk-breakdown/build.js';
 import { KEPT_VOLUME_ID } from '../../../../lib/disk-breakdown/docker.js';
-import { forgetKeptVolume, readVolumeUse, volumeInUse } from '../../../../lib/workspace-manager/kept-volumes.js';
+import { keptVolumeRemoved, readVolumeUse, volumeInUse } from '../../../../lib/workspace-manager/kept-volumes.js';
 import { listProtectedRoots } from '../../../../lib/disk-breakdown/sources.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { listProjectsAsync } from '../../../../lib/projects.js';
@@ -56,7 +56,8 @@ export interface DiskActionDeps {
   closedStateFresh: () => boolean;
   /** PAN-6438 FR-14: the authoritative single-issue read, run once per confirmed .venv delete. */
   isIssueFinished: (issueId: string) => Promise<boolean>;
-  forgetKeptVolume: (volume: string) => Promise<void>;
+  /** Drops the date and writes the line in the activity feed. */
+  keptVolumeRemoved: (volume: string, how: string) => Promise<void>;
 }
 
 async function defaultProtectedRoots(): Promise<Array<{ path: string; reason: string }>> {
@@ -83,7 +84,7 @@ const DEFAULT_DEPS: DiskActionDeps = {
     const derived = await getDerivedIssueState(issueId);
     return derived.state === 'merged' || derived.state === 'closed';
   },
-  forgetKeptVolume,
+  keptVolumeRemoved: (volume, how) => keptVolumeRemoved(volume, how),
 };
 
 let deps: DiskActionDeps = DEFAULT_DEPS;
@@ -427,7 +428,7 @@ const keptVolumeHandler: ResourceActionHandler = {
       } catch (error) {
         return { outcome: 'failed', error: commandError(error) };
       }
-      await deps.forgetKeptVolume(volume).catch(() => undefined); // The hourly look drops the date of a volume that is gone.
+      await deps.keptVolumeRemoved(volume, 'somebody chose "Remove now"').catch(() => undefined); // The hourly look drops the date of a volume that is gone.
       deps.resample([item.targetId]);
       return { outcome: 'done' };
     });
