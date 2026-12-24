@@ -24,6 +24,7 @@ import { join } from 'node:path';
 
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 import { projectCiGhApi } from '../ci/project-ci-github.js';
+import { withRequestLimit } from '../time-limit.js';
 
 export interface ReleaseWorkflowJob {
   name: string;
@@ -98,11 +99,11 @@ const defaultGhApi: GhApi = projectCiGhApi;
 
 type FetchJson = (url: string) => Promise<unknown>;
 
-const defaultFetchJson: FetchJson = async (url) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+const defaultFetchJson: FetchJson = (url) => withRequestLimit(`GET ${url}`, 10_000, async (signal) => {
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-};
+  return await res.json() as unknown;
+});
 
 function normalizeRun(raw: Record<string, unknown>): ReleaseWorkflowRun {
   return {

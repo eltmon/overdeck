@@ -7,6 +7,7 @@ import { GitLabRateLimitedError, isWaitingForGitLab, waitForGitLab } from '../..
 import {
   _resetGitLabMrFactsCacheForTests,
   defaultGitLabMrFactsReader,
+  FACTS_READ_LIMIT_MS,
   FACTS_REQUESTS_PER_MINUTE,
   type GitLabMrFactsReader,
   readCachedGitLabMrFacts,
@@ -59,6 +60,19 @@ afterEach(() => {
 });
 
 describe('when an MR is read', () => {
+  it('answers every caller of a read that never settles, and reads again after the pause (PAN-7164)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    read.mockReturnValueOnce(new Promise(() => {}));
+    const callers = [ask(row(1)), ask(row(1))];
+    await vi.advanceTimersByTimeAsync(FACTS_READ_LIMIT_MS);
+    for (const facts of await Promise.all(callers)) expect(facts).toMatchObject({ approved: false, error: expect.stringContaining('no answer') });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('merge_requests/1'));
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await ask(row(1))).toMatchObject({ approved: true });
+    warn.mockRestore();
+  });
+
   it('reads an unchanged MR once in ten minutes', async () => {
     for (let tick = 0; tick < 60; tick += 1) {
       expect(await ask(row(1))).toMatchObject({ approved: true });

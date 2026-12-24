@@ -2418,6 +2418,12 @@ nothing while a review is already running. Every completed pass keeps each candi
 `GET /api/merge-train/auto-merge/pending` and shown on the Flywheel page's
 Pending auto-merges card as "Not scheduled: <reason>". A reason is logged only
 when it changes.
+PAN-7164: a pass that is still running after 5 minutes is abandoned, and the
+operator sees it. The project the pass was reading and every project after it
+get a project-wide skip entry ("the auto-merge pass was given up after 300 s
+while it read <project>"), which the merge-train board shows as a notice, and
+the activity feed gets one row when a streak of abandoned passes starts and one
+when a pass completes again.
 PAN-5036: the scheduler never schedules nothing silently. When the project's
 PR listing read fails (`readOpenRepoPullRequests` answers `null` — PAN-5042:
 the scheduler reads the open-only listing, since every candidate is an open

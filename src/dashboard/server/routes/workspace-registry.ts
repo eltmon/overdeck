@@ -40,6 +40,7 @@ import type { WorkspaceGitState, WorkspaceRow } from '../../../lib/workspaces/ty
 import { getWorkspaceGitState, pullWorkspaceFastForward } from '../../../lib/workspaces/git-state.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { getDerivedIssueState, loadIssueStatesForProject } from '../services/derived-issue-state.js';
+import { createLastGoodReader } from '../services/last-good-read.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { readCurrentStatus, readRecentObservations } from '../../../lib/memory/rollup.js';
 import { readIssueMembersSync, type IssueMembers } from '../../../lib/workspace-manager/issue-members.js';
@@ -105,6 +106,8 @@ export interface WorkspaceListRow extends Omit<WorkspaceRow, 'runCommand'> {
   memberProjects?: string[];
   /** PAN-7144: true when at least one of the issue's PRs was gathered (adopted); absent otherwise. */
   gathered?: boolean;
+  /** PAN-7164: the project did not answer in time; `pipeline` is the last badge known, or null. */
+  pipelineStale?: boolean;
 }
 
 export function badgeFrom(derived: DerivedIssueState | undefined): WorkspacePipelineBadge | null {
@@ -151,13 +154,20 @@ export function issueMembership(
   }
 }
 
+/** The last badge derived per issue (upper-case id), whichever list asked for it. */
+const lastBadges = new Map<string, WorkspacePipelineBadge>();
+const readBadges = createLastGoodReader<void>('workspace badges');
+const readStoredTitles = createLastGoodReader<Awaited<ReturnType<typeof readStoredMergedPrs>>>('stored titles');
+
 /**
  * Derive the state of every issue in this list — one batched forge read per
- * project, not one per row.
+ * project, not one per row. PAN-7164: a project that does not answer in time
+ * keeps its issues' last badges and names them in `staleIssues`; it never
+ * holds up the other projects.
  */
-async function pipelineBadges(
-  workspaces: readonly WorkspaceRow[],
-): Promise<Map<string, WorkspacePipelineBadge>> {
+export async function pipelineBadges(
+  workspaces: readonly Pick<WorkspaceRow, 'issueId'>[],
+): Promise<{ badges: Map<string, WorkspacePipelineBadge>; staleIssues: Set<string> }> {
   const byProject = new Map<string, string[]>();
   for (const workspace of workspaces) {
     if (!workspace.issueId) continue;
@@ -167,17 +177,21 @@ async function pipelineBadges(
   }
 
   const badges = new Map<string, WorkspacePipelineBadge>();
-  const loaded = await Promise.allSettled(
-    [...byProject.entries()].map(([projectPath, issueIds]) => loadIssueStatesForProject(projectPath, issueIds, { readStoredMergedPrs })),
-  );
-  for (const outcome of loaded) {
-    if (outcome.status !== 'fulfilled') continue;
-    for (const [issueId, derived] of outcome.value) {
-      const badge = badgeFrom(derived);
+  const staleIssues = new Set<string>();
+  await Promise.all([...byProject.entries()].map(async ([projectPath, issueIds]) => {
+    const { stale } = await readBadges(`${projectPath} ${[...issueIds].sort().join(',')}`, async () => {
+      for (const [issueId, derived] of await loadIssueStatesForProject(projectPath, issueIds, { readStoredMergedPrs })) {
+        const badge = badgeFrom(derived);
+        if (badge) lastBadges.set(issueId, badge); else lastBadges.delete(issueId);
+      }
+    }, projectPath);
+    for (const issueId of issueIds) {
+      const badge = lastBadges.get(issueId.toUpperCase());
       if (badge) badges.set(issueId, badge);
+      if (stale) staleIssues.add(issueId);
     }
-  }
-  return badges;
+  }));
+  return { badges, staleIssues };
 }
 
 /** One row's badge, for the single-workspace routes. */
@@ -226,13 +240,12 @@ export async function issueRowStoredTitles(workspaces: readonly WorkspaceRow[]):
     byProject.set(projectPath, [...(byProject.get(projectPath) ?? []), workspace.issueId]);
   }
   const titles = new Map<string, string | null>();
-  const loaded = await Promise.allSettled(
-    [...byProject.entries()].map(([projectPath, issueIds]) => readStoredMergedPrs(projectPath, issueIds)),
-  );
-  for (const outcome of loaded) {
-    if (outcome.status !== 'fulfilled') continue;
-    for (const [issueId, stored] of outcome.value) titles.set(issueId, stored.title);
-  }
+  // PAN-7164: the read asks git for the project's repository, so it gets the same limit as the badges.
+  await Promise.all([...byProject.entries()].map(async ([projectPath, issueIds]) => {
+    const key = `${projectPath} ${[...issueIds].sort().join(',')}`;
+    const { value } = await readStoredTitles(key, () => readStoredMergedPrs(projectPath, issueIds), projectPath);
+    for (const [issueId, stored] of value ?? []) titles.set(issueId, stored.title);
+  }));
   return titles;
 }
 
@@ -295,17 +308,22 @@ const listWorkspaceRegistryRoute = HttpRouter.add(
     // Server-side so the rail needs no per-row fetch; each read is one small
     // local JSON file, and issue rows are skipped entirely.
     const memoryPhases = yield* Effect.promise(() => Promise.all(workspaces.map(readMemoryPhase)));
-    const badges = yield* Effect.promise(() => pipelineBadges(workspaces));
-    const storedTitles = yield* Effect.promise(() => issueRowStoredTitles(workspaces));
+    const [{ badges, staleIssues }, storedTitles] = yield* Effect.promise(() => Promise.all([
+      pipelineBadges(workspaces),
+      issueRowStoredTitles(workspaces),
+    ]));
     const projectNames = new Map(listProjects().map((project) => [project.id, project.name]));
     return jsonResponse({
-      workspaces: workspaces.map((workspace, index) => toListRow(
-        workspace,
-        memoryPhases[index] ?? null,
-        workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
-        projectNames.get(workspace.projectId) ?? workspace.projectId,
-        issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
-      )),
+      workspaces: workspaces.map((workspace, index) => ({
+        ...toListRow(
+          workspace,
+          memoryPhases[index] ?? null,
+          workspace.issueId ? badges.get(workspace.issueId) ?? null : null,
+          projectNames.get(workspace.projectId) ?? workspace.projectId,
+          issueRowTitle(workspace, workspace.issueId ? storedTitles.get(workspace.issueId) : undefined),
+        ),
+        ...(workspace.issueId && staleIssues.has(workspace.issueId) ? { pipelineStale: true } : {}),
+      })),
     });
   })),
 );
