@@ -61,9 +61,11 @@ describe('getTrustedOrigins', () => {
     makeHome('traefik:\n  enabled: true\n  domain: deck.example\n');
     expect(localHttpsOrigin()).toBe('https://deck.example');
     process.env['OVERDECK_TRAEFIK_ENABLED'] = '0';
+    invalidateTrustedOriginsCache();
     expect(localHttpsOrigin()).toBeNull();
     process.env['OVERDECK_TRAEFIK_ENABLED'] = '1';
     process.env['OVERDECK_TRAEFIK_DOMAIN'] = 'overdeck.localhost';
+    invalidateTrustedOriginsCache();
     expect(localHttpsOrigin()).toBe('https://overdeck.localhost');
   });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installReadGate, MAX_OPEN_READS, READ_LIMIT_MS, type ReadGateTarget } from '../readGate';
+import { installReadGate, MAX_OPEN_READS, READ_LIMIT_MS, SHARED_WAIT_MS, type ReadGateTarget } from '../readGate';
 
 interface Sent { url: string; method: string; signal: AbortSignal | null; answer: (body?: string) => void; fail: (error: unknown) => void }
 
@@ -140,6 +140,31 @@ describe('readGate', () => {
     [...a.sent, ...b.sent][0]!.answer();
     await vi.advanceTimersByTimeAsync(10);
     expect(a.sent.length + b.sent.length).toBe(MAX_OPEN_READS + 1);
+  });
+
+  it('does not wait for ever for a paused tab that holds every shared place', async () => {
+    const locks = lockManager();
+    for (let place = 0; place < MAX_OPEN_READS; place += 1) {
+      quiet(locks.request(`overdeck-read-${place}`, {}, () => new Promise(() => {})) as Promise<unknown>);
+    }
+    await settle();
+    const { target, sent, urls } = tab('http:', locks);
+    const reads = Array.from({ length: 6 }, (_, poll) => quiet(target.fetch(`/api/poll/${poll}`)));
+    await vi.advanceTimersByTimeAsync(SHARED_WAIT_MS - 1);
+    expect(urls()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(urls()).toHaveLength(MAX_OPEN_READS);
+    sent[0]!.answer('late but here');
+    await expect(reads[0]!.then((response) => (response as Response).text())).resolves.toBe('late but here');
+  });
+
+  it('sends the server probes at once while every read hangs', async () => {
+    const { target, urls } = tab();
+    for (let poll = 0; poll < 6; poll += 1) quiet(target.fetch(`/api/poll/${poll}`));
+    await settle();
+    quiet(target.fetch('/api/health', { cache: 'no-store' }));
+    quiet(target.fetch('/api/version'));
+    expect(urls().slice(MAX_OPEN_READS)).toEqual(['/api/health', '/api/version']);
   });
 
   it('limits one tab when the browser refuses locks', async () => {

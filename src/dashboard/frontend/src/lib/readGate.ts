@@ -7,14 +7,16 @@
  * `HEAD` to `/api/` goes through this gate, and nothing else does:
  *
  * - at most four reads are open at a time. The browser's lock manager shares
- *   that limit between tabs; without one (an insecure origin) it is per tab;
+ *   that limit between tabs. It is per tab without one (an insecure origin), and
+ *   for a read that waited five seconds for the other tabs;
  * - the same read is never open twice. A caller that asks while it is open
  *   waits for one new read, which it shares with everyone else who waits. It is
  *   not given the open one, which may have started before the caller's change;
  * - a read that gives no answer in 60 seconds is aborted, so it frees its place.
  *
- * A place is held until the response headers arrive. `POST` and the other
- * writes, `XMLHttpRequest` uploads and WebSockets never wait here.
+ * A place is held until the response headers arrive, so a long body can keep a
+ * connection without one. `POST` and the other writes, `XMLHttpRequest` uploads,
+ * WebSockets and the two server probes never wait here.
  *
  * It is installed only on a plain HTTP page: HTTPS uses HTTP/2, which has no
  * such limit.
@@ -22,6 +24,11 @@
 
 export const MAX_OPEN_READS = 4;
 export const READ_LIMIT_MS = 60_000;
+/** How long a read waits for the other tabs. A hidden or paused tab may hold its places with its timers stopped. */
+export const SHARED_WAIT_MS = 5_000;
+
+/** The probes that decide whether the server is reachable. Held up behind hung reads, they would call it down. */
+const UNGATED_PATHS: ReadonlySet<string> = new Set(['/api/health', '/api/version']);
 
 type LockManagerLike = Pick<LockManager, 'request'>;
 
@@ -42,7 +49,10 @@ interface Read {
   readonly controller: AbortController;
 }
 
-/** Holds one of the four names that all tabs share. Resolves with its release; never rejects unless `signal` aborts. */
+/**
+ * Holds one of the four names that all tabs share. Resolves with its release, or after `SHARED_WAIT_MS`
+ * with nothing to release. Rejects only when `signal` aborts.
+ */
 function takeSharedPlace(locks: LockManagerLike | undefined, signal: AbortSignal): Promise<() => void> {
   if (!locks) return Promise.resolve(() => {});
   return new Promise((resolve, reject) => {
@@ -50,6 +60,7 @@ function takeSharedPlace(locks: LockManagerLike | undefined, signal: AbortSignal
     let settled = false;
     const settle = (done: () => void): void => {
       settled = true;
+      clearTimeout(timer);
       signal.removeEventListener('abort', cancel);
       done();
       rest.abort(); // withdraws the requests for the other names
@@ -57,6 +68,7 @@ function takeSharedPlace(locks: LockManagerLike | undefined, signal: AbortSignal
     function cancel(): void {
       if (!settled) settle(() => reject(signal.reason));
     }
+    const timer = setTimeout(() => { if (!settled) settle(() => resolve(() => {})); }, SHARED_WAIT_MS);
     if (signal.aborted) return cancel();
     signal.addEventListener('abort', cancel, { once: true });
     for (let place = 0; place < MAX_OPEN_READS; place += 1) {
@@ -82,7 +94,7 @@ function readKey(target: ReadGateTarget, [input, init]: Parameters<typeof fetch>
   } catch {
     return null;
   }
-  if (url.origin !== target.location.origin || !url.pathname.startsWith('/api/')) return null;
+  if (url.origin !== target.location.origin || !url.pathname.startsWith('/api/') || UNGATED_PATHS.has(url.pathname)) return null;
   const headers = [...new Headers(init?.headers ?? request?.headers)];
   return JSON.stringify([method, url.href, headers, init?.credentials ?? null, init?.cache ?? null]);
 }

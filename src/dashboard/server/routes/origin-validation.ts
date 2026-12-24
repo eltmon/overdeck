@@ -15,6 +15,7 @@ export type HeaderMap = Record<string, string | string[] | undefined>;
 const DEFAULT_DEV_UI_PORT = 3010;
 
 let cachedTrustedOrigins: string[] | undefined;
+let cachedHttpsOrigin: { readonly origin: string | null } | undefined;
 
 function addTrustedOrigin(origins: Set<string>, raw: string | undefined): void {
   if (!raw) return;
@@ -57,6 +58,11 @@ function readTraefikConfigFromYaml(): TraefikYamlConfig | null {
  * opened over plain HTTP can offer it (PAN-7164).
  */
 export function localHttpsOrigin(): string | null {
+  // Cached like the trusted origins: `/api/health` is polled, and the fallback reads config.yaml.
+  return (cachedHttpsOrigin ??= { origin: readLocalHttpsOrigin() }).origin;
+}
+
+function readLocalHttpsOrigin(): string | null {
   const traefikDomain = process.env['OVERDECK_TRAEFIK_DOMAIN'] ?? process.env['TRAEFIK_DOMAIN'];
   if (process.env['OVERDECK_TRAEFIK_ENABLED'] === '1' && traefikDomain) return `https://${traefikDomain}`;
 
@@ -188,6 +194,7 @@ export function validateOrigin(
 /** Drop the cached list so the next call re-reads the saved origins (PAN-4445 FR-3). */
 export function invalidateTrustedOriginsCache(): void {
   cachedTrustedOrigins = undefined;
+  cachedHttpsOrigin = undefined;
 }
 
 export function _resetTrustedOriginsForTests(): void {
