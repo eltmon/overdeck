@@ -579,6 +579,7 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
 - A spec that changes rows in the real server's conversation list fetches it with `fetchForRoute()`, which leaves out the page's list mark. Otherwise the server answers with the changed rows only (PAN-7177).
 - A spec that fakes the route of a status that the server pushes (`services/page-status.ts`: sync status, sound control, trackers and others) calls `pollStatusRoutes(page)` first (`tests/fixtures/page-status.ts`). Without it, the real server's combined answer replaces the fake.
+- A spec that changes its fake of an announced route later, or waits for the next read of one while nothing changes, also calls `pollStatusRoutes(page)`: the real server announces only its own changes, so without the call the page never reads that route again. The announced routes are in the table under "The Command Deck's own answers are announced" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md): the conversation list, scheduled messages, system health, machines, the GitHub App, conversation search, merge-train marks, the project list, session trees, the Flywheel status and stack health. A spec whose fake stays the same needs no call: the page reads the fake once and keeps it (PAN-7355).
 - A spec that fakes questions, permission prompts or the restart offer on an isolated dashboard uses `fakeNeedsYouFeeds()` (`tests/fixtures/needs-you-feeds.ts`), not a route for the feed alone: while the event stream is live, the page also reads `GET /api/needs-you/feeds`, and the real server's empty answer would replace the fake (PAN-7177).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
@@ -627,6 +628,10 @@ After a send, assert the answer's status with its body as the message (`expect(r
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
+
+### Counting the requests of an idle tab (PAN-7355)
+
+`node scripts/measure-idle-tab.mjs --url http://localhost:3011 --path /conv/42 --max 10` opens the page in a headless browser, lets it settle for 15 s, counts for 60 s (`--seconds`), and prints the requests a minute, the average size and the times for each endpoint. It exits 1 when the tab sends `--max` or more a minute, and 2 when it could not measure. Only GET requests and the session request go out; the writes it blocks are listed apart, because the page repeats some of them. The pass mark of 10 is for a server where no agent works: otherwise something always changes, and each change costs a read. Compare such a run by endpoint: none is read more often than its old poll. In CI, `App/AppHealthHosts.requests.test.tsx` counts the same readers against fixed answers.
 
 ### Browser specs (tests/e2e/browser/)
 
