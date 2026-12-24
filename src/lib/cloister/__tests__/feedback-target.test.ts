@@ -50,6 +50,7 @@ const agentState = vi.hoisted(() => ({
 const swarm = vi.hoisted(() => ({
   slots: [] as Array<{ itemId: string; slotIndex: number; agentId?: string }>,
 }));
+vi.mock('../feedback-commit-author.js', () => ({ findCommitAuthorConversation: async () => null }));
 vi.mock('../deacon-swarm-record.js', () => ({
   readSwarmSlotAssignments: () => swarm.slots,
 }));

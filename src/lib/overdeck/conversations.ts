@@ -565,6 +565,17 @@ export function getConversationByTmuxSession(tmuxSession: string): LegacyConvers
  * name wins, so `conv-flywheel`, whose row keeps the prefix, is found; an all-digit id is a
  * name here, never a row id (`resolveConversationKey` reads it as one).
  */
+/** PAN-7222: the conversation that started this one: its recorded starter, else its parent. */
+export function getConversationStarter(name: string): LegacyConversation | null {
+  const row = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.id = (SELECT started_by_conversation_id FROM conversations WHERE name = ?)`)
+    .get(name) as LegacyConversationRow | undefined;
+  if (row) return rowToLegacyConversation(row);
+  const parent = getConversationByName(name)?.parentConversationName;
+  return parent ? getConversationByName(parent) : null;
+}
+
 export function getConversationByAgentId(agentId: string): LegacyConversation | null {
   return getConversationByName(agentId) ?? getConversationByTmuxSession(agentId);
 }

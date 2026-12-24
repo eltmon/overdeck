@@ -9,6 +9,7 @@ import { getReadableWorkspacePanPaths } from '../pan-dir/continue.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { listSessionNames } from '../tmux.js';
 import { readSwarmSlotAssignments } from './deacon-swarm-record.js';
+import { findCommitAuthorConversation } from './feedback-commit-author.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import type { RuntimeName } from '../runtimes/types.js';
 
@@ -144,7 +145,9 @@ export async function resolveIssueFeedbackTarget(
   // resurrected below rather than bypassed. Only a confirmed-live conversation
   // is a target, and it never joins the resurrection candidates.
   if (registeredAgents && !hasWorkAgentState) {
-    const conversation = await findLiveIssueConversation(normalizedIssue);
+    const conversation = await findLiveIssueConversation(normalizedIssue)
+      // PAN-7222: a PR can come from a conversation of another issue; its commits name it.
+      ?? await findCommitAuthorConversation(normalizedIssue);
     if (conversation) return { agentId: conversation };
   }
 
