@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildBranchQuery, createGitHubTicketSource, GITHUB_MAX_KEYS_PER_SEARCH } from '../../../../src/lib/tickets/ticket-github-source.js';
+import { isGhRead } from '../../../../src/lib/github-quota/run-gh.js';
+import {
+  buildBranchQuery, createGitHubTicketSource, GITHUB_MAX_KEYS_PER_SEARCH, searchGitHubRepositories,
+} from '../../../../src/lib/tickets/ticket-github-source.js';
 
 function prNode(overrides: Partial<Record<string, unknown>> & { number: number }) {
   return {
@@ -179,5 +182,90 @@ describe('buildBranchQuery', () => {
     expect(query).toContain('b0: pullRequests');
     expect(query).toContain('b1: pullRequests');
     expect(query).not.toContain('b2: pullRequests');
+  });
+});
+
+describe('searchGitHubRepositories', () => {
+  const pr = (repository: string, number: number) => prNode({ number, url: `https://github.com/${repository}/pull/${number}` });
+  const page = (issueCount: number, nodes: unknown[]) => ({ stdout: JSON.stringify({ data: { search: { issueCount, nodes } } }) });
+  const searched = (args: string[]) => args.find((arg) => arg.startsWith('q='))!;
+  const numbers = (found: Map<string, Array<{ number: number }>>) =>
+    Object.fromEntries([...found].map(([repository, prs]) => [repository, prs.map((entry) => entry.number)]));
+
+  it('names every repository in one search and gives each its own pull requests', async () => {
+    const runGh = vi.fn().mockResolvedValue(page(2, [pr('Acme/Web', 1), pr('acme/api', 1)]));
+
+    const found = await searchGitHubRepositories(['acme/web', 'acme/API', 'acme/docs'], ['A-1', 'A-2'], { timeoutMs: 5000 }, { runGh });
+
+    expect(runGh).toHaveBeenCalledTimes(1);
+    expect(searched(runGh.mock.calls[0]![0])).toBe('q=repo:acme/web repo:acme/API repo:acme/docs is:pr "A-1" OR "A-2"');
+    expect(numbers(found)).toEqual({ 'acme/web': [1], 'acme/api': [1], 'acme/docs': [] });
+  });
+
+  it('searches the quiet repositories again when a busy one fills the page, and leaves out the busy one', async () => {
+    const runGh = vi.fn()
+      .mockResolvedValueOnce(page(51, [pr('Acme/Busy', 7)]))
+      .mockResolvedValueOnce(page(1, [pr('acme/web', 3)]));
+
+    const found = await searchGitHubRepositories(['acme/busy', 'acme/web', 'acme/api'], ['A-1'], { timeoutMs: 5000 }, { runGh });
+
+    expect(searched(runGh.mock.calls[1]![0])).toBe('q=repo:acme/web repo:acme/api is:pr "A-1"');
+    expect(numbers(found)).toEqual({ 'acme/web': [3], 'acme/api': [] });
+  });
+
+  it('asks at most twice', async () => {
+    const runGh = vi.fn()
+      .mockResolvedValueOnce(page(51, [pr('acme/busy', 1)]))
+      .mockResolvedValueOnce(page(51, [pr('acme/web', 2)]));
+
+    const found = await searchGitHubRepositories(['acme/busy', 'acme/web', 'acme/api'], ['A-1'], { timeoutMs: 5000 }, { runGh });
+
+    expect(runGh).toHaveBeenCalledTimes(2);
+    expect(found.size).toBe(0);
+  });
+
+  it('asks once when a full page names no asked repository, or every one', async () => {
+    for (const nodes of [[pr('acme/renamed', 1)], [pr('acme/web', 1), pr('acme/api', 2)]]) {
+      const runGh = vi.fn().mockResolvedValue(page(51, nodes));
+
+      const found = await searchGitHubRepositories(['acme/web', 'acme/api'], ['A-1'], { timeoutMs: 5000 }, { runGh });
+
+      expect(runGh).toHaveBeenCalledTimes(1);
+      expect(found.size).toBe(0);
+    }
+  });
+
+  it('gives the second search the time that is left', async () => {
+    vi.useFakeTimers();
+    try {
+      const runGh = vi.fn(async (_args: string[], _opts: { timeout?: number }) => {
+        vi.advanceTimersByTime(4000);
+        return page(51, [pr('acme/busy', 1)]);
+      });
+
+      await searchGitHubRepositories(['acme/busy', 'acme/web'], ['A-1'], { timeoutMs: 20_000 }, { runGh });
+
+      expect(runGh.mock.calls.map(([, opts]) => opts.timeout)).toEqual([20_000, 16_000]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns nothing when the second search fails', async () => {
+    const runGh = vi.fn()
+      .mockResolvedValueOnce(page(51, [pr('acme/busy', 1)]))
+      .mockRejectedValueOnce(new Error('HTTP 502'));
+
+    const found = await searchGitHubRepositories(['acme/busy', 'acme/web'], ['A-1'], { timeoutMs: 5000 }, { runGh });
+
+    expect(found.size).toBe(0);
+  });
+
+  it('`isGhRead` takes the search for a read', async () => {
+    const runGh = vi.fn().mockResolvedValue(page(0, []));
+
+    await searchGitHubRepositories(['acme/web', 'acme/api'], ['A-1'], { timeoutMs: 5000 }, { runGh });
+
+    expect(isGhRead(runGh.mock.calls[0]![0])).toBe(true);
   });
 });

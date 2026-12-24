@@ -1079,12 +1079,18 @@ come first in the next search.
 
 One GitHub query holds at most six keys. GitHub allows five `OR` operators,
 and answers a longer query with zero results and no error, which looks like
-"nothing found"; the source refuses such a query. GitLab is asked for one key
-at a time and its commit messages are not read, to stay inside its request
-limit, so a merge request that names a key only in a commit is not listed.
-The search also stops while less than 30% of GitLab's budget is left, so that
-merges keep the rest. A large epic over many GitLab repositories can reach that
-limit; those repositories then show an error in `prSearch.errors`.
+"nothing found"; the source refuses such a query. One search names all GitHub
+repositories. When it counts more than the 50 it returns, the repositories the
+page does not name are asked once more, together. Every repository that no
+joint search read completely is then searched alone, also after a joint search
+that failed or ran out of its 20 seconds.
+
+GitLab is asked for one key at a time and its commit messages are not read, to
+stay inside its request limit, so a merge request that names a key only in a
+commit is not listed. The search also stops while less than 30% of GitLab's
+budget is left, so that merges keep the rest. A large epic over many GitLab
+repositories can reach that limit; those repositories then show an error in
+`prSearch.errors`.
 
 **Holds.** Everything is held in memory, and a restart drops it. All but the
 branch hold is per epic, for at most 50 epics:

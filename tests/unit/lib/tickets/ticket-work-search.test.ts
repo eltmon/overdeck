@@ -8,6 +8,7 @@ import {
   type TicketSearchPage,
   type TicketWorkSource,
 } from '../../../../src/lib/tickets/ticket-work-search.js';
+import { createGitHubTicketSource, searchGitHubRepositories } from '../../../../src/lib/tickets/ticket-github-source.js';
 
 function pr(overrides: Partial<TicketCandidatePr> & { number: number }): TicketCandidatePr {
   return {
@@ -451,5 +452,110 @@ describe('findTicketWorkForKeys', () => {
     await expect(findTicketWorkForKeys(['A-1', 'nope'], { sources })).rejects.toThrow('Invalid ticket key');
     await expect(findTicketWorkForKeys([], { sources })).resolves.toEqual([]);
     expect(sources).not.toHaveBeenCalled();
+  });
+});
+
+describe('findTicketWorkForKeys with a joint search', () => {
+  const keys = (count: number) => Array.from({ length: count }, (_, i) => `A-${i + 1}`);
+  const source = (name: string, search = vi.fn(async (_group: readonly string[]): Promise<TicketSearchPage> => ({ prs: [], truncated: false }))) =>
+    buildSource({ projectKey: name, repoKey: name, forge: 'github', repository: `Acme/${name}`, joinedSearch: { maxKeys: 6, search } });
+  const numbers = (work: TicketKeysSourceWork, key: string) => work.prsByKey.get(key)!.map((match) => match.number);
+
+  it('30 keys in two rounds over 22 GitHub repositories start 5 searches', async () => {
+    const node = (repository: string, number: number, title: string) => ({
+      number, title, url: `https://github.com/${repository}/pull/${number}`, body: '', state: 'OPEN',
+      headRefName: `branch-${number}`, headRefOid: 'sha', baseRefName: 'main', isCrossRepository: false, author: null,
+      commits: { totalCount: 0, nodes: [] },
+    });
+    const runGh = vi.fn(async (args: string[]) => {
+      const q = args.find((arg) => arg.startsWith('q='))!;
+      const nodes = [
+        ...(q.includes('"A-1"') ? [node('acme/p3', 9, 'A-1: fix')] : []),
+        ...(q.includes('"A-25"') ? [node('acme/p21', 9, 'A-25: fix')] : []),
+      ];
+      return { stdout: JSON.stringify({ data: { search: { issueCount: nodes.length, nodes } } }) };
+    });
+    const sources = Array.from({ length: 22 }, (_, i) => createGitHubTicketSource(
+      { projectKey: `p${i}`, repoKey: `p${i}`, repoPath: `/repos/p${i}`, repository: `acme/p${i}` },
+      { runGh, remoteBranches: async () => [] },
+    ));
+    const deps = {
+      sources: async () => sources,
+      searchTogether: (...args: Parameters<typeof searchGitHubRepositories>) => searchGitHubRepositories(args[0], args[1], args[2], { runGh }),
+    };
+
+    const rounds = [await findTicketWorkForKeys(keys(30).slice(0, 24), deps), await findTicketWorkForKeys(keys(30).slice(24), deps)];
+
+    expect(runGh).toHaveBeenCalledTimes(5);
+    expect(rounds.flat().flatMap((work) => work.unsearchedKeys)).toEqual([]);
+    expect(rounds.flat().filter((work) => work.error)).toEqual([]);
+    expect(rounds.flat().flatMap((work) => [...work.prsByKey]
+      .flatMap(([key, prs]) => prs.map((match) => [work.repository, key, match.url])))).toEqual([
+      ['acme/p3', 'A-1', 'https://github.com/acme/p3/pull/9'],
+      ['acme/p21', 'A-25', 'https://github.com/acme/p21/pull/9'],
+    ]);
+  });
+
+  it('a repository that the joint search did not cover is searched alone, the others are not', async () => {
+    const covered = vi.fn(async () => ({ prs: [], truncated: false }));
+    const alone = vi.fn(async (group: readonly string[]) => ({ prs: [pr({ number: 2, title: group.join(' ') })], truncated: false }));
+    // The first group finds `web`; the second group leaves it out.
+    const searchTogether = vi.fn(async (_repositories: readonly string[], group: readonly string[]) => new Map<string, TicketCandidatePr[]>([
+      ['acme/api', []],
+      ...(group.includes('A-1') ? [['acme/web', [pr({ number: 1, title: 'A-1' })]] as [string, TicketCandidatePr[]]] : []),
+    ]));
+
+    const [web, api] = await findTicketWorkForKeys(keys(8), { sources: async () => [source('web', alone), source('api', covered)], searchTogether });
+
+    expect(searchTogether.mock.calls.map(([repositories, group]) => [repositories, group])).toEqual([
+      [['Acme/web', 'Acme/api'], keys(6)],
+      [['Acme/web', 'Acme/api'], ['A-7', 'A-8']],
+    ]);
+    expect(covered).not.toHaveBeenCalled();
+    expect(alone.mock.calls.map(([group]) => group)).toEqual([['A-7', 'A-8']]);
+    expect(numbers(web!, 'A-1')).toEqual([1]);
+    expect(numbers(web!, 'A-7')).toEqual([2]);
+    expect([web!.unsearchedKeys, api!.unsearchedKeys]).toEqual([[], []]);
+  });
+
+  it('a joint search that fails or runs out of time loses nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const searchTogether of [
+        () => Promise.reject(new Error('HTTP 502')),
+        () => new Promise<Map<string, TicketCandidatePr[]>>(() => {}),
+      ]) {
+        const web = vi.fn(async () => ({ prs: [pr({ number: 1, title: 'A-1' })], truncated: false }));
+        const api = vi.fn(async () => ({ prs: [], truncated: false }));
+
+        const pending = findTicketWorkForKeys(['A-1'], { sources: async () => [source('web', web), source('api', api)], searchTogether });
+        await vi.advanceTimersByTimeAsync(20_000);
+        const work = await pending;
+
+        expect(numbers(work[0]!, 'A-1')).toEqual([1]);
+        expect(work.map((entry) => [entry.error, entry.unsearchedKeys])).toEqual([[undefined, []], [undefined, []]]);
+        expect(api).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a GitHub source that cannot be read keeps its error and is not in the joint search', async () => {
+    const reject = () => Promise.reject(new Error('Cannot read the GitHub repository'));
+    const broken = buildSource({
+      projectKey: 'broken', repoKey: 'broken', forge: 'github', repository: 'broken',
+      candidatePullRequests: reject, pullRequestsForBranches: reject, remoteBranches: reject,
+    });
+    const gitlab = buildSource({ projectKey: 'lab', repoKey: 'lab', forge: 'gitlab' });
+    const searchTogether = vi.fn(async (repositories: readonly string[]) => new Map<string, TicketCandidatePr[]>(
+      repositories.map((repository) => [repository.toLowerCase(), []]),
+    ));
+
+    const work = await findTicketWorkForKeys(['A-1'], { sources: async () => [source('web'), source('api'), broken, gitlab], searchTogether });
+
+    expect(searchTogether.mock.calls.map(([repositories]) => repositories)).toEqual([['Acme/web', 'Acme/api']]);
+    expect(work[2]).toMatchObject({ error: 'Cannot read the GitHub repository', unsearchedKeys: ['A-1'] });
+    expect(work[3]).toMatchObject({ unsearchedKeys: [] });
   });
 });

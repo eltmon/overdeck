@@ -41,6 +41,7 @@ import { listAnswers, listEpicItems, listKeptEpics, type StoredEpicItem } from '
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
+import { searchGitHubRepositories } from '../../../lib/tickets/ticket-github-source.js';
 import { readHeldRemoteBranches } from '../../../lib/tickets/ticket-remote-branches.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
 import {
@@ -107,7 +108,7 @@ const liveDeps: EpicReadDeps = {
   loadStates: (keys, issues) => loadIssueStatesForIssues(keys, { issues, readStoredMergedPrs }),
   readCounting: (key, derived) => readCountingPullRequests(key, derived),
   buildSources: () => buildTicketWorkSources({ remoteBranches: readHeldRemoteBranches }),
-  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
+  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, { ...searchDeps, searchTogether: searchGitHubRepositories })),
   isOwnSearchResult,
   listAnswers,
   listEpicItems,
