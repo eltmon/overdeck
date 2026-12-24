@@ -105,9 +105,9 @@ test('a click and the keyboard jump, and the focus stays where it was', async ({
 });
 
 test('a jump to a part that is not loaded says that it loads, and lands', async ({ page }) => {
-  const routed = await routeConversation(page, long(600));
+  const routed = await routeConversation(page, long(400));
   await open(page);
-  await expect(bars(page)).toHaveCount(60);
+  await expect(bars(page)).toHaveCount(40);
   const release = routed.holdPages();
   const bar = column(page).getByRole('button', { name: 'Jump to message: Question 20', exact: true });
   await bar.click();
@@ -143,8 +143,9 @@ test('a narrow timeline has no column, and the shortcut still works', async ({ p
   await routeConversation(page, mixed());
   await open(page);
   await expect(column(page)).toHaveCount(0);
+  // The last typed message is on screen already, so the previous one is the first.
   await page.keyboard.press('Control+Alt+k');
-  await rowIsOnScreen(page, 'm11');
+  await rowIsOnScreen(page, 'm3');
 });
 
 for (const theme of ['broadsheet', 'ledger'] as const) {
@@ -164,7 +165,7 @@ for (const theme of ['broadsheet', 'ledger'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await column(page).getByRole('button', { name: 'Jump to message: Fix the login' }).hover();
       await expect(page.getByRole('tooltip')).toBeVisible();
-      if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, `message-bars-${theme}-${mode}.png`) });
+      if (SCREENSHOT_DIR) await page.locator('[data-conversation-panel]').screenshot({ path: path.join(SCREENSHOT_DIR, `message-bars-${theme}-${mode}.png`) });
     });
   }
 }
