@@ -6,7 +6,7 @@
  * conversations list and the registered projects are seeded once; the expected
  * totals are computed by the pure builders over that same fixture, never typed in.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot, FlywheelLastTick } from '@overdeck/contracts';
@@ -27,6 +27,7 @@ import { ActivityFeed } from '../../components/activityFeed/ActivityFeed';
 import { AgentsMenu } from '../topbar/AgentsMenu';
 import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
 import { DialogProvider } from '../../components/DialogProvider';
+import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
 import { useUiMode } from '../../lib/simple/uiMode';
 import type { Issue } from '../../types';
 
@@ -528,5 +529,66 @@ describe('the Activity feed lists what the top bar counts (PAN-6848)', () => {
 
     fireEvent.click(within(release!).getByRole('button', { name: 'Open Flywheel' }));
     expect(window.location.pathname).toBe('/flywheel');
+  });
+});
+
+// PAN-7255 — while a project is missing, every count of what needs you carries the mark, on both Home pages.
+describe.each([
+  ['Advanced Home', 'advanced', HomePage],
+  ['Simple Home', 'simple', SimpleHomePage],
+] as const)('counts of what needs you while a project is missing: %s (PAN-7255)', (_name, mode, Page) => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    useUiMode.setState({ mode, simpleIssueId: null });
+    useNeedsYouPush.setState({ gaps: { waiting: [{ key: 'zed', name: 'Zed' }], failed: [] } });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/conversations/pending-input') return Response.json([]);
+      if (url === '/api/flywheel/status') return new Response('not found', { status: 404 });
+      return url in ROUTES_5371 ? Response.json(ROUTES_5371[url]) : new Response('not found', { status: 404 });
+    }));
+  });
+  afterEach(() => {
+    cleanup(); // First: a mounted page answers the store's reset with a request.
+    useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  let client: QueryClient;
+  // A request that ends after the test would reach the network.
+  const settled = () => waitFor(() => expect(client.isFetching()).toBe(0));
+  const show = (issuesRaw: Issue[], agentsById: Record<string, AgentSnapshot>, derived: Record<string, unknown>) => {
+    seedDashboardStore({ ...INITIAL_READ_MODEL_STATE, issuesRaw, agentsById, derivedIssueStateByIssueId: derived } as Parameters<typeof seedDashboardStore>[0]);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DialogProvider>
+          <NeedsYouIndicator />
+          <NeedsYouStrip onOpenIssue={() => {}} />
+          <Page />
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it('never shows a plain zero, also on a page without any issue yet', async () => {
+    show([], {}, {});
+    await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(/^0\+need you$/));
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    expect(screen.queryByText(/^Nothing needs you/)).toBeNull();
+    await settled();
+  });
+
+  it('shows the same marked number in the top bar, the status line, the section and the board strip', async () => {
+    show(ISSUES_5371, AGENTS_5371, DERIVED_5371);
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 2+'));
+    expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(/^2\+need you$/);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent(/^2\+$/);
+    expect(document.getElementById('home-needs')!.querySelector('h2')!.parentElement!).toHaveTextContent('2+');
+    expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Not complete: still reading Zed.');
+    await settled();
   });
 });

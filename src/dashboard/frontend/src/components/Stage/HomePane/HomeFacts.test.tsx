@@ -220,6 +220,19 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(fact('In review').value.textContent).toBe('2')
   })
 
+  it('shows the known number at once, marked as not complete, while issues may be missing (PAN-7255)', () => {
+    renderFacts({ agents: agents(), needsYouGap: 'waiting' })
+    expect(fact('Needs you').value.textContent).toBe('0+')
+    expect(fact('Needs you').sub.textContent).toContain('not complete, still being read')
+    cleanup()
+    renderFacts({ agents: agents(), needsYouGap: 'failed' })
+    expect(fact('Needs you').value.textContent).toBe('0+')
+    expect(fact('Needs you').sub.textContent).toContain('not complete, could not be read')
+    cleanup()
+    renderFacts({ needsYou: needs(['Answer me']), needsYouGap: 'failed' })
+    expect(fact('Needs you').value.textContent).toBe('1+')
+  })
+
   it('does not call a project quiet while it is not scanned yet (PAN-7251)', () => {
     renderFacts({ agents: agents(), inReview: { count: 0, prNumbers: [], scan: 'failed' } })
     expect(fact('In review').value.textContent).toBe('–')

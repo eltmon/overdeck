@@ -18,7 +18,8 @@ export function LoopColumn({
 }: {
   index: number;
   title: string;
-  count: number;
+  /** A string such as "3+" while the list may miss rows (PAN-7255). */
+  count: number | string;
   sub: ReactNode;
   focused: boolean;
   children: ReactNode;
@@ -47,7 +48,7 @@ export function LoopColumn({
 }
 
 /** A sticky group header: the label, its count and a quiet sub-label. */
-export function LoopGroupBar({ label, count, sub }: { label: string; count: number; sub?: string }) {
+export function LoopGroupBar({ label, count, sub }: { label: string; count: number | string; sub?: string }) {
   return (
     <div
       role="heading"

@@ -3,6 +3,7 @@
  * (one per shared selector item, never truncated) as a table with the agent
  * and how long it has waited. Presentational (D-12).
  */
+import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../../lib/needsYouPush';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
@@ -21,10 +22,13 @@ export function AdvancedNeedsYouSection({
   agentsById: Record<string, AgentSnapshot>;
   now: number;
 }) {
+  const gaps = useNeedsYouGaps();
+  const gapLine = needsYouGapLine(gaps);
   return (
-    <HomeSection id="home-needs" title="Needs you" count={cards.length}>
+    <HomeSection id="home-needs" title="Needs you" count={needsYouCount(cards.length, gaps)}>
+      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap">{gapLine}</div>}
       {cards.length === 0 ? (
-        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">Nothing needs you right now.</div>
+        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>
       ) : (
         <>
           <AcceptRecommendations className="m-3" questions={cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
