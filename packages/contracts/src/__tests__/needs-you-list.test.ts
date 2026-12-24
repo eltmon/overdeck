@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
 import { type AgentQuestion, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
 import type { PendingInputSubject } from '../needs-you-input';
-import { buildNeedsYouList, countNeedsYou, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
+import { buildNeedsYouList, countNeedsYou, dismissedNeedsYouItems, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
 
 const PROJECTS: Record<string, string> = { PAN: 'overdeck' };
 const list = (overrides: Partial<NeedsYouListSources> = {}) => buildNeedsYouList({
@@ -149,6 +149,14 @@ describe('openNeedsYouItems: what this tab answered or dismissed', () => {
     // Two other reasons that also read as "Needs you": a stack that will not start, and a review that reached no agent.
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The stack would not start.' }))).toHaveLength(1);
     expect(withRow(issueRow('PAN-1', { stage: 'needs-you', summary: 'The review reached no agent.', alertId: 'feedback-undelivered:PAN-1' }))).toHaveLength(1);
+  });
+
+  it('tells the other reason of an issue once, when one of its two questions is closed', () => {
+    const both = list({ subjects: [asks('a', 'PAN-1'), asks('b', 'PAN-1')], feedRows: [issueRow('PAN-1')] });
+    const closed = resolved({ dismissedSubjectIds: new Set(['a']) });
+    expect(openNeedsYouItems(both, closed)[0]!.row).toBeDefined();
+    expect(dismissedNeedsYouItems(both, closed)).toEqual([expect.objectContaining({ ask: 'a?' })]);
+    expect(dismissedNeedsYouItems(both, closed)[0]).not.toHaveProperty('row');
   });
 
   it('never adds an item', () => {

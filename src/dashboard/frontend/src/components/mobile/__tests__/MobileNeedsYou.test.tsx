@@ -10,7 +10,7 @@ let decisions: Decision[] = [];
 // PAN-6220: fresh by default (loaded, live, fetched after any subject opened) so pre-existing tests keep their meaning.
 let freshness: DecisionsFreshness;
 const fresh = (): DecisionsFreshness => ({ loaded: true, live: true, conversationsAt: Number.MAX_SAFE_INTEGER, refresh: vi.fn() });
-vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness }));
+vi.mock('../../../lib/useDecisions', () => ({ useDecisionsFreshness: () => freshness, usePendingInputSubjects: () => [] }));
 // The list as the selector gives it: each decision or waiting agent an item, without what this tab answered.
 vi.mock('../../../lib/selectors/needsYou', async () => {
   const { useAskUserQuestionUiStore: store } = await import('../../../lib/askUserQuestionUiStore');

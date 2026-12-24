@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { severalWaiting } from '@overdeck/contracts';
+import { otherReason, severalWaiting } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import { respondToChannelPermission } from '../../App/api';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -202,15 +202,17 @@ export interface DecisionAnswerProps {
   keyHints?: boolean;
 }
 
-/** The answer body QueueRow and BoardDecision render, after a line that names the others who ask about the same issue. */
+/** The answer body QueueRow and BoardDecision render, after a line for what else the item holds: the others who ask about the issue, and another reason that it needs a person. */
 export function DecisionAnswer(props: DecisionAnswerProps) {
   const { item } = props;
   const several = severalWaiting(item.subjects);
-  if (!several || queueItemKind(item) === 'open') return <AnswerBody {...props} />;
+  const reason = otherReason(item);
+  if ((!several && reason === null) || queueItemKind(item) === 'open') return <AnswerBody {...props} />;
   return (
     <>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground" data-testid="needs-you-several">
-        <span>{several}</span>
+        {several && <span>{several}</span>}
+        {reason && <span className="basis-full">{reason}</span>}
         <NeedsYouRowActions item={item} />
       </div>
       <AnswerBody {...props} />

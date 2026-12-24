@@ -8,6 +8,7 @@
 
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useShallow } from 'zustand/react/shallow'
 import {
   countNeedsYou,
   buildNeedsYouList,
@@ -30,7 +31,7 @@ import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
 import { namedQuestionIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
-import { usePushedNeedsYouList } from '../needsYouPush'
+import { type PushedNeedsYouList, usePushedNeedsYouList } from '../needsYouPush'
 import { useDismissedPlanUsageAlerts } from '../planUsageAlerts'
 import { withNewerAnswers } from '../needsYouNewerAnswers'
 import { requestRevealNeedsYou } from '../flywheelReveal'
@@ -166,6 +167,10 @@ export interface NeedsYou {
   dismissed: NeedsYouItem[]
 }
 
+function waitingAgentIds(pushed: PushedNeedsYouList | null): string[] {
+  return pushed?.items.flatMap((item) => item.subjects?.flatMap((subject) => (subject.source === 'agent' ? [subject.agentId] : [])) ?? []) ?? []
+}
+
 /** The one list, as this tab shows it: the server's while it is current, else built from the page's own feeds. */
 export function useNeedsYou(): NeedsYou {
   const pushed = usePushedNeedsYouList()
@@ -179,8 +184,9 @@ export function useNeedsYou(): NeedsYou {
   const dismissedAlerts = useDismissedPlanUsageAlerts()
   const derived = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const issues = useDashboardStore(selectIssues)
-  const agents = useDashboardStore((s) => s.agentsById)
-  const feedRows = useDashboardStore((s) => s.activityFeedByKey)
+  // Only what the list can use, so that another agent's or another row's news does not build it again.
+  const knownAgentIds = useDashboardStore(useShallow((s) => waitingAgentIds(pushed).filter((id) => s.agentsById[id] !== undefined)))
+  const feedRows = useDashboardStore(useShallow((s) => Object.values(s.activityFeedByKey).filter((row) => row.needsYou)))
   const permissions = useDashboardStore((s) => s.channelPermissionRequestsById)
   const projectOf = useProjectResolver()
   const issueTitles = useMemo(() => issueTitleMap(issues), [issues])
@@ -192,14 +198,14 @@ export function useNeedsYou(): NeedsYou {
           subjects,
           decisions,
           isNewer: (queryKey) => (client.getQueryState(queryKey)?.dataUpdatedAt ?? 0) > pushed.at,
-          knowsAgent: (id) => agents[id] !== undefined,
+          knowsAgent: (id) => knownAgentIds.includes(id),
           dismissedDecisionIds: dismissedAlerts,
         })
-      : ownNeedsYouList({ subjects, decisions, derived, flywheelRows, issueTitles, projectOf, feedRows: Object.values(feedRows), permissions: Object.values(permissions ?? {}) })
+      : ownNeedsYouList({ subjects, decisions, derived, flywheelRows, issueTitles, projectOf, feedRows, permissions: Object.values(permissions ?? {}) })
     const resolution = { answeredToolUseIds, dismissedSubjectIds, resolvedPlanToolUseIds, dismissedPlanSubjectIds }
     return { items: shownNeedsYouItems(list, resolution), dismissed: dismissedNeedsYouItems(list, resolution).map(openable) }
   }, [
-    pushed, client, subjects, decisions, agents, dismissedAlerts, derived, flywheelRows, issueTitles, projectOf, feedRows, permissions,
+    pushed, client, subjects, decisions, knownAgentIds, dismissedAlerts, derived, flywheelRows, issueTitles, projectOf, feedRows, permissions,
     answeredToolUseIds, dismissedSubjectIds, resolvedPlanToolUseIds, dismissedPlanSubjectIds,
   ])
 }

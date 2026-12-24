@@ -43,6 +43,9 @@ const LIST = [
 ] as unknown as NeedsYouListItem[];
 
 let served: NeedsYouListItem[] | undefined;
+let pendingRows: unknown[];
+/** How long the combined read takes. */
+let feedsTake = 0;
 let questions: AgentQuestion[];
 const requested: string[] = [];
 const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -50,15 +53,17 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   requested.push(url);
   const path = url.split('?')[0]!;
   if (path === '/api/needs-you/feeds') {
+    if (feedsTake > 0) await new Promise((resolve) => { setTimeout(resolve, feedsTake); });
     return Response.json({
       revision: 1, unanswered: [], ages: {},
-      feeds: { pendingInput: [pendingRow('a'), pendingRow('b')], agentRequests: { requests: [] }, questions: { questions, endedIds: [] }, fleet: { machines: [], unreachable: [] } },
+      feeds: { pendingInput: pendingRows, agentRequests: { requests: [] }, questions: { questions, endedIds: [] }, fleet: { machines: [], unreachable: [] } },
       ...(served && url.includes('list=1') ? { list: served } : {}),
     });
   }
   if (path === '/api/questions') return Response.json({ questions, endedIds: [] });
   if (path === '/api/activity/feed') return Response.json({ rows: LIST.flatMap((item) => item.row ?? []) });
-  if (path === '/api/conversations' || path === '/api/registered-projects' || path === '/api/conversations/pending-input') return Response.json([]);
+  if (path === '/api/conversations/pending-input') return Response.json(pendingRows);
+  if (path === '/api/conversations' || path === '/api/registered-projects') return Response.json([]);
   return new Response('{}', { status: 404 });
 });
 
@@ -73,6 +78,8 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
   beforeEach(() => {
     served = LIST;
     questions = [ASKED];
+    pendingRows = [pendingRow('a'), pendingRow('b')];
+    feedsTake = 0;
     requested.length = 0;
     vi.stubGlobal('fetch', fetchMock);
     seedDashboardStore({ ...INITIAL_READ_MODEL_STATE } as Parameters<typeof seedDashboardStore>[0]);
@@ -116,6 +123,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Start agent' })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Question 2' }));
     expect(window.location.pathname).toBe('/conv/b');
+    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
   });
 
   it('offers Retry start for a start that failed, on every surface with rows', async () => {
@@ -197,10 +205,82 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
       await act(() => vi.advanceTimersByTimeAsync(STREAM_DOWN_MS - 1_000));
       expect(requested).not.toContain('/api/activity/feed');
       await act(() => vi.advanceTimersByTimeAsync(2_000));
-      // The question asked in passing, and the review that reached no agent.
-      await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 2'));
+      // Two questions about PAN-1, one asked in passing, and the review that reached no agent.
+      await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 4'));
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  describe('a question that the last list cannot know, because it is older', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const newQuestion = () => { pendingRows = [{ ...pendingRow('late'), issueId: null }]; served = [{ key: 'conversation:late', kind: 'pending-input', title: 'Chat late', ask: 'late asks what?', subjects: [{ ...waits('late'), issueId: undefined }] } as unknown as NeedsYouListItem]; };
+
+    it('stays on the phone when the event stream comes back, and is never called answered', async () => {
+      show(<><NeedsYouIndicator /><MobileNeedsYou subjectId="late" /></>);
+      await wait(100);
+      expect(topBar()).toHaveTextContent('Needs you · 5');
+      act(() => useConnectionState.setState({ streamLive: false, liveSnapshot: true }));
+      newQuestion();
+      await wait(6_000);
+      expect(screen.getByText('late asks what?')).toBeInTheDocument();
+
+      feedsTake = 1_500;
+      act(() => useConnectionState.setState({ streamLive: true }));
+      for (const ms of [200, 1_000, 1_000]) {
+        await wait(ms);
+        expect(screen.getByText('late asks what?')).toBeInTheDocument();
+        expect(screen.queryByText('This question was already answered.')).toBeNull();
+      }
+    });
+
+    it('is counted as soon as a hidden tab is shown', async () => {
+      show(<NeedsYouIndicator />);
+      await wait(100);
+      expect(topBar()).toHaveTextContent('Needs you · 5');
+      act(() => setTabHidden(true));
+      // Nobody tells a hidden tab about the list, but an agent's own news reaches it.
+      act(() => useDashboardStore.setState({ agentsById: { 'agent-pan-9': { id: 'agent-pan-9', issueId: 'PAN-9', status: 'running', pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: { toolUseId: 'tu-9', askedAt: '', questions: [{ question: 'Nine?', options: [] }] } } } as never }));
+      feedsTake = 1_500;
+      act(() => setTabHidden(false));
+      await wait(200);
+      fireEvent.click(topBar());
+      expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('PAN-9');
+    });
+
+    it('is not called answered on the phone while its own feed still has it', async () => {
+      show(<MobileNeedsYou subjectId="late" />);
+      await wait(100);
+      newQuestion();
+      served = LIST;
+      act(() => useConnectionState.setState({ liveSnapshot: true }));
+      await act(() => client.invalidateQueries({ queryKey: ['conv-ask-user-question'] }));
+      await wait(200);
+      expect(screen.queryByText('This question was already answered.')).toBeNull();
+    });
+  });
+
+  it('keeps a failed start when the agent of the same issue no longer waits', async () => {
+    const row = { ...LIST[2]!.row!, key: 'issue:PAN-1', issueId: 'PAN-1', stage: 'could-not-start', summary: 'The work agent could not start.', alertId: 'final-failure:agent-start:PAN-1' };
+    const agent = { ...waits('agent-pan-1'), source: 'agent' };
+    served = [{ key: 'issue:PAN-1', kind: 'pending-input', title: 'PAN-1', ask: 'What?', issueId: 'PAN-1', subjects: [agent], row } as unknown as NeedsYouListItem];
+    show(<ActivityFeed selectedProjectKey={null} />);
+    expect(await screen.findByTestId('needs-you-row-agent-pan-1')).toBeInTheDocument();
+    act(() => useDashboardStore.setState({ agentsById: { 'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running' } } as never }));
+    expect(screen.getByTestId('needs-you-row-PAN-1')).toHaveTextContent('The work agent could not start.');
+  });
+
+  it('shows the other reason and its buttons beside a question, on the board and in Activity', async () => {
+    const row = { ...LIST[2]!.row!, key: 'issue:PAN-1', issueId: 'PAN-1' };
+    served = [{ ...LIST[0]!, ask: 'a asks what?', subjects: [LIST[0]!.subjects![0]!], row } as NeedsYouListItem];
+    show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><ActivityFeed selectedProjectKey={null} /></>);
+    await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 1'));
+    for (const surface of [screen.getByTestId('needs-you-strip-row'), screen.getByTestId('needs-you-row-a')]) {
+      expect(surface).toHaveTextContent('a asks what?');
+      expect(surface).toHaveTextContent('The review reached no agent.');
+      expect(within(surface).getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
     }
   });
 

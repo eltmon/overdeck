@@ -16,10 +16,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { harnessUpdateRetryText } from '../../lib/harnessAutoUpdate';
-import { countNeedsYou, blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, isOnOtherMachine, severalWaiting, subjectDecision, type IssueTitles } from '@overdeck/contracts';
 import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
-import { useDecisionsFreshness, type Decision } from '../../lib/useDecisions';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { selectIssues, useDashboardStore } from '../../lib/store';
+import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
@@ -101,8 +103,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
 }
 
 /** Everyone who waits at an item, or its decision; empty for a Flywheel request, an issue or a system row. */
-function decisionsOf(item: NeedsYouItem): Decision[] {
-  return item.subjects?.map((subject) => subjectDecision(subject)) ?? (item.decision ? [item.decision] : []);
+function decisionsOf(item: NeedsYouItem, titles: IssueTitles): Decision[] {
+  return item.subjects?.map((subject) => subjectDecision(subject, titles)) ?? (item.decision ? [item.decision] : []);
 }
 
 /** A Flywheel request, an issue that needs a person or a condition of the machine: what it says. It is acted on at the desktop. */
@@ -143,6 +145,10 @@ function MobileNeedsYouSkeleton() {
 
 export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const items = blockingFirst(useNeedsYouItems());
+  const ownSubjects = usePendingInputSubjects();
+  const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds);
+  const issues = useDashboardStore(selectIssues);
+  const titles = new Map((issues as Array<{ id?: string; title?: string }>).flatMap(({ id, title }) => (id && title ? [[id, title] as const] : [])));
   const gaps = useNeedsYouGaps();
   const freshness = useDecisionsFreshness();
   const { refresh } = freshness;
@@ -160,7 +166,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
     });
   }, []);
 
-  const rows = items.flatMap(decisionsOf);
+  const rows = items.flatMap((item) => decisionsOf(item, titles));
   // PAN-6220 D-1: when this subject first rendered; reset when the subject changes.
   const [opened, setOpened] = useState(() => ({ id: subjectId, at: Date.now() }));
   if (opened.id !== subjectId) setOpened(() => ({ id: subjectId, at: Date.now() }));
@@ -169,8 +175,10 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const subjectRow = subjectId === null ? undefined : rows.find((d) => d.id === subjectId);
   const subjectChecked = freshness.loaded && freshness.live && freshness.conversationsAt >= subjectOpenedAt;
   const subjectMissing = subjectId !== null && subjectRow === undefined;
-  const subjectGone = subjectMissing && subjectChecked;
-  const subjectPending = subjectMissing && !subjectChecked;
+  // Its own feed can know a question before the list does; then it is on its way, not answered.
+  const stillAsked = ownSubjects.some((subject) => subject.agentId === subjectId && !answeredToolUseIds.has(subject.pendingAskUserQuestion?.toolUseId ?? ''));
+  const subjectGone = subjectMissing && subjectChecked && !stillAsked;
+  const subjectPending = subjectMissing && !subjectGone;
   const refreshedFor = useRef<number | null>(null);
   useEffect(() => {
     // FR-4: one refetch per opened subject, so a stale cache is not trusted.
@@ -223,7 +231,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
                 </>
               ) : null}
               <span className={MOBILE_ROW_TITLE_CLASS}>
-                {decision.issueId && decision.issueId !== decision.label ? `${decision.issueId} · ${decision.label}` : decision.label}
+                {decision.issueId && !decision.label.startsWith(decision.issueId) ? `${decision.issueId} · ${decision.label}` : decision.label}
               </span>
             </span>
             <span className={MOBILE_ROW_META_CLASS}>
@@ -242,7 +250,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
     <ul className="divide-y divide-border">
       {entries.map((item) => {
         const several = severalWaiting(item.subjects);
-        const decisions = decisionsOf(item);
+        const decisions = decisionsOf(item, titles);
         return (
           <li key={item.key} data-needs-you-key={item.key}>
             {several && <p className="px-4 pt-3 text-xs text-muted-foreground">{several} about {item.issueId}</p>}

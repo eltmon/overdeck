@@ -6,7 +6,7 @@
  * only take an item out, or bring its newer text (a question whose answer is on its way); a new item
  * always comes with the server's list.
  */
-import type { NeedsYouDecision, NeedsYouListItem, PendingInputSubject } from '@overdeck/contracts';
+import { type NeedsYouDecision, type NeedsYouListItem, type PendingInputSubject, withoutSubjects } from '@overdeck/contracts';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from '../components/Settings/anywhere/anywhereApi';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from '../components/Settings/anywhere/botsApi';
 import { GITHUB_APP_QUERY_KEY } from '../components/Settings/sections/githubAppApi';
@@ -50,7 +50,7 @@ export function withNewerAnswers(list: readonly NeedsYouListItem[], own: OwnAnsw
   return list.flatMap((item): NeedsYouListItem[] => {
     if (item.subjects) {
       const subjects = item.subjects.filter(stillWaits);
-      return subjects.length > 0 ? [{ ...item, subjects }] : [];
+      return subjects.length > 0 ? [{ ...item, subjects }] : withoutSubjects(item);
     }
     if (!item.decision) return [item];
     if (own.dismissedDecisionIds.has(item.decision.id)) return [];

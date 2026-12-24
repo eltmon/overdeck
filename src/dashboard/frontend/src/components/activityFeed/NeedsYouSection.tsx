@@ -6,7 +6,7 @@
  * A question that this tab closed without an answer is not counted anywhere, but it still waits. It
  * is listed below on its own, because this is where it is found again.
  */
-import { countNeedsYou, blockingFirst, FEED_CONDITION_TITLES, severalWaiting, subjectDecision, type FeedEntryRow, type FeedIssueRow } from '@overdeck/contracts';
+import { countNeedsYou, blockingFirst, FEED_CONDITION_TITLES, otherReason, severalWaiting, subjectDecision, type FeedEntryRow, type FeedIssueRow, type PendingInputSubject } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
@@ -23,7 +23,6 @@ import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';
 import { FeedSectionList } from './FeedSection';
 import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
 import { IssueTimeline } from './IssueTimeline';
-import { RetryStartButton } from './RetryStartButton';
 import { EntryDetail } from './SystemFeedRow';
 import { useIssueTitle } from './useIssueTitle';
 
@@ -39,7 +38,7 @@ function asker(decision: Decision): string {
   return decision.id.startsWith('planning-') ? 'The planning agent' : 'An agent';
 }
 
-function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issueRow: FeedIssueRow | null; now: Date }) {
+function DecisionFeedRow({ decision, issueRow, asked, now }: { decision: Decision; issueRow: FeedIssueRow | null; /** Everyone who waits at the entry. */ asked?: PendingInputSubject[]; now: Date }) {
   const requestReopen = useAskUserQuestionUiStore((state) => state.requestReopen);
   const issueTitle = useIssueTitle(decision.issueId, decision.issueTitle ?? issueRow?.title);
   const { prompt, heldOnly, permissionOnly, chips } = describeDecision(decision);
@@ -56,7 +55,7 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
     ...chips,
   ];
   // The decision is what can be answered; a failure of the same issue still has to be told.
-  const failure = issueRow && issueRow.stage !== 'needs-you' ? issueRow.summary : null;
+  const failure = issueRow && otherReason({ row: issueRow, subjects: asked });
 
   return (
     <FeedRow
@@ -80,7 +79,7 @@ function DecisionFeedRow({ decision, issueRow, now }: { decision: Decision; issu
             // PAN-6014: a permission prompt is answered in its conversation view, not a dialog.
             <FeedButton primary onClick={() => (permissionOnly ? navigateToDecisionSubject(decision) : requestReopen(decision.id))}>Answer</FeedButton>
           )}
-          {issueRow?.retry === 'agent-start' && <RetryStartButton issueId={issueRow.issueId} />}
+          {issueRow && failure && <IssueRowActions row={issueRow} />}
           {conversation && <FeedButton onClick={() => navigateToDecisionSubject(decision)}>Open conversation</FeedButton>}
           {decision.issueId && !decision.remote && <OpenIssueButton issueId={decision.issueId} />}
         </>
@@ -188,7 +187,7 @@ function NeedsYouEntry({ item, now }: { item: NeedsYouItem; now: Date }) {
       <div data-testid={several ? 'needs-you-several' : undefined}>
         {several && <p className="px-2.5 pt-2 text-[12px] font-medium text-muted-foreground @[560px]:px-3">{several}</p>}
         {item.subjects.map((subject, index) => (
-          <DecisionFeedRow key={`${subject.source}:${subject.agentId}`} decision={subjectDecision(subject)} issueRow={index === 0 ? item.row ?? null : null} now={now} />
+          <DecisionFeedRow key={`${subject.source}:${subject.agentId}`} decision={subjectDecision(subject)} issueRow={index === 0 ? item.row ?? null : null} asked={item.subjects} now={now} />
         ))}
       </div>
     );

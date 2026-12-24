@@ -30,9 +30,16 @@ export interface LiveActivityCountsDeps {
   agents: () => Promise<ReadonlyArray<AgentPendingRow>>;
 }
 
+const STARTING_S = 120;
+
 const defaultCountsDeps: LiveActivityCountsDeps = {
   // With the current revision: while a page watches, its check has just read the feeds.
-  needsYou: async () => (await readNeedsYouList(needsYouReader({ kind: 'phone', viaChannel: true, scopes: PHONE_TOKEN_SCOPES }), needsYouRevision(), 'background')).items,
+  needsYou: async () => {
+    const { items, missing } = await readNeedsYouList(needsYouReader({ kind: 'phone', viaChannel: true, scopes: PHONE_TOKEN_SCOPES }), needsYouRevision(), 'background');
+    // Right after a start some sources have not answered; the sender then waits for its next tick. Later, what is known is sent.
+    if (missing.length > 0 && process.uptime() < STARTING_S) throw new Error(`still reading ${missing.join(', ')}`);
+    return items;
+  },
   agents: readAgentSnapshots,
 };
 

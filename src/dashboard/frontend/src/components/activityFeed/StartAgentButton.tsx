@@ -27,7 +27,7 @@ async function workspacePathOf(issueId: string, known: string | undefined): Prom
  * project's own checkout the agent would commit to the main branch.
  * An issue that nobody began starts its work agent, or its planning when it has no plan yet.
  */
-export function StartAgentButton({ row, role }: { row: FeedIssueRow; role?: 'menuitem' }) {
+export function StartAgentButton({ row, role, onLeave }: { row: FeedIssueRow; role?: 'menuitem'; /** The dialog opens: a menu around this button closes. */ onLeave?: () => void }) {
   const { all, state } = useIssueActions(row.issueId);
   if (rowNeedsAgentFor(row) === 'feedback') {
     const open = async () => {
@@ -36,6 +36,7 @@ export function StartAgentButton({ row, role }: { row: FeedIssueRow; role?: 'men
         toast.error(`The workspace of ${row.issueId} was not found, so no agent can start on this feedback.`);
         return;
       }
+      onLeave?.();
       openNewConversationDialog({ projectKey: row.projectKey, cwd, issueId: row.issueId, message: firstMessage(row.issueId) });
     };
     return <FeedButton role={role} onClick={() => void open()}>Start agent</FeedButton>;

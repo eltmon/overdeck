@@ -150,7 +150,7 @@ export function NeedsYouIndicator() {
                   </MenuItemButton>
                   {hasRowActions(item) && (
                     <div className="flex flex-wrap gap-1.5 pb-1.5 pl-[26px] pr-3 empty:hidden" data-testid="needs-you-row-actions">
-                      <NeedsYouRowActions item={item} role="menuitem" />
+                      <NeedsYouRowActions item={item} role="menuitem" onLeave={() => setOpen(false)} />
                     </div>
                   )}
                   </Fragment>

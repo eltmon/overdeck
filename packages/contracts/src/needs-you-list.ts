@@ -346,6 +346,19 @@ function isAskItself(row: FeedIssueRow, subjects: readonly PendingInputSubject[]
     && subjects.some((subject) => subject.pendingAskUserQuestion?.questions?.some(({ question }) => feedQuestionText(question) === row.summary));
 }
 
+/** What the Activity row says besides what the item itself asks: a start that failed, a review that reached nobody. */
+export function otherReason(item: Pick<NeedsYouListItem, 'row' | 'subjects'>): string | null {
+  return item.row && !isAskItself(item.row, item.subjects ?? []) ? item.row.summary : null;
+}
+
+/** The item once nobody waits at it any more. The question was one thing; another reason on the same issue still stands. */
+export function withoutSubjects(item: NeedsYouListItem): NeedsYouListItem[] {
+  const ask = otherReason(item);
+  if (!item.row || ask === null) return [];
+  const { subjects: _, ...rest } = item;
+  return [{ ...rest, kind: 'issue', ask, since: item.row.at }];
+}
+
 /** The list without what this tab answered or dismissed. It never adds an item. */
 export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouListItem[] {
   return sorted(items.flatMap((item): NeedsYouListItem[] => {
@@ -355,20 +368,21 @@ export function openNeedsYouItems(items: readonly NeedsYouListItem[], resolution
       const { since: _, ...rest } = item;
       return [{ ...rest, ...subjectsAsk(subjects, resolution), subjects }];
     }
-    // The answered question was one thing; another reason on the same issue still stands.
-    const { row } = item;
-    if (!row || isAskItself(row, item.subjects)) return [];
-    const { subjects: __, ...rest } = item;
-    return [{ ...rest, kind: 'issue', ask: row.summary, since: row.at }];
+    return withoutSubjects(item);
   }));
 }
 
-/** What this tab closed without an answer and still waits: the part of the list that a dismissal alone took out. */
+/**
+ * What this tab closed without an answer and still waits: the part of the list that a dismissal alone
+ * took out. The issue's other reason stays with the list itself.
+ */
 export function dismissedNeedsYouItems(items: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouListItem[] {
   const answeredOnly = { ...resolution, dismissedSubjectIds: NOTHING_RESOLVED.dismissedSubjectIds, dismissedPlanSubjectIds: NOTHING_RESOLVED.dismissedPlanSubjectIds };
   return items.flatMap((item) => {
     const subjects = item.subjects?.filter((subject) => !isSubjectUnresolved(subject, resolution) && isSubjectUnresolved(subject, answeredOnly)) ?? [];
-    return subjects.length > 0 ? [{ ...item, ...subjectsAsk(subjects, answeredOnly), subjects }] : [];
+    if (subjects.length === 0) return [];
+    const { row: _, ...rest } = item;
+    return [{ ...rest, ...subjectsAsk(subjects, answeredOnly), subjects }];
   });
 }
 
