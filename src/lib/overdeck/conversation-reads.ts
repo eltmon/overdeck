@@ -76,9 +76,10 @@ import {
   resolvePiSessionPath,
 } from '../agents/transcript-resolver.js';
 import { parseKimiConversationMessages } from '../../dashboard/server/services/kimi-conversation-parser.js';
-import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
+import { resolveEffectivePullRequest, type ChatMessage, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { listConversationPullRequests } from './conversation-pull-requests.js';
 import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
+import { withMessageKinds } from './message-kinds.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
@@ -621,12 +622,15 @@ export async function getConversationMessagesRead(
     }
     const { conv, parentSessionFile, sessionFile } = target;
     const browseCopy = conv?.origin === 'vault';
+    // PAN-7204: a subagent's rows are not the operator's conversation, so they get no kind.
+    const withKinds = <T extends { messages: readonly ChatMessage[] }>(rows: T): T =>
+      agentId === undefined ? { ...rows, messages: withMessageKinds(conv?.tmuxSession ?? name, rows.messages) } : rows;
 
     try {
       const parsed = await getCachedMessages(sessionFile, false);
       if (options.mode === 'page') {
         const transcript = transcriptIdOf(await stat(sessionFile));
-        return result(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript));
+        return result(withKinds(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript)));
       }
       // PAN-7155: a read that began inside the file has partial totals, so they never replace the stored ones.
       const partialTotals = (parsed.parsedFromOffset ?? 0) > 0;
@@ -648,7 +652,7 @@ export async function getConversationMessagesRead(
           : await firstWindow(sessionFile, parsed);
 
       return result({
-        ...rows,
+        ...withKinds(rows),
         streaming: parsed.streaming,
         totalCost: browseCopy ? 0 : partialTotals ? (agentId === undefined && conv?.totalCost) || 0 : parsed.totalCost,
         totalTokens: browseCopy ? 0 : partialTotals ? (agentId === undefined && conv?.totalTokens) || 0 : parsed.totalTokens,

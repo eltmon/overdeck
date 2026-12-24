@@ -3,7 +3,7 @@ import { access, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import type { ConversationResponse, WorkLogEntry } from '@overdeck/contracts';
+import type { ChatMessage, ConversationResponse, WorkLogEntry } from '@overdeck/contracts';
 import type { RecordLocation } from '../../services/conversation/types.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore, toolBodyQuery } from '../../services/conversation/codex-transcript-ranges.js';
 import { Effect, Option } from 'effect';
@@ -25,6 +25,7 @@ import { readPageParams, selectInitialWindow, transcriptIdOf } from '../../servi
 import {
   listAgentTranscriptCandidates,
 } from '../../../../lib/agents/transcript-resolver.js';
+import { withMessageKinds } from '../../../../lib/overdeck/message-kinds.js';
 import { isExternalAgentId, readExternalRegistration } from '../../../../lib/agents/external-registry.js';
 import { checkTranscriptPath } from '../../../../lib/agents/external-paths.js';
 import { resolveFolderGit } from '../../../../lib/git/folder-git.js';
@@ -289,14 +290,17 @@ export async function buildAgentConversationWindowResult(
   const subagentId = query.get('subagentId');
   const result = await buildAgentConversationResult(id, subagentId === null ? {} : { subagentId });
   if (result.status !== 200) return result;
+  // PAN-7204: a subagent's rows get no kind, like in the live stream.
+  const withKinds = <T extends { messages: readonly ChatMessage[] }>(rows: T): T =>
+    subagentId === null ? { ...rows, messages: withMessageKinds(id, rows.messages) } : rows;
   if (page) {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
     const transcript = await transcriptIdAt(result.transcriptPath);
-    return { status: 200, body: await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript) };
+    return { status: 200, body: withKinds(await selectHistoryPageBefore(input, result.transcriptPath, page.before, page.limit, transcript)) };
   }
   if (query.get('window') === 'initial') {
     const input = { ...result.body, historyStartOffset: result.historyStartOffset, historyFormat: result.historyFormat };
-    return { status: 200, body: { ...result.body, ...selectInitialWindow(input, await transcriptIdAt(result.transcriptPath)) } };
+    return { status: 200, body: { ...result.body, ...withKinds(selectInitialWindow(input, await transcriptIdAt(result.transcriptPath))) } };
   }
   return { status: 200, body: result.body };
 }

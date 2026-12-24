@@ -127,6 +127,15 @@ describe('buildAgentConversationWindowResult (PAN-4558)', () => {
     expect(ids(body).every((id) => id.startsWith('sub-'))).toBe(true);
   });
 
+  it('says who sent each message on the window and on a page, but not on a subagent (PAN-7204)', async () => {
+    const first = (await buildAgentConversationWindowResult('agent-pan-4558', new URLSearchParams('window=initial'))).body as Body;
+    expect(first.messages.every((m) => m.kind === 'typed')).toBe(true);
+    const page = (await buildAgentConversationWindowResult('agent-pan-4558', new URLSearchParams({ before: first.window!.cursor!, limit: '20' }))).body as Body;
+    expect(page.messages.every((m) => m.kind === 'typed')).toBe(true);
+    const sub = (await buildAgentConversationWindowResult('agent-pan-4558', new URLSearchParams('window=initial&subagentId=sub'))).body as Body;
+    expect(sub.messages.some((m) => m.kind !== undefined)).toBe(false);
+  });
+
   it('rejects a malformed cursor with 400', async () => {
     const result = await buildAgentConversationWindowResult('agent-pan-4558', new URLSearchParams('before=nope'));
     expect(result).toEqual({ status: 400, body: { error: 'Invalid cursor' } });
