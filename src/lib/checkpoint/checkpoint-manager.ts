@@ -146,8 +146,11 @@ async function resolveCheckpointPair(cwd: string, agentId: string, fromTurnId: s
   return { fromCommit, toCommit }
 }
 
-/** Commits `tree` and points the hidden ref of the checkpoint at the commit. */
-async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tree: string): Promise<void> {
+/**
+ * Commits `tree` and points the hidden ref of the checkpoint at the commit. Not once `signal` is aborted: the
+ * caller stopped waiting and went on, so the tree can hold what an agent wrote after the moment the id names.
+ */
+async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tree: string, signal?: AbortSignal): Promise<void> {
   const env: NodeJS.ProcessEnv = {
     GIT_AUTHOR_NAME: CHECKPOINT_AUTHOR_NAME,
     GIT_AUTHOR_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
@@ -160,10 +163,11 @@ async function commitCheckpoint(cwd: string, agentId: string, turnId: string, tr
   if (!commit) {
     throw new Error('git commit-tree returned empty commit oid')
   }
+  signal?.throwIfAborted()
   await git(['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
 }
 
-async function captureCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
+async function captureCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
   assertSafeAgentId(agentId)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
@@ -217,36 +221,41 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
       throw new Error('git write-tree returned empty tree oid')
     }
 
-    await commitCheckpoint(cwd, agentId, turnId, tree)
+    await commitCheckpoint(cwd, agentId, turnId, tree, signal)
   } finally {
     await rm(tempDir, { recursive: true, force: true })
   }
 }
 
-/** Per folder, the last checkpoint `captureTurnCheckpointBody` took and the state of the working tree before it. */
+/** Per folder, the last checkpoint `captureTurnCheckpointBody` took and the state of the working tree before and after it. */
 const lastTurnCheckpoints = new Map<string, { stamp: string; ref: string }>()
 
 /**
  * PAN-5972: a turn ends and the next one begins on the same files, and most turns change none. The tree of the
- * folder's last checkpoint is then committed again: 3 gits, where a capture starts 11.
+ * folder's last checkpoint is then committed again: 3 gits, where a capture starts 11. A message to the agent
+ * waits for this, so none of its gits goes through the background limit.
  */
-async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
+async function captureTurnCheckpointBody(cwd: string, agentId: string, turnId: string, signal?: AbortSignal): Promise<void> {
   assertSafeAgentId(agentId)
-  // Taken before the capture, so a change during it asks for a new one.
   const toplevel = await findFolderToplevel(cwd)
-  const state = toplevel && await workingTreeStamp(toplevel)
-  const stamp = state && createHash('sha256').update(state).digest('hex')
+  const readStamp = async (): Promise<string | null> => {
+    const state = toplevel && await workingTreeStamp(toplevel, { atOnce: true })
+    return state ? createHash('sha256').update(state).digest('hex') : null
+  }
+  const stamp = await readStamp()
   const last = lastTurnCheckpoints.get(cwd)
   if (stamp && last?.stamp === stamp) {
     try {
-      await commitCheckpoint(cwd, agentId, turnId, `${last.ref}^{tree}`)
+      await commitCheckpoint(cwd, agentId, turnId, `${last.ref}^{tree}`, signal)
       return
     } catch {
+      signal?.throwIfAborted()
       // The last checkpoint was pruned: take one.
     }
   }
-  await captureCheckpointBody(cwd, agentId, turnId)
-  if (stamp) lastTurnCheckpoints.set(cwd, { stamp, ref: checkpointRef(agentId, turnId) })
+  await captureCheckpointBody(cwd, agentId, turnId, signal)
+  // An edit made during the capture and undone after it is in the tree, but in no later stamp.
+  if (stamp && await readStamp() === stamp) lastTurnCheckpoints.set(cwd, { stamp, ref: checkpointRef(agentId, turnId) })
   else lastTurnCheckpoints.delete(cwd)
 }
 
@@ -617,7 +626,7 @@ function captureWith(
     // Never spawn git again for a workspace already known not to be a git repo.
     if (isCheckpointTargetDisabled(cwd)) return
     yield* Effect.tryPromise({
-      try: () => capture(cwd, agentId, turnId),
+      try: (signal) => capture(cwd, agentId, turnId, signal),
       catch: (cause) => {
         noteCheckpointCaptureFailure(cwd, cause)
         return new CheckpointError({ agentId, operation: 'capture', message: String(cause), cause })
