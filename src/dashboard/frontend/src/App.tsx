@@ -42,6 +42,7 @@ import {
 } from './App/api';
 import {
   getConversationRouteState,
+  getEpicRouteFromPath,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
   issueRouteSurface,
@@ -209,6 +210,7 @@ function DesktopApp() {
     handleSelectProject, openInDeck, restoreDeckRoute,
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
+  const [epicRouteKey, setEpicRouteKey] = useState<string | null>(() => getEpicRouteFromPath());
   // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
@@ -444,6 +446,7 @@ function DesktopApp() {
       normalizeCurrentRoute();
       restoreDeckRoute();
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
+      setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
@@ -581,6 +584,7 @@ function DesktopApp() {
           column then the routed page. */}
       <AppChrome
         activeTab={activeTab}
+        epicKey={activeTab === 'epic' ? epicRouteKey : null}
         selectedProjectKey={selectedProjectKey}
         isSessionFeedSidebarOpen={isSessionFeedSidebarOpen}
         onToggleSessionFeedSidebar={toggleSessionFeedSidebar}
@@ -619,6 +623,7 @@ function DesktopApp() {
             cockpitRoute={cockpitRoute}
             workspaceRouteId={workspaceRouteId}
             workspaceVisit={workspaceVisit}
+            epicRouteKey={epicRouteKey}
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}

@@ -33,6 +33,7 @@ const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
 const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
+const EpicPage = lazy(() => import('../components/epics/EpicPage').then((m) => ({ default: m.EpicPage })));
 const WorkspaceRoute = lazy(() => import('../components/workspace/WorkspaceRoute').then((m) => ({ default: m.WorkspaceRoute })));
 
 export interface PendingConversationTarget {
@@ -58,6 +59,8 @@ interface AppRoutesProps {
   workspaceRouteId: string | null;
   /** Bumped when a workspace row is picked again: the route remounts on its first view. */
   workspaceVisit?: number;
+  /** PAN-7139: the ticket key of /epics/<key>. */
+  epicRouteKey: string | null;
   onWorkspaceViewBack: () => void;
   onSelectWorkspace: (workspaceId: string) => void;
   onNewWorkspace: (projectKey?: string) => void;
@@ -104,6 +107,7 @@ export function AppRoutes({
   cockpitRoute,
   workspaceRouteId,
   workspaceVisit = 0,
+  epicRouteKey,
   onWorkspaceViewBack,
   onSelectWorkspace,
   onNewWorkspace,
@@ -181,6 +185,13 @@ export function AppRoutes({
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
           <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+        </div>
+      )}
+      {activeTab === 'epic' && (
+        <div className="w-full h-full overflow-hidden">
+          {epicRouteKey
+            ? <EpicPage key={epicRouteKey} epicKey={epicRouteKey} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+            : <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />}
         </div>
       )}
       {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}

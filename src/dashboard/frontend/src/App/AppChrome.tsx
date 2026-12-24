@@ -38,6 +38,8 @@ import { CliproxyDownBanner, MissingTrackerKeysBanner, TopBarHealth } from './Ap
 interface AppChromeProps {
   activeTab: Tab;
   selectedProjectKey: string | null;
+  /** The epic whose page is on screen (PAN-7139). */
+  epicKey?: string | null;
   isSessionFeedSidebarOpen: boolean;
   onToggleSessionFeedSidebar: () => void;
   /** Open the command palette (the top bar's search box, PAN-5292 E-D15). */
@@ -52,6 +54,7 @@ interface AppChromeProps {
 export function AppChrome({
   activeTab,
   selectedProjectKey,
+  epicKey,
   isSessionFeedSidebarOpen,
   onToggleSessionFeedSidebar,
   onPaletteOpen,
@@ -127,7 +130,7 @@ export function AppChrome({
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
         <BrandHome onGoHome={onGoHome} />
-        <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} />
+        <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
         <button
           type="button"

@@ -43,6 +43,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   workspaces: 'Workspaces',
   'project-new': 'New project',
   workspace: 'Workspace',
+  epic: 'Epic',
 };
 
 /** The search box's keycap for the palette shortcut: `⌘K` on mac, `Ctrl K` elsewhere. */
