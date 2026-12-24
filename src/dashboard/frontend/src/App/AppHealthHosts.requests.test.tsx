@@ -1,5 +1,5 @@
 /** PAN-7177 — how many requests an idle tab's own pollers send in one minute, visible and hidden. */
-import { act, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectData } from '../components/CommandDeck/projectsData';
@@ -54,7 +54,7 @@ describe('requests of an idle tab (PAN-7177)', () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })}><Tab /></QueryClientProvider>);
     await wait(100);
   });
-  afterEach(() => { setTabHidden(false); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  afterEach(() => { cleanup(); ANSWERS['/api/cliproxy/status'] = { running: true }; setTabHidden(false); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   it('sends 13 a minute while visible (42 before)', async () => {
     expect(await requestsIn(60_000)).toEqual({
@@ -93,10 +93,15 @@ describe('requests of an idle tab (PAN-7177)', () => {
     expect(useConnectionState.getState().serverReachable).toBe(true);
   });
 
+  it('recovers within 5 s when a probe calls the server unreachable while the stream is live', async () => {
+    act(() => useConnectionState.getState().setServerReachable(false));
+    await wait(5_100);
+    expect(useConnectionState.getState().serverReachable).toBe(true);
+  });
+
   it('checks CLIProxy every 10 s while it is down', async () => {
     ANSWERS['/api/cliproxy/status'] = { running: false };
     await wait(60_000);
     expect((await requestsIn(60_000))['/api/cliproxy/status']).toBe(6);
-    ANSWERS['/api/cliproxy/status'] = { running: true };
   });
 });
