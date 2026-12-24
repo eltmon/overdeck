@@ -526,6 +526,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/github/app`
 - `/api/github/ci/:owner/:repo`
 - `/api/github/ci/:owner/:repo/wait`
+- `/api/github/discussions/:owner/:repo/:number`
 - `/api/github/identities`
 - `/api/github/pull-requests/:owner/:repo/:number`
 - `/api/github/pull-requests/:owner/:repo/:number/wait`

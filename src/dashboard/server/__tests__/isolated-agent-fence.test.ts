@@ -86,6 +86,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       // PAN-6698: PR and CI state, and the waits on it.
       '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
       '/api/github/ci/eltmon/overdeck', '/api/github/ci/eltmon/overdeck/wait',
+      '/api/github/discussions/eltmon/overdeck/42', // PAN-7309: the filtered text of an issue or PR
       '/api/orders', '/api/orders/o1', '/api/orders/backlog-candidates', '/api/orders/o1/preview-brief', // order-book reads
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();

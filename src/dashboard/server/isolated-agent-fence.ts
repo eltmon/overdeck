@@ -335,8 +335,9 @@ const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
 
 // PAN-6698: the PR and CI state reads and waits (`pan pr wait`, `pan ci wait`, `wait_pull_request`,
 // `wait_ci`). An agent waits on its own PR here instead of polling GitHub. The routes answer an
-// isolated caller only for a registered project's repository.
-const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|ci\/[^/]+\/[^/]+(\/wait)?)$/;
+// isolated caller only for a registered project's repository. PAN-7309: `discussions` is the filtered
+// text of an issue or pull request (`pan review discussion`).
+const GITHUB_STATE_GET_PATH = /^\/api\/github\/(pull-requests\/(by-issue\/[^/]+|[^/]+\/[^/]+\/\d+(\/wait)?)|discussions\/[^/]+\/[^/]+\/\d+|ci\/[^/]+\/[^/]+(\/wait)?)$/;
 
 function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
   if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
