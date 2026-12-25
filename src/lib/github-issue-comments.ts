@@ -122,7 +122,7 @@ export async function repoInstallationAccess(owner: string, repo: string): Promi
   let status: number;
   let body: { permissions?: Record<string, string>; events?: string[] } | null;
   try {
-    ({ status, body } = await withGitHubTimeout(operation, async (signal) => {
+    ({ status, body } = await withGitHubTimeout(`GET ${operation}`, async (signal) => {
       const response = await appAuthFetch(`${repoPath(owner, repo)}/installation`, {
         headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github+json', 'User-Agent': 'overdeck' },
         signal,

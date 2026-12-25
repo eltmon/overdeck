@@ -49,7 +49,7 @@ vi.mock('@octokit/rest', () => ({
       createComment: vi.fn(),
     },
     // PAN-6698: the tracker's Octokit is built by createMeteredOctokit, which registers request hooks.
-    hook: { before: vi.fn(), after: vi.fn(), error: vi.fn() },
+    hook: { wrap: vi.fn(), before: vi.fn(), after: vi.fn(), error: vi.fn() },
   }; }),
 }));
 

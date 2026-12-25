@@ -10,12 +10,13 @@
  */
 
 import type { GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
+import { withRequestLimit } from '../time-limit.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
 import { familyForRestPath, opForRestPath } from './family.js';
 
-const GITHUB_API_ORIGIN = 'https://api.github.com';
-import { queueLedgerEntry, type LedgerEntry } from './ledger.js';
+import { gitHubFetch, gitHubNetworkCall, isWriteMethod } from './github-door.js';
+import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import {
   assertGitHubCallAllowed,
   activeGitHubPause,
@@ -23,6 +24,8 @@ import {
   recordGitHubRefusal,
   type PauseRecord,
 } from './pause-gate.js';
+
+const GITHUB_API_ORIGIN = 'https://api.github.com';
 
 interface MeteredResponse {
   ok: boolean;
@@ -148,6 +151,23 @@ export interface AppRestCall {
   method?: string;
 }
 
+/** A caller that brings no signal still gives its slot back after this. */
+const UNLIMITED_REQUEST_MS = 30_000;
+
+function sendAppRequest(path: string, init: RequestInit, fetchImpl: typeof fetch): Promise<Response> {
+  const url = `${GITHUB_API_ORIGIN}${path}`;
+  return init.signal ? gitHubFetch(fetchImpl, url, init)
+    : withRequestLimit(opForRestPath(init.method, path), UNLIMITED_REQUEST_MS, (signal) => gitHubFetch(fetchImpl, url, { ...init, signal }));
+}
+
+/** PAN-7396: the ledger line of an App REST call that gets no answer. */
+export function appRestLine({ caller, path = '', method }: AppRestCall): LedgerEntryInput {
+  return {
+    kind: 'call', caller, pool: 'app', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok',
+    family: familyForRestPath(path), op: opForRestPath(method, path),
+  };
+}
+
 /**
  * PAN-6698: one App installation-token request through the gate and the
  * meter, for the App sites that read the response themselves (the merge
@@ -161,7 +181,10 @@ export async function appRestFetch(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
   const call = beginAppRestCall(path, init.method);
-  const response = await fetchImpl(`${GITHUB_API_ORIGIN}${path}`, init);
+  const response = await gitHubNetworkCall(
+    { caller: call.caller, write: isWriteMethod(init.method), signal: init.signal, ledger: appRestLine(call) },
+    () => sendAppRequest(path, init, fetchImpl),
+  );
   let errorText: string | undefined;
   if ((response.status === 403 || response.status === 429) && typeof response.clone === 'function') {
     errorText = await response.clone().text().catch(() => undefined);
@@ -203,7 +226,15 @@ export async function appAuthFetch(
   init: RequestInit = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  const response = await fetchImpl(`${GITHUB_API_ORIGIN}${path}`, init);
+  // Every App JWT request reads: also the POST that mints an installation token changes nothing.
+  const caller = currentGitHubCaller() ?? 'app-rest';
+  const ledger: LedgerEntryInput = {
+    kind: 'call', caller, pool: 'app', bucket: 'rest', cost: 0, estimated: false, outcome: 'ok', family: 'core', op: opForRestPath(init.method, path),
+  };
+  const response = await gitHubNetworkCall(
+    { caller, write: false, signal: init.signal, ledger },
+    () => sendAppRequest(path, init, fetchImpl),
+  );
   recordAppAuthCall(path, response, init.method);
   return response;
 }

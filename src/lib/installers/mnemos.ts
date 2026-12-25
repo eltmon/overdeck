@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { gitHubNetworkCall } from '../github-quota/github-door.js';
 import { getOverdeckHome } from '../paths.js';
 
 const MNEMOS_REPO_API = 'https://api.github.com/repos/arhuman/mnemos/releases/latest';
@@ -78,7 +79,7 @@ async function installMnemos(input: {
   platform: NodeJS.Platform;
   arch: NodeJS.Architecture;
 }): Promise<void> {
-  const release = await fetchJson<GithubRelease>(input.fetchImpl, MNEMOS_REPO_API);
+  const release = await gitHubNetworkCall({ caller: 'cli', write: false }, () => fetchJson<GithubRelease>(input.fetchImpl, MNEMOS_REPO_API));
   const assets = normalizeAssets(release);
   const binaryAsset = selectBinaryAsset(assets, input.platform, input.arch);
   const checksumAsset = selectChecksumAsset(assets);

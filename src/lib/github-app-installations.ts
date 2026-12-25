@@ -26,6 +26,7 @@ import {
   withGitHubTimeout,
   type GitHubAppConfig,
 } from './github-app-auth.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
 import { isAppMarkedNotInstalled, markAppNotInstalled } from './github-quota/repo-notes.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 
@@ -146,7 +147,8 @@ export async function appCoversRepo(
 /**
  * A token for the installation that covers owner/repo; null when the App is
  * not configured or not installed there; the home installation's token when
- * the lookup fails (NFR-1).
+ * GitHub refuses the lookup (NFR-1). Without an answer it throws: with the wrong
+ * installation's token a repository would read as missing (PAN-7396).
  */
 export async function getRepoInstallationToken(
   owner: string,
@@ -157,7 +159,8 @@ export async function getRepoInstallationToken(
   let id: string | null;
   try {
     id = await resolveRepoInstallationId(owner, repo, deps);
-  } catch {
+  } catch (error) {
+    if (isNoAnswer(error)) throw error;
     return getInstallationAccessToken();
   }
   if (id === null) return null;
@@ -168,7 +171,10 @@ export async function getRepoInstallationToken(
 export async function installationTokenForApiPath(path: string): Promise<string> {
   const target = repoFromApiPath(path);
   const id = target
-    ? await resolveRepoInstallationId(target.owner, target.repo).catch(() => null)
+    ? await resolveRepoInstallationId(target.owner, target.repo).catch((error: unknown) => {
+        if (isNoAnswer(error)) throw error;
+        return null;
+      })
     : null;
   return getInstallationAccessToken(id ?? undefined);
 }

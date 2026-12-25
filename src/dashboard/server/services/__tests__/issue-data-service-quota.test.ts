@@ -15,6 +15,7 @@ const { octokitConstructed, getGitHubConfigMock } = vi.hoisted(() => ({
 
 vi.mock('@octokit/rest', () => ({
   Octokit: class {
+    hook = { wrap: vi.fn() };
     issues = { listForRepo: vi.fn() };
     paginate = vi.fn(async (_fn: unknown, _params: unknown, mapFn?: (response: unknown) => unknown[]) =>
       mapFn ? mapFn({ headers: { 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data: [] }) : []);

@@ -42,7 +42,24 @@ export function isServerAnswer(error: unknown): boolean {
   return false;
 }
 
+/**
+ * A certificate nobody here trusts: a captive portal answers for the host, or a
+ * company's own authority is known to `gh` and `glab` (the system's store) but
+ * not to Node. The host did not answer, yet another program may reach it.
+ */
+export function isCertificateFailure(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
+    const { code, cause, stderr } = current as Failure;
+    if (typeof code === 'string' && /^(?:ERR_TLS_CERT_|CERT_|DEPTH_ZERO_SELF_SIGNED|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY_LEAF))/.test(code)) return true;
+    if (typeof stderr === 'string' && /\bx509: /.test(stderr)) return true;
+    current = cause;
+  }
+  return false;
+}
+
 export function isConnectionFailure(error: unknown): boolean {
+  if (isCertificateFailure(error)) return false;
   let current: unknown = error;
   for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
     const { code, cause, message, stderr, killed, name, status, response } = current as Failure;

@@ -11,7 +11,8 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
-const execFileAsync = promisify(execFile);
+// Made at the call: every GitHub door loads this module, also in tests whose child_process is a partial mock.
+const execFileAsync = (file: string, args: string[], options: { encoding: 'utf-8'; timeout: number }) => promisify(execFile)(file, args, options);
 
 export type DataModeSetting = 'auto' | 'normal' | 'low';
 export const DATA_MODE_CHECK_MS = 30_000;

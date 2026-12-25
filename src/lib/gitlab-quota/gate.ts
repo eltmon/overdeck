@@ -31,6 +31,8 @@ import { join } from 'node:path';
 import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { currentGitHubCaller } from '../github-quota/caller-context.js';
+import { laneForGitHubCaller } from '../github-quota/no-answer.js';
+import { currentNetworkLane, defaultNetworkLane, networkCall, type NetworkLane } from '../network/network-call.js';
 import { getOverdeckHome } from '../paths.js';
 import { countGitLabCall } from './call-counter.js';
 
@@ -190,6 +192,15 @@ function isEssentialCaller(caller: GitHubQuotaCaller): boolean {
   return !NON_ESSENTIAL_GITHUB_CALLERS.has(caller);
 }
 
+/** The operations that surely change nothing. Any other counts as a write, so a new one is never dropped by low-data mode. */
+const READS = /^(?:GET |mr (?:list|view)\b|api merge_requests$)/;
+
+function laneFor(caller: GitHubQuotaCaller, op: string): NetworkLane {
+  if (!READS.test(op)) return 'foreground';
+  return currentNetworkLane()
+    ?? (defaultNetworkLane() === 'foreground' ? 'foreground' : laneForGitHubCaller(caller));
+}
+
 /** True inside `waitForGitLab`, for an essential caller. */
 export function isWaitingForGitLab(): boolean {
   return waitScope.getStore() !== undefined && isEssentialCaller(currentGitHubCaller() ?? 'other');
@@ -232,7 +243,8 @@ export function withoutGitLabWait<T>(load: () => Promise<T>): Promise<T> {
 
 /**
  * Run one GitLab request through the gate. Throws `GitLabRateLimitedError` for
- * a 429 or an active pause; every other error of `run` is rethrown unchanged.
+ * a 429 or an active pause, and `NetworkPausedError` when the call was not sent
+ * (PAN-7396); every other error of `run` is rethrown unchanged.
  */
 export function gitLabCall<T>(options: GitLabCallOptions, run: () => Promise<T>): Promise<T> {
   const host = (options.host || DEFAULT_GITLAB_HOST).toLowerCase();
@@ -243,9 +255,11 @@ export function gitLabCall<T>(options: GitLabCallOptions, run: () => Promise<T>)
     if (until > now) throw new GitLabRateLimitedError(host, until);
     const lowUntil = isEssentialCaller(caller) ? 0 : pauses.get(host)?.lowUntil ?? 0;
     if (lowUntil > now) throw new GitLabRateLimitedError(host, lowUntil, { backgroundOnly: true });
-    countGitLabCall(caller, options.op);
     try {
-      return await run();
+      return await networkCall({ host, lane: laneFor(caller, options.op) }, () => {
+        countGitLabCall(caller, options.op);
+        return run();
+      });
     } catch (error) {
       if (error instanceof GitLabRateLimitedError || !isRefusal(error)) throw error;
       throw recordGitLabRefusal(host, undefined, error);

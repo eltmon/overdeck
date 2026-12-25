@@ -53,6 +53,7 @@ import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
+import { operatorLaneLayer } from './operator-lane-layer.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
 import { formerProjectKeyRedirectResponse } from './former-project-key-redirect.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
@@ -495,6 +496,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
   publicMcpFunnelLayer,
+  // PAN-7396: what a person asks for with a non-GET request goes ahead of background network work.
+  operatorLaneLayer,
   // PAN-4650 D-4650-4: /api/conversations/@<machine>/… forwards to the owner (admitted requests only).
   linkedConversationProxyLayer,
   healthRouteLayer,

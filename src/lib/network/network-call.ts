@@ -39,7 +39,7 @@ const heldHosts = new AsyncLocalStorage<ReadonlySet<string>>();
 let defaultLane: NetworkLane = 'background';
 
 /** Run `fn` with `lane` for every network call it makes that names none itself. */
-export function withNetworkLane<T>(lane: NetworkLane, fn: () => Promise<T>): Promise<T> {
+export function withNetworkLane<T>(lane: NetworkLane, fn: () => T): T {
   return laneContext.run(lane, fn);
 }
 

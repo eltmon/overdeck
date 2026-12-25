@@ -9,7 +9,7 @@
  *      under a test runner) and the bucket the subcommand spends;
  *   2. checks the pause gate, so a non-essential caller skips GitHub while its
  *      user-pool bucket is paused (throws `GitHubQuotaPausedError`);
- *   3. execs `gh` asynchronously;
+ *   3. execs `gh` asynchronously, in its turn in `networkCall` (PAN-7396);
  *   4. appends one ledger line — a `gh pr list`/`gh issue list` call is priced
  *      per GraphQL page it actually walked (`priceGhListCall`, PAN-4291), every
  *      other call costs a flat 1 unless `opts.onSuccess` overrides it — or on
@@ -17,7 +17,9 @@
  *      `GitHubRateLimitedError`. Any other failure is rethrown unchanged
  *      (callers read `stdout`/`stderr` off it) and costs 1 only when stderr
  *      shows GitHub actually answered (an HTTP status or a `GraphQL:` error);
- *      a local failure (bad args, no git remote, ENOENT) costs 0.
+ *      a local failure (bad args, no git remote, ENOENT) costs 0. A request
+ *      without an answer is recorded as `unreachable`, and a call that was
+ *      never sent (`NetworkPausedError`) not at all.
  *
  * Promise-only by design: no Effect wrapper and no sync twin (NFR-5).
  */
@@ -26,12 +28,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { NON_ESSENTIAL_GITHUB_CALLERS, type GitHubQuotaBucket, type GitHubQuotaCaller, type GitHubQuotaPool } from '@overdeck/contracts';
 import { backgroundExecFile } from '../background-exec.js';
+import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
+import { NetworkPausedError } from '../network/network-call.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { fetchGhApi, parseGhApiRead } from './gh-api-fetch.js';
 import { priceGhListCall } from './gh-cost.js';
+import { gitHubNetworkCall } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 
@@ -99,6 +104,9 @@ const GH_READS: Record<string, readonly string[]> = {
   repo: ['view', 'list'],
   run: ['view', 'list'],
   release: ['view', 'list'],
+  label: ['list'],
+  auth: ['status'],
+  search: ['issues', 'prs', 'repos', 'code', 'commits'],
 };
 /** The options of `gh api` that make it send something. */
 const GH_API_SENDS = /^(?:-X|--method|-f|--raw-field|-F|--field|--input)/;
@@ -176,15 +184,19 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
 
   let result: { stdout: string };
   try {
-    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, waits }) : null;
-    result = answer !== null ? { stdout: answer } : await exec(args, {
+    const answer = answersApiReads && !opts.exec && !opts.env ? await fetchGhApi(args, { timeout, maxBuffer, caller }) : null;
+    // `gh auth token` reads a local file.
+    const run = args[0] === 'auth' && args[1] === 'token' ? (start: () => Promise<{ stdout: string }>) => start()
+      : (start: () => Promise<{ stdout: string }>) => gitHubNetworkCall({ caller, write: !isGhRead(args), waitLimitMs: timeout }, start);
+    result = answer !== null ? { stdout: answer } : await run(() => exec(args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout,
       maxBuffer,
       ...(opts.env ? { env: opts.env } : {}),
       ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
-    });
+    }));
   } catch (error) {
+    if (error instanceof NetworkPausedError) throw error;
     // Classify on stderr, not on the exec message: the message repeats the
     // command line, whose arguments may contain arbitrary text.
     const { message, stderr } = (error ?? {}) as GhExecFailure;
@@ -199,6 +211,10 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
         ledger: { family, op, ...(status === undefined ? {} : { status: Number(status) }) },
       });
       throw new GitHubRateLimitedError(pause, { cause: error });
+    }
+    if (isConnectionFailure(error) || isCertificateFailure(error)) {
+      queueLedgerEntry({ ...base, outcome: 'unreachable', cost: 0, estimated: false });
+      throw error;
     }
     // A failure GitHub never saw (bad args, no git remote, ENOENT, …) spent
     // nothing: only charge when stderr shows GitHub actually answered.

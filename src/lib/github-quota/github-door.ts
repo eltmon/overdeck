@@ -9,7 +9,7 @@
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { noteAnswered } from '../network/breaker.js';
-import { isConnectionFailure } from '../network/failure.js';
+import { isCertificateFailure, isConnectionFailure } from '../network/failure.js';
 import { currentNetworkLane, defaultNetworkLane, networkCall, NetworkPausedError, type NetworkLane } from '../network/network-call.js';
 import { currentGitHubCaller } from './caller-context.js';
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
@@ -60,7 +60,7 @@ export async function gitHubNetworkCall<T>(options: GitHubNetworkCallOptions, ru
       return run();
     });
   } catch (error) {
-    if (ledger && sent && isConnectionFailure(error)) {
+    if (ledger && sent && (isConnectionFailure(error) || isCertificateFailure(error))) {
       queueLedgerEntry({ ...ledger, cost: 0, estimated: false, outcome: 'unreachable' });
     }
     throw error;
