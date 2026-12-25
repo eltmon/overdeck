@@ -41,7 +41,8 @@ export const OWN_USAGE_REMAINING_FRACTION = 0.1;
 /** A sample older than this no longer describes the current window. */
 export const SAMPLE_FRESH_MS = 10 * 60_000;
 
-export type LedgerOutcome = 'ok' | 'error' | 'rate_limited' | 'secondary_limited' | 'unknown';
+/** `unreachable` (PAN-7396): the request was sent and got no answer, so it cost nothing. */
+export type LedgerOutcome = 'ok' | 'error' | 'rate_limited' | 'secondary_limited' | 'unreachable' | 'unknown';
 
 /**
  * One ledger line (FR-1). `unknown` outcomes come only from the agent shim,

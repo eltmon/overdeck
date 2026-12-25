@@ -8,6 +8,8 @@
  */
 const CODES = /^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|EPIPE|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET))$/;
 const TEXT = /fetch failed|socket hang up|error connecting to|TLS handshake timeout|i\/o timeout|no such host|network is unreachable|connection (?:refused|reset|timed out)|could not resolve host|failed to connect to|temporary failure in name resolution|context deadline exceeded|unable to access '[^']*': (?:could not|failed|recv|ssl)/i;
+/** The names of the errors that end a request at its time limit (`time-limit.ts`, `github-app-auth.ts`, `AbortSignal.timeout`). */
+const TIME_LIMIT_NAMES: ReadonlySet<unknown> = new Set(['TimeoutError', 'RequestTimeLimitError', 'GitHubRequestTimeoutError']);
 /** The server answered, whatever else the text says. */
 const ANSWERED = /\bHTTP \d{3}\b|GraphQL:/;
 
@@ -49,7 +51,7 @@ export function isConnectionFailure(error: unknown): boolean {
     if (typeof status === 'number' && status !== 500) return false;
     if (typeof code === 'string' && CODES.test(code)) return true;
     // A program or request that ran out of time got no answer either.
-    if (killed === true || name === 'TimeoutError') return true;
+    if (killed === true || TIME_LIMIT_NAMES.has(name)) return true;
     if (TEXT.test(text)) return true;
     current = cause;
   }
