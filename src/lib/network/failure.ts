@@ -1,0 +1,39 @@
+/**
+ * PAN-7396: tells "the network did not carry this request" from "the server answered no".
+ *
+ * Only the first kind says anything about the link, so only it opens a host's
+ * breaker. The failures come from four places that spell them differently:
+ * Node's `fetch` (a bare `fetch failed` with the reason in `cause`), Octokit
+ * (status 500 with no `response`), and the `gh`, `glab` and `git` programs (text on stderr).
+ */
+const CODES = /^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|EPIPE|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET))$/;
+const TEXT = /fetch failed|socket hang up|error connecting to|TLS handshake timeout|i\/o timeout|no such host|network is unreachable|connection (?:refused|reset|timed out)|could not resolve host|failed to connect to|temporary failure in name resolution|context deadline exceeded|unable to access '[^']*': (?:could not|failed|recv|ssl)/i;
+/** The server answered, whatever else the text says. */
+const ANSWERED = /\bHTTP \d{3}\b|GraphQL:/;
+
+interface Failure {
+  code?: unknown;
+  cause?: unknown;
+  message?: unknown;
+  stderr?: unknown;
+  killed?: unknown;
+  name?: unknown;
+  status?: unknown;
+  response?: unknown;
+}
+
+export function isConnectionFailure(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
+    const { code, cause, message, stderr, killed, name, status, response } = current as Failure;
+    const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
+    if (ANSWERED.test(text) || response !== undefined) return false;
+    if (typeof status === 'number' && status !== 500) return false;
+    if (typeof code === 'string' && CODES.test(code)) return true;
+    // A program or request that ran out of time got no answer either.
+    if (killed === true || name === 'TimeoutError') return true;
+    if (TEXT.test(text)) return true;
+    current = cause;
+  }
+  return false;
+}

@@ -1,0 +1,111 @@
+/**
+ * PAN-7396: whether this machine should spare its network link.
+ *
+ * `network.data_mode` is `auto`, `normal` or `low` (global config only). `auto`
+ * asks two sources that cost no traffic: the default gateway, and
+ * NetworkManager's metered flag. Both are needed: NetworkManager reports an
+ * iPhone hotspot as "not metered (guessed)", but every iOS hotspot is
+ * 172.20.10.0/28 with the phone at 172.20.10.1.
+ */
+import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+export type DataModeSetting = 'auto' | 'normal' | 'low';
+export const DATA_MODE_CHECK_MS = 30_000;
+const IOS_HOTSPOT_GATEWAY = '172.20.10.1';
+
+export interface DataModeState {
+  setting: DataModeSetting;
+  low: boolean;
+  /** Why, for the operator: `set in the config`, `iPhone hotspot`, `metered connection`. Null while not low. */
+  reason: string | null;
+}
+
+let state: DataModeState = { setting: 'auto', low: false, reason: null };
+const listeners = new Set<(state: DataModeState) => void>();
+
+/** The last known answer. Cheap: every background call reads it. */
+export function isLowData(): boolean {
+  return state.low;
+}
+
+export function dataModeState(): DataModeState {
+  return { ...state };
+}
+
+/** Called when `low` or its reason changes. Returns the unsubscribe function. */
+export function onDataModeChange(listener: (state: DataModeState) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function setDataModeState(next: DataModeState): void {
+  const changed = next.low !== state.low || next.reason !== state.reason || next.setting !== state.setting;
+  state = next;
+  if (changed) for (const listener of listeners) listener({ ...next });
+}
+
+/** `/proc/net/route` spells an address as little-endian hex. */
+export function defaultGatewaysFromProcRoute(text: string): string[] {
+  return text.split('\n').slice(1).flatMap((line) => {
+    const [, destination, gateway] = line.trim().split(/\s+/);
+    if (destination !== '00000000' || !gateway || !/^[0-9A-F]{8}$/i.test(gateway) || gateway === '00000000') return [];
+    return [gateway.match(/../g)!.reverse().map((byte) => Number.parseInt(byte, 16)).join('.')];
+  });
+}
+
+async function defaultGateways(): Promise<string[]> {
+  if (process.platform === 'linux') return defaultGatewaysFromProcRoute(await readFile('/proc/net/route', 'utf-8'));
+  if (process.platform === 'darwin') {
+    const { stdout } = await execFileAsync('route', ['-n', 'get', 'default'], { encoding: 'utf-8', timeout: 5_000 });
+    return [/gateway:\s*(\S+)/.exec(stdout)?.[1]].filter((gateway): gateway is string => gateway !== undefined);
+  }
+  return [];
+}
+
+/** NetworkManager's NMMetered: 1 = yes, 3 = guessed yes. */
+async function networkManagerSaysMetered(): Promise<boolean> {
+  if (process.platform !== 'linux') return false;
+  const name = 'org.freedesktop.NetworkManager';
+  const { stdout } = await execFileAsync('busctl', ['get-property', name, '/org/freedesktop/NetworkManager', name, 'Metered'], { encoding: 'utf-8', timeout: 5_000 });
+  return /^u [13]\s*$/.test(stdout);
+}
+
+export interface DetectDeps {
+  gateways?: () => Promise<string[]>;
+  metered?: () => Promise<boolean>;
+}
+
+/** Why the link is a metered one, or null. A source that cannot answer says nothing. */
+export async function detectLowDataLink(deps: DetectDeps = {}): Promise<string | null> {
+  const [gateways, metered] = await Promise.all([
+    (deps.gateways ?? defaultGateways)().catch((): string[] => []),
+    (deps.metered ?? networkManagerSaysMetered)().catch(() => false),
+  ]);
+  // The first default route is the one traffic takes only when metrics agree; any hotspot route is reason enough.
+  if (gateways.includes(IOS_HOTSPOT_GATEWAY)) return 'iPhone hotspot';
+  return metered ? 'metered connection' : null;
+}
+
+export async function refreshDataMode(readSetting: () => Promise<DataModeSetting>, deps: DetectDeps = {}): Promise<DataModeState> {
+  const setting = await readSetting().catch(() => state.setting);
+  const reason = setting === 'low' ? 'set in the config' : setting === 'auto' ? await detectLowDataLink(deps) : null;
+  setDataModeState({ setting, low: reason !== null, reason });
+  return dataModeState();
+}
+
+/** Keep the answer current. Await `ready` before starting anything that polls. */
+export function startDataModeWatch(readSetting: () => Promise<DataModeSetting>, deps: DetectDeps = {}): { ready: Promise<DataModeState>; stop: () => void } {
+  const ready = refreshDataMode(readSetting, deps);
+  const timer = setInterval(() => void refreshDataMode(readSetting, deps), DATA_MODE_CHECK_MS);
+  timer.unref?.();
+  return { ready, stop: () => clearInterval(timer) };
+}
+
+export function resetDataModeForTests(): void {
+  state = { setting: 'auto', low: false, reason: null };
+  listeners.clear();
+}
