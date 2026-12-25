@@ -652,7 +652,7 @@ export async function bookStartRefusal(
     }
     const lookup = deps.issueLookup ?? liveOrderIssueLookup;
     const needed = [...new Set([...item.prereqs, ...(item.releasePrereqs ?? []).map((p) => p.issue)].map((issue) => issue.toUpperCase()))];
-    if (!deps.issueLookup && needed.length > 0) await (deps.backfill ?? ((ids) => lookUpOrderIssues(ids)))(needed);
+    if (!deps.issueLookup && needed.length > 0) await (deps.backfill ?? ((ids) => lookUpOrderIssues(ids, { lane: 'foreground' })))(needed);
     const state = lookup(needed);
     const unknown = needed.filter((issue) => !state.has(issue));
     if (unknown.length > 0) {

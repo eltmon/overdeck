@@ -100,6 +100,18 @@ const CHILD_ISSUES_QUERY = `query ChildIssues($id: String!, $first: Int!, $after
 /** PAN-7137: one more than an epic read shows, so its caller can tell that more exist. */
 const MAX_CHILD_ISSUES = 101;
 
+const ISSUES_PER_REF_REQUEST = 50;
+
+/** PAN-7396: archived ones included, because Linear archives old finished issues by itself. */
+const ISSUES_BY_REF_QUERY = `query IssuesByRef($filter: IssueFilter, $first: Int!) {
+  issues(filter: $filter, first: $first, includeArchived: true) {
+    nodes {
+      id identifier title description url priority dueDate createdAt updatedAt
+      state { type name } assignee { name } labels { nodes { name } }
+    }
+  }
+}`;
+
 /** PAN-6442: just the issue's state, for callers that only ask whether it is closed. */
 const GET_ISSUE_STATE_QUERY = `query GetIssueState($id: String!) {
   issue(id: $id) { identifier state { type } }
@@ -240,6 +252,35 @@ export class LinearTracker implements IssueTracker {
         Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
     );
+  }
+
+  /**
+   * PAN-7396: many issues in one request per 50, by reference. An issue Linear
+   * does not know is absent from the result. A failed request fails the read,
+   * where `getIssue` would answer "not found". Linear-only (not on IssueTracker).
+   */
+  getIssuesByRef(refs: readonly string[]): Effect.Effect<Map<string, Issue>, LinearApiError> {
+    const self = this;
+    return linearCall('getIssuesByRef', async () => {
+      const found = new Map<string, Issue>();
+      for (let offset = 0; offset < refs.length; offset += ISSUES_PER_REF_REQUEST) {
+        const numbersByTeam = new Map<string, number[]>();
+        for (const ref of refs.slice(offset, offset + ISSUES_PER_REF_REQUEST)) {
+          const [, team, number] = /^([A-Z][A-Z0-9]*)-(\d+)$/i.exec(ref) ?? [];
+          if (team && number) numbersByTeam.set(team.toUpperCase(), [...numbersByTeam.get(team.toUpperCase()) ?? [], Number(number)]);
+        }
+        if (numbersByTeam.size === 0) continue;
+        const filter = { or: [...numbersByTeam].map(([team, numbers]) => ({ team: { key: { eq: team } }, number: { in: numbers } })) };
+        const response = await self.client.client.rawRequest<RawListIssuesResponse, Record<string, unknown>>(
+          ISSUES_BY_REF_QUERY,
+          { filter, first: ISSUES_PER_REF_REQUEST },
+        );
+        const nodes = response.data?.issues?.nodes;
+        if (!Array.isArray(nodes)) throw new Error('Incomplete Linear issues response');
+        for (const node of nodes) found.set(node.identifier.toUpperCase(), self.normalizeListedIssue(node));
+      }
+      return found;
+    });
   }
 
   /**

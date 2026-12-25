@@ -12,13 +12,12 @@
  */
 
 import { Effect } from 'effect';
-import { existsSync } from 'fs';
-import { stat } from 'fs/promises';
-import { join } from 'path';
 import { mapGitHubStateToCanonical } from '../../../core/state-mapping.js';
 import { CacheService, DEFAULT_TTLS, parseIntegerHeader } from './cache-service.js';
 import { formatBackfilledIssue } from './issue-backfill-row.js';
-import { resolveMissingIssue } from './issue-title-fallback.js';
+import { getCachedPlanningState, planningStateRefreshInFlight, refreshPlanningState } from './issue-planning-state.js';
+export { computeTaskCounts } from './issue-planning-state.js';
+import { resolveMissingIssue, resolveMissingIssues } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
 import { keepsIssueRow } from '../../../lib/tracker/foreign-github-issues.js';
@@ -27,9 +26,8 @@ import { loadIssueStatesForProject } from '../../../lib/overdeck/derived-issue-s
 import { getBackendPanes } from './backend-inventory.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
-import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
+import type { NetworkLane } from '../../../lib/network/network-call.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs, recordOctokitFailure, recordOctokitPage } from '../../../lib/github-quota/rest-meter.js';
@@ -37,18 +35,10 @@ import { displayStatusForCanonical, getCanonicalStatus, mapRallyStateToCanonical
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 import { POLL_INTERVALS, computePollDelay, type PollIntervalReason } from './poll-cadence.js';
 
-/**
- * Compute task progress counts from a cached plan document.
- * Exported for testing.
- */
-export function computeTaskCounts(doc: XBriefDocument | null): { completed: number; total: number } | null {
-  const items = doc?.plan?.items ?? [];
-  if (items.length === 0) return null;
-  return { completed: items.filter((i) => i.status === 'completed').length, total: items.length };
-}
-
 // Linear full refresh interval (safety net)
 const LINEAR_FULL_REFRESH_MS = 5 * 60 * 1000; // 5 minutes
+const PLANNING_REFRESH_CONCURRENCY = 4;
+const DAY_MS = 86_400_000;
 
 interface TrackerState {
   timer: ReturnType<typeof setTimeout> | null;
@@ -91,136 +81,18 @@ function issuesChanged(newIssues: any[], oldIssues: any[]): boolean {
   return newMax !== oldMax;
 }
 
-/**
- * Compute planning-state for an issue via cheap filesystem checks.
- *
- * `isPlanningComplete()` resolves and parses the workspace's xBRIEF plan
- * file. Calling it for every issue on every getSnapshot — which happens once
- * per WS-RPC bootstrap and then every emitted snapshot — would do 870+ sync
- * disk reads per call and starve the dashboard event loop until WS clients
- * timeout. Cache by plan-file mtime so the read happens at most once per file
- * change.
- */
-interface PlanningStateCacheEntry {
-  result: {
-    hasPlan: boolean;
-    hasTasks: boolean;
-    planningComplete: boolean;
-    workspacePath: string;
-    taskCounts: { completed: number; total: number } | null;
-  };
-  planMtimeMs: number; // -1 when no plan file existed at compute time
-  continueMtimeMs: number; // -1 when no continue.json existed at compute time
-}
-const planningStateCache = new Map<string, PlanningStateCacheEntry>();
-
-const planningStateRefreshInFlight = new Set<string>();
-const PLANNING_REFRESH_CONCURRENCY = 4;
-const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
-const DAY_MS = 86_400_000;
-
-function getCachedPlanningState(identifier: string): {
-  hasPlan: boolean;
-  hasTasks: boolean;
-  planningComplete: boolean;
-  workspacePath: string;
-  taskCounts: { completed: number; total: number } | null;
-} {
-  try {
-    const hit = planningStateCache.get(identifier)?.result;
-    if (hit) return hit;
-    const resolved = resolveProjectFromIssueSync(identifier);
-    const projectPath = resolved?.projectPath ?? '';
-    if (!projectPath) {
-      return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
-    }
-    const workspacePath = join(projectPath, 'workspaces', `feature-${identifier.toLowerCase()}`);
-    return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null };
-  } catch {
-    return { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null };
-  }
-}
-
-async function refreshPlanningState(identifier: string): Promise<boolean> {
-  if (planningStateRefreshInFlight.has(identifier)) return false;
-  planningStateRefreshInFlight.add(identifier);
-  try {
-    const resolved = resolveProjectFromIssueSync(identifier);
-    const projectPath = resolved?.projectPath ?? '';
-    if (!projectPath) return updatePlanningStateCache(identifier, {
-      result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null },
-      planMtimeMs: -1,
-      continueMtimeMs: -1,
-    });
-
-    const issueLower = identifier.toLowerCase();
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-    if (!existsSync(workspacePath)) {
-      return updatePlanningStateCache(identifier, {
-        result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath, taskCounts: null },
-        planMtimeMs: -1,
-        continueMtimeMs: -1,
-      });
-    }
-
-    const planPath = await Effect.runPromise(findPlan(workspacePath));
-    let planMtimeMs = -1;
-    if (planPath) {
-      try {
-        planMtimeMs = (await stat(planPath)).mtimeMs;
-      } catch {
-        planMtimeMs = -1;
-      }
-    }
-
-    const continuePath = join(workspacePath, '.pan', 'continue.json');
-    let continueMtimeMs = -1;
-    try {
-      continueMtimeMs = (await stat(continuePath)).mtimeMs;
-    } catch {
-      continueMtimeMs = -1;
-    }
-
-    const cached = planningStateCache.get(identifier);
-    if (cached && cached.planMtimeMs === planMtimeMs && cached.continueMtimeMs === continueMtimeMs && cached.result.workspacePath === workspacePath) {
-      return false;
-    }
-
-    const doc = planPath ? await Effect.runPromise(readWorkspacePlan(workspacePath)) : null;
-    const planningComplete = doc?.plan?.status ? PLANNING_FINISHED_STATUSES.has(doc.plan.status) : false;
-    const taskCounts = computeTaskCounts(doc);
-    return updatePlanningStateCache(identifier, {
-      result: { hasPlan: planPath !== null, hasTasks: planningComplete, planningComplete, workspacePath, taskCounts },
-      planMtimeMs,
-      continueMtimeMs,
-    });
-  } catch {
-    return updatePlanningStateCache(identifier, {
-      result: { hasPlan: false, hasTasks: false, planningComplete: false, workspacePath: '', taskCounts: null },
-      planMtimeMs: -1,
-      continueMtimeMs: -1,
-    });
-  } finally {
-    planningStateRefreshInFlight.delete(identifier);
-  }
-}
-
-function updatePlanningStateCache(identifier: string, entry: PlanningStateCacheEntry): boolean {
-  const prev = planningStateCache.get(identifier);
-  const changed = !prev
-    || prev.planMtimeMs !== entry.planMtimeMs
-    || prev.continueMtimeMs !== entry.continueMtimeMs
-    || JSON.stringify(prev.result) !== JSON.stringify(entry.result);
-  planningStateCache.set(identifier, entry);
-  return changed;
-}
-
 export class IssueDataService {
   private cache: CacheService;
   private loadConfig: typeof loadConfigSync;
   private trackers: Record<string, TrackerState> = {};
   private linearLastFullRefresh = 0;
   private started = false;
+  /** PAN-7396: until the first poll is over, a missing row says only that nobody asked yet. */
+  private firstPollOver = false;
+  private endFirstPoll!: () => void;
+  private readonly firstPoll = new Promise<void>((resolve) => {
+    this.endFirstPoll = () => { this.firstPollOver = true; resolve(); };
+  });
   private shadowStateModule: any = null;
   /** In-memory snapshot of shadow states, refreshed asynchronously. The hot
    * path (`getIssues`) reads from this map — no disk I/O on every request. */
@@ -301,6 +173,7 @@ export class IssueDataService {
 
     if (options?.skipPolling) {
       console.log('[IssueDataService] Tracker polling DISABLED (peer dashboard / OVERDECK_DISABLE_DEACON=1) — serving cached issues only, zero tracker API calls (PAN-1817)');
+      this.endFirstPoll();
       return;
     }
 
@@ -312,6 +185,7 @@ export class IssueDataService {
       this.pollRally(),
       this.pollJira(),
     ]).then(() => {
+      this.endFirstPoll();
       // Final snapshot push after all initial fetches complete
       this.pushSnapshot();
       // Start recurring timers (after first fetch completes)
@@ -836,7 +710,8 @@ export class IssueDataService {
         const issue = await resolveMissingIssue(key, { rereadOpen: true });
         if (!issue || this.hasPolledIssue(key)) return;
         // An unchanged reread keeps the row's identity; no snapshot to push.
-        if (this.backfilledIssues.get(key)?.updatedAt === issue.updatedAt) return;
+        const row = this.backfilledIssues.get(key);
+        if (row?.updatedAt === issue.updatedAt && !row.descriptionOmitted) return;
         this.backfilledIssues.set(key, formatBackfilledIssue(issue, key));
         this.pushUpdated();
       })()
@@ -845,6 +720,32 @@ export class IssueDataService {
       this.backfillInFlight.set(key, pending);
     }
     return pending;
+  }
+
+  /** Whether the polls started at boot have all ended, well or not. */
+  hasPolledOnce(): boolean {
+    return this.firstPollOver;
+  }
+
+  /**
+   * PAN-7396: `backfillIssue` for many issues, in as few requests as the
+   * trackers allow. Background work waits for the first poll, which returns
+   * most of them; a person's question (`foreground`) does not.
+   */
+  async backfillIssues(issueIds: readonly string[], options: { lane?: NetworkLane } = {}): Promise<void> {
+    const lane = options.lane ?? 'background';
+    if (lane !== 'foreground') await this.firstPoll;
+    const polled = new Set(this.getCachedTrackerIssues().map((issue) => String(issue?.identifier ?? '').toUpperCase()));
+    const wanted = issueIds.map((id) => id.trim().toUpperCase()).filter((id) => id && !polled.has(id));
+    if (wanted.length === 0) return;
+    let changed = false;
+    for (const [key, issue] of await resolveMissingIssues(wanted, { rereadOpen: true, lane })) {
+      if (this.backfilledIssues.get(key)?.updatedAt === issue.updatedAt || this.hasPolledIssue(key)) continue;
+      // A batch leaves the body out; `GET /api/issues/:id` reads it when the issue is opened.
+      this.backfilledIssues.set(key, { ...formatBackfilledIssue(issue, key), ...(issue.description ? {} : { descriptionOmitted: true }) });
+      changed = true;
+    }
+    if (changed) this.pushUpdated();
   }
 
   /** PAN-6887: show an issue Overdeck just created before any poll returns it. */
