@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostReachability, onHostReachabilityChange, resetBreakersForTests } from '../breaker.js';
 import { defaultGatewaysFromProcRoute, detectLowDataLink, refreshDataMode, resetDataModeForTests, setDataModeState } from '../data-mode.js';
 import { isConnectionFailure } from '../failure.js';
-import { networkCall, NetworkPausedError, networkLoad, resetNetworkCallsForTests, type NetworkLane } from '../network-call.js';
+import { networkCall, NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane, type NetworkLane } from '../network-call.js';
 
 const HOST = 'api.github.com';
 const down = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
@@ -47,6 +47,51 @@ describe('slots', () => {
     for (let i = 0; i < 5; i += 1) void call('foreground', run(`f${i}`));
     await settle();
     expect(started).toEqual(['b0', 'b1', 'f0', 'f1']);
+  });
+});
+
+describe('waiting for a slot', () => {
+  it('does not send a call whose caller gave up', async () => {
+    const { started, open, run } = gate();
+    void call('background', run('a'));
+    void call('background', run('b'));
+    const limit = new AbortController();
+    const given = Array.from({ length: 50 }, () => networkCall({ host: HOST, signal: limit.signal }, run('late')));
+    const refused = Promise.all(given.map((one) => expect(one).rejects.toThrow('gave up')));
+    await settle();
+    limit.abort(new Error('gave up'));
+    await refused;
+    open[0]!();
+    open[1]!();
+    await settle();
+    expect(started).toEqual(['a', 'b']);
+    expect(networkLoad(HOST)).toEqual({ running: 0, waiting: 0 });
+  });
+
+  it('ends after a limit', async () => {
+    const { run } = gate();
+    void call('background', run('a'));
+    void call('background', run('b'));
+    const refused = expect(call('background', run('c'))).rejects.toMatchObject({ reason: 'busy' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await refused;
+  });
+
+  it('runs a nested call in the slot of the outer one', async () => {
+    setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    await expect(call('pulse', () => call('pulse', () => call('background', async () => 'inner')))).resolves.toBe('inner');
+  });
+});
+
+describe('the lane', () => {
+  it('is background unless the call, its context or the process names another', async () => {
+    setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
+    const bare = () => networkCall({ host: HOST }, async () => 'ok');
+    await expect(bare()).rejects.toMatchObject({ reason: 'low-data' });
+    await expect(withNetworkLane('foreground', bare)).resolves.toBe('ok');
+    setDefaultNetworkLane('foreground');
+    await expect(bare()).resolves.toBe('ok');
+    await expect(withNetworkLane('background', bare)).rejects.toMatchObject({ reason: 'low-data' });
   });
 });
 
@@ -94,6 +139,17 @@ describe('an unreachable host', () => {
   it('does not open for a refusal: the host answered', async () => {
     const refusal = Object.assign(new Error('gh failed'), { stderr: 'gh: Not Found (HTTP 404)' });
     for (let i = 0; i < 5; i += 1) await expect(call('background', () => Promise.reject(refusal))).rejects.toBe(refusal);
+    expect(hostReachability(HOST)).toBe('online');
+  });
+});
+
+describe('a probe that ends without news about the host', () => {
+  it('leaves the breaker open and gives the turn back', async () => {
+    for (let i = 0; i < 3; i += 1) await call('background', () => Promise.reject(down())).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(call('pulse', () => Promise.reject(new Error('no gh login')))).rejects.toThrow('no gh login');
+    expect(hostReachability(HOST)).toBe('offline');
+    await expect(call('pulse')).resolves.toBe('ok');
     expect(hostReachability(HOST)).toBe('online');
   });
 });
@@ -147,6 +203,7 @@ describe('isConnectionFailure', () => {
   it.each([
     ['a 500 answer', Object.assign(new Error('Server Error'), { status: 500, response: { headers: {} } })],
     ['a 502 through gh', Object.assign(new Error('x'), { stderr: 'gh: Bad Gateway (HTTP 502)' })],
+    ['output over maxBuffer', Object.assign(new Error('x'), { killed: true, code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' })],
     ['a bug', new TypeError('x is not a function')],
     ['nothing', undefined],
   ])('is false for %s', (_name, error) => expect(isConnectionFailure(error)).toBe(false));

@@ -22,12 +22,30 @@ interface Failure {
   response?: unknown;
 }
 
+/** `gh` or `glab` printed more than its `maxBuffer`: Node kills it, but the server answered. */
+const TOO_LONG = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+
+function hasAnswer({ code, response }: Failure, text: string): boolean {
+  return response !== undefined || code === TOO_LONG || ANSWERED.test(text);
+}
+
+/** The error proves that the server answered: an HTTP status, a GraphQL error, or more output than fits. */
+export function isServerAnswer(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
+    const { stderr, message, cause } = current as Failure;
+    if (hasAnswer(current as Failure, `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`)) return true;
+    current = cause;
+  }
+  return false;
+}
+
 export function isConnectionFailure(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; depth < 5 && current !== null && typeof current === 'object'; depth += 1) {
     const { code, cause, message, stderr, killed, name, status, response } = current as Failure;
     const text = `${typeof stderr === 'string' ? stderr : ''}\n${typeof message === 'string' ? message : ''}`;
-    if (ANSWERED.test(text) || response !== undefined) return false;
+    if (hasAnswer(current as Failure, text)) return false;
     if (typeof status === 'number' && status !== 500) return false;
     if (typeof code === 'string' && CODES.test(code)) return true;
     // A program or request that ran out of time got no answer either.

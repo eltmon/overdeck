@@ -48,7 +48,26 @@ export function setGitHubLocalState(next: GitHubLocalState): () => void {
   return () => { if (provider === next) provider = null; };
 }
 
-/** Null when this process holds no GitHub state. */
+/** What GitHub confirmed since this process started. Null when this process holds no GitHub state. */
 export function gitHubLocalState(): GitHubLocalState | null {
+  if (!provider) return null;
+  const held = provider;
+  const confirmed = <T>(answer: LocalAnswer<T> | null): LocalAnswer<T> | null => (answer?.restored ? null : answer);
+  return {
+    ...held,
+    openPullRequests: (repository) => confirmed(held.openPullRequests(repository)),
+    finishedPullRequests: (repository) => confirmed(held.finishedPullRequests(repository)),
+    pullRequest: (repository, number) => confirmed(held.pullRequest(repository, number)),
+    pullRequestByHead: (repository, branch) => confirmed(held.pullRequestByHead(repository, branch)),
+    issuesChangedAt: (repository) => confirmed(held.issuesChangedAt(repository)),
+    defaultBranch: (repository) => confirmed(held.defaultBranch(repository)),
+  };
+}
+
+/**
+ * Also what was saved before the last start, for a page that shows its age.
+ * Never for code that starts, stops, messages, merges or closes anything.
+ */
+export function gitHubLocalStateForDisplay(): GitHubLocalState | null {
   return provider;
 }
