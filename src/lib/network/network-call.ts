@@ -52,6 +52,10 @@ export function setDefaultNetworkLane(lane: NetworkLane): void {
   defaultLane = lane;
 }
 
+export function defaultNetworkLane(): NetworkLane {
+  return defaultLane;
+}
+
 /** The call was not sent. Never a statement about the thing that was asked for. */
 export class NetworkPausedError extends Error {
   /** ISO time before which asking again is pointless. */
@@ -77,6 +81,8 @@ interface HostSlots {
   waiting: Waiting[];
 }
 
+/** A request that ends at its caller's time limit says "no answer" about the host only after this long in flight. */
+export const SILENT_AFTER_MS = 5_000;
 const LOW_DATA_RETRY_MS = 60_000;
 const BUSY_RETRY_MS = 30_000;
 const LANE_ORDER: readonly NetworkLane[] = ['foreground', 'pulse', 'background'];
@@ -156,14 +162,17 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
     signal?.throwIfAborted();
     const wait = takeTurn(host);
     if (wait && lane !== 'foreground') throw new NetworkPausedError(host, 'offline', wait.retryAt);
+    const sentAt = Date.now();
+    // An abort by the caller says nothing about the host, unless it is a time limit the host had time to answer in.
+    const callerLeft = () => signal?.aborted === true && !(isConnectionFailure(signal.reason) && Date.now() - sentAt >= SILENT_AFTER_MS);
     try {
       const result = await heldHosts.run(new Set([...held ?? [], host]), run);
       noteAnswered(host);
       return result;
     } catch (error) {
       if (isServerAnswer(error)) noteAnswered(host);
-      // An abort by the caller says nothing about the host; neither does an error of ours, such as a missing token.
-      else if (isConnectionFailure(error) && !signal?.aborted) noteUnreachable(host);
+      // An error of ours, such as a missing token, says nothing about the host either.
+      else if (isConnectionFailure(error) && !callerLeft()) noteUnreachable(host);
       else releaseTurn(host);
       throw error;
     }
