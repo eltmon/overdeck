@@ -3,17 +3,18 @@
     "version": "0.8",
     "created": "2026-12-26T20:56:09Z",
     "author": "overdeck/0.101.0",
-    "description": "Plan for PAN-7420: Every finished check reads the whole pull request again"
+    "description": "Plan for PAN-7420: Every finished check reads the whole pull request again",
+    "updated": "2026-12-26T21:53:41.044Z"
   },
   "plan": {
     "id": "pan-7420",
     "title": "Every finished check reads the whole pull request again",
-    "status": "running",
+    "status": "proposed",
     "uid": "c9a2cc8e-364b-4321-8284-ff2c3c78851f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 1,
+    "sequence": 2,
     "created": "2026-12-26T20:56:09Z",
-    "updated": "2026-12-26T21:42:33Z",
+    "updated": "2026-12-26T21:53:41.044Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7420",
@@ -562,6 +563,11 @@
         "to": "docs",
         "type": "blocks"
       }
-    ]
-  }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-7420-a-finished-check-does-not-read-the-pull-request-again.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
 }
