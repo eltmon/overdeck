@@ -54,6 +54,47 @@ export interface HeldStart {
   items: HeldStartItem[]
 }
 
+/**
+ * PAN-7438: what one start of the dashboard asked GitHub: the requests of the server and its Deacon in the
+ * first 5 minutes. Every number but `otherCommands` counts HTTP requests, or connections.
+ */
+export interface GitHubStartReport {
+  startedAt: number
+  /** When counting ended: 5 minutes after the start, or the stop of the server. Null while it runs. */
+  endedAt: number | null
+  /** The most automatic requests a start should send. */
+  limit: number
+  /** False: the limit only reports. */
+  enforced: boolean
+  /** All automatic requests; `decisions` and `writes` are parts of it. */
+  automatic: number
+  decisions: number
+  writes: number
+  /** Requests for what a person or an agent did. */
+  deliberate: number
+  connections: number
+  /** Automatic calls the limit refused, or would have refused. */
+  refused: number
+  /** Requests that did not pass the door. */
+  outsideDoor: number
+  /** `gh` commands of other processes (agents, `pan`), from the ledger. Null while the start runs. */
+  otherCommands: number | null
+  /** A `gh` did not say how many requests it sent. */
+  estimated: boolean
+  callers: GitHubStartCaller[]
+}
+
+export interface GitHubStartCaller {
+  caller: string
+  from: "server" | "deacon"
+  automatic: number
+  decisions: number
+  writes: number
+  deliberate: number
+  connections: number
+  refused: number
+}
+
 export interface NetworkStatus {
   dataMode: NetworkDataMode
   /** Empty while every host answers. */
