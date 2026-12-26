@@ -1261,7 +1261,11 @@ At boot, the primary dashboard waits 30 s and then runs
 [`merged-agent-recovery.ts`](../src/lib/cloister/merged-agent-recovery.ts) once.
 For each live work or planning agent whose PR merged after the agent started or
 last resumed, it runs the handoff again. An agent started after the merge (a
-reopened issue) is left alone.
+reopened issue) is left alone. The merge comes from the
+[local GitHub state](GITHUB-STATE.md), so agents that work cost no request
+(PAN-7463). While that does not know a repository, its issues are looked at
+again every minute, at most 15 times; then the log names them. The handoff
+itself asks GitHub live before it stops anything.
 
 An issue tracked outside GitHub has no webhook to report a hand merge, so the
 dashboard also runs the
