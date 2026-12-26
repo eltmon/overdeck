@@ -177,6 +177,13 @@ describe('fetchPullRequestSettlementFacts (PAN-5218)', () => {
     ]);
   });
 
+  it.each(['/pulls/42/commits', '/pulls/42/comments', '/commits/later2'])('passes on a read of %s that GitHub did not answer (PAN-7422)', async (path) => {
+    const offline = new Error('Command failed: gh api\nerror connecting to api.github.com\ncheck your internet connection');
+    await expect(fetchPullRequestSettlementFacts('eltmon/overdeck', 42, SINCE, fakeGh({
+      [path]: async () => { throw offline; },
+    }))).rejects.toBe(offline);
+  });
+
   it('leaves out CodeRabbit self-replies', async () => {
     const facts = await fetchPullRequestSettlementFacts('eltmon/overdeck', 42, SINCE, fakeGh());
     expect(facts.repliedThreadIds).toEqual([11]);

@@ -2065,7 +2065,8 @@ They do not ask the disk about every state file each time.
   that writes `state.json` or `remote-state.json` goes through them.
 - **What a list asks:** the files with a note, those it never asked about, and those of agents that are not stopped.
   `listAgentStatesAsync` and `listAgentStatesSync` share what they keep. `listActiveRemoteAgentStates` keeps only which
-  folders have a remote state file and reads these files each time. Readers get the same answer as from a full read, also
+  folders have a remote state file and reads these files each time;
+  the agent directory asks it which agents to open one for (`agentsWithRemoteState`, PAN-7423). Readers get the same answer as from a full read, also
   about ended agents.
 - **The full look** (`agent-state-full-look.ts`) finds what left no note, for example a write by an older installation. It
   goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest. The dashboard and the
