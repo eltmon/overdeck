@@ -22,6 +22,8 @@ import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversa
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
 import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
+import { isLowData, onDataModeChange } from '../../../lib/network/data-mode.js';
+import { currentNetworkLane } from '../../../lib/network/network-call.js';
 
 interface WatcherLike {
   on(event: 'add' | 'change' | 'unlink', callback: (filePath: string) => void): WatcherLike;
@@ -185,6 +187,9 @@ export class ConversationSearchWatcher {
   /** A restart happened while a sweep was running; run the catch-up once it ends. */
   private catchUpPending = false;
   private breakerTripped = false;
+  /** Low-data mode was on at the start: the startup sweep runs when it is off. */
+  private startupHeld = false;
+  private stopDataModeListener: (() => void) | null = null;
   /** When each recent EINTR resubscribe happened; pruned to the last minute. */
   private interruptedResubscribes: number[] = [];
   private readonly activeTasks = new Set<Promise<void>>();
@@ -230,8 +235,23 @@ export class ConversationSearchWatcher {
     if (this.stopped) return;
     this.abortController = new AbortController();
     recordConversationSearchWatcherStarted();
-    this.runFullIndex('startup');
+    // PAN-7396: indexing sends the text to the embedding provider, so it waits while low-data mode is on.
+    this.stopDataModeListener = onDataModeChange(({ low }) => { if (!low) this.resumeAfterLowData(); });
+    // A reindex the operator started runs.
+    if (isLowData() && currentNetworkLane() !== 'foreground') this.startupHeld = true;
+    else this.runFullIndex('startup');
     this.armWatcher();
+  }
+
+  private resumeAfterLowData(): void {
+    if (this.stopped) return;
+    if (this.startupHeld) {
+      this.startupHeld = false;
+      this.runFullIndex('startup');
+      return;
+    }
+    if (this.catchUpPending && !this.startupTask && this.watcher) this.runFullIndex('catch-up');
+    else this.drainQueue();
   }
 
   /**
@@ -290,7 +310,7 @@ export class ConversationSearchWatcher {
       .finally(() => {
         batch.end();
         this.startupTask = null;
-        if (this.catchUpPending && !this.stopped && this.watcher) {
+        if (this.catchUpPending && !this.stopped && this.watcher && !isLowData()) {
           this.runFullIndex('catch-up');
           return;
         }
@@ -389,7 +409,7 @@ export class ConversationSearchWatcher {
     recordConversationSearchWatcherRestarted();
     // Transcripts written while the watcher was dead produced no events. A
     // sweep already running may have passed them, so queue one after it.
-    if (this.startupTask) this.catchUpPending = true;
+    if (this.startupTask || isLowData()) this.catchUpPending = true;
     else this.runFullIndex('catch-up');
   }
 
@@ -408,6 +428,7 @@ export class ConversationSearchWatcher {
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    this.stopDataModeListener?.();
     recordConversationSearchWatcherStopped();
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
@@ -489,7 +510,7 @@ export class ConversationSearchWatcher {
   }
 
   private drainQueue(): void {
-    if (this.stopped || this.startupTask) return;
+    if (this.stopped || this.startupTask || isLowData()) return;
     const signal = this.abortController?.signal;
     while (this.activeIndexers < this.maxConcurrentIndexers && this.queued.size > 0) {
       // PAN-6461: a path with an unsettled unlink removal waits; other paths drain.

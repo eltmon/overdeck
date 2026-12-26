@@ -23,6 +23,7 @@ vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOrigina
 
 import type { NormalizedConversationSearchConfig } from '../../../../lib/config-yaml.js';
 import { ConversationSearchWatcher, stopConversationSearchWatcher } from '../conversation-search-watcher.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 
 class FakeWatcher {
   handlers = new Map<string, Array<(arg: string) => void>>();
@@ -250,5 +251,21 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
       .map(([op, payload]) => `${op as string}:${(payload as { filePath?: string }).filePath ?? ''}`);
     expect(order.indexOf(`removeConversationSearchFile:${fileA}`))
       .toBeLessThan(order.indexOf(`indexConversationFile:${fileA}`));
+  });
+
+  it('indexes nothing in low-data mode, then sweeps and drains once it is off (PAN-7396)', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      const { watcher: active, fakeWatcher } = defaultWatcher([emptyRoot()]);
+      active.start();
+      fakeWatcher.emit('change', '/tmp/conversations/session-a.jsonl');
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(mocks.runDashboardDbJob).not.toHaveBeenCalled();
+      setDataModeState({ setting: 'auto', low: false, reason: null });
+      await vi.waitFor(() => expect(jobs('indexConversationFile')).toHaveLength(1));
+      expect(jobs('pruneConversationSearchSessions')).toHaveLength(1);
+    } finally {
+      resetDataModeForTests();
+    }
   });
 });
