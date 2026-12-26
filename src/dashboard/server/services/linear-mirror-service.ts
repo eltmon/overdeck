@@ -29,6 +29,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { getEventStore, type EventStore, type StoredEvent } from '../event-store.js';
 import { isTransient } from './factory-linearStart.js';
+import { gaveNoAnswer } from './linear-command-run.js';
 import {
   type MirrorActivity,
   type MirrorError,
@@ -46,6 +47,8 @@ import { createLinearAgentApi, type LinearAgentApi, type LinearPlanStep } from '
 import { emptyMirrorEntry, LinearMirrorLedger, type MirrorEntry, withKey } from './linear-mirror-ledger.js';
 import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { isHostResting } from '../../../lib/network/outbound.js';
+import { LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 
 export const TICK_MS = 30_000;
 export const EVENT_DEBOUNCE_MS = 2_000;
@@ -124,6 +127,8 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
   const debounce = new Map<string, ReturnType<typeof setTimeout>>();
   let queue: Promise<void> = Promise.resolve();
   let stopped = false;
+  /** Linear gave no answer to the last op. */
+  let waiting = false;
 
   const note = (sessionId: string, kind: string, outcome: string): void => log(`[linear-mirror] ${sessionId} ${kind} ${outcome}`);
 
@@ -284,9 +289,16 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
     let posted = true;
     try {
       await perform(linear, session, op);
+      waiting = false;
       attempts.delete(attemptKey);
       note(session.sessionId, op.kind, 'posted');
     } catch (error) {
+      // PAN-7396: Linear gave no answer, so nothing was refused and no attempt counts. Every later op waits too.
+      if (gaveNoAnswer(error)) {
+        if (!waiting) note(session.sessionId, op.kind, 'waiting');
+        waiting = true;
+        return false;
+      }
       if (op.kind === 'progress' || op.kind === 'keepalive') {
         note(session.sessionId, op.kind, isTransient(error) ? 'retry' : 'refused');
         return true;
@@ -328,7 +340,7 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
   }
 
   async function reconcile(session: LinearSessionRecord, tick: boolean): Promise<void> {
-    if (stopped || api === null) return;
+    if (stopped || api === null || isHostResting(LINEAR_GRAPHQL_URL)) return;
     let on = false;
     try {
       on = await enabled();

@@ -15,6 +15,9 @@ import { pendingQuestionsOf, runningAgentOf } from './delegation-agents.js';
 import { githubAnswerable } from './factory-github.js';
 import type { GitHubDelegationRecord as Run, GitHubDelegationStore, GitHubNote } from './github-delegations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { isHostResting } from '../../../lib/network/outbound.js';
 
 export const TICK_MS = 30_000;
 
@@ -130,6 +133,13 @@ export function renderResult(run: Run, pr: NonNullable<DerivedIssueState['pr']>,
   return `<!-- overdeck:result:${run.runId} -->\n@${run.requestedBy} ${run.issueId} is ${result}`;
 }
 
+const GITHUB_API_URL = 'https://api.github.com';
+
+/**
+ * PAN-7396: a pass asks GitHub only when a run has something to post. It is
+ * `pulse`: what it posts was already decided, so low-data mode sends it, and
+ * an unreachable GitHub gets one try per pass, not one per run.
+ */
 export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
   const {
     store, botLogin = resolveAppBotLogin, now = Date.now, log = console.log,
@@ -143,7 +153,8 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
   let stopped = false;
   let queue = Promise.resolve();
 
-  async function reconcile(initial: Run, login: string): Promise<void> {
+  /** False when GitHub gave no answer: the rest of the pass waits for the next tick. */
+  async function reconcile(initial: Run, login: string): Promise<boolean> {
     let run = initial;
     const [owner, repo] = run.repository.split('/') as [string, string];
     const slug = login.replace(/\[bot\]$/, '');
@@ -180,7 +191,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
       if (merged && derived) derived = { ...derived, state: 'merged' };
       const agent = id && !finished ? await runningAgent(id) : null;
       const questions = agent ? await pendingQuestions(agent) : [];
-      if (stopped || await store.get(run.key) !== run) return;
+      if (stopped || await store.get(run.key) !== run) return true;
 
       const question = questions.find((set) => githubAnswerable(set) && !run.postedKeys.includes('q:' + set.toolId));
       if (question) {
@@ -189,12 +200,12 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
         if (!await save({
           question: { toolId: question.toolId, postedAt: now() },
           postedKeys: [...run.postedKeys, 'q:' + question.toolId],
-        })) return;
+        })) return true;
       }
       if ((merged || derived?.state === 'ready') && derived?.pr && !run.postedKeys.includes('result')) {
         op = 'result';
         await post(renderResult(run, derived.pr, merged));
-        if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return;
+        if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return true;
       }
 
       const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions };
@@ -209,22 +220,24 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
         op = 'edit';
         await edit(owner, repo, statusCommentId, body);
       } else if (!run.statusDirty && lastState === run.lastState && !finished) {
-        return;
+        return true;
       }
       await save({ statusCommentId, statusHash, statusDirty: false, lastState, state: finished ? 'finished' : run.state });
     } catch (error) {
-      if (!(error instanceof GitHubIssueApiError) || error.kind === 'transient') return;
+      if (isNoAnswer(error)) return false;
+      if (!(error instanceof GitHubIssueApiError) || error.kind === 'transient') return true;
       if (op === 'edit' && error.kind === 'not_found') {
         await save({ statusCommentId: null, statusHash: null, statusDirty: true });
-        return;
+        return true;
       }
       refused.add(run);
       log(`[github-mirror] ${run.issueId ?? '-'} ${op} refused`);
     }
+    return true;
   }
 
   async function pass(key?: string): Promise<void> {
-    if (stopped) return;
+    if (stopped || isHostResting(GITHUB_API_URL)) return;
     const pending = (await store.pending()).filter((run) => (!key || run.key === key) && !refused.has(run));
     if (!pending.length) return;
     const enabled = await repositories();
@@ -234,12 +247,12 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
     if (!login) return;
     for (const run of selected) {
       if (stopped) return;
-      await reconcile(run, login);
+      if (!await reconcile(run, login)) return;
     }
   }
 
   function reconcileNow(key?: string): Promise<void> {
-    queue = queue.then(() => pass(key)).catch(() => log('[github-mirror] - reconcile failed'));
+    queue = queue.then(() => withNetworkLane('pulse', () => pass(key))).catch(() => log('[github-mirror] - reconcile failed'));
     return queue;
   }
 

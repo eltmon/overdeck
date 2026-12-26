@@ -2,7 +2,7 @@
  * PAN-7396: `fetch` through the network door, for every host without a door of
  * its own (GitHub has `github-door.ts`, GitLab `gitlab-quota/gate.ts`).
  */
-import { noteAnswered } from './breaker.js';
+import { hostOutage, noteAnswered } from './breaker.js';
 import { networkCall, type NetworkLane } from './network-call.js';
 
 export interface OutboundOptions {
@@ -15,6 +15,15 @@ export interface OutboundOptions {
 
 export function hostOf(url: string): string {
   return new URL(url).host.toLowerCase();
+}
+
+/**
+ * True while the host does not answer and its next try is not due. A timer that
+ * sends writes asks this first: a write is `foreground`, so the breaker alone would let every tick through.
+ */
+export function isHostResting(url: string, now: number = Date.now()): boolean {
+  const outage = hostOutage(hostOf(url));
+  return outage !== null && now < outage.retryAt;
 }
 
 /** Run one request to `url` through the door. `run` reads the body too, so its time limit covers it. */
