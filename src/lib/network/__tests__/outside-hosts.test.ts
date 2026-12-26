@@ -10,6 +10,7 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ensureFreshRates } from '../../currency/exchange-rates.js';
+import { gitLabCall } from '../../gitlab-quota/gate.js';
 import { ensureLiteLlmPrices, resetLiteLlmPricesForTests } from '../../costs/litellm-prices.js';
 import { fetchClaudeUsage } from '../../plan-usage/claude.js';
 import { fetchCodexUsage } from '../../plan-usage/codex.js';
@@ -47,6 +48,7 @@ async function tick(): Promise<void> {
     ensureLiteLlmPrices(Date.now(), { cachePath: join(dir, 'prices.json') }),
     ensureFreshRates({ cachePath: join(dir, 'rates.json') }),
     new UpdateManager({ currentVersion: '1.0.0', installMode: 'npm-global' }).check(),
+    gitLabCall({ op: 'GET merge_requests', host: 'gitlab.com', fallbackCaller: 'issue-poller' }, () => fetch('https://gitlab.com/api/v4/projects/a%2Fb/merge_requests')),
     fetchClaudeUsage('t', signal),
     fetchCodexUsage('t', null, signal),
     throughGitDoor(dir, ['fetch', 'git@git.example.com:a/b.git', 'main'], runGit),
@@ -88,7 +90,7 @@ async function anHour(): Promise<void> {
 
 const HOSTS = [
   'api.linear.app', 'rally1.rallydev.com', 'example.atlassian.net', 'registry.npmjs.org', 'raw.githubusercontent.com',
-  'api.anthropic.com', 'chatgpt.com', 'git.example.com',
+  'api.anthropic.com', 'chatgpt.com', 'git.example.com', 'gitlab.com',
 ];
 
 describe('an hour of background work', () => {

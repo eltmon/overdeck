@@ -189,6 +189,24 @@ describe('computeBookProgress for a spanning issue (PAN-6944)', () => {
     expect(terminalOf(await getOrdersPayload(deps))).toBe(true);
   });
 
+  it('answers the orders route in under a second while the forge never answers (PAN-7396)', async () => {
+    const stateRoot = panDirWith([book([{ issue: 'APP-7', prereqs: ['SVC-42'] }])]);
+    const deps = { stateRoot: () => stateRoot, issueLookup: lookup({ 'SVC-42': { open: false }, 'APP-7': { open: true } }), hasPrd: () => true };
+    clearSpanningLandingMemo();
+    mockVerifyEveryMemberPr.mockReturnValue(new Promise(() => undefined));
+    vi.useFakeTimers();
+    try {
+      let status: number | undefined;
+      void getOrdersPayload(deps).then((result) => { status = result.status; });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(mockVerifyEveryMemberPr).toHaveBeenCalled();
+      expect(status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+      clearSpanningLandingMemo();
+    }
+  });
+
   it('reads a proven merge from the forge once, and an unmerged verdict every time', async () => {
     mockVerifyEveryMemberPr.mockResolvedValue({ merged: false, reason: 'deploy unmerged', landed: 1, required: 2, repos: [] });
     await readSpanningLandings(['SVC-42'], svcClosed);
