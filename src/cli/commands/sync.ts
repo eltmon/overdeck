@@ -38,6 +38,7 @@ import { ensurePlaywrightIsolation, ensureExcalidrawMcp } from '../../lib/claude
 import { resolveProjectContextFile } from '../../lib/context-layers/layers.js';
 import { provisionClaudeHooks } from '../../lib/claude-hooks-provision.js';
 import { retireTldrHooks } from '../../lib/retired-hooks.js';
+import { repairWorkspaceMemoryHooks } from '../../lib/caveman/workspace.js';
 import { findLegacyTldrCheckouts, listCandidateCheckouts } from '../../lib/legacy-tldr-cleanup.js';
 import { provisionClaudePlugins } from '../../lib/claude-plugins-provision.js';
 import { ensureHerdr } from '../../lib/herdr-setup/ensure.js';
@@ -466,6 +467,12 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     console.log(chalk.cyan(`Unregistered ${retired.unregistered.length} retired TLDR hook(s)`));
   }
   if (retired.warning) console.log(chalk.yellow(`  ${retired.warning}`));
+
+  // PAN-7461: older workspaces ask for prompt memory a second time, next to the global hook.
+  const repairedMemoryHooks = await timeAsync('repair-memory-hooks', () => repairWorkspaceMemoryHooks(listCandidateCheckouts()));
+  if (repairedMemoryHooks.length > 0) {
+    console.log(chalk.cyan(`Removed the duplicate memory hook from ${repairedMemoryHooks.length} settings file(s)`));
+  }
   const legacyTldrCheckouts = findLegacyTldrCheckouts();
   if (legacyTldrCheckouts.length > 0) {
     console.log(chalk.dim(

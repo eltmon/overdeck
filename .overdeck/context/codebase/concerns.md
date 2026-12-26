@@ -309,9 +309,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Per-turn memory for Claude comes from the global hook** (found planning
   PAN-5359) — `sync-sources/hooks/user-prompt-submit-hook`, registered in the
   user-global `~/.claude/settings.json`, posts every Claude prompt to
-  `/api/memory/inject` in any cwd. The workspace `overdeck-memory-hook.js
-  prompt-inject` entry (`caveman/workspace.ts`) is a second caller inside issue
-  workspaces only. A conversation gets nothing when no memory identity resolves:
+  `/api/memory/inject` in any cwd. It is the only caller: the workspace
+  `overdeck-memory-hook.js` (`caveman/workspace.ts`) posts only `/api/memory/turn`,
+  which no global hook does, and `pan sync` removes its old `prompt-inject` and
+  `session-start` entries (PAN-7461). A conversation gets nothing when no memory identity resolves:
   `resolveMemoryIdentityFromConversation` (`routes/hooks.ts`) needs a workspace
   row, and projects imported before PAN-1990 (mind-your-now, lexerra,
   papers-please, …) have no `kind='main'` row (only `finishProjectSetup` creates
@@ -320,6 +321,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `resolveWorkspaceForCwd` does not skip archived rows. Every inject call appends a
   `rag-decision` line to `rag-runs/<date>.jsonl`, so the logs show whether a
   conversation is reached.
+  Claude Code passes a hook answer on whole up to 10,000 characters, per hook (measured
+  on 2.1.358, SessionStart `additionalContext` too); a longer one becomes a 2 KB preview.
 - **The memory hook routes pick identity from the body** (found planning PAN-6287,
   which fixes it) — `/api/memory/{inject,session/start,turn}` (`routes/hooks.ts`)
   authorize one body-named session, then read `identity`, `agentId`, `agent_id` and
