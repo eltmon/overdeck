@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7440",
   "created": "2026-12-26T21:47:16.215Z",
-  "updated": "2026-12-26T22:07:48.617Z",
+  "updated": "2026-12-26T22:07:49.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "links-last-route-first.ac4": {
       "status": "completed",
       "doneAt": "2026-12-26T22:07:48.617Z"
+    },
+    "first-page-asks-once": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7440",
+      "claimedAt": "2026-12-26T22:07:49.056Z"
     }
   }
 }
