@@ -2,12 +2,19 @@
  * PAN-7396: `gitHubLocalState()` for a process beside the dashboard (the
  * deacon). It copies the dashboard's answers over localhost and never asks
  * GitHub. A copy the dashboard has not confirmed lately answers null.
+ *
+ * It also carries the dashboard's first answer over (PAN-7441): until that
+ * came, automatic reads of this process wait as those of the dashboard do.
  */
 import { INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed, holdForFirstAnswer } from '../network/first-answer.js';
 import { setGitHubLocalState } from './local-state.js';
 import { type GitHubLocalStateSnapshot, localStateFrom, type RepositoryView } from './local-view.js';
 
+const GITHUB_HOST = 'api.github.com';
 export const REMOTE_POLL_MS = 30_000;
+/** Until the dashboard knows what changed. */
+export const REMOTE_WAITING_POLL_MS = 5_000;
 /** Without an answer from the dashboard for this long, the copy counts as unknown. */
 export const REMOTE_MAX_AGE_MS = 90_000;
 /** A refresh waits for the dashboard's next pulse, which is at most 30 s away and needs its answer too. */
@@ -16,7 +23,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 /** What `GET /api/github/local-state` answers with status 200. */
 export type RemoteLocalStateAnswer =
   | { mode: 'off' }
-  | { mode: 'serve'; unchanged: true }
+  | { mode: 'serve'; unchanged: true; waiting?: true }
   | ({ mode: 'serve'; unchanged?: false } & GitHubLocalStateSnapshot);
 
 export interface RemoteLocalStateOptions {
@@ -33,11 +40,18 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   let copy: Record<string, RepositoryView> = {};
   let version: string | null = null;
   let answeredAt = 0;
+  /** Until the dashboard answers that it knows what changed since its start. */
+  let waiting = true;
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   const inFlight = new Set<AbortController>();
 
-  const local = localStateFrom((repository) => (Date.now() - answeredAt <= REMOTE_MAX_AGE_MS ? copy[repository] ?? null : null), {
+  holdForFirstAnswer(GITHUB_HOST);
+  firstAnswerAsked(GITHUB_HOST);
+
+  const fresh = () => Date.now() - answeredAt <= REMOTE_MAX_AGE_MS;
+  const local = localStateFrom((repository) => (fresh() ? copy[repository] ?? null : null), {
+    current: () => !waiting && fresh(),
     refresh: (about) => read(about?.repository ?? true),
     hold: (repository) => {
       const name = repository.toLowerCase();
@@ -61,6 +75,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   let withdraw: (() => void) | null = setGitHubLocalState(local);
 
   const apply = (answer: RemoteLocalStateAnswer): void => {
+    waiting = answer.mode === 'serve' && answer.waiting === true;
     if (answer.mode === 'off') {
       // As in the dashboard: with the reader off there is no provider at all.
       withdraw?.();
@@ -87,6 +102,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
     if (stopped) return;
     const mine = ++sequence;
     const query = new URLSearchParams();
+    if (waiting) query.set('first', '1');
     if (version !== null) query.set('since', version);
     if (holds.size > 0) query.set('hold', [...holds.keys()].join(','));
     if (refresh !== undefined) query.set('refresh', refresh === true ? '1' : refresh);
@@ -103,6 +119,8 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
       if (stopped || mine < applied) return;
       applied = mine;
       apply(answer);
+      if (waiting) firstAnswerFailed(GITHUB_HOST, 0);
+      else firstAnswerCame(GITHUB_HOST);
     } catch {
       // Not running, restarting, or too slow.
     } finally {
@@ -114,7 +132,7 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   const poll = async (): Promise<void> => {
     await read();
     if (stopped) return;
-    timer = setTimeout(() => void poll(), REMOTE_POLL_MS);
+    timer = setTimeout(() => void poll(), waiting ? REMOTE_WAITING_POLL_MS : REMOTE_POLL_MS);
     timer.unref();
   };
   void poll();

@@ -31,7 +31,7 @@ import { GitHubStateStore } from '../../../lib/github-state/store.js';
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
-import { firstAnswerCame } from '../../../lib/network/first-answer.js';
+import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
@@ -125,6 +125,8 @@ export interface SnapshotRequest {
   refresh?: string | true | undefined;
   /** Repositories the asking process holds, until its next request. */
   hold?: readonly string[] | undefined;
+  /** Wait for GitHub's first answer after the start, for at most 10 seconds (PAN-7441). */
+  first?: boolean | undefined;
 }
 
 let running: RunningService | null = null;
@@ -132,6 +134,7 @@ let switchedOff = false;
 
 /** What the deacon reads over localhost. Null while the reader has not started. */
 export async function gitHubLocalStateSnapshot(request: SnapshotRequest = {}): Promise<GitHubLocalStateSnapshot | 'off' | null> {
+  if (request.first) await firstAnswer('api.github.com');
   return running ? running.snapshot(request) : switchedOff ? 'off' : null;
 }
 
@@ -296,6 +299,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
           const view = reader.view(repository);
           return view ? [[repository, view]] : [];
         })),
+        ...(firstAnswer('api.github.com') ? { waiting: true as const } : {}),
       };
     },
   };

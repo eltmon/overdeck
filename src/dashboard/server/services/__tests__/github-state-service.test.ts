@@ -25,7 +25,7 @@ import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
-import { firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
+import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
 import { networkCall, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
@@ -127,6 +127,38 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     await started(over);
     await expect(call).resolves.toBe('answer');
     expect(github.requests).toEqual([]);
+  });
+
+  it('PAN-7441: a snapshot that waits for the first answer comes with it, or after 10 seconds without', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let answer = (): void => undefined;
+    const graphql: NonNullable<GitHubStateServiceDeps['graphql']> = async (query) => {
+      await new Promise<void>((resolve) => { answer = resolve; });
+      return github.graphql(query);
+    };
+    holdForFirstAnswer('api.github.com');
+    await started({ graphql });
+    const [early, late] = [vi.fn(), vi.fn()];
+    void gitHubLocalStateSnapshot({ first: true }).then(early);
+    await vi.advanceTimersByTimeAsync(FIRST_ANSWER_WAIT_MS - 1);
+    expect(early).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(early.mock.calls[0]![0]).toMatchObject({ waiting: true, repositories: {} });
+    expect(await gitHubLocalStateSnapshot({ first: true })).toMatchObject({ waiting: true });
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    void gitHubLocalStateSnapshot({ first: true }).then(late);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.mock.calls[0]![0]).not.toHaveProperty('waiting');
+    expect(late.mock.calls[0]![0]).toMatchObject({ repositories: { 'o/r': { open: { restored: false } } } });
+  });
+
+  it('PAN-7441: a snapshot asked for before the pulse was answered is one from after it', async () => {
+    holdForFirstAnswer('api.github.com');
+    const snapshot = gitHubLocalStateSnapshot({ first: true });
+    await started();
+    expect(await snapshot).toMatchObject({ repositories: { 'o/r': { open: { restored: false } } } });
+    expect(await snapshot).not.toHaveProperty('waiting');
   });
 
   it('PAN-7396 D: a refresh from before the start settles when the reader is off, and when the dashboard stops', async () => {

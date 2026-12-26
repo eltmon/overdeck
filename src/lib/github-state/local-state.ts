@@ -8,6 +8,7 @@
  * `null` always means "not known". It is never "none", "closed" or "merged": a
  * caller that guards an action must read GitHub itself, whatever this says.
  */
+import { firstAnswer } from '../network/first-answer.js';
 import type { PrRecord } from './types.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 
@@ -33,6 +34,8 @@ export type LocalPullRequest = PrRecord & {
 export const NO_ISSUES = 'none';
 
 export interface GitHubLocalState {
+  /** False until GitHub's first answer after a start, and while a copy of the state is too old to say what changed. */
+  current: () => boolean;
   /** The repository's open pull requests. */
   openPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
   /** Pull requests that merged or closed lately, newest first. A PR absent from it may still have merged. */
@@ -73,6 +76,21 @@ export function gitHubLocalState(): GitHubLocalState | null {
     issuesChangedAt: (repository) => confirmed(held.issuesChangedAt(repository)),
     defaultBranch: (repository) => confirmed(held.defaultBranch(repository)),
   };
+}
+
+/**
+ * PAN-7441: runs `pass`, a patrol that asks GitHub about what changed, once
+ * that is known. The network door would hold its calls too, but by then it has
+ * chosen its candidates, and would ask for what the answer makes needless.
+ *
+ * Runs at once where this process holds no GitHub state. When nothing is known
+ * at the end of the wait, `pass` does not run: the patrol's next tick tries again.
+ */
+export function whenGitHubKnown(pass: () => void): void {
+  const run = () => { if (provider?.current() ?? true) pass(); };
+  const first = firstAnswer('api.github.com');
+  if (first) void first.then(run);
+  else run();
 }
 
 /**
