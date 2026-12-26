@@ -185,8 +185,8 @@ export function memberReposForProject(projectPath: string, config: ProjectConfig
 }
 
 async function defaultGithubPrFacts(issueId: string, row: GhPrRow): Promise<PrFacts> {
-  const { readGitHubMemberReadyFacts } = await import('../cloister/github-member-pr-facts.js');
-  return readGitHubMemberReadyFacts(issueId, row.url ?? '');
+  const { previewMemberReadyFacts } = await import('../cloister/pr-facts-preview.js');
+  return previewMemberReadyFacts(issueId, row.url ?? '');
 }
 
 /**

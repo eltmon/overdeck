@@ -11,7 +11,7 @@
  *
  *   - each contribution's PR is open in the GitHub listing, at the head the
  *     batch bundled;
- *   - its facts (`readMemberPrFacts`, the ready set's read) pass
+ *   - its facts (the ready set's read, made now) pass
  *     `evaluateMergeReadiness`: not a draft, no changes requested, approved
  *     by the forge (a standing review of the head counts), CI green with the
  *     test job when tests run on CI, no failed browser UAT at the head when
@@ -30,7 +30,10 @@ import { evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } f
 import { issueRunsTestsOnCi } from '../../../lib/cloister/verification-tests-mode.js';
 import type { UatGenerationMember } from '../../../lib/overdeck/merge-types.js';
 import { readOpenRepoPullRequestsNow, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
-import { readMemberPrFacts, type MemberPrRow, type ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
+import type { MemberPrRow, ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
+import { readGitHubMemberReadyFacts } from '../../../lib/cloister/github-member-pr-facts.js';
+import { withMemberCi } from '../../../lib/cloister/member-ci.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { GITHUB_OPEN_LISTING_CAP, sameCommit } from './uat-departure-evidence.js';
 
 export interface GitHubOnlyContribution {
@@ -70,6 +73,10 @@ export function gitHubOnlyContributions(
   return out;
 }
 
+/** PAN-7396: asked from GitHub now, past every cache and the local state, because the member lands on it. */
+const readMemberPrFactsNow: NonNullable<GitHubOnlyMemberDeps['memberFacts']> = async (repo, issueId, row) =>
+  withMemberCi(await withNetworkLane('foreground', () => readGitHubMemberReadyFacts(issueId, row.url ?? '')), repo);
+
 /** Null when the member may land; otherwise why not. A failed read throws. */
 export async function gitHubOnlyMemberRefusal(
   issueId: string,
@@ -77,7 +84,7 @@ export async function gitHubOnlyMemberRefusal(
   deps: GitHubOnlyMemberDeps = {},
 ): Promise<string | null> {
   const listOpen = deps.readOpenPullRequests ?? readOpenRepoPullRequestsNow;
-  const readFacts = deps.memberFacts ?? readMemberPrFacts;
+  const readFacts = deps.memberFacts ?? readMemberPrFactsNow;
   const ciTestsRequired = (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId);
   let uatRequired: boolean | undefined;
   for (const { repo, branch, headSha } of contributions) {

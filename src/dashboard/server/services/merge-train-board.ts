@@ -652,7 +652,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     import('../../../lib/projects.js'),
     import('../../../lib/overdeck/merge-sync.js'),
     import('../../../lib/overdeck/control-settings.js'),
-    import('../../../lib/cloister/pr-facts.js'),
+    import('../../../lib/cloister/pr-facts-preview.js'),
     import('../../../lib/overdeck/pr-listing.js'),
     import('../../../lib/overdeck/derived-issue-state.js'),
     import('../../../lib/cloister/approval-at-head.js'),
@@ -730,13 +730,13 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     approvalAtHead: (issueId, headSha) => approval.cachedApprovalAtHead(issueId, headSha),
     facts: async (issueId, strikeBranch, headSha) => {
       if (!strikeBranch) {
-        const facts = await prFacts.getPrFacts(issueId);
+        const facts = await prFacts.previewPrFacts(issueId);
         return facts.error ? null : facts;
       }
       const key = `${issueId}|${headSha ?? ''}`;
       const hit = strikeFactsCache.get(key);
       if (hit && Date.now() - hit.at < STRIKE_FACTS_TTL_MS) return hit.facts;
-      const facts = await prFacts.getPrFacts(issueId, {}, { preferBranch: strikeBranch });
+      const facts = await prFacts.previewPrFacts(issueId, { preferBranch: strikeBranch });
       if (facts.error) return null;
       strikeFactsCache.set(key, { at: Date.now(), facts });
       return facts;

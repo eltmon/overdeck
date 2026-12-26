@@ -24,7 +24,10 @@ import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-stor
 import { forgeUnfinished, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
-import { redMainHold, redMainRepairUnknown } from './red-main.js';
+import { knownRedMainHold, redMainHold, redMainRepairUnknown } from './red-main.js';
+import { previewIssueMergeGate } from '../../../lib/cloister/preview-gate.js';
+import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { automaticMergeEligibility, automaticMergeGate, routesToMergeSet, type AutomaticMergeOptions } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
@@ -318,6 +321,36 @@ async function askGate(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, opt
   return headMoved(entry, answer.facts) ? gate(entry.issueId, { ...options, fresh: true }) : answer;
 }
 
+/** PAN-7396: the gate over what the local state knows, for a look. Undefined when there is none: then every look asks the forge. */
+function lookGate(deps: AutoMergeExecutorDeps): NonNullable<AutoMergeExecutorDeps['mergeGate']> | undefined {
+  if (deps.mergeGate || !gitHubLocalState()) return undefined;
+  return (issueId, options) => automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate });
+}
+
+/**
+ * PAN-7396: a due row that still waits, by what is known already: for checks it
+ * was seen waiting for, or for a red main that nothing moved since. It stays
+ * where it is without a forge read. Anything else is asked from the forge.
+ */
+async function stillWaits(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, now: number): Promise<boolean> {
+  const options = gateOptions(entry);
+  const look = lookGate(deps);
+  if (!look || (deps.isMergeSet ?? routesToMergeSet)(entry.issueId, options)) return false;
+  const { ready, facts } = await look(entry.issueId, options);
+  if (facts.error || windowRestart(entry, facts)) return false;
+  if (!ready) {
+    const wait = checkWaits.get(entry.id);
+    if (facts.approvedAtHead === false || !forgeUnfinished(facts) || !wait || wait.headSha !== entry.headSha || now - wait.since >= CHECKS_WAIT_LIMIT_MS) return false;
+    (deps.noteWait ?? defaultNoteWait)(entry.issueId, checksWaitNote(facts.number, facts));
+    return true;
+  }
+  const held = deps.redMainHold ? null : await knownRedMainHold(entry.issueId, facts.number);
+  if (!held) return false;
+  deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+  (deps.noteHold ?? defaultNoteHold)(entry.issueId, held);
+  return true;
+}
+
 /**
  * Why the row's 5 minutes no longer count, or null. A new head (#3983) and an
  * approval that was withdrawn and given again (PAN-7368) each get a window of
@@ -345,11 +378,15 @@ async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly P
     try {
       const options = gateOptions(entry);
       if ((deps.isMergeSet ?? routesToMergeSet)(entry.issueId, options)) continue;
-      const { ready, reason, facts } = await askGate(deps, entry, options);
-      const gateFacts: GateFacts = facts;
-      const refused = !ready && !gateFacts.error && (gateFacts.approvedAtHead === false || gateFacts.changesRequested || gateFacts.draft
-        || gateFacts.checks === 'red' || gateFacts.mergeable === false);
-      const ended = windowRestart(entry, gateFacts) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
+      const judge = ({ ready, reason, facts }: MergeReadiness & { facts: GateFacts }): string | null => {
+        const refused = !ready && !facts.error && (facts.approvedAtHead === false || facts.changesRequested || facts.draft
+          || facts.checks === 'red' || facts.mergeable === false);
+        return windowRestart(entry, facts) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
+      };
+      const look = lookGate(deps);
+      let ended = judge(await (look ? look(entry.issueId, options) : askGate(deps, entry, options)));
+      // PAN-7396: the local state finds it, the forge itself ends it.
+      if (ended && look) ended = judge(await decisionRead(() => askGate(deps, entry, { ...options, fresh: true })));
       if (ended) (deps.markBlocked ?? markBlocked)(entry.id, ended);
     } catch (error) {
       log(`[auto-merge] could not check ${entry.issueId} inside its window: ${error instanceof Error ? error.message : String(error)}`);
@@ -392,6 +429,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       }
       continue;
     }
+
+    if (await stillWaits(deps, entry, nowDate.getTime())) continue;
 
     // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
     // PAN-7368: `whileChecksRun`, or a row that waits for its checks is refused here before it can wait below.

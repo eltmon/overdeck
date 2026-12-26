@@ -401,8 +401,9 @@ export { latestAutoMergeAllowsSchedule };
 
 /** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
 async function defaultMergeGate(issueId: string, options?: { preferBranch?: string; whileChecksRun?: boolean }): Promise<GateAnswer> {
-  const { automaticMergeGate } = await import('./merge-set-gate.js');
-  return automaticMergeGate(issueId, options);
+  const [{ automaticMergeGate }, { previewIssueMergeGate }] = await Promise.all([import('./merge-set-gate.js'), import('../../../lib/cloister/preview-gate.js')]);
+  // PAN-7396: picks the candidate; the schedule door asks the forge itself.
+  return automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate });
 }
 
 async function defaultMergeSetPr(issueId: string): Promise<Pick<PrFacts, 'url'> | null> {

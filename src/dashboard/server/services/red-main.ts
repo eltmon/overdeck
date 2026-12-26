@@ -191,6 +191,15 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
   }
 }
 
+/**
+ * PAN-7396: the hold of a red that the patrol has read and nothing moved since,
+ * without a read. Null says nothing: ask {@link redMainHold} before a merge.
+ */
+export async function knownRedMainHold(issueId: string, prNumber: number | null | undefined): Promise<string | null> {
+  const project = acting(projectOf(issueId));
+  return project && heldRedCi(project, readProjectCi(project.key)) ? redMainHold(issueId, prNumber) : null;
+}
+
 /** {@link redMainHold} for a whole project: a batch repairs nothing by itself. */
 export async function redMainProjectHold(projectKey: string): Promise<string | null> {
   const project = acting(watched(projectKey, getProjectSync(projectKey)));
