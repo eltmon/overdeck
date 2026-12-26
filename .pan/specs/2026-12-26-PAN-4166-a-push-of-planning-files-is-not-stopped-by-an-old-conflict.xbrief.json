@@ -1,0 +1,183 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:30:32.662Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-4166: A push of planning files is not stopped by an old conflict",
+    "updated": "2026-12-26T21:31:15.228Z"
+  },
+  "plan": {
+    "id": "pan-4166",
+    "title": "A push of planning files is not stopped by an old conflict",
+    "status": "active",
+    "uid": "02df8638-d5d4-427e-8541-38b3603474f9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T21:30:32.662Z",
+    "updated": "2026-12-26T21:31:15.228Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4166",
+        "label": "PAN-4166",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7324",
+        "label": "PAN-7324: the notice and the button come after this",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "git",
+      "planning"
+    ],
+    "narratives": {
+      "Problem": "pushPlanArtifacts replays every local commit of the planning files and gives up at the first conflict. On 2026-12-20 one entry was added to the same order book on both sides. Since then every push stops at that first commit, and by 2026-12-26 local main held 188 commits that never reached GitHub.",
+      "Proposal": "When a replay meets a conflict, both sides are combined by content into one commit on the upstream tip. A large drift waits for a person, and the old tip is kept.",
+      "NonGoals": "- The repair of the operator’s own local main is not part of this; it has a written plan and needs the operator’s approval\n- Never force a push, never rewrite pushed history, never use git stash\n- No notice in the dashboard (PAN-7324)\n- No change to who may commit planning files (PAN-6945)\n- No setting to switch the behaviour"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A verb combines at most 20 commits; more waits for a person.",
+        "rationale": "A large drift is seen before it is repaired. It also keeps the first deploy from repairing the operator’s main unasked."
+      },
+      {
+        "summary": "Order books are merged by entry, not by taking the newest file.",
+        "rationale": "The issue proposed the newest file for both. Two writers add entries to one book, so the newest file could drop an entry. The sequence is written as a whole, so there the newest file is right."
+      },
+      {
+        "summary": "No PRD.",
+        "rationale": "The issue holds the reproduction and the expected behaviour; the plan holds the rules."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-files-combine",
+        "title": "A push of planning files is not stopped by an old conflict",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:30:32.662Z",
+        "metadata": {
+          "issueLabel": "pan-4166",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "complex",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/overdeck/plan-files-combine.ts",
+            "src/lib/overdeck/__tests__/plan-files-combine.test.ts",
+            "src/lib/overdeck/plan-artifact-commit.ts",
+            "src/lib/orders/io.ts",
+            "docs/BACKLOG-SEQUENCING.md",
+            "changelog.d/pan-4166.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/plan-files-combine.test.ts src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "expected_outputs": [
+            "plan-files-combine.test.ts and backlog-write-sequence.test.ts pass"
+          ],
+          "readinessReason": "The conflict rules are a module of their own; no other item of the plan needs to exist first."
+        },
+        "narrative": {
+          "Action": "This is the fix of PAN-4166. When the replay of the local commits meets a conflict, pushPlanArtifacts combines both sides into one commit on the upstream tip instead of giving up. Only for commits that touch .pan/backlog/ and .pan/orders/. Rules: the backlog sequence is written as a whole, so the newer \"Last sequenced\" date wins. An order book is merged by entry against the common base: an entry added, changed or removed on one side is taken; an entry changed on both sides in different ways stops the push and names the entry. index.json is built from the merged books and keeps the local queue order, with books only upstream knows at the end. A file changed on one side only is taken from that side. Any other file with a conflict stops the push as today."
+        },
+        "items": [
+          {
+            "id": "plan-files-combine.ac1",
+            "title": "Given 15 superseded commits of sequence.md that conflict with upstream, when pan backlog write-sequence pushes, then one commit with the newest rendering is pushed and no conflict is reported.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-files-combine.ac2",
+            "title": "Given one entry added to an order book on both sides after the same base, when the push runs, then the pushed book contains both entries and index.json has the date of the merged book.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-files-combine.ac3",
+            "title": "Given the same entry changed differently on both sides, when the push runs, then nothing is pushed and the result names the book and the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-files-repair",
+        "title": "A large drift waits for a person, and every combined push keeps a backup",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:30:32.662Z",
+        "metadata": {
+          "issueLabel": "pan-4166",
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/overdeck/plan-artifact-commit.ts",
+            "src/lib/overdeck/plan-artifact-push-report.ts",
+            "tests/unit/lib/overdeck/plan-artifact-commit.test.ts",
+            "docs/FLYWHEEL.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/plan-artifact-commit.test.ts"
+          ],
+          "expected_outputs": [
+            "plan-artifact-commit.test.ts passes"
+          ],
+          "readinessReason": "Changes the same push function as plan-files-combine."
+        },
+        "narrative": {
+          "Action": "Before local main moves, a ref refs/overdeck/plan-backup/<time> keeps the old tip; the newest 10 stay. More than 20 local commits, or an oldest one of more than a day, are not combined by a verb: the result says \"held\", and a function for the repair by a person runs it. The button for it comes with PAN-7324; until then the result names the state. The push is never forced."
+        },
+        "items": [
+          {
+            "id": "plan-files-repair.ac1",
+            "title": "Given 21 local commits that conflict, when a pan verb pushes, then nothing is pushed or moved and the result says that a person must start the repair.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-files-repair.ac2",
+            "title": "The test shows that after a combined push the old local tip is readable under refs/overdeck/plan-backup/ and that an uncommitted change in the folder is still there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-files-repair.ac3",
+            "title": "Given local commits that touch a file outside .pan/, when the repair runs, then nothing is pushed and the result names the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-files-combine",
+        "to": "plan-files-repair",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-4166-a-push-of-planning-files-is-not-stopped-by-an-old-conflict.xbrief.json",
+      "promotionIntent": "manual"
+    }
+  }
+}

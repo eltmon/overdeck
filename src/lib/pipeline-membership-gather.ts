@@ -5,9 +5,8 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { isProvenComplete, listOpenIssuesKept, trustProvenList, type OpenIssue } from './open-issue-list.js';
-import { listPhaseLabeledKept, shareChanges } from './phase-labeled-list.js';
-import { forgetClosedIssue, noteIssueStates, stillClosedIssues, type OpenIssueListing } from './known-closed-issues.js';
+import { isProvenComplete } from './open-issue-list.js';
+import { forgetClosedIssue, isKnownNoIssue, noteIssueStates, noteNoIssues, stillClosedIssues, stillNoIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -15,7 +14,7 @@ import type { MembershipUnavailableReason } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import type { ForgeType } from './forge.js';
-import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
+import { GitHubStateUnknownError } from './pipeline-membership-batch.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { backgroundExecFile } from './background-exec.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
@@ -27,7 +26,7 @@ import { withGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
 import { withNetworkLane } from './network/network-call.js';
-import { GitHubStateUnknownError, issueStatesPerChange, knownIssuesStamp, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, type PullRequestRow } from './pipeline-membership-local.js';
+import { issueStatesPerChange, localOpenPullRequests, membershipIssues, mergedHeadsPerChange, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -151,7 +150,7 @@ export async function listMergedPullRequestHeadsBatched(
 }
 
 interface IssueStateGraphqlResponse {
-  errors?: unknown[];
+  errors?: Array<{ type?: string; path?: Array<string | number> }>;
   data?: { repository?: Record<string, { state?: 'OPEN' | 'CLOSED' } | null> };
 }
 
@@ -160,6 +159,8 @@ export async function listIssueStatesBatched(
   repo: string,
   numbers: number[],
   runGraphql: (query: string) => Promise<string> = runGitHubGraphql,
+  /** Gets the numbers GitHub says are no issue, unlike those it merely gave no state for. */
+  onNoIssues?: (numbers: number[]) => void,
 ): Promise<Array<{ number: number; state: 'open' | 'closed' }>> {
   if (numbers.length === 0) return [];
   const states: Array<{ number: number; state: 'open' | 'closed' }> = [];
@@ -180,6 +181,9 @@ export async function listIssueStatesBatched(
         throw new Error(`Invalid issue-state alias ${alias}`);
       }
     }
+    const notFound = new Set((response.errors ?? []).flatMap((error) => (error.type === 'NOT_FOUND' && error.path?.length === 2 ? [error.path[1]] : [])));
+    const noIssues = numberChunk.filter((_number, index) => repository[`i${index}`] === null && notFound.has(`i${index}`));
+    if (noIssues.length > 0) onNoIssues?.(noIssues);
     states.push(...numberChunk.flatMap((number, index) => {
       const row = repository[`i${index}`];
       return row === null ? [] : [{
@@ -189,14 +193,6 @@ export async function listIssueStatesBatched(
     }));
   }
   return states;
-}
-
-async function countOpenIssues(owner: string, repo: string): Promise<number> {
-  const query = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN) { totalCount } }${GRAPHQL_RATE_LIMIT_SELECTION} }`;
-  const response = JSON.parse(await runGitHubGraphql(query)) as { data?: { repository?: { issues?: { totalCount?: unknown } } } };
-  const total = response.data?.repository?.issues?.totalCount;
-  if (typeof total !== 'number') throw new Error('Incomplete open-issue count response');
-  return total;
 }
 
 /** PAN-5261: how long a GraphQL issue-state answer is reused across gathers. */
@@ -239,7 +235,8 @@ function answersFor(numbers: readonly number[], states: ReadonlyMap<number, 'ope
 
 /**
  * `list` for the numbers without a fresh answer; cached answers for the rest.
- * A number `list` omits (not an issue) is cached as null. Before calling
+ * A number that is no issue is cached as null; one `list` omits for another
+ * reason is not cached (PAN-7442). Before calling
  * `list`, read each missed key's generation; after it resolves, store a
  * number's answer only when that key's generation is unchanged — an
  * invalidation that landed mid-lookup means the answer may predate the
@@ -278,7 +275,9 @@ export async function listIssueStatesCached(
       results.set(number, 'closed');
       issueStateCache.set(issueStateKey(owner, repo, number), { state: 'closed', at: now });
     }
-    missed = missed.filter((number) => !results.has(number));
+    const noIssue = stillNoIssues(owner, repo, missed, open);
+    for (const number of noIssue) issueStateCache.set(issueStateKey(owner, repo, number), { state: null, at: now });
+    missed = missed.filter((number) => !results.has(number) && !noIssue.has(number));
     if (missed.length === 0) return answersFor(numbers, results);
     const answers = await list(owner, repo, missed);
     const answeredByNumber = new Map(answers.map((entry) => [entry.number, entry.state]));
@@ -286,7 +285,7 @@ export async function listIssueStatesCached(
       const key = issueStateKey(owner, repo, number);
       const state = answeredByNumber.get(number) ?? null;
       if (state) results.set(number, state);
-      if (unchanged(number)) issueStateCache.set(key, { state, at: now });
+      if (unchanged(number) && (state || isKnownNoIssue(owner, repo, number))) issueStateCache.set(key, { state, at: now });
     }
     noteIssueStates(owner, repo, answers.filter(({ number }) => unchanged(number)));
   }
@@ -460,36 +459,20 @@ export interface PipelineMembershipGatherDeps {
   run(command: string, args: string[], cwd?: string): Promise<string>;
 }
 
-// PAN-4264: App-backed issue listings fall back to the gh user token on a
-// repo where the App is not installed (a 404), and skip the App there for 6 h.
-const appFallbackListers = createAppFallbackIssueListers();
-
 const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 
 /** For a question about one issue, which close-out waits for: not behind the limit of the project-wide gather. */
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
-const listChangedOnce = shareChanges(appFallbackListers.listChangedIssues, knownIssuesStamp);
-
-const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: perIssueChange<OpenIssue[]>('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
-    listAll: appFallbackListers.listOpenIssues, listChanged: listChangedOnce, count: countOpenIssues,
-  }), {
-    pack: (issues) => ({ issues, proven: isProvenComplete(issues) }),
-    unpack: (data) => {
-      const { issues, proven } = data as { issues: OpenIssue[]; proven: boolean };
-      return proven ? trustProvenList(issues) : issues;
-    },
-  }),
-  listPhaseLabeledIssues: perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, {
-    listAll: appFallbackListers.listPhaseLabeledIssues, listChanged: listChangedOnce, ...phaseLabeledStore,
-  })),
+export const defaultGatherDeps: PipelineMembershipGatherDeps = {
+  listOpenIssues: async (owner, repo) => (await membershipIssues(owner, repo)).open,
+  listPhaseLabeledIssues: async (owner, repo) => (await membershipIssues(owner, repo)).phaseLabeled,
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
   listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),
   listMergedMergeRequestHeads: listGitLabMergedMergeRequestHeads,
-  listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers)),
+  listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers, undefined, (none) => noteNoIssues(owner, repo, none))),
   isOpenListComplete: isProvenComplete,
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>
@@ -718,7 +701,7 @@ export async function gatherIssueBranchContainment(
  */
 export function gatherProjectLensSignals(
   project: ProjectConfig,
-  deps: PipelineMembershipGatherDeps = defaultDeps,
+  deps: PipelineMembershipGatherDeps = defaultGatherDeps,
 ): Promise<IssueLensSignals[]> {
   return withGitHubCaller('pipeline-membership', () => gatherProjectLensSignalsMetered(project, deps));
 }

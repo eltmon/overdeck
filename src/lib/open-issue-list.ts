@@ -1,30 +1,35 @@
 /**
- * A repository's open issues without reading every page each time (PAN-7251).
+ * A repository's open issues, and those with a phase label, without reading
+ * every page each time (PAN-7251, PAN-7442).
  *
- * The pipeline gather needs all open issues with their labels: eight pages,
- * one after the other, for a repository with 800. This keeps the last list
- * that was proven complete, also over a restart, asks GitHub only for the
- * issues that changed since, and proves the result again.
+ * The pipeline gather needs all open issues with their labels: nine pages for
+ * a repository with 800. This keeps the last list that was proven complete,
+ * also over a restart, and asks only for the issues that changed since. While
+ * the repository's mark stays (GitHub's time of its newest issue change),
+ * nothing is asked at all. GitHub moves that time when an issue is opened,
+ * closed, reopened or labelled. Two things do not show there:
  *
- * GitHub changes `updated_at` when an issue is opened, closed, reopened or
- * labelled, so all of these are among the changed ones. What does not show
- * there (a deleted or transferred issue) makes the count differ. The list is
- * read in full when there is none, when it is over a day old (a renamed label
- * changes no issue), when more changed than one page holds, and when the count
- * differs. After a read of every page the changes since its start are taken
- * over too: when an issue closes while the pages are read, the pages shift and
- * an open one can fall out, and without that the count could still fit. A list
- * that fits GitHub's count then is proven complete; only such a list is kept.
+ * - An issue that was deleted or moved away. Then GitHub counts fewer open
+ *   issues than the list has. Right after a change the count may lag, so such a
+ *   list is used but not kept, and the next gather asks again. All pages are
+ *   read only when the count still differs a minute later.
+ * - A label that was renamed changes no issue. So all issues that carry a label
+ *   the gather reads are asked for once a day.
+ *
+ * "Nothing open is missing" (`isProvenComplete`) and "the count fits" are two
+ * facts: the last proven list with every change since cannot lack an open
+ * issue unless GitHub counts more than it has.
  */
-export interface OpenIssue { number: number; labels: string[] }
-export interface ChangedIssue extends OpenIssue { state: 'open' | 'closed' }
+import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
+import type { AskMembershipAlong, MembershipAnswer, MembershipNeed } from './pipeline-membership-batch.js';
+import { PAGE, PIPELINE_LABELS, type ChangedIssue, type OpenIssue } from './pipeline-membership-question.js';
 
-export interface OpenIssueListDeps {
-  /** Every page, now. */
-  listAll(owner: string, repo: string): Promise<OpenIssue[]>;
-  /** Issues of any state changed at or after `since`; pull requests left out. `complete` is false when there were more than one page. */
-  listChanged(owner: string, repo: string, since: string): Promise<{ issues: ChangedIssue[]; complete: boolean }>;
-  count(owner: string, repo: string): Promise<number>;
+export interface RepositoryIssues { open: OpenIssue[]; phaseLabeled: ChangedIssue[] }
+
+export interface RepositoryIssuesDeps {
+  /** The repository's mark; undefined in a process that knows none. Throws while it is not known yet. */
+  mark: (repository: string) => string | undefined;
+  ask: AskMembershipAlong;
 }
 
 export interface OpenIssueListStore {
@@ -32,103 +37,193 @@ export interface OpenIssueListStore {
   set(tracker: string, cacheKey: string, data: unknown): void;
 }
 
-interface KeptOpenIssues {
+interface KeptIssues {
   /** When the read of these began; the next one asks for changes since then. */
   asOf: number;
-  /** When all pages were last read. */
-  fullAt: number;
+  /** The open ones. */
   issues: OpenIssue[];
+  /** The three below are missing in a record from before PAN-7442. */
+  mark?: string | undefined;
+  /** When all issues with a pipeline label were last read. */
+  labelsAt?: number;
+  /** The closed ones with a phase label. */
+  phaseClosed?: ChangedIssue[];
 }
 
 const CACHE_TRACKER = 'open-issues';
-const FULL_READ_MS = 24 * 60 * 60_000;
+export const LABELS_READ_MS = 24 * 60 * 60_000;
+/** A start has enough to ask; the daily read of the labels waits this long. */
+export const LABELS_AFTER_START_MS = 10 * 60_000;
+/** How long GitHub's count may lag behind a change. */
+export const COUNT_SETTLES_MS = 60_000;
 /** The clock of this machine may be ahead of GitHub's; an issue that is listed twice does no harm. */
 const OVERLAP_MS = 5 * 60_000;
 
 let store: OpenIssueListStore | null = null;
-const lists = new Map<string, KeptOpenIssues>();
-/** The lists this module gave out as complete. */
+const lists = new Map<string, KeptIssues>();
+/** When a count first did not fit the list. */
+const differsSince = new Map<string, number>();
+const running = new Map<string, { mark: string | undefined; run: Promise<RepositoryIssues> }>();
+/** The lists of open issues this module gave out as complete. */
 const provenLists = new WeakSet<readonly OpenIssue[]>();
 
 export function setOpenIssueListStore(next: OpenIssueListStore | null): void {
   store = next;
   lists.clear();
+  differsSince.clear();
+  running.clear();
 }
 
 export function isProvenComplete(issues: readonly OpenIssue[]): boolean {
   return provenLists.has(issues);
 }
 
-/** A list that was proven complete before a restart, and has not changed since (PAN-7419). */
-export function trustProvenList<T extends readonly OpenIssue[]>(issues: T): T {
-  provenLists.add(issues);
-  return issues;
-}
+const keyOf = (repository: string): string => repository.toLowerCase();
+const hasPhaseLabel = (issue: OpenIssue): boolean => STALE_PIPELINE_LABELS.some((label) => issue.labels.includes(label));
+const isPipelineLabel = (label: string): boolean => PIPELINE_LABELS.includes(label.toLowerCase());
 
 function isOpenIssue(value: unknown): value is OpenIssue {
   const issue = value as Partial<OpenIssue> | null;
   return Number.isInteger(issue?.number) && Array.isArray(issue?.labels) && issue.labels.every((label) => typeof label === 'string');
 }
 
-function keptFor(key: string): KeptOpenIssues | null {
+/** Only a list that was proven complete is kept. */
+function keptFor(key: string): KeptIssues | null {
   const known = lists.get(key);
   if (known) return known;
   try {
-    const data = store?.getStale(CACHE_TRACKER, key)?.data as Partial<KeptOpenIssues> | undefined;
-    if (typeof data?.asOf !== 'number' || typeof data.fullAt !== 'number' || !Array.isArray(data.issues) || !data.issues.every(isOpenIssue)) return null;
-    return { asOf: data.asOf, fullAt: data.fullAt, issues: data.issues };
+    const data = store?.getStale(CACHE_TRACKER, key)?.data as Partial<KeptIssues> | undefined;
+    if (typeof data?.asOf !== 'number' || !Array.isArray(data.issues) || !data.issues.every(isOpenIssue)) return null;
+    const { asOf, issues, mark, labelsAt, phaseClosed } = data;
+    const labels = typeof labelsAt === 'number' && Array.isArray(phaseClosed) && phaseClosed.every(isOpenIssue) ? { labelsAt, phaseClosed } : {};
+    const kept = { asOf, issues, ...(typeof mark === 'string' ? { mark } : {}), ...labels };
+    provenLists.add(issues);
+    lists.set(key, kept);
+    return kept;
   } catch (error) {
-    console.warn('[pipeline-membership] could not read the kept open issues:', error instanceof Error ? error.message : String(error));
+    console.warn('[pipeline-membership] could not read the kept issues:', error instanceof Error ? error.message : String(error));
     return null;
   }
 }
 
-function keep(key: string, list: KeptOpenIssues): void {
+function keep(key: string, list: KeptIssues): void {
   lists.set(key, list);
   try {
     store?.set(CACHE_TRACKER, key, list);
   } catch (error) {
-    console.warn('[pipeline-membership] could not keep the open issues:', error instanceof Error ? error.message : String(error));
+    console.warn('[pipeline-membership] could not keep the issues:', error instanceof Error ? error.message : String(error));
   }
 }
 
-/** Without a store (the CLI, the Deacon) this is `listAll`. */
-export async function listOpenIssuesKept(owner: string, repo: string, deps: OpenIssueListDeps, now: () => number = Date.now): Promise<OpenIssue[]> {
-  if (!store) return deps.listAll(owner, repo);
-  const key = `${owner}/${repo}`.toLowerCase();
+/** What GitHub must be asked for this repository; null when the kept list still holds. */
+export function issuesDue(repository: string, mark: string | undefined): MembershipNeed | null {
+  const kept = keptFor(keyOf(repository));
+  const now = Date.now();
+  // With a clock that went back nobody knows since when to ask.
+  if (!kept || now < kept.asOf) return { since: null, labelled: true };
+  const labelled = kept.labelsAt === undefined
+    || (now - kept.labelsAt >= LABELS_READ_MS && process.uptime() * 1_000 >= LABELS_AFTER_START_MS);
+  if (mark !== undefined && kept.mark === mark && !labelled) return null;
+  return { since: kept.asOf - OVERLAP_MS, labelled };
+}
 
-  /** `issues` with what changed at or after `since`; null when GitHub does not say, or not on one page. */
-  const withChanges = async (issues: readonly OpenIssue[], since: number): Promise<OpenIssue[] | null> => {
-    const changed = await deps.listChanged(owner, repo, new Date(since - OVERLAP_MS).toISOString()).catch(() => null);
-    if (!changed?.complete) return null;
-    const open = new Map(issues.map((issue) => [issue.number, issue]));
-    for (const { number, state, labels } of changed.issues) {
-      if (state === 'open') open.set(number, { number, labels }); else open.delete(number);
-    }
-    return [...open.values()];
-  };
-  const proven = async (issues: OpenIssue[]): Promise<boolean> => {
-    if (await deps.count(owner, repo).catch(() => null) !== issues.length) return false;
-    provenLists.add(issues);
-    return true;
-  };
+/** The list while an answer is taken over. */
+class IssueState {
+  readonly open = new Map<number, OpenIssue>();
+  readonly phaseClosed = new Map<number, ChangedIssue>();
 
-  const kept = keptFor(key);
-  const startedAt = now();
-  if (kept && startedAt - kept.fullAt < FULL_READ_MS && startedAt >= kept.asOf) {
-    const issues = await withChanges(kept.issues, kept.asOf);
-    if (issues && await proven(issues)) {
-      keep(key, { asOf: startedAt, fullAt: kept.fullAt, issues });
-      return issues;
-    }
+  constructor(kept?: KeptIssues) {
+    for (const issue of kept?.issues ?? []) this.open.set(issue.number, issue);
+    for (const issue of kept?.phaseClosed ?? []) this.phaseClosed.set(issue.number, issue);
   }
 
-  const fullAt = now();
-  const pages = await deps.listAll(owner, repo);
-  // An issue that closes while the pages are read shifts them, and an open one can fall out. That one is not among the
-  // changes, so the count is one too high for the list.
-  const issues = await withChanges(pages, fullAt);
-  if (!issues) return pages;
-  if (await proven(issues)) keep(key, { asOf: fullAt, fullAt, issues });
-  return issues;
+  take({ labelled, issues }: MembershipAnswer): this {
+    if (labelled) {
+      const named = new Set(labelled.map(({ number }) => number));
+      for (const { number, labels } of [...this.open.values()]) {
+        if (!named.has(number) && labels.some(isPipelineLabel)) this.open.set(number, { number, labels: labels.filter((label) => !isPipelineLabel(label)) });
+      }
+      this.phaseClosed.clear();
+    }
+    // The changes come last: they were read since the last list, whatever the label read says.
+    for (const { number, state, labels } of [...(labelled ?? []), ...issues]) {
+      this.open.delete(number);
+      this.phaseClosed.delete(number);
+      if (state === 'open') this.open.set(number, { number, labels });
+      else if (hasPhaseLabel({ number, labels })) this.phaseClosed.set(number, { number, state, labels });
+    }
+    return this;
+  }
+}
+
+const resultOf = (issues: OpenIssue[], phaseClosed: readonly ChangedIssue[]): RepositoryIssues => ({
+  open: issues,
+  phaseLabeled: [...issues.filter(hasPhaseLabel).map((issue) => ({ ...issue, state: 'open' as const })), ...phaseClosed],
+});
+
+async function read(repository: string, mark: string | undefined, { ask }: RepositoryIssuesDeps): Promise<RepositoryIssues> {
+  const key = keyOf(repository);
+  const kept = keptFor(key) ?? undefined;
+  const due = issuesDue(repository, mark);
+  if (!due && kept) return resultOf(kept.issues, kept.phaseClosed ?? []);
+
+  let answer = await ask(repository, due ?? { since: null, labelled: true });
+  const firstDiffered = differsSince.get(key);
+  if (answer.since !== null) {
+    const state = new IssueState(kept).take(answer);
+    if (state.open.size === answer.openCount || firstDiffered === undefined || answer.readAt - firstDiffered < COUNT_SETTLES_MS) {
+      return finish(state, answer, answer.labelled ? answer.readAt : kept?.labelsAt, true);
+    }
+    // The count had time to settle, and still differs: an issue was deleted or moved away.
+    answer = await ask(repository, { since: null, labelled: true }, { fresh: true });
+  }
+
+  differsSince.delete(key);
+  const labelsAt = answer.readAt;
+  let state = new IssueState().take(answer);
+  let whole = true;
+  if (answer.issues.length > PAGE || (answer.labelled?.length ?? 0) > PAGE) {
+    // The pages are not of one moment: what changed while they were read is asked for, not taken from an answer that is there.
+    answer = await ask(repository, { since: answer.readAt - OVERLAP_MS, labelled: false }, { fresh: true });
+    if (answer.since === null) {
+      state = new IssueState();
+      whole = false;
+    }
+    state.take(answer);
+  }
+  return finish(state, answer, labelsAt, whole);
+
+  /** `whole`: every change up to the count is in the list. */
+  function finish(state: IssueState, last: MembershipAnswer, labels: number | undefined, whole: boolean): RepositoryIssues {
+    const issues = [...state.open.values()];
+    const phaseClosed = [...state.phaseClosed.values()];
+    if (whole && last.openCount <= issues.length) provenLists.add(issues);
+    if (whole && last.openCount === issues.length) {
+      differsSince.delete(key);
+      keep(key, { asOf: last.readAt, issues, phaseClosed, ...(last.mark === undefined ? {} : { mark: last.mark }), ...(labels === undefined ? {} : { labelsAt: labels }) });
+    } else if (!differsSince.has(key)) {
+      differsSince.set(key, last.readAt);
+    }
+    return resultOf(issues, phaseClosed);
+  }
+}
+
+/** All open issues, and the open and closed ones with a phase label. Rejects when they are not known. */
+export function repositoryIssues(owner: string, repo: string, deps: RepositoryIssuesDeps): Promise<RepositoryIssues> {
+  const repository = `${owner}/${repo}`;
+  const key = keyOf(repository);
+  let mark: string | undefined;
+  try {
+    mark = deps.mark(repository);
+  } catch (error) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+  }
+  const same = running.get(key);
+  if (same && same.mark === mark) return same.run;
+  const entry = { mark, run: read(repository, mark, deps) };
+  running.set(key, entry);
+  const done = (): void => { if (running.get(key) === entry) running.delete(key); };
+  // Without a mark nobody knows whether something changed since the question left: only the calls of this turn share it.
+  if (mark === undefined) queueMicrotask(done); else entry.run.then(done, done);
+  return entry.run;
 }

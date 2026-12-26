@@ -117,7 +117,8 @@ function preserveOperatorOwnedState(prior: OrderBook | null, next: OrderBook): O
   return { ...next, createdAt: prior.createdAt, items };
 }
 
-function indexEntry(book: OrderBook): OrderBookIndexEntry {
+/** What `index.json` says about a book. */
+export function orderBookIndexEntry(book: OrderBook): OrderBookIndexEntry {
   return {
     id: book.id,
     name: book.name,
@@ -142,7 +143,7 @@ export async function writeOrderBookState(
   const indexPath = orderBookIndexPath(panDir);
   const existingIndex = [...readOrderBookIndex(panDir)];
   const byId = new Map(existingIndex.map((entry) => [entry.id, entry]));
-  byId.set(book.id, indexEntry(book));
+  byId.set(book.id, orderBookIndexEntry(book));
 
   const requested = queueOrder ?? existingIndex.map((entry) => entry.id);
   const ids = [...requested];

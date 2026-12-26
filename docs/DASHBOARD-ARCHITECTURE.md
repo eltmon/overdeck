@@ -303,11 +303,13 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   button. The membership query also joins the reconnect refetch above.
 
 **The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
-each project. A start scans the projects one by one (`boot-warm`, spread over 60 s; 92 to 313 s in all on a
-machine with 24 projects), so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+each project. A start scans every project once (`boot-warm`), which takes minutes on a machine with many, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
 inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
-detailed list, and a project's own scan replaces them. Projects with a live agent are scanned first
-(`liveProjectsFirst`). `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
+detailed list, and a project's own scan replaces them. The scans wait for the first pulse of the GitHub state,
+at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
+with a live agent are scanned first, together; the others follow one at a time, each when the queue is idle. A
+project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
+confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
 parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
