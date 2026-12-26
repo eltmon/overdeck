@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7431",
   "created": "2026-12-26T21:29:29.479Z",
-  "updated": "2026-12-26T21:50:50.837Z",
+  "updated": "2026-12-26T21:50:51.216Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "settings-pickers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "docs-and-pictures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:50:51.216Z"
     }
   }
 }
