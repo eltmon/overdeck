@@ -10,7 +10,7 @@ import {
   type NormalizedConfig,
   type WeightedModelRef,
 } from '../../config-yaml.js';
-import { canUseHarness, type HarnessPolicyDecision } from '../../harness-policy.js';
+import { canUseHarness, googleHarnessRefusal, type HarnessPolicyDecision } from '../../harness-policy.js';
 import { resolveCodexPolicyContext } from '../../codex/policy-context.js';
 import { normalizeModelOverride } from '../../model-validation.js';
 import { getProviderForModel } from '../../providers.js';
@@ -75,7 +75,8 @@ export async function resolveWorkerModel(
 
   const explicitModel = normalizeModelOverride(input.model);
   if (explicitModel) {
-    const reason = await unfit(harness, explicitModel, policy);
+    // Only the Gemini rule (PAN-7431): resolveHarness runs the sign-in and version policy for an explicit model (PAN-6595).
+    const reason = unservedReason(harness, explicitModel) ?? googleHarnessRefusal(harness, explicitModel);
     if (reason) {
       throw new Error(`--harness ${harness} cannot run --model ${explicitModel}: ${endWithPeriod(reason)}`);
     }

@@ -16,7 +16,7 @@ function config(model: RoleModelRef, extra: Partial<Pick<NormalizedConfig, 'prov
 describe('resolveWorkerModel', () => {
   it('refuses an explicit Gemini model on another harness with the policy reason (PAN-7431)', async () => {
     await expect(resolveWorkerModel({ issueId: 'pan-1', harness: 'pi', model: 'gemini-4-neon' })).rejects.toThrow(
-      /^--harness pi cannot run --model gemini-4-neon: .*Gemini models run only through Antigravity\. Select the Antigravity harness\.$/,
+      /^--harness pi cannot run --model gemini-4-neon: Gemini models run only through Antigravity\. Select the Antigravity harness\.$/,
     );
     await expect(resolveWorkerModel({ issueId: 'pan-1', harness: 'antigravity', model: 'gemini-4-neon' })).resolves.toBe('gemini-4-neon');
   });
@@ -103,13 +103,13 @@ describe('resolveWorkerModel', () => {
     expect(policy).not.toHaveBeenCalled();
   });
 
-  it('returns an explicit OpenAI model that the policy allows', async () => {
+  it('returns an explicit OpenAI model without calling the policy dependency', async () => {
     const policy = vi.fn(allow);
     const result = await resolveWorkerModel(
       { issueId: 'pan-1', harness: 'codex', model: 'gpt-6-sol' },
       { config: config('claude-opus-5-5'), policy },
     );
     expect(result).toBe('gpt-6-sol');
-    expect(policy).toHaveBeenCalledWith('codex', 'gpt-6-sol'); // PAN-7431: an explicit model is checked too
+    expect(policy).not.toHaveBeenCalled();
   });
 });
