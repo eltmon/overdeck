@@ -219,9 +219,12 @@ describe('refreshDerivedStateOnJournalEntry (PAN-5762)', () => {
 
 describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (PAN-5766)', () => {
   it('queues the timeline of a completed merge and does not wait for it (PAN-7338)', () => {
+    vi.useFakeTimers();
     const build = vi.fn(() => new Promise<never>(() => {}));
     startDeliveryTimelineRecorder({ build, pastMerges: () => [] });
     try {
+      // After the quiet time of a start (PAN-7437).
+      vi.advanceTimersByTime(10 * 60_000);
       const at = '2026-12-20T10:00:00.000Z';
       refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', at });
       expect(build).not.toHaveBeenCalled();
@@ -229,6 +232,7 @@ describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (P
       expect(build).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-7', at: Date.parse(at), branch: 'feature/pan-7' });
     } finally {
       _resetDeliveryTimelineRecorderForTests();
+      vi.useRealTimers();
     }
   });
 
