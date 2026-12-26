@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7440",
   "created": "2026-12-26T21:47:16.215Z",
-  "updated": "2026-12-26T22:47:29.128Z",
+  "updated": "2026-12-26T22:53:17.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-26T22:47Z] ci-monitor → FAILED — seq 2",
       "timestamp": "2026-12-26T22:47:29.127Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T22:53Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-26T22:53:17.666Z"
     }
   ],
   "items": {
@@ -153,6 +158,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-26T22:47:29Z",
       "markdownBody": "# CI Failure Feedback for PAN-7440\n\nPull request: https://github.com/eltmon/overdeck/pull/7451 (head `6123fc8a`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160837765916/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52018411491/job/160837765916  \n```\nrphan process: pid (2689) (node)\nTerminate orphan process: pid (2706) (overdeck-spawn-helper)\nTerminate orphan process: pid (2825) (node)\nTerminate orphan process: pid (3314) (cliproxy)\nTerminate orphan process: pid (6257) (tmux: server)\nTerminate orphan process: pid (11990) (tmux: server)\nTerminate orphan process: pid (14487) (tmux: server)\nTerminate orphan process: pid (25544) (tmux: server)\nTerminate orphan process: pid (28227) (tmux: server)\nTerminate orphan process: pid (31731) (tmux: server)\nTerminate orphan process: pid (35721) (tmux: server)\nTerminate orphan process: pid (49745) (tmux: server)\nTerminate orphan process: pid (52533) (tmux: server)\nTerminate orphan process: pid (74356) (tmux: server)\nTerminate orphan process: pid (106577) (bash)\nTerminate orphan process: pid (142643) (tmux: server)\nTerminate orphan process: pid (145931) (tmux: server)\nTerminate orphan process: pid (154553) (tmux: server)\nTerminate orphan process: pid (154554) (tmux: server)\nTerminate orphan process: pid (159396) (tmux: server)\nTerminate orphan process: pid (161624) (tmux: server)\nTerminate orphan process: pid (163395) (tmux: server)\nTerminate orphan process: pid (164840) (tmux: server)\nTerminate orphan process: pid (168042) (tmux: server)\nTerminate orphan process: pid (170739) (tmux: server)\nTerminate orphan process: pid (171022) (tmux: server)\nTerminate orphan process: pid (181307) (tmux: server)\nTerminate orphan process: pid (181470) (tmux: server)\nTerminate orphan process: pid (184041) (sleep)\nTerminate orphan process: pid (188667) (tmux: server)\nTerminate orphan process: pid (191697) (tmux: server)\nTerminate orphan process: pid (193042) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T22:53:17Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7440 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/GITHUB-STATE.md\n  - src/dashboard/server/services/kept-answers-start.ts\n  - src/lib/kept-answers.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7440 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
     }
   ]
 }
