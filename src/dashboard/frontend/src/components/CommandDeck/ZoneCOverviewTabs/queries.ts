@@ -94,15 +94,12 @@ export interface ActivityResponse {
   resolvedTotalCost?: number | null;
 }
 
+/** One session of one agent. An agent can own several sessions, and agents can share one. */
 export interface SessionCost {
   sessionId: string;
-  agentId?: string;
-  startedAt: string;
-  endedAt: string | null;
-  type: string;
-  model: string;
-  cost?: number;
-  tokenCount?: number;
+  agentId: string | null;
+  cost: number;
+  tokenCount: number;
 }
 
 export interface IssueCostData {
@@ -240,13 +237,11 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
 /** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
 export const RESTING_ROW_REFETCH_MS = 300_000;
 
-/** `read: false` shows what another reader on the page has loaded, and asks the server for nothing. */
-export function useIssueCostsQuery(issueId: string, { read = true }: { read?: boolean } = {}): UseQueryResult<IssueCostData> {
+export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
     refetchInterval: 30_000,
-    enabled: read,
   });
 }
 

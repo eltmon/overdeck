@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { dirname } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getEventsFilePath } from '../../../../lib/costs/events.js';
+import { sourceWorkerBootstrap } from '../../../../lib/module-worker.js';
 import { __testInternals, runDashboardDbJob, type DashboardDbOperation } from '../dashboard-db-task.js';
 import { usageLedgerKeptFile } from '../usage-ledger.js';
 
@@ -13,6 +14,11 @@ describe('dashboard DB worker entry', () => {
       .toBe('file:///opt/overdeck/dist/dashboard/dashboard-db-worker.js');
     expect(workerScriptUrl('file:///opt/overdeck/dist/dashboard/specialists-DFhmTtop.js').href)
       .toBe('file:///opt/overdeck/dist/dashboard/dashboard-db-worker.js');
+  });
+
+  // tsx's CommonJS entry registers a loader path that does not exist on a Node without `registerHooks` support in tsx.
+  it('loads tsx by its ES module entry in a source worker', () => {
+    expect(sourceWorkerBootstrap(new URL('file:///opt/overdeck/worker.ts'))).toContain('/dist/esm/api/index.mjs"');
   });
 
   it('keeps source-mode and unbundled JavaScript resolution', () => {

@@ -63,7 +63,7 @@ import { inlineFinalizeAllowed } from '../../../lib/overdeck/planning-inline.js'
 import { validateOrigin } from './origin-validation.js';
 import { reopenWorkspaceState } from '../../../lib/reopen.js';
 import { getGitHubConfig, getRallyConfig } from '../services/tracker-config.js';
-import { getCostForIssueAggregate } from '../../../lib/overdeck/cost-sync.js';
+import { getCostForIssueAggregate, getIssueSessionCosts } from '../../../lib/overdeck/cost-sync.js';
 import { resolveIssueDailyLimit } from '../services/issue-daily-limit.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
@@ -886,7 +886,7 @@ const getIssueCostsRoute = HttpRouter.add(
           { cost: stats.cost, tokens: stats.tokens },
         ])
       ),
-      sessions: (issueData as unknown as { sessions?: unknown[] }).sessions ?? [],
+      sessions: getIssueSessionCosts(id),
       byStage: Object.fromEntries(
         Object.entries(issueData.stages || {}).map(([stage, stats]: [string, any]) => [
           stage,

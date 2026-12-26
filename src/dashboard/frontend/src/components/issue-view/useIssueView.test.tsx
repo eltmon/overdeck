@@ -558,6 +558,28 @@ describe('useIssueView hook', () => {
     expect(result.current.header.phase).toBe('working');
   });
 
+  it('sums the cost and tokens of every session an agent owns (PAN-7320)', () => {
+    const activity = makeActivity([makeSession({ type: 'work', sessionId: 'agent-pan-2499' })]);
+    const costs = {
+      issueId: 'PAN-2499',
+      totalCost: 1.5,
+      sessions: [
+        { sessionId: '0f4c1a52-1d7e-4a52-9a1c-6f2b7d9e0a11', agentId: 'agent-pan-2499', cost: 1, tokenCount: 400_000 },
+        { sessionId: '7b9d2c30-5e6f-4b0a-8c3d-2a1f9e8d7c22', agentId: 'agent-pan-2499', cost: 0.5, tokenCount: 200_000 },
+      ],
+    };
+    vi.mocked(useDerivedIssueState).mockReturnValue(makeDerived('working'));
+    vi.mocked(useBackendPanes).mockReturnValue([]);
+    vi.mocked(useIssueCostsQuery).mockReturnValue({ data: costs } as unknown as ReturnType<typeof useIssueCostsQuery>);
+    vi.mocked(useWorkspaceQuery).mockReturnValue({ data: undefined } as ReturnType<typeof useWorkspaceQuery>);
+    vi.mocked(useActivityQuery).mockReturnValue({ data: activity } as ReturnType<typeof useActivityQuery>);
+    vi.mocked(useDashboardStore).mockImplementation((selector) => selector({ agentsById: {} } as never));
+
+    const { result } = renderHook(() => useIssueView('PAN-2499'), { wrapper: wrapper(queryClient) });
+
+    expect(result.current.agents[0]!.cost).toBe('$1.50 · 600k tok');
+  });
+
   it('passes store agents into the model', () => {
     const agent = makeAgent({ id: 'agent-pan-2499-slot-2', sessionId: 'agent-pan-2499-slot-2', status: 'running' });
     const activity = makeActivity([makeSession({ type: 'work', sessionId: 'agent-pan-2499-slot-2', status: 'running', presence: 'active' })]);

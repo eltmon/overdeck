@@ -420,6 +420,34 @@ export function getIssueTotalCost(issueId: string): number | null {
   return row.grains === 0 ? null : row.total ?? 0;
 }
 
+export interface IssueSessionCost {
+  sessionId: string;
+  agentId: string | null;
+  cost: number;
+  tokenCount: number;
+}
+
+/**
+ * PAN-7320: one row per (session, agent) of an issue, highest cost first. Rows
+ * without a session (background calls) and memory-extraction rows, whose
+ * agent_id is the session's own id, are not sessions.
+ */
+export function getIssueSessionCosts(issueId: string): IssueSessionCost[] {
+  return getOverdeckDatabase()
+    .prepare(
+      `SELECT session_id AS sessionId,
+              agent_id   AS agentId,
+              COALESCE(SUM(cost), 0) AS cost,
+              COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokenCount
+       FROM cost_events
+       WHERE UPPER(issue_id) = UPPER(?)
+         AND session_id IS NOT NULL AND agent_id IS NOT session_id
+       GROUP BY session_id, agent_id
+       ORDER BY cost DESC`,
+    )
+    .all(issueId) as IssueSessionCost[];
+}
+
 /**
  * Get aggregated costs for a single issue. Mirrors getCostForIssueFromDb.
  */

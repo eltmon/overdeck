@@ -276,9 +276,9 @@ describe('IssueDrawerDetails', () => {
         resolvedTotalCost: 2,
         totalTokens: 0,
         sessions: [
-          { sessionId: 's1', agentId: 'agent-pan-1', startedAt: '', endedAt: null, type: 'work', model: 'claude-sonnet-4-6', cost: 1 },
-          { sessionId: 's2', agentId: 'agent-pan-1', startedAt: '', endedAt: null, type: 'work', model: 'claude-sonnet-4-6', cost: 0.5 },
-          { sessionId: 's3', agentId: 'agent-pan-1-review-security', startedAt: '', endedAt: null, type: 'review', model: 'claude-sonnet-4-6', cost: 0.5 },
+          { sessionId: '0f4c1a52-1d7e-4a52-9a1c-6f2b7d9e0a11', agentId: 'agent-pan-1', cost: 1, tokenCount: 400 },
+          { sessionId: '7b9d2c30-5e6f-4b0a-8c3d-2a1f9e8d7c22', agentId: 'agent-pan-1', cost: 0.5, tokenCount: 200 },
+          { sessionId: 'c3a1e8f4-9b2d-4e7a-a5c6-1d8f3b4a6e33', agentId: 'agent-pan-1-review-security', cost: 0.5, tokenCount: 100 },
         ],
       },
     });
