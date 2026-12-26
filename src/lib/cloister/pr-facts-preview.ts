@@ -3,23 +3,27 @@
  * GitHub state. It only picks candidates. Whoever acts on it (starts, stops,
  * messages, merges, closes) reads GitHub first, with `decisionRead`.
  *
- * What the local state cannot say (verdict markers, the UAT verdict) is read
- * from GitHub once per change of the PR: a comment, a review and a push change
- * what `fingerprintOf` compares. A check that ends does not (PAN-7420): the local
- * state knows the checks, and they are laid over the remembered answer. Only a
- * failed one is read, because GitHub's answer alone has its link.
+ * What the local state cannot say (verdict markers, the UAT verdict, reviews)
+ * is read from GitHub once per change of the PR (PAN-7420): a push, a comment or
+ * a review moves its mark. Checks and mergeability do not; they are laid over
+ * the kept answer from the local state. One question answers all PRs that changed.
  *
- * The answers survive a restart under the same fingerprint. Decisions never read them.
+ * The answers survive a restart under the same mark. Decisions never read them.
+ * A PR the local state does not list costs no read and is not known: never
+ * merged, closed or missing.
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import type { KeptAnswers } from '../kept-answers.js';
-import { listFailedChecks, type FailedCheck } from './check-failures.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
-import { checkFactsOf, emptyPrFacts, getPrFacts, type PrFacts } from './pr-facts.js';
-import { readGitHubMemberReadyFacts } from './github-member-pr-facts.js';
+import { recordReadApprovalAtHead } from './approval-at-head.js';
+import type { GitHubReviewsAtHead } from './forge-approval-at-head.js';
+import { defaultOverdeckLogins } from './forge-identity.js';
+import { readGitHubMemberReadyFacts, withStandingApproval } from './github-member-pr-facts.js';
+import { checkFactsOf, emptyPrFacts, getPrFacts, gitHubPrFacts, readForgeApprovalAtHead, type PrFacts } from './pr-facts.js';
+import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestAnswer } from './pull-request-batch.js';
 
-/** How long a failed read stands before GitHub is asked the same again. */
+/** How long a failed read, or a mergeability GitHub has not told, stands before GitHub is asked again. */
 export const PREVIEW_RETRY_MS = 5 * 60_000;
 
 export type LocatedPr =
@@ -28,8 +32,6 @@ export type LocatedPr =
   | { kind: 'not-listed'; repository: string }
   /** Nobody asked GitHub yet. A pulse has been asked for. */
   | { kind: 'unknown'; repository: string };
-
-export type KnownPr = Exclude<LocatedPr, { kind: 'unknown' }>;
 
 const merged = (pr: LocalPullRequest): boolean => pr.state === 'merged';
 const newest = (rows: LocalPullRequest[], at: (pr: LocalPullRequest) => string | null): LocalPullRequest | undefined =>
@@ -79,104 +81,183 @@ export function localPrFacts(issueId: string, { repository, pr }: Extract<Locate
   };
 }
 
-type Rollup = Parameters<typeof checkFactsOf>[0];
-const rowsOf = (pr: LocalPullRequest): Rollup => pr.checkRows as Rollup;
-
-/** The remembered answer with the checks as they are now. Those of the last read stand while nobody read them locally. */
-function withLocalChecks(facts: PrFacts, located: KnownPr): PrFacts {
-  if (located.kind !== 'found' || !located.pr.checksRead || facts.error !== undefined || !facts.exists || facts.headSha !== located.pr.headSha) return facts;
-  const local = checkFactsOf(rowsOf(located.pr));
-  // The local rows have no links; the read that a failure caused has them.
-  const linked = (failures: readonly FailedCheck[], read: readonly FailedCheck[] | undefined): FailedCheck[] => failures.map((failure) => {
-    const targetUrl = read?.find(({ name }) => name === failure.name)?.targetUrl;
-    return targetUrl ? { ...failure, targetUrl } : failure;
-  });
-  return {
-    ...facts, ...local,
-    checkFailures: linked(local.checkFailures, facts.checkFailures), testCheckFailures: linked(local.testCheckFailures, facts.testCheckFailures),
-  };
-}
-
 export const unknownPrFacts = (issueId: string): PrFacts => emptyPrFacts(issueId, 'the pull request is not known yet');
 
-function fingerprintOf(located: KnownPr): string {
-  if (located.kind === 'not-listed') return `${located.repository}|not-listed`;
-  const { pr } = located;
-  return JSON.stringify([
-    located.repository, pr.key.number, pr.state, pr.isDraft, pr.headSha, pr.updatedAt, pr.mergeable, pr.reviewDecision ?? null,
-    listFailedChecks(rowsOf(pr)).map(({ name }) => name).sort(),
-  ]);
+
+interface Saved { facts: PrFacts; reviews: GitHubReviewsAtHead }
+interface Look {
+  mark: string;
+  /** 0: kept from before the start. */
+  readAt: number;
+  facts: PrFacts;
+  /** Null when the read failed. */
+  reviews: GitHubReviewsAtHead | null;
+  /** It failed, or GitHub had not caught up with what it had already told the local state. */
+  unfinished: boolean;
+  /** Since when the local state does not know whether it can merge. */
+  unmergeableSince?: number | undefined;
 }
 
 let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+const looks = new Map<string, Look>();
+const MAX_LOOKS = 1_000;
 
 /** The dashboard and the deacon each call this once, with a file of their own. */
 export function keepPullRequestAnswers(next: typeof kept): void {
   kept = next;
 }
 
-/** One answer per issue, asked again only when its PR changed. */
-export interface PerPrChange<T> {
-  get: (issueId: string, located: KnownPr, read: () => Promise<T>) => Promise<T>;
-  clear: () => void;
+export const keptPullRequestAnswers = (): typeof kept => kept;
+
+const idOf = (repository: string, number: number): string => `${repository}#${number}`.toLowerCase();
+/** Moves when GitHub has something new to tell about the PR, apart from its checks and whether it can merge. */
+export const pullRequestMark = (pr: LocalPullRequest): string => JSON.stringify([pr.state, pr.isDraft, pr.headSha, pr.updatedAt, pr.reviewDecision ?? null]);
+
+function lookOf(id: string, mark: string): Look | undefined {
+  const known = looks.get(id);
+  if (known) return known.mark === mark ? known : undefined;
+  const saved = kept?.get(`look:${id}`, mark)?.value as Saved | undefined;
+  if (!saved) return undefined;
+  const look: Look = { ...saved, mark, readAt: 0, unfinished: false };
+  looks.set(id, look);
+  return look;
 }
 
-/** `name`: the answers survive a restart under it. Without one they live in memory only. */
-export function perPrChange<T>(failed: (answer: T, located: KnownPr) => boolean, name?: string, maxEntries = 1_000): PerPrChange<T> {
-  const answers = new Map<string, { of: string; at: number; answer: Promise<T>; failed: boolean }>();
-  return {
-    get: (issueId, located, read) => {
-      const key = issueId.toUpperCase();
-      const of = fingerprintOf(located);
-      const known = answers.get(key);
-      if (known?.of === of && !(known.failed && Date.now() - known.at >= PREVIEW_RETRY_MS)) return known.answer;
-      const saved = known || name === undefined ? null : kept?.get(`${name}:${key}`, of);
-      const entry = { of, at: Date.now(), failed: false, answer: saved ? Promise.resolve(saved.value as T) : read() };
-      const note = (is: boolean) => { entry.failed = is; };
-      entry.answer.then((answer) => {
-        note(failed(answer, located));
-        if (!saved && !entry.failed && name !== undefined) kept?.set(`${name}:${key}`, of, answer);
-      }, () => note(true));
-      answers.delete(key);
-      answers.set(key, entry);
-      if (answers.size > maxEntries) answers.delete(answers.keys().next().value!);
-      return entry.answer;
-    },
-    clear: () => answers.clear(),
-  };
+function needsRead(repository: string, pr: LocalPullRequest): boolean {
+  const look = lookOf(idOf(repository, pr.key.number), pullRequestMark(pr));
+  if (!look) return true;
+  const now = Date.now();
+  if (look.unfinished) return now - look.readAt >= PREVIEW_RETRY_MS;
+  if (pr.state !== 'open' || pr.mergeable !== null) {
+    look.unmergeableSince = undefined;
+    return false;
+  }
+  look.unmergeableSince ??= now;
+  return look.readAt <= look.unmergeableSince && now - look.unmergeableSince >= PREVIEW_RETRY_MS;
 }
 
-/** The answer failed, or GitHub gave it before it caught up with what it had already told the local state. */
-function unfinished(answer: PrFacts, located: KnownPr): boolean {
-  if (answer.error !== undefined) return true;
-  if (located.kind !== 'found') return false;
-  if (!answer.exists) return true;
-  if (!answer.open) return false;
-  const { pr } = located;
-  return answer.headSha !== pr.headSha || (answer.mergeable === null && pr.mergeable !== null);
+/** Overdeck's logins, read live with a pull request and kept for the looks after it. */
+async function readLogins(): Promise<readonly string[]> {
+  const logins = await defaultOverdeckLogins({ requireComplete: true });
+  kept?.set('logins', 'logins', logins);
+  return logins;
 }
 
-const facts = perPrChange<PrFacts>(unfinished, 'facts');
-const strikeFacts = perPrChange<PrFacts>(unfinished, 'strike');
-const memberFacts = perPrChange<PrFacts>(unfinished, 'member');
+/** For a look at the reviews. A decision reads them live. */
+export const lookLogins = async (): Promise<readonly string[]> => (kept?.get('logins', 'logins')?.value as readonly string[] | undefined) ?? readLogins();
+
+async function remember(repository: string, pr: LocalPullRequest, answer: PullRequestAnswer | Error): Promise<void> {
+  const id = idOf(repository, pr.key.number);
+  const mark = pullRequestMark(pr);
+  const facts = answer instanceof Error
+    ? emptyPrFacts('', `GitHub PR lookup failed: ${answer.message}`)
+    : await gitHubPrFacts('', answer.view, { overdeckLogins: readLogins });
+  const reviews = answer instanceof Error ? null : answer.reviews;
+  const unfinished = facts.error !== undefined || facts.headSha !== pr.headSha || facts.open !== (pr.state === 'open');
+  looks.delete(id);
+  const readAt = Date.now();
+  // GitHub was just asked, so its word on the mergeability is newer than the local "not known".
+  looks.set(id, { mark, readAt, facts, reviews, unfinished, ...(pr.mergeable === null ? { unmergeableSince: readAt - 1 } : {}) });
+  if (looks.size > MAX_LOOKS) looks.delete(looks.keys().next().value!);
+  if (!unfinished && reviews) kept?.set(`look:${id}`, mark, { facts, reviews } satisfies Saved);
+}
+
+interface Wanted { repository: string; pr: LocalPullRequest }
+const wanted = new Map<string, Wanted>();
+const underWay = new Map<string, Promise<void>>();
+let next: Promise<void> | null = null;
+
+/** Those that are asked for, and with them the others somebody looks at whose answer is out of date as well. */
+async function sendWanted(): Promise<void> {
+  await Promise.resolve();
+  const asked = new Map(wanted);
+  wanted.clear();
+  next = null;
+  for (const repository of new Set([...asked.values()].map((entry) => entry.repository))) {
+    for (const pr of gitHubLocalState()?.openPullRequests(repository)?.value ?? []) {
+      const id = idOf(repository, pr.key.number);
+      if (asked.size >= PULL_REQUESTS_PER_QUERY || pr.fromFork || !pr.checksRead || asked.has(id) || underWay.has(`${id} ${pullRequestMark(pr)}`)) continue;
+      if (needsRead(repository, pr)) asked.set(id, { repository, pr });
+    }
+  }
+  const all = [...asked.values()];
+  const done = askPullRequests(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
+    .then(async (answers) => { await Promise.all(all.map(({ repository, pr }, index) => remember(repository, pr, answers[index]!))); });
+  const keys = all.map(({ repository, pr }) => `${idOf(repository, pr.key.number)} ${pullRequestMark(pr)}`);
+  for (const key of keys) underWay.set(key, done);
+  try {
+    await done;
+  } finally {
+    for (const key of keys) if (underWay.get(key) === done) underWay.delete(key);
+  }
+}
+
+/** After a start the checks are not read yet. What was seen of them last is said then, not what the last request found. */
+function noteChecks(id: string, look: Look, pr: LocalPullRequest): void {
+  if (!pr.checksRead || look.facts.headSha !== pr.headSha) return;
+  const checks = checkFactsOf(pr.checkRows as Parameters<typeof checkFactsOf>[0]);
+  const facts = { ...look.facts, ...checks };
+  if (JSON.stringify(facts) === JSON.stringify(look.facts)) return;
+  look.facts = facts;
+  if (!look.unfinished && look.reviews) kept?.set(`look:${id}`, look.mark, { facts, reviews: look.reviews } satisfies Saved);
+}
+
+async function lookAt(repository: string, pr: LocalPullRequest): Promise<Look> {
+  const id = idOf(repository, pr.key.number);
+  if (needsRead(repository, pr)) {
+    const running = underWay.get(`${id} ${pullRequestMark(pr)}`);
+    if (!running) wanted.set(id, { repository, pr });
+    await (running ?? (next ??= sendWanted()));
+  }
+  const look = looks.get(id)!;
+  noteChecks(id, look, pr);
+  return look;
+}
+
+/** The kept answer, with its checks from `noteChecks`, and whether it can merge as the local state knows it now. */
+function withLocalState(issueId: string, look: Look, pr: LocalPullRequest): PrFacts {
+  const facts: PrFacts = { ...look.facts, issueId: issueId.toUpperCase() };
+  if (!facts.exists || facts.headSha !== pr.headSha) return facts;
+  if (facts.open) {
+    // Null stands for "GitHub works it out" until it says so, or the read after that did.
+    facts.mergeable = pr.mergeable ?? (look.unmergeableSince !== undefined && look.readAt <= look.unmergeableSince ? null : facts.mergeable);
+    facts.mergeableState = facts.mergeable === null ? 'unknown' : facts.mergeable ? 'mergeable' : 'conflicting';
+  }
+  return facts;
+}
+
+async function lookedFacts(issueId: string, repository: string, pr: LocalPullRequest): Promise<PrFacts> {
+  if (merged(pr)) return localPrFacts(issueId, { kind: 'found', repository, pr });
+  const facts = withLocalState(issueId, await lookAt(repository, pr), pr);
+  if (!facts.error) recordReadApprovalAtHead(facts);
+  return facts;
+}
 
 export function resetPrFactsPreviewForTests(): void {
-  facts.clear();
-  strikeFacts.clear();
-  memberFacts.clear();
+  looks.clear();
+  wanted.clear();
+  underWay.clear();
+  next = null;
 }
 
 /**
- * `getPrFacts` for a patrol. A PR known to have merged costs no read. An
- * unknown one has `error` set, like a failed read: not closed, not unmerged.
+ * `getPrFacts` for a patrol. A PR known to have merged costs no read. One that
+ * is not known or not listed has `error` set, like a failed read: not closed,
+ * not unmerged.
  */
 export async function previewPrFacts(issueId: string, options: { preferBranch?: string } = {}): Promise<PrFacts> {
   const located = locateIssuePr(issueId, options.preferBranch);
   if (!located) return options.preferBranch ? getPrFacts(issueId, {}, options) : getPrFacts(issueId);
-  if (located.kind === 'unknown') return unknownPrFacts(issueId);
-  if (located.kind === 'found' && merged(located.pr)) return localPrFacts(issueId, located);
-  const remembered = options.preferBranch?.startsWith('strike/') ? strikeFacts : facts;
-  return withLocalChecks(await remembered.get(issueId, located, () => getPrFacts(issueId, {}, { ...options, fresh: true })), located);
+  return located.kind === 'found' ? lookedFacts(issueId, located.repository, located.pr) : unknownPrFacts(issueId);
+}
+
+/** The reviews of a PR for a look. Rejects when they are not known. */
+export async function lookedReviews(repository: string, number: number): Promise<GitHubReviewsAtHead> {
+  const pr = gitHubLocalState()?.pullRequest(repository, number)?.value;
+  if (!pr) throw new Error('the pull request is not known yet');
+  const look = await lookAt(repository, pr);
+  if (!look.reviews) throw new Error(look.facts.error ?? 'the reviews could not be read');
+  return look.reviews;
 }
 
 /** `readGitHubMemberReadyFacts` for a look that repeats: one PR by its URL. */
@@ -190,7 +271,13 @@ export async function previewMemberReadyFacts(issueId: string, url: string): Pro
     void local.refresh({ repository });
     return unknownPrFacts(issueId);
   }
-  const located: KnownPr = { kind: 'found', repository, pr };
-  if (merged(pr)) return localPrFacts(issueId, located);
-  return withLocalChecks(await memberFacts.get(`${issueId}|${repository}#${pr.key.number}`, located, () => readGitHubMemberReadyFacts(issueId, url)), located);
+  return withStandingApproval(await lookedFacts(issueId, repository, pr), (facts) => readForgeApprovalAtHead(facts, lookedReviews, lookLogins));
+}
+
+/** Whether the issue has an open PR. The list of open ones is complete, so one that is not in it is not open. Null: not known. */
+export async function hasOpenPullRequest(issueId: string): Promise<boolean | null> {
+  const located = locateIssuePr(issueId);
+  if (located) return located.kind === 'unknown' ? null : located.kind === 'found' && located.pr.state === 'open';
+  const facts = await getPrFacts(issueId);
+  return facts.open || (facts.error && !facts.verdictUnknown ? null : false);
 }

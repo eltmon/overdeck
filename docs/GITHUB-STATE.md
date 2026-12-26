@@ -116,9 +116,12 @@ What was known before the stop is still true until the pulse says that something
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
 | `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
 | `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
-| `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of an open pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt`, decision, whether it can merge, and the names of its failed checks |
+| `kept-pull-requests` (dashboard), `kept-pull-requests-deacon` (deacon) | What a look knows of a pull request: facts, verdicts, reviews | Its head, state, draft, `updatedAt` and decision |
+| `kept-pull-requests` (dashboard) | The checks card of an issue page; the last 100 finished pull requests of a repository | The same and its checks; none, but only while the first pulse reaches back to them |
 
-- A look takes the checks of a pull request from the local state and lays them over the kept answer. So a check that ends costs no read; one that fails costs one, for its link.
+- A look at a pull request (`previewPrFacts`, `previewIssueMergeGate`) takes its checks and whether it can merge from the local state and lays them over the kept answer. So a check that ends or fails, and a main that moves, cost no read. When GitHub has not said for 5 minutes whether it can merge, one read asks.
+- One GraphQL query (`pull-request-batch.ts`) answers all pull requests that changed, up to 20, with facts and reviews. It gives the types `gh pr view` gives, so a look and a decision judge alike. Decisions do not use it.
+- A pull request that is not listed costs a look nothing and is not known: `error` is set, and it is not open, merged or closed. The list of open ones is complete, so it does prove that there is no open one. A merge that Overdeck has stored is a reason to look, and GitHub is read before anything is done.
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
 - Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.

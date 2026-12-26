@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7420",
   "created": "2026-12-26T20:56:09Z",
-  "updated": "2026-12-26T21:35:33Z",
+  "updated": "2026-12-26T21:45:37Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -10,37 +10,42 @@
     {
       "id": "D1",
       "summary": "Facts are kept by pull request number, not by issue, so one query can answer all that changed, and the lookup by branch goes.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D2",
       "summary": "Checks and mergeability are not in the mark. Main moving clears the mergeability of every open pull request; in the mark that would read all of them again.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
+    },
+    {
+      "id": "D8",
+      "summary": "A failed check costs no read: its link is used only in the feedback to an agent, which reads GitHub itself.",
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D3",
       "summary": "A complete list of open pull requests proves that one is not open. It never proves that one is missing or merged.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D4",
       "summary": "A stored merge is a reason to look, never the answer: the live read before the action decides.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D5",
       "summary": "A blocker that is neither listed nor stored as merged is read live once, at the earliest 15 minutes after it was first seen. Without that its agent could wait forever.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D6",
       "summary": "Overdeck's own logins are kept for looks. A changed gh account shows wrong until the next read; decisions read them live.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     },
     {
       "id": "D7",
       "summary": "Server and deacon each write a file, because one process writes a file. Joining them is PAN-7439.",
-      "recordedAt": "2026-12-26T21:35:33Z"
+      "recordedAt": "2026-12-26T21:42:33Z"
     }
   ],
   "hazards": [
@@ -57,115 +62,152 @@
   ],
   "items": {
     "one-batch": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "one-batch.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "one-batch.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "one-batch.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "one-batch.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "kept-per-pull-request": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "kept-per-pull-request.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "kept-per-pull-request.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "kept-per-pull-request.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "kept-per-pull-request.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "laid-over": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "laid-over.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "laid-over.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "laid-over.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "laid-over.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "unlisted-is-unknown.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "followed-and-lists.ac5": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "open-page": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "open-page.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "open-page.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "open-page.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "close-out-open-left": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "close-out-open-left.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "close-out-open-left.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:37Z"
     }
   }
 }

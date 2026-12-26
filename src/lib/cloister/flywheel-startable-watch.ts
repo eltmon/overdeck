@@ -145,9 +145,7 @@ async function defaultHasLiveAgent(issueId: string): Promise<boolean> {
 }
 
 async function defaultHasOpenPullRequest(issueId: string): Promise<boolean | null> {
-  const { previewPrFacts } = await import('./pr-facts-preview.js');
-  const facts = await previewPrFacts(issueId);
-  return facts.open || (facts.error && !facts.verdictUnknown ? null : false);
+  return (await import('./pr-facts-preview.js')).hasOpenPullRequest(issueId);
 }
 
 async function defaultHasActiveHandoff(issueId: string): Promise<boolean> {

@@ -4,6 +4,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import type { PullRequestSnapshot } from '@overdeck/contracts';
 import type { CheckRow } from '../../../../lib/ci/checks-rule.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
 
 // PAN-3822: the pull-request sync sweep links PRs to conversations by branch
@@ -461,6 +462,28 @@ describe('runPullRequestSyncOnce — slow lane, fallback, backoff (WI-4)', () =>
     expect((await runPullRequestSyncOnce(T0 + PR_SYNC_SLOW_INTERVAL_MS - 1, async () => null)).updated).toBe(0);
     expect((await runPullRequestSyncOnce(T0 + PR_SYNC_SLOW_INTERVAL_MS, async () => null)).updated).toBe(1);
     expect(listConversationPullRequests(name)[0]?.snapshot?.title).toBe('renamed');
+  });
+
+  it('does not read a stored closed PR that is not among the open ones, unless it was opened again (PAN-7420)', async () => {
+    const open: number[] = [];
+    const row = (number: number) => ({ key: { host: 'github.com', repository: 'eltmon/overdeck', number }, state: 'open', title: 'again' });
+    let known = false;
+    const withdraw = setGitHubLocalState({ openPullRequests: () => (known ? { value: open.map(row), confirmedAt: 0, restored: false } : null) } as unknown as GitHubLocalState);
+    try {
+      const name = conversation(null);
+      for (let number = 900; number < 916; number += 1) linkExplicitly(name, number);
+      const read = vi.fn(async (key: { number: number }) => pr(key.number, 'feature/old', { state: 'CLOSED', closedAt: '2026-09-23T00:00:00Z' }) as never);
+      await runPullRequestSyncOnce(T0, read);
+      expect(read).toHaveBeenCalledTimes(16);
+      known = true;
+      await runPullRequestSyncOnce(T0 + 60 * MINUTE, read);
+      expect(read).toHaveBeenCalledTimes(16);
+      open.push(905);
+      await runPullRequestSyncOnce(T0 + 120 * MINUTE, read);
+      expect(read.mock.calls.slice(16).map(([key]) => key.number)).toEqual([905]);
+    } finally {
+      withdraw();
+    }
   });
 
   it('reads a linked PR missing from the listing with one gh pr view per sweep, even when shared', async () => {

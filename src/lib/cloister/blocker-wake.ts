@@ -35,7 +35,8 @@ import {
 import { decisionRead } from '../github-state/decision-read.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import { getPrFacts } from './pr-facts.js';
-import { previewPrFacts } from './pr-facts-preview.js';
+import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
+import { issuesStoredAsMerged } from './stored-merge.js';
 
 export const BLOCKER_WAKE_INTERVAL_MS = 120_000;
 
@@ -126,7 +127,7 @@ async function defaultDeliver(agentId: string, prompt: string, dedupKey: string)
  * D7: an issue merged when its feature branch's PR merged; a PR when GitHub says
  * MERGED. PAN-7396: the local state says when to ask; only GitHub's own answer counts.
  */
-async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
+export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
   const state = async (): Promise<string | undefined> => {
     if (ref.kind === 'issue') return undefined;
     const { stdout } = await runGh(['pr', 'view', String(ref.number), '--repo', ref.repo, '--json', 'state'], { fallbackCaller: 'pr-facts' });
@@ -134,9 +135,20 @@ async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
   };
   if (ref.kind === 'issue') {
     const options = { preferBranch: `feature/${ref.id.toLowerCase()}` };
-    if (!(await previewPrFacts(ref.id, options)).merged) return false;
-    if (!gitHubLocalState()) return true;
-    return (await decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }))).merged === true;
+    const seen = (await previewPrFacts(ref.id, options)).merged;
+    if (!gitHubLocalState()) return seen;
+    const live = async () => (await decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }))).merged === true;
+    if (seen) return live();
+    // Neither open nor lately merged (PAN-7420). A later merge would be listed, so one live answer is enough.
+    if (locateIssuePr(ref.id, options.preferBranch)?.kind !== 'not-listed') return false;
+    const key = formatBlockerRef(ref);
+    const stored = (await issuesStoredAsMerged([ref.id])).size > 0;
+    if (!askAgainAt.has(key)) askAgainAt.set(key, stored ? 0 : Date.now() + FIRST_KNOWN_MS);
+    if (Date.now() < askAgainAt.get(key)!) return false;
+    askAgainAt.set(key, Date.now() + UNTRACKED_REREAD_MS);
+    const merged = await live();
+    askAgainAt.set(key, Number.POSITIVE_INFINITY);
+    return merged;
   }
   const local = gitHubLocalState();
   if (!local) return await state() === 'MERGED';

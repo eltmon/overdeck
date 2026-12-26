@@ -112,6 +112,15 @@ describe('the close-out after a restart', () => {
     expect(readIssues(deps)).toEqual(['PAN-104']);
   });
 
+  it('reads an issue again when the pull request that was open is gone from the list', async () => {
+    naming.set('PAN-104', ['#80 open u1', '#1 merged u1']);
+    await firstLife();
+    naming.set('PAN-104', ['#1 merged u1']);
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-104']);
+  });
+
   it('does not keep that no merged pull request was found when the read failed', async () => {
     const failing = makeDeps();
     failing.readMerge.mockImplementation(async () => ({ waitingOn: 'the pull request could not be read: offline', unread: true }) as never);

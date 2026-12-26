@@ -13,7 +13,7 @@
     "author": "agent:claude-opus-5-6",
     "sequence": 1,
     "created": "2026-12-26T20:56:09Z",
-    "updated": "2026-12-26T21:35:33Z",
+    "updated": "2026-12-26T21:42:33Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7420",
@@ -42,7 +42,7 @@
         "title": "One question answers facts and reviews of all changed pull requests",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "complex",
           "kind": "backend",
@@ -62,7 +62,7 @@
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "New src/lib/cloister/pull-request-batch.ts: one GraphQL query through githubGraphqlPartial for up to 20 pull requests, in the shape gh pr view has (IssuePullRequestData and GitHubReviewsAtHead), with the account type of every author and the database id of every review. A pull request with more than 100 comments, reviews or checks, or one that GitHub did not answer in the query, is read as before with fetchPullRequestByNumber and defaultReadGitHubReviews. getPrFacts and every decision keep their own path."
+          "Action": "New src/lib/cloister/pull-request-batch.ts: one GraphQL query through githubGraphqlPartial for up to 20 pull requests, in the shape gh pr view has (IssuePullRequestData and GitHubReviewsAtHead), with the account type of every author and the database id of every review. A pull request with more than 100 comments, reviews or checks is read as before with fetchPullRequestByNumber and defaultReadGitHubReviews. getPrFacts and every decision keep their own path."
         },
         "items": [
           {
@@ -104,7 +104,7 @@
         "title": "A look keeps what it knows by pull request, and takes what moves from the local state",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "complex",
           "kind": "backend",
@@ -172,7 +172,7 @@
         "title": "Checks and mergeability of a look come from the local state",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "backend",
@@ -192,7 +192,7 @@
           "requiresInspection": false
         },
         "narrative": {
-          "Action": "withLocalState in pr-facts-preview.ts lays the checks and the mergeability of the local state over the kept answer. A failed check the answer does not know is read once, for its link. A mergeability that stays unknown for 5 minutes is read once."
+          "Action": "withLocalState in pr-facts-preview.ts lays the checks and the mergeability of the local state over the kept answer. A mergeability that stays unknown for 5 minutes is read once."
         },
         "items": [
           {
@@ -221,7 +221,7 @@
           },
           {
             "id": "laid-over.ac4",
-            "title": "Given a check that fails, when it is looked at, then the pull request is read once and the failure has its link",
+            "title": "Given a check that fails, when it is looked at, then the look is red with its name and no request is sent",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -234,7 +234,7 @@
         "title": "A pull request the pulse does not list costs no call and counts as not known",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "backend",
@@ -309,7 +309,7 @@
         "title": "Followed pull requests and the lists of finished ones are not read again at a start",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "backend",
@@ -382,7 +382,7 @@
         "title": "The checks card of an open page does not read an unchanged pull request again",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "medium",
           "kind": "backend",
@@ -437,7 +437,7 @@
         "title": "A pull request that was open and is gone from the list is a change for the close-out",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "simple",
           "kind": "backend",
@@ -483,7 +483,7 @@
         "title": "The docs say what is kept, and that pan close ignores it",
         "status": "pending",
         "priority": "high",
-        "created": "2026-12-26T21:35:33Z",
+        "created": "2026-12-26T21:42:33Z",
         "metadata": {
           "difficulty": "simple",
           "kind": "docs",

@@ -5,8 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn(), committed: new Map<string, string>() }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), batch: vi.fn(), committed: new Map<string, string>() }));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+vi.mock('../../../../lib/github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: mocks.batch }));
 vi.mock('../../../../lib/github-quota/github-rest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/github-quota/github-rest.js')>()),
   commitEtags: (entries: Array<{ etagKey: string; etag: string }>) => entries.forEach(({ etagKey, etag }) => mocks.committed.set(etagKey, etag)),
@@ -33,7 +34,7 @@ import { SimulatedGh } from '../../../../lib/github-state/__tests__/simulated-gh
 import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { resetPrFactsCache } from '../../../../lib/cloister/pr-facts.js';
 import { previewMemberReadyFacts, previewPrFacts, resetPrFactsPreviewForTests } from '../../../../lib/cloister/pr-facts-preview.js';
-import { previewIssueMergeGate, resetPreviewGateForTests } from '../../../../lib/cloister/preview-gate.js';
+import { previewIssueMergeGate } from '../../../../lib/cloister/preview-gate.js';
 import { evaluateIssueMergeGate } from '../../../../lib/cloister/merge-gate.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
@@ -67,13 +68,14 @@ beforeEach(() => {
   mocks.committed.clear();
   resetBreakersForTests(() => 0.5);
   for (const reset of [resetNetworkCallsForTests, resetDecisionReadsForTests, resetLocalListingForTests, resetPrFactsCache, resetPrFactsPreviewForTests,
-    resetPreviewGateForTests, resetIssueMrUrlForTests, resetUnlistedPullRequests, resetRedMainWatchForTests]) reset();
+    resetIssueMrUrlForTests, resetUnlistedPullRequests, resetRedMainWatchForTests]) reset();
   invalidateRepoPullRequests(PATH);
   ciReads = 0;
   spy.failures = [];
   github = new SimulatedGitHub(mocks.committed);
   gh = new SimulatedGh(github);
   mocks.runGh.mockReset().mockImplementation(gh.runGh);
+  mocks.batch.mockReset().mockImplementation(gh.pullRequestBatch);
   github.add(REPO, {
     prs: [
       { number: 1, reviewDecision: 'APPROVED' },
@@ -161,6 +163,7 @@ describe('an hour of the consumers', () => {
     const calls = gh.calls.filter((call) => call.at >= from).map((call) => call.args);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.length).toBeLessThanOrEqual(5);
+    expect(calls.filter((args) => args[1] === 'graphql')).toEqual([['api', 'graphql', '1']]);
     expect(calls.filter((args) => args[0] === 'pr' && args[1] === 'view').map((args) => args[2])).not.toContain('2');
     expect((await previewPrFacts('PAN-1')).changesRequested).toBe(true);
   });
