@@ -56,7 +56,9 @@
  * What is old is spread out (PAN-7441): in the first pass of a process a kept
  * reason that only became too old still counts, and a pass examines at most
  * `AUTO_CLOSE_OUT_MAX_PER_PASS` issues at GitHub, the least recently examined
- * first. The others go on as far as they can without a question.
+ * first. The others go on as far as they can without a question. An issue of
+ * which nothing is kept waits for the second pass, so the ones that an earlier
+ * life did not get to are no burden for a start.
  *
  * An issue that waits is logged with the row it waits on when that changes, not
  * on every pass (PAN-7123).
@@ -134,7 +136,7 @@ export interface AutoCloseOutDeps {
    */
   changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined;
   /** Survives a restart of the deacon. */
-  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'set' | 'delete'>;
+  kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'has' | 'set' | 'delete'>;
   /** `getIssuePause(issueId).status`. */
   issuePause(issueId: string): 'unpaused' | 'paused' | 'unknown';
   /** The issue's merge time and commit, or why it does not count as merged yet. */
@@ -383,10 +385,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests, ...(retry ? { retry } : {}) });
     };
     let examining = false;
-    /** False when this pass examined enough others: the issue then waits for the next one. */
+    /** False when this pass examined enough others, or is the first and knows nothing of the issue: it then waits for the next one. */
     const mayExamine = (): boolean => {
       if (examining) return true;
-      if (examined >= AUTO_CLOSE_OUT_MAX_PER_PASS) return false;
+      if (examined >= AUTO_CLOSE_OUT_MAX_PER_PASS || (!ageCounts && mark && deps.kept?.has(`wait:${issueId}`) === false)) return false;
       examined += 1;
       examinedAt.set(issueId, now);
       return examining = true;

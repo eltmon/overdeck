@@ -9,6 +9,7 @@ import type { NetworkStatus, ResumeHeldResult } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { serverStartReport } from '../../../lib/github-quota/budget-link.js';
 import { hostOutages } from '../../../lib/network/breaker.js';
 import { dataModeState } from '../../../lib/network/data-mode.js';
 import { heldStart, releaseStartHold } from '../../../lib/network/start-hold.js';
@@ -18,7 +19,7 @@ import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
 
 export function networkStatus(): NetworkStatus {
-  return { dataMode: dataModeState(), outages: hostOutages(), gitHub: gitHubReaderStatus(), held: heldStart() };
+  return { dataMode: dataModeState(), outages: hostOutages(), gitHub: gitHubReaderStatus(), held: heldStart(), gitHubStart: serverStartReport() };
 }
 
 export function resumeHeld(): { status: 202; body: ResumeHeldResult } | { status: 409; body: { error: string; code: 'nothing-held' } } {

@@ -58,8 +58,10 @@ type Deps = ReturnType<typeof makeDeps>;
 const run = (deps: Deps) => autoCloseOutVerifiedIssues(now, deps as unknown as AutoCloseOutDeps);
 const readIssues = (deps: Deps) => [...new Set([...deps.readMerge.mock.calls.map(([id]) => id), ...deps.readHolds.mock.calls.map(([ctx]) => ctx.issueId)])];
 
-/** As many passes as `issues` need, when each examines a few. */
+/** As many passes as `issues` need, when each examines a few, and the first none that are new. */
 async function runAll(deps: Deps, issues: number): Promise<void> {
+  await run(deps);
+  now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
   for (let left = issues; left > 0; left -= AUTO_CLOSE_OUT_MAX_PER_PASS) {
     await run(deps);
     now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
@@ -212,6 +214,23 @@ describe('the close-out after a restart', () => {
     expect(readIssues(deps)).toEqual(many);
   });
 
+  it('leaves what an earlier life did not get to for the second pass, and examines what changed in the first (PAN-7441)', async () => {
+    const short = makeDeps();
+    await run(short);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    await run(short);
+    expect(readIssues(short)).toEqual(held.slice(0, 3));
+    await short.kept.flush();
+    __resetAutoCloseOutPatrolForTests();
+    updatedAt.set('PAN-101', 'u2');
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-101']);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-101', ...held.slice(3, 6)]);
+  });
+
   describe('a missed Definition of Done (PAN-7441)', () => {
     const missed = async (ctx: { issueId: string }) => ({
       workflow: 'close-out', issueId: ctx.issueId, success: false, duration: 1, steps: [],
@@ -225,15 +244,22 @@ describe('the close-out after a restart', () => {
       made.runCloseOut.mockImplementation(runCloseOut as never);
       return made;
     };
+    /** A life that tried it once, in its second pass, because it is new. */
+    const tried = async (): Promise<Deps> => {
+      const made = deps();
+      await run(made);
+      now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+      await run(made);
+      expect(made.runCloseOut).toHaveBeenCalledTimes(1);
+      return made;
+    };
     const restart = async (last: Deps) => {
       await last.kept.flush();
       __resetAutoCloseOutPatrolForTests();
     };
 
     it('is kept over a restart until its next try is due, and tried again then', async () => {
-      const before = deps();
-      await run(before);
-      expect(before.runCloseOut).toHaveBeenCalledTimes(1);
+      const before = await tried();
       await restart(before);
       now += 10 * MINUTE;
       const after = deps();
@@ -247,8 +273,7 @@ describe('the close-out after a restart', () => {
     });
 
     it('is not tried in the first pass after a long stop, but in the second', async () => {
-      const before = deps();
-      await run(before);
+      const before = await tried();
       await restart(before);
       now += 8 * 60 * MINUTE;
       const after = deps();
@@ -260,8 +285,7 @@ describe('the close-out after a restart', () => {
     });
 
     it('is tried at once when the issue changed, and a close-out that failed otherwise is not kept', async () => {
-      const before = deps();
-      await run(before);
+      const before = await tried();
       await restart(before);
       updatedAt.set('PAN-300', 'u2');
       const failing = deps(async (ctx: { issueId: string }) => ({ workflow: 'close-out', issueId: ctx.issueId, success: false, duration: 1, steps: [{ step: 'teardown', success: false, skipped: false }] }));
@@ -281,11 +305,16 @@ describe('the close-out after a restart', () => {
     refused.listCandidates = async () => [{ issueId: 'PAN-200', labels: ['verifying-on-main'], updatedAt: 'u1' }];
     refused.readOpenLabels.mockResolvedValue(null);
     await run(refused);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
+    await run(refused);
+    expect(refused.readOpenLabels).toHaveBeenCalledTimes(1);
     expect(refused.runCloseOut).not.toHaveBeenCalled();
 
     __resetAutoCloseOutPatrolForTests();
     const deps = makeDeps();
     deps.listCandidates = refused.listCandidates;
+    await run(deps);
+    now += AUTO_CLOSE_OUT_SCAN_INTERVAL_MS;
     await run(deps);
     expect(deps.readHolds).toHaveBeenCalledTimes(1);
     expect(deps.readMerge).toHaveBeenCalledTimes(1);

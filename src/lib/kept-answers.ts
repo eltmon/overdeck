@@ -53,6 +53,11 @@ export class KeptAnswers<T> {
     return { value: entry.value, at: entry.at };
   }
 
+  /** Whether anything is kept under the key, whatever its mark. */
+  has(key: string): boolean {
+    return this.#load().has(key);
+  }
+
   set(key: string, mark: string, value: T): void {
     this.#load().set(key, { mark, value, at: this.#now() });
     this.#schedule();

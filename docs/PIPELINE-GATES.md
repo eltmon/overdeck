@@ -602,6 +602,11 @@ main's CI treat a commit without a decisive run as "keep looking," not
   branch head. It falls back to the branch head when the project has no such
   workflow. Both the REST fill (`overdeck/project-ci-fill.ts`) and the
   `check_suite` webhook (`webhook-handlers.ts`) verify against this CI head.
+  The fill asks once per commit whether the workflow is missing. After a
+  restart the record is empty until the first fill, 2 minutes after the start.
+  The fill puts back what was kept while the local GitHub state still names the
+  same commit and the same result, and reads only the projects where it does
+  not (PAN-7437, [GITHUB-STATE.md](GITHUB-STATE.md)).
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule is
@@ -4009,7 +4014,8 @@ Lines from different processes interleave in arrival order. The pool is
 the identity spent: `user` (the `gh` CLI token), `pat` (`GITHUB_TOKEN`) or
 `app` (GitHub App installation tokens). Readers aggregate the last 60
 minutes from the current and previous hour files; files older than 3 hours
-are deleted on the hour rollover. The dashboard, the deacon child, CLI
+are deleted on the hour rollover. What each dashboard start sent
+is kept apart, in `starts.jsonl` beside them ([GITHUB-STATE.md](GITHUB-STATE.md#the-budget)). The dashboard, the deacon child, CLI
 processes and the agent
 `gh` shim (beside the agent git guard; conversations get it beside a trailer-only `git` shim, PAN-5281), which
 counts every call and, for agent panes and the Flywheel conversation, refuses

@@ -931,6 +931,14 @@ flaky-test issue is opened; the activity feed names the test instead.
    request wakes the project at the next look. If GitHub does not answer the
    question, the project counts as active. An old pull request that merges into a
    quiet red `main` is not held; its merge is the push that wakes the project.
+8. **After a restart (PAN-7437).** The patrol keeps a settled verdict, green,
+   quiet red or "no push run yet", and does not read GitHub again while the local
+   GitHub state names the same commit with the same result
+   ([GITHUB-STATE.md](GITHUB-STATE.md)). It also keeps which recovered runs it has
+   written down, so it does not load their logs again. A red that holds merges, an
+   unfinished run and a failed read are not kept: the patrol reads them after every
+   start. A merge never uses what was kept: `redMainHold` asks GitHub until the
+   patrol itself has read a red since the start.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
 

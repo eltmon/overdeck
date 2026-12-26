@@ -525,4 +525,25 @@ describe('lint-ratchet-audit.sh', () => {
     expect(result.ok).toBe(true);
     expect(result.output).toContain('ratchet audit passed');
   });
+
+  it('refuses to raise or add a GitHub start ceiling, also with an issue reference, and lowers freely (PAN-7438)', () => {
+    const FILE = 'github-start-ceilings.txt';
+    const withRows = (rows: string[], message: string) => {
+      const root = setupRepo();
+      writeCountPathBaseline(root, FILE, ['5 quiet/close-out', '9 changed/close-out']);
+      commitAll(root, 'chore: first ceilings');
+      expect(runAudit(root, ['--range', 'HEAD~1..HEAD']).ok).toBe(true);
+      writeCountPathBaseline(root, FILE, rows);
+      commitAll(root, message);
+      return runAudit(root, ['--range', 'HEAD~1..HEAD']);
+    };
+    const raised = withRows(['6 quiet/close-out', '9 changed/close-out'], 'feat: ask more (PAN-7438, #1)');
+    expect(raised.ok).toBe(false);
+    expect(raised.output).toContain('raises a locked ratchet');
+    expect(raised.output).toContain('GitHub start ceiling increased: 6 quiet/close-out');
+    const added = withRows(['5 quiet/close-out', '9 changed/close-out', '1 quiet/merge'], 'feat: a new caller PAN-7438');
+    expect(added.ok).toBe(false);
+    expect(added.output).toContain('GitHub start ceiling increased: 1 quiet/merge');
+    expect(withRows(['4 quiet/close-out'], 'perf: ask less').ok).toBe(true);
+  });
 });

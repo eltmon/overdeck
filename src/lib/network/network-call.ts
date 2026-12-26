@@ -36,18 +36,41 @@ export const LOW_DATA_UNATTENDED_SLOTS = 1;
 /** How long a call waits for a slot before it is given up. */
 export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 30_000, pulse: 60_000, background: 60_000 };
 
-const laneContext = new AsyncLocalStorage<NetworkLane>();
+/** PAN-7438: how long what a person or an agent started counts as deliberate. A poller that a click starts keeps its context for ever. */
+export const DELIBERATE_FOR_MS = 10 * 60_000;
+
+interface LaneContext {
+  lane: NetworkLane;
+  /** When the person or agent asked for it, in epoch milliseconds. */
+  deliberateSince?: number;
+}
+
+const laneContext = new AsyncLocalStorage<LaneContext>();
 /** The slots held around the running code. A timer keeps this context after the slot is gone, so each says whether it still counts. */
 const heldHosts = new AsyncLocalStorage<ReadonlyMap<string, { live: boolean }>>();
 let defaultLane: NetworkLane = 'background';
 
-/** Run `fn` with `lane` for every network call it makes that names none itself. */
+/** Run `fn` with `lane` for every network call it makes that names none itself. What was deliberate around it stays so. */
 export function withNetworkLane<T>(lane: NetworkLane, fn: () => T): T {
-  return laneContext.run(lane, fn);
+  return laneContext.run({ ...laneContext.getStore(), lane }, fn);
+}
+
+/**
+ * The `foreground` lane for what a person or an agent asked for (PAN-7438): the GitHub budget never refuses it.
+ * `since` is when they asked; give it when one request enters here more than once.
+ */
+export function withDeliberateLane<T>(fn: () => T, since: number = Date.now()): T {
+  return laneContext.run({ lane: 'foreground', deliberateSince: since }, fn);
 }
 
 export function currentNetworkLane(): NetworkLane | undefined {
-  return laneContext.getStore();
+  return laneContext.getStore()?.lane;
+}
+
+/** Whether a person or an agent asked for what runs now. */
+export function isDeliberate(now: number = Date.now()): boolean {
+  const since = laneContext.getStore()?.deliberateSince;
+  return since !== undefined && now - since < DELIBERATE_FOR_MS;
 }
 
 /** The CLI sets `foreground` once: a person waits for every command. */
@@ -64,11 +87,12 @@ export class NetworkPausedError extends Error {
   /** ISO time before which asking again is pointless. */
   readonly until: string;
 
-  constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy' | 'not-yet', untilMs: number) {
+  constructor(readonly host: string, readonly reason: 'offline' | 'low-data' | 'busy' | 'budget' | 'not-yet', untilMs: number) {
     super(reason === 'offline' ? `${host} is not reachable; not asked again yet`
       : reason === 'low-data' ? `${host} not asked: low-data mode is on`
-        : reason === 'not-yet' ? `${host} not asked: what changed is not known yet`
-          : `${host} not asked: too many requests are waiting`);
+        : reason === 'budget' ? `${host} not asked: the budget for automatic requests is used up`
+          : reason === 'not-yet' ? `${host} not asked: what changed is not known yet`
+            : `${host} not asked: too many requests are waiting`);
     this.name = 'NetworkPausedError';
     this.until = new Date(untilMs).toISOString();
   }
@@ -171,7 +195,7 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
   const { host, signal } = options;
   const held = heldHosts.getStore();
   if (held?.get(host)?.live) return run();
-  const lane = options.lane ?? laneContext.getStore() ?? defaultLane;
+  const lane = options.lane ?? currentNetworkLane() ?? defaultLane;
   const pendingMode = lane === 'foreground' ? null : pendingDataMode();
   if (pendingMode) await pendingMode;
   // Before a slot is taken: the request everybody waits for needs one.
