@@ -39,6 +39,7 @@ import { epicTicketSubject, parseEpicKey, type EpicKey } from '../../../lib/epic
 import { epicCounts, epicSignal, epicTicketState, isReadyToMerge } from '../../../lib/epics/epic-state.js';
 import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
@@ -204,6 +205,8 @@ interface HeldEpic {
   good?: TrackerRead;
   /** The poller's row of the epic (`rowMark`) when the tracker was last asked. */
   askedAtRow?: string;
+  /** The tracker is asked for a change once low-data mode is off. */
+  owed?: boolean;
   /** When a page last asked for the epic. */
   pageAt?: number;
   failure?: TrackerFailure;
@@ -279,8 +282,9 @@ const rowMark = (row: PolledIssue | undefined) => (row ? `${row.updatedAt} ${row
 /** A tracker's answer with what the poller has seen since. The poller's own list can be older than the answer. */
 function followed(issue: Issue, row: PolledIssue | undefined): Issue {
   if (!row || !(Date.parse(row.updatedAt) > Date.parse(issue.updatedAt))) return issue;
-  const { subIssues: _total, ...fields } = row;
-  return { ...issue, ...fields };
+  const { subIssues: _total, canonicalState, ...fields } = row;
+  // Only some clients fill it: a followed ticket must not read differently from a freshly read one.
+  return { ...issue, ...fields, ...(issue.canonicalState === undefined ? {} : { canonicalState }) };
 }
 
 const sourceId = (source: Pick<TicketWorkSource, 'projectKey' | 'repoKey' | 'forge'>) => `${source.forge}:${source.projectKey}/${source.repoKey}`;
@@ -671,12 +675,15 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     const mark = rowMark(row);
     // A row that only caught up with what the tracker answered is no change.
     const [, total] = (held.askedAtRow ?? '').split(' ');
-    const isChanged = row !== undefined && mark !== held.askedAtRow
+    const isChanged = held.owed === true || row !== undefined && mark !== held.askedAtRow
       && (!(Date.parse(row.updatedAt) <= Date.parse(seen)) || (total !== undefined && Number(total) !== (row.subIssues ?? 0)));
     const isHeld = !refresh && (held.failure
       ? age(held.failure.at) < TRACKER_FAILURE_HOLD_MS
       : held.good !== undefined && !isChanged && age(held.good.at) < (isOpened ? OPENED_AFTER_MS : TRACKER_HOLD_MS));
-    if (!isHeld) {
+    // Low-data mode sends no background read: the last answer stays, and follows the poller.
+    const isPostponed = !isHeld && !refresh && !isOpened && held.good !== undefined && !held.failure && isLowData();
+    if (isPostponed) held.owed = true;
+    if (!isHeld && !isPostponed) {
       const built = trackerFor(project.key, project.config);
       if ('unsupported' in built) return { ok: true, epic: unsupportedAnswer(epic) };
       const read = 'message' in built
@@ -690,6 +697,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         held.good = read;
         held.failure = undefined;
         held.askedAtRow = mark;
+        held.owed = false;
         listedEpic(epic.key).failedAt = undefined;
         noteEpicFinished(epic.key, read.epic.state === 'closed');
       }

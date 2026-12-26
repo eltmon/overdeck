@@ -9,6 +9,7 @@ import type { TicketKeysSourceWork, TicketPrMatch, TicketWorkSource } from '../.
 import { IssueNotFoundError, TrackerAuthError, type AnyTrackerError, type Issue, type IssueTracker } from '../../../../lib/tracker/interface.js';
 import { _resetFinishedEpicsForTests, finishedEpicKeys } from '../epic-finished.js';
 import { currentNetworkLane } from '../../../../lib/network/network-call.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import type { PolledIssue } from '../polled-issues.js';
 import { createEpicReader, type EpicReadDeps, type EpicReadResult } from '../epic-read.js';
 
@@ -548,6 +549,29 @@ describe('createEpicReader: holds', () => {
     expect(third).toMatchObject({ title: 'Title ABC-3', trackerStatus: 'To Do' });
     expect(getChildIssues).toHaveBeenCalledTimes(1);
     expect(deps.loadStates).toHaveBeenCalledTimes(2);
+  });
+
+  it('low-data mode: an open page keeps its answer, follows the poller, and catches up afterwards', async () => {
+    const rows = new Map<string, PolledIssue>();
+    const { read, getChildIssues } = setup('linear', { polledIssues: () => rows });
+    getChildIssues.mockReturnValue(Effect.succeed([issue('ABC-2', { updatedAt: '2026-12-24T09:00:00.000Z' })]));
+    try {
+      await read('ABC-1');
+      setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+      rows.set('ABC-2', { title: 'Renamed', state: 'closed', canonicalState: 'canceled', rawState: 'Canceled', labels: [], updatedAt: '2026-12-24T10:00:10.000Z' });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await openFor(read, 60);
+      const result = await read('ABC-1');
+      expect(epicOf(result)).toMatchObject({ stale: false });
+      expect(ticketsOf(result)[0]).toMatchObject({ title: 'Renamed', trackerStatus: 'Canceled' });
+      expect(getChildIssues).toHaveBeenCalledTimes(1);
+      setDataModeState({ setting: 'auto', low: false, reason: null });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await openFor(read, 5);
+      expect(getChildIssues).toHaveBeenCalledTimes(2);
+    } finally {
+      resetDataModeForTests();
+    }
   });
 
   it('asks the tracker once when the poller sees a change of the epic itself, in the background', async () => {
