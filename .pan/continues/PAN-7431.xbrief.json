@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7431",
   "created": "2026-12-26T21:29:29.479Z",
-  "updated": "2026-12-26T21:29:29.479Z",
+  "updated": "2026-12-26T21:37:27.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7431",
       "claimedAt": "2026-12-26T21:29:29.479Z"
+    },
+    "start-doors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:37:27.096Z"
     }
   }
 }
