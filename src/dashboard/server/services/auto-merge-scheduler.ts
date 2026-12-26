@@ -75,7 +75,8 @@ import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js'
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
-import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { decisionAnswer, decisionRead } from '../../../lib/github-state/decision-read.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { recordAbandonedPass, recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
@@ -593,7 +594,8 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         }
         // A feature read keeps the 60 s PR-facts cache; a strike is read on its own branch.
         const gateOptions = { ...(strike ? { preferBranch: candidate.branch } : {}), ...(mergeSet ? {} : { whileChecksRun: true }) };
-        const gate = await mergeGate(issueId, gateOptions);
+        // PAN-7396: it reads once per change of the PR, so low-data mode lets it through.
+        const gate = await withNetworkLane('pulse', () => mergeGate(issueId, gateOptions));
         head = gate.facts.headSha ?? undefined;
         const waiting = gate.waiting === true && gate.facts.checks !== 'none';
         if (running && !waiting && !gate.ready) {
@@ -651,7 +653,11 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           if (!allowed) refusedInInsert = fresh;
           return allowed;
         };
-        const result = strike ? await schedule(issueId, canSchedule, 'strike') : await schedule(issueId, canSchedule);
+        const result = await decisionAnswer(() => (strike ? schedule(issueId, canSchedule, 'strike') : schedule(issueId, canSchedule)), (answer) => answer.status !== 200);
+        if (!result) {
+          skip('GitHub does not answer now'); // No refusal, so the next pass asks again.
+          continue;
+        }
         if (result.status !== 200) {
           refusedLive.looked(doorKey, head);
           refusedReason.set(doorKey, refusalReason(result));

@@ -26,9 +26,10 @@ import { checksWaitNote } from './merge-check-wait.js';
 import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { knownRedMainHold, redMainHold, redMainRepairUnknown } from './red-main.js';
 import { previewIssueMergeGate } from '../../../lib/cloister/preview-gate.js';
-import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { decisionAnswer, decisionRead } from '../../../lib/github-state/decision-read.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { automaticMergeEligibility, automaticMergeGate, routesToMergeSet, type AutomaticMergeOptions } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
@@ -322,13 +323,22 @@ async function askGate(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, opt
   return headMoved(entry, answer.facts) ? gate(entry.issueId, { ...options, fresh: true }) : answer;
 }
 
-/** PAN-7396: the gate over what the local state knows, for a look. Undefined when there is none: then every look asks the forge. */
+/**
+ * PAN-7396: the gate over what the local state knows, for a look. Undefined when there is none: then every look asks the
+ * forge. In the pulse lane: a merge waits for it, and it reads once per change of the PR, so low-data mode lets it through.
+ */
 function lookGate(deps: AutoMergeExecutorDeps): NonNullable<AutoMergeExecutorDeps['mergeGate']> | undefined {
   if (deps.mergeGate || !gitHubLocalState()) return undefined;
-  return (issueId, options) => automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate });
+  return (issueId, options) => withNetworkLane('pulse', () => automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate }));
 }
 
 const waitingMergeSets = createLookAgain(2 * 60_000);
+
+/** PAN-7396: GitHub gave no answer about a due row. That is no refusal: the row keeps its place, and says why it waits. */
+function waitForAnswer(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge): void {
+  deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
+  (deps.noteHold ?? defaultNoteHold)(entry.issueId, 'waits because GitHub does not answer');
+}
 
 /**
  * PAN-7396: a due row that still waits, by what is known already: for checks it
@@ -445,7 +455,11 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
     // PAN-7368: `whileChecksRun`, or a row that waits for its checks is refused here before it can wait below.
     const options = gateOptions(entry);
-    const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options);
+    const eligibility = await decisionAnswer(() => (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, options), (answer) => !answer.eligible);
+    if (!eligibility) {
+      waitForAnswer(deps, entry);
+      continue;
+    }
     if (!eligibility.eligible) {
       // PAN-7272: right after a start nobody knows yet whether it repairs a red main, and a blocked row waits a second cooldown.
       if (eligibility.reason === BATCH_ROUTE_REASON && (deps.redMainRepairUnknown ?? redMainRepairUnknown)(entry.issueId)) continue;
@@ -475,7 +489,11 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // trusted verdict marker), green checks, and mergeability (#4040, #3983).
     // Re-read on every tick, because a push or a failing check between
     // scheduling and the cooldown expiring must stop the merge.
-    const gate = await askGate(deps, entry, options);
+    const gate = await decisionAnswer(() => askGate(deps, entry, options), (answer) => !answer.ready);
+    if (!gate) {
+      waitForAnswer(deps, entry);
+      continue;
+    }
     const gateFacts: GateFacts = gate.facts;
     const restart = windowRestart(entry, gateFacts);
     let waitedOut = false;

@@ -74,6 +74,13 @@ A pulse says which few things need a read of their own. These are REST requests 
 
 **Decisions read GitHub live.** The state selects candidates. A merge, a posted verdict, a Definition-of-Done check, a close, and whatever deletes something make a fresh foreground read. If GitHub does not answer, the action does not happen.
 
+The local state has no age limit: it can be hours old while GitHub answers others, for example after the reader's hourly limit. So these ask, whatever it says:
+
+- **A due automatic merge and the schedule door** ask through `decisionAnswer` (`decision-read.ts`), in the foreground. No answer is no refusal: the row keeps its place and says that GitHub does not answer. The looks before that (`previewIssueMergeGate`) go out in the `pulse` lane, once per change of the pull request.
+- **"Already merged"** before a merge is believed only from GitHub (`getIssueStateBeforeMerge`): the local state may know an earlier pull request of the issue and not yet the new one.
+- **A red main** also holds a merge whose text cannot be read.
+- **A `.venv`** is deleted only when the tracker says closed now or GitHub says merged now (`isIssueFinishedNow`). Silence keeps it.
+
 **The deacon** has a copy (`remote-local-state.ts`): it asks the dashboard's `GET /api/github/local-state` over localhost every 30 seconds. Without an answer for 90 seconds, everything in the copy is null. The dashboard ends a hold that the deacon has not renewed for 90 seconds. A peer dashboard has no reader, because it receives no webhooks.
 
 **The saved file.** `~/.overdeck/github-quota/state.json` keeps the last state, written at most every 30 seconds and used for 7 days. After a start, `gitHubLocalStateForDisplay()` answers from it with `restored: true` until GitHub confirms it. Only a page that shows its age may use that; `gitHubLocalState()` returns null instead. One thing is reused: the check rows of a head commit that had passed, when the pulse says that this commit still passes.

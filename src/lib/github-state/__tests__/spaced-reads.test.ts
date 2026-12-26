@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBreakersForTests } from '../../network/breaker.js';
 import { networkCall, NetworkPausedError, resetNetworkCallsForTests } from '../../network/network-call.js';
-import { DECISION_RETRY_MS, decisionRead, resetDecisionReadsForTests } from '../decision-read.js';
+import { DECISION_RETRY_MS, decisionAnswer, decisionRead, resetDecisionReadsForTests } from '../decision-read.js';
 import { setGitHubLocalState } from '../local-state.js';
 import { localStateFrom } from '../local-view.js';
 import { createLookAgain } from '../look-again.js';
@@ -59,6 +59,31 @@ describe('decisionRead', () => {
     await decisionRead(lost).catch(() => undefined);
     await answered();
     await expect(decisionRead(answered)).resolves.toBe('answer');
+  });
+});
+
+describe('decisionAnswer', () => {
+  const says = (ready: boolean) => () => networkCall({ host: 'api.github.com' }, async () => ({ ready }));
+  const refused = (answer: { ready: boolean }) => !answer.ready;
+
+  it('passes on what GitHub says, also a refusal', async () => {
+    await expect(decisionAnswer(says(true), refused)).resolves.toEqual({ ready: true });
+    await expect(decisionAnswer(says(false), refused)).resolves.toEqual({ ready: false });
+  });
+
+  it('is null when a reader made a refusal of a lost answer, and while asking is pointless', async () => {
+    const lost = async () => {
+      await networkCall({ host: 'api.github.com' }, async () => { throw Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }); }).catch(() => undefined);
+      return { ready: false };
+    };
+    await expect(decisionAnswer(lost, refused)).resolves.toBeNull();
+    const read = vi.fn(says(true));
+    await expect(decisionAnswer(read, refused)).resolves.toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('throws an error that is not about the network', async () => {
+    await expect(decisionAnswer(async () => { throw new Error('broken record'); }, refused)).rejects.toThrow('broken record');
   });
 });
 

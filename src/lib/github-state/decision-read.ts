@@ -7,6 +7,7 @@
  * patrol asks again for `DECISION_RETRY_MS`, or until GitHub answers somebody.
  */
 import { hostOutage, hostReachability, onHostReachabilityChange } from '../network/breaker.js';
+import { isNoAnswer } from '../github-quota/no-answer.js';
 import { NetworkPausedError, withNetworkLane } from '../network/network-call.js';
 
 const GITHUB_HOST = 'api.github.com';
@@ -34,5 +35,20 @@ export async function decisionRead<T>(read: () => Promise<T>): Promise<T> {
   } finally {
     // Many readers turn a lost answer into a value, so the host's own record is asked.
     if (hostReachability(GITHUB_HOST) !== 'online') waitUntil = Date.now() + DECISION_RETRY_MS;
+  }
+}
+
+/**
+ * As `decisionRead`, for an answer that may also be a refusal: null when GitHub
+ * gave none. The readers turn a lost answer into a refusal, so a refusal counts
+ * only while the host answers.
+ */
+export async function decisionAnswer<T>(read: () => Promise<T>, refused: (answer: T) => boolean): Promise<T | null> {
+  try {
+    const answer = await decisionRead(read);
+    return refused(answer) && hostReachability(GITHUB_HOST) !== 'online' ? null : answer;
+  } catch (error) {
+    if (isNoAnswer(error)) return null;
+    throw error;
   }
 }
