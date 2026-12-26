@@ -268,10 +268,12 @@ function emptyUsage(): LedgerUsage {
  * True for a line that says what is left of its bucket: a sample, or a call
  * whose answer carried the headers of that same limit (PAN-7396). Without
  * `resource` the line may describe another one, such as search's 30 a minute.
+ * An App call shows the budget of its own installation, and the pool holds all
+ * of them, so there only the sample of the home installation counts.
  */
 function isLimitReading(entry: LedgerEntry): entry is LedgerEntry & { remaining: number; limit: number } {
   if (typeof entry.remaining !== 'number' || typeof entry.limit !== 'number') return false;
-  return entry.kind === 'sample' || entry.resource === (entry.bucket === 'rest' ? 'core' : 'graphql');
+  return entry.kind === 'sample' || entry.pool !== 'app' && entry.resource === (entry.bucket === 'rest' ? 'core' : 'graphql');
 }
 
 /**

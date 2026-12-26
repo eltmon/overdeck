@@ -11,7 +11,7 @@ import { join } from 'path';
 import { aggregateLedger, appendLedgerEntry, flushLedgerWrites, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import { activeGitHubPause, recordGitHubRefusal } from '../../../../src/lib/github-quota/pause-gate.js';
 import { recordRestResponse } from '../../../../src/lib/github-quota/rest-meter.js';
-import { isGitHubLoginUnknown, LOGIN_NO_ANSWER_RETRY_MS, LOGIN_RETRY_MS, getGitHubLogin, resetGitHubLoginForTests } from '../../../../src/lib/github-quota/identity.js';
+import { isGitHubLoginUnknown, LOGIN_RETRY_MS, getGitHubLogin, resetGitHubLoginForTests } from '../../../../src/lib/github-quota/identity.js';
 import {
   refreshStaleRateLimits,
   resetStaleRateLimitsForTests,
@@ -155,6 +155,20 @@ describe('GitHub quota sampler (PAN-4264)', () => {
     expect(exec).not.toHaveBeenCalled();
   });
 
+  it('asks again when a primary pause is newer than the reading, and the answer ends the pause', async () => {
+    await appendLedgerEntry({
+      kind: 'call', caller: 'merge', pool: 'user', bucket: 'graphql', cost: 1, estimated: false, outcome: 'ok', remaining: 3000, limit: 5000, resource: 'graphql',
+    });
+    const exec = dualExec();
+    await sampleGitHubRateLimits({ exec, isAppConfigured: () => false });
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    await recordGitHubRefusal({ pool: 'user', bucket: 'graphql', caller: 'pr-sync', refusal: { kind: 'primary' } });
+    exec.mockClear();
+    await refreshStaleRateLimits({ exec, isAppConfigured: () => false });
+    expect(exec).toHaveBeenCalledTimes(2);
+    expect(activeGitHubPause('user', 'graphql')).toBeUndefined();
+  });
+
   it('an answer with budget left ends a primary pause of the user, not of the App', async () => {
     for (const pool of ['user', 'app'] as const) {
       await recordGitHubRefusal({ pool, bucket: 'rest', caller: 'merge', refusal: { kind: 'primary' } });
@@ -178,11 +192,11 @@ describe('GitHub quota sampler (PAN-4264)', () => {
     await expect(sampleGitHubRateLimits({ exec, isAppConfigured: () => false })).resolves.toBeUndefined();
   });
 
-  it('asks for the login again a minute after the network gave no answer', async () => {
+  it('knows that a login without an answer is unknown, not signed out', async () => {
     const offline = vi.fn().mockRejectedValue(Object.assign(new Error('gh failed'), { code: 'ENOTFOUND' }));
     await expect(getGitHubLogin(offline)).resolves.toBeNull();
     expect(isGitHubLoginUnknown()).toBe(true);
-    await vi.advanceTimersByTimeAsync(LOGIN_NO_ANSWER_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(LOGIN_RETRY_MS);
     await expect(getGitHubLogin(vi.fn().mockResolvedValue({ stdout: 'octo-login\n' }))).resolves.toBe('octo-login');
     expect(isGitHubLoginUnknown()).toBe(false);
   });

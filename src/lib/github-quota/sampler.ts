@@ -31,7 +31,7 @@ import type { GitHubQuotaBucket, GitHubQuotaPool } from '@overdeck/contracts';
 import { getAppRateLimit, isGitHubAppConfigured } from '../github-app.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { aggregateLedger, appendLedgerEntry, readLedgerWindow } from './ledger.js';
-import { reconcileGitHubPauseWithSample } from './pause-gate.js';
+import { readActivePause, reconcileGitHubPauseWithSample } from './pause-gate.js';
 import { runGh, type GhExecFn } from './run-gh.js';
 
 /** After an attempt, also a failed one, a stale pool is not asked about again for this long. */
@@ -193,7 +193,8 @@ let refreshing: Promise<void> | null = null;
 let askedAt = Number.NEGATIVE_INFINITY;
 
 /**
- * Ask GitHub for the limits the last hour's ledger does not show. A person
+ * Ask GitHub for the limits the last hour's ledger does not show, or that a
+ * later pause puts in doubt (the answer ends or corrects that pause). A person
  * waits for the numbers, so it is a foreground call. Never throws.
  */
 export function refreshStaleRateLimits(deps: GitHubQuotaSamplerDeps = {}): Promise<void> {
@@ -201,9 +202,15 @@ export function refreshStaleRateLimits(deps: GitHubQuotaSamplerDeps = {}): Promi
   const nowMs = Date.now();
   if (nowMs - askedAt < STALE_LIMITS_RETRY_MS) return Promise.resolve();
   const { samples } = aggregateLedger(readLedgerWindow(nowMs));
+  const paused = readActivePause(nowMs).filter((pause) => pause.kind === 'primary');
+  const known = (pool: 'user' | 'app', bucket: GitHubQuotaBucket): boolean => {
+    const sample = samples[pool]?.[bucket];
+    return sample !== undefined
+      && !paused.some((pause) => pause.pool === pool && pause.bucket === bucket && Date.parse(pause.since) > Date.parse(sample.ts));
+  };
   const pools = [
-    ...(samples.user?.graphql && samples.user.rest ? [] : ['user' as const]),
-    ...(samples.app?.rest || !(deps.isAppConfigured ?? isGitHubAppConfigured)() ? [] : ['app' as const]),
+    ...(known('user', 'graphql') && known('user', 'rest') ? [] : ['user' as const]),
+    ...(known('app', 'rest') || !(deps.isAppConfigured ?? isGitHubAppConfigured)() ? [] : ['app' as const]),
   ];
   if (pools.length === 0) return Promise.resolve();
   askedAt = nowMs;
