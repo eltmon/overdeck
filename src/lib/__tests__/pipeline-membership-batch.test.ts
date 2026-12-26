@@ -1,6 +1,7 @@
 /** PAN-7442: one question for every repository that changed, and an answer only for the mark it was asked under. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
 import { NetworkPausedError } from '../network/network-call.js';
 import { createMembershipBatch, GitHubStateUnknownError, LAGGING_RETRY_MS, type MembershipNeed } from '../pipeline-membership-batch.js';
 
@@ -78,7 +79,7 @@ describe('createMembershipBatch', () => {
     let answer!: () => void;
     before = () => new Promise<void>((resolve) => { answer = resolve; });
     const old = batch.ask('O/a', need());
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    await eventually(() => expect(requests).toHaveLength(1));
     const joined = batch.ask('O/b', need());
     before = () => undefined;
     change('O/a', 4, 'in-review');

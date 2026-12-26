@@ -9,9 +9,8 @@ const GATHER_MS = 3_000;
 const project = (name: string): ProjectConfig => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase(), github_repo: `Acme/${name}` });
 const projects = ['a', 'b', 'c', 'd'].map(project);
 
-/** The batches the queue gathered, with the time since the start. */
+/** The batches the queue gathered, with the time; the fake clock starts at 0. */
 let gathered: Array<[string, number]>;
-let startedAt: number;
 let queue: ReturnType<typeof createProjectResourceRefreshQueue>;
 let confirmed: Set<string>;
 let pulse: () => void;
@@ -19,7 +18,6 @@ let listeners: Set<(repositories: readonly string[]) => void>;
 let withState: boolean;
 const loadFirstList = vi.fn(async (): Promise<ReadonlySet<string>> => new Set(['/c', '/b']));
 const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
-  startedAt = Date.now();
   const answered = new Promise<void>((resolve) => { pulse = resolve; });
   return startResourceWarmUp({
     loadFirstList, listProjects: () => projects,
@@ -39,7 +37,7 @@ const confirm = (...repositories: string[]) => {
 const names = () => gathered.map(([batch]) => batch);
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: 0 });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   gathered = [];
   listeners = new Set();
@@ -47,8 +45,8 @@ beforeEach(() => {
   confirmed = new Set(['acme/a', 'acme/b', 'acme/c', 'acme/d']);
   loadFirstList.mockClear();
   queue = createProjectResourceRefreshQueue({ refreshProjects: async (batch) => {
-    gathered.push([batch.map(({ name }) => name).join('+'), Date.now() - startedAt]);
-    await new Promise((resolve) => { setTimeout(resolve, GATHER_MS); });
+    gathered.push([batch.map(({ name }) => name).join('+'), Date.now()]);
+    await new Promise((resolve) => { setTimeout(resolve, GATHER_MS); }); // wall-clock-ok: fake timers
   } });
 });
 afterEach(() => { queue.stop(); vi.restoreAllMocks(); vi.useRealTimers(); });
