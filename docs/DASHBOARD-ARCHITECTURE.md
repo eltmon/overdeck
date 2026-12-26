@@ -5360,11 +5360,23 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   compares `workingTreeStamp` (`src/lib/checkpoint/working-tree-stamp.ts`, one
   `git status` and the times of the files it lists) with the agent's last
   checkpoint and takes none when they match. A checkpoint, its listing and its
-  diff start about 13 processes. A conversation's turn snapshots
+  diff start about 16 processes. A conversation's turn snapshots
   (`captureTurnCheckpoint`) always get a ref, but commit the last tree again
   while the stamp matches: 3 processes. A message to the agent waits for that
   snapshot, so its stamp uses `{ atOnce: true }`: a direct `git status`, outside
   the limit on background children. A capture whose caller gave up writes no ref.
+- **A checkpoint reads only changed files** (PAN-7276): its temporary index starts as a
+  copy of the worktree's own index (`src/lib/checkpoint/own-index.ts`), reset to HEAD
+  with `git read-tree --reset`. It then lists what `git read-tree HEAD` lists, without
+  staged changes and conflicts, but keeps the file times, so `git add -A` does not hash
+  every file for each message. The copy gets the time of the original, rounded down to a
+  second: git finds an edit made in the second the index was written only by that time.
+  Git never writes to the worktree's own index. When a file is marked assume-unchanged or
+  skip-worktree, or the index cannot be used, the checkpoint starts from a new index and reads
+  every file, and the log says so once per folder and reason. An unchanged file keeps
+  the content HEAD has for it, also where its `.gitattributes` would now store it
+  differently. The runtime files (`checkpointStateExclusions`) then leave the index in one
+  `git update-index`, because `git rm` takes them out one at a time.
 - **Plain `gh api` reads** (PAN-5972): the server sends these itself
   (`src/lib/github-quota/gh-api-fetch.ts`) with the token `gh` uses, so
   `runGh` meters and pauses them as before. An option it does not know, a

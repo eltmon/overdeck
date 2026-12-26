@@ -131,7 +131,7 @@ it('records the same tree when the spawn helper runs the reads, and starts only 
     writeFileSync(join(repo, 'new.txt'), 'untracked\n'); // the same content, a later time: a full capture
     const own = await capture('tb-2');
     expect(own).toBeLessThan(full);
-    expect(own).toBe(6); // read-tree, add, rm, write-tree, commit-tree, update-ref
+    expect(own).toBe(5); // read-tree, add, write-tree, commit-tree, update-ref
     expect(tree('tb-2')).toBe(before);
   } finally {
     stopSpawnHelper();
