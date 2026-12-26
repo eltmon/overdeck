@@ -30,6 +30,29 @@ export class SimulatedGh {
     })
   );
 
+  /** For `vi.mock` of `graphql-partial.js`: the batch that the looks at pull requests send (PAN-7420). */
+  readonly pullRequestBatch = async (query: string): Promise<{ data: unknown; errors: unknown[] }> => (
+    networkCall({ host: 'api.github.com' }, async () => {
+      const asked = [...query.matchAll(/(p\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{pullRequest\(number:(\d+)\)/g)];
+      const call: GhCall = { at: Date.now(), args: ['api', 'graphql', ...asked.map(([, , , , number]) => number!)], repository: null, answered: false };
+      this.calls.push(call);
+      if (this.github.down) throw new TypeError('fetch failed');
+      call.answered = true;
+      return {
+        errors: [],
+        data: Object.fromEntries(asked.map(([, alias, owner, name, number]) => {
+          const repository = `${owner}/${name}`;
+          const pr = this.#prs(repository).find((candidate) => candidate.number === Number(number));
+          if (!pr) return [alias, { pullRequest: null }];
+          const { statusCheckRollup, comments: _, reviews: __, ...row } = this.#row(repository, pr, ['number', 'url', 'title', 'state', 'mergedAt', 'updatedAt', 'mergeable', 'headRefName', 'headRefOid', 'baseRefName', 'isDraft', 'reviewDecision', 'isCrossRepository', 'statusCheckRollup']);
+          const checks = (statusCheckRollup as object[]).map((check) => ({ __typename: 'context' in check ? 'StatusContext' : 'CheckRun', ...check }));
+          const none = { totalCount: 0, nodes: [] };
+          return [alias, { pullRequest: { ...row, comments: none, reviews: none, commits: { nodes: [{ commit: { oid: row.headRefOid, statusCheckRollup: { contexts: { totalCount: checks.length, nodes: checks } } } }] } } }];
+        })),
+      };
+    })
+  );
+
   count(from = 0): number {
     return this.calls.filter((call) => call.at >= from).length;
   }
@@ -82,7 +105,9 @@ export class SimulatedGh {
       reviewDecision: pr.reviewDecision ?? '', reviewRequests: pr.reviewRequested ? [{ login: 'reviewer' }] : [],
       statusCheckRollup: (this.github.repositories.get(repository.toLowerCase())!.checks[sha] ?? []).map((check) => ({
         name: check.name, status: check.status.toUpperCase(), conclusion: (check.conclusion ?? '').toUpperCase(),
-      })),
+      })).concat((this.github.repositories.get(repository.toLowerCase())!.statuses?.[sha] ?? []).map((status) => (
+        { context: status.context, state: status.state.toUpperCase(), targetUrl: status.targetUrl ?? '' } as never
+      ))),
       author: { login: pr.bot ? 'app/dependabot' : 'octo' }, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null,
       isCrossRepository: pr.fork === true, body: '', comments: [], reviews: [],
     };

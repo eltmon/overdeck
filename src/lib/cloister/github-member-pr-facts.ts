@@ -45,9 +45,13 @@ export async function readGitHubMemberPrFacts(issueId: string, url: string, deps
  * tick instead of dropping the PR (C3); a head that moved stays unapproved.
  */
 export async function readGitHubMemberReadyFacts(issueId: string, url: string, deps: GitHubMemberPrFactsDeps = {}): Promise<PrFacts> {
-  const facts = await readGitHubMemberPrFacts(issueId, url, deps);
+  return withStandingApproval(await readGitHubMemberPrFacts(issueId, url, deps), deps.standingApproval ?? readForgeApprovalAtHead);
+}
+
+/** The facts with a trusted standing review of the head folded into `approved`. */
+export async function withStandingApproval(facts: PrFacts, read: (facts: PrFacts) => Promise<ForgeApprovalRead>): Promise<PrFacts> {
   if (facts.error || facts.approved || facts.changesRequested || !facts.open || facts.draft) return facts;
-  const standing = await (deps.standingApproval ?? readForgeApprovalAtHead)(facts);
+  const standing = await read(facts);
   if (standing.kind === 'approved') return { ...facts, approved: true };
   if (standing.kind === 'unavailable') return { ...facts, error: standing.error };
   return facts;

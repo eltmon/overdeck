@@ -10,7 +10,7 @@ import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/git
 import { networkCall } from '../../network/network-call.js';
 
 export interface SimulatedCheck { id: number; name: string; status: string; conclusion: string | null }
-export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending' }
+export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending'; targetUrl?: string }
 export interface SimulatedPr {
   number: number;
   state?: 'open' | 'closed' | 'merged';
@@ -31,6 +31,8 @@ export interface SimulatedRepository {
   head: { sha: string; rollup: string | null };
   /** Check runs by commit. The rollup of a commit is judged from these, advisory checks included. */
   checks: Record<string, SimulatedCheck[]>;
+  /** A required status that nobody reports: GitHub rolls the commit up as expected, and has no row for it. */
+  missesRequiredStatus?: boolean;
   /** Commit statuses by commit (the older API); they count in the rollup too. */
   statuses?: Record<string, SimulatedStatus[]>;
   /** The message GitHub answers instead of the repository. */
@@ -125,6 +127,7 @@ export class SimulatedGitHub {
     const checks = repository.checks[sha] ?? [];
     const statuses = repository.statuses?.[sha] ?? [];
     if (checks.length + statuses.length === 0) return null;
+    if (repository.missesRequiredStatus) return 'EXPECTED';
     if (checks.some((check) => check.status !== 'completed') || statuses.some(({ state }) => state === 'pending')) return 'PENDING';
     return checks.some((check) => check.conclusion === 'failure') || statuses.some(({ state }) => state === 'failure') ? 'FAILURE' : 'SUCCESS';
   }
@@ -180,7 +183,7 @@ export class SimulatedGitHub {
     const url = new URL(path, 'https://api.github.com/');
     if (!repository || repository.unreadable !== null) return null;
     const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
-    if (commit) return { body: commit[2] === 'status' ? { statuses: repository.statuses?.[commit[1]!] ?? [] } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
+    if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
     if (url.pathname.includes('/actions/')) return { body: { workflow_runs: [] }, nextPath: null };
     const one = /\/pulls\/(\d+)$/.exec(url.pathname);
     if (one) {
