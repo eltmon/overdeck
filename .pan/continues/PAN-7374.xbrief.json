@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7374",
   "created": "2026-12-25T13:45:14.059Z",
-  "updated": "2026-12-26T17:51:41.881Z",
+  "updated": "2026-12-26T18:00:47.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,9 +22,30 @@
   "agentModel": "claude-sonnet-5-6",
   "items": {
     "palette-host": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7374",
-      "claimedAt": "2026-12-26T17:51:41.880Z"
+      "claimedAt": "2026-12-26T17:51:41.880Z",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
+    },
+    "palette-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T18:00:47.463Z"
     }
   }
 }
