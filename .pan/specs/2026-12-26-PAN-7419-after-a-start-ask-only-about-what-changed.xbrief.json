@@ -1,0 +1,415 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T20:44:07Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7419: After a start, Overdeck asks GitHub again for what it knew before the stop"
+  },
+  "plan": {
+    "id": "pan-7419",
+    "title": "After a start, Overdeck asks GitHub again for what it knew before the stop",
+    "status": "running",
+    "uid": "ad8abcea-7c2c-4ab4-8938-005af0efac72",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-26T20:44:07Z",
+    "updated": "2026-12-26T20:44:07Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7419",
+        "label": "PAN-7419",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7420",
+        "label": "PAN-7420, the pull request facts; with it the start is to stay under 100 calls",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7381",
+        "label": "PAN-7381, the label writes at a merge",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7397",
+        "label": "The reader this builds on",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Measured on 2026-12-26 with pull request 7397 live, server and deacon only: 483 GitHub calls in the first 2 minutes after a start and 232 in the next 3, then about 11 a minute. close-out sends 173 of the first 483, pipeline-membership 84, ci-repair 21 and 55 more in the third minute. All three hold their answers in memory only, so a start asks for everything again although nothing changed.",
+      "Proposal": "What was known before the stop stays true until the one pulse says that something changed. Each of the three keeps its answers in a small file, under the change mark it compares already, and asks GitHub only when that mark moved. Kept answers may only make Overdeck wait or show something: whatever closes, merges or deletes asks GitHub right before, as today. This brings the start to about 225 of those 483 calls; the goal of under 100 is reached with PAN-7420.",
+      "NonGoals": "- The reads right before a merge, a close-out or a deletion do not change.\n- pr-facts (PAN-7420) and the label writes (PAN-7381) are not part of this.\n- No new polling and no new request to GitHub.\n- No new setting, flag or environment variable.\n- A kept file is a cache: deleting it costs one round of reads and nothing else."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "kept-file",
+        "title": "One small file per process keeps answers over a restart",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:44:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7419",
+          "files_scope": [
+            "src/lib/kept-answers.ts",
+            "src/lib/__tests__/kept-answers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/kept-answers.test.ts"
+          ],
+          "expected_outputs": [
+            "kept-answers.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New src/lib/kept-answers.ts: keptAnswers(name) reads and writes ~/.overdeck/github-quota/kept-<name>.json as { format: 1, entries: { key: { mark, value, at } } }. get(key, mark) answers only for the same mark; entries older than 7 days are dropped; a missing, damaged or other-format file is empty; writes are delayed and atomic (temporary file, then rename), as in src/lib/github-state/saved.ts. One process writes a file: the deacon kept-close-out, the dashboard kept-membership and kept-ci. The deacon does not open cache.db."
+        },
+        "items": [
+          {
+            "id": "kept-file.ac1",
+            "title": "Given an answer kept under a mark, when a new process reads it with the same mark, then it gets the value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-file.ac2",
+            "title": "Given that answer, when it is read with another mark, then nothing is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-file.ac3",
+            "title": "Given a damaged file, a file of another format or an entry older than 7 days, when it is read, then nothing is returned and nothing throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-file.ac4",
+            "title": "Given a write that fails, when the next one succeeds, then the file holds both answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-keeps",
+        "title": "The close-out keeps what it knows about a waiting issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:44:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7419",
+          "files_scope": [
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/close-out-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/close-out-kept.test.ts src/lib/cloister/__tests__/verifying-on-main-listing.test.ts src/lib/cloister/__tests__/closed-by-reference.test.ts"
+          ],
+          "expected_outputs": [
+            "auto-close-out-patrol.test.ts passes",
+            "close-out-kept.test.ts passes",
+            "verifying-on-main-listing.test.ts passes",
+            "closed-by-reference.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "auto-close-out-patrol.ts keeps two things in kept-close-out. (a) The merge of an issue (mergeMemo), without a mark, because a merged pull request stays merged. (b) The reasons why an issue waits (the holds and the waitingOn of readMerge) under a mark: the issue's updatedAt, and number, state and updatedAt of every pull request in the local GitHub state whose head branch or title names the issue. The two listings (verifying-on-main-listing.ts, closed-by-reference.ts) ask for updatedAt in the request they already make. With an equal mark the issue waits without a read, for at most 6 hours. An unreadable hold is never kept. While the local state does not know the repository, a kept issue waits. Without a local state (github_reader.mode off) all is as today. The reads right before runCloseOut (readMerge, writeRefusal, readOpenLabels) stay."
+        },
+        "items": [
+          {
+            "id": "close-out-keeps.ac1",
+            "title": "Given 22 waiting issues, 11 of them held, when the deacon starts again and nothing changed, then no issue is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-keeps.ac2",
+            "title": "Given that start, when one held issue has a newer updatedAt, then only that issue is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-keeps.ac3",
+            "title": "Given that start, when a pull request that names a held issue merged meanwhile, then that issue is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-keeps.ac4",
+            "title": "Given a kept reason that is 6 hours old, when the patrol looks, then the issue is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-keeps.ac5",
+            "title": "Given an issue whose kept merge is old enough to close, when it is closed out, then its merge, its write refusal and its labels are read from GitHub right before, and it stays open when GitHub does not confirm them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "membership-keeps",
+        "title": "The pipeline lists survive a restart, and labels come from one read of changes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:44:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7419",
+          "files_scope": [
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/lib/pipeline-membership-app-fallback.ts",
+            "src/lib/open-issue-list.ts",
+            "src/lib/__tests__/pipeline-membership-kept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pipeline-membership-kept.test.ts src/lib/__tests__/pipeline-membership.test.ts"
+          ],
+          "expected_outputs": [
+            "pipeline-membership-kept.test.ts passes",
+            "pipeline-membership.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pipeline-membership-local.ts keeps keptLists, keptStates and keptHeads in kept-membership under the change mark they have today. The list by phase labels (listPhaseLabeledIssues, five requests per repository) is updated from the issues changed since its last read (listChangedIssues, one page, with state and labels) and read in full when there is none, when more changed than one page holds, and once a day, the rules of src/lib/open-issue-list.ts. The open list and the label list share one read of changes per gather."
+        },
+        "items": [
+          {
+            "id": "membership-keeps.ac1",
+            "title": "Given 11 repositories, when the dashboard starts again and no issue changed, then no issue list is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-keeps.ac2",
+            "title": "Given that start, when issues of one repository changed, then that repository gets one read of changes and no list by label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-keeps.ac3",
+            "title": "Given an issue that lost its phase label while Overdeck was down, when the lists are updated, then it is in no list by label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-keeps.ac4",
+            "title": "Given more changes than one page holds, when the lists are updated, then the repository is read in full",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-keeps",
+        "title": "The CI of a branch that did not move is not read again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:44:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7419",
+          "files_scope": [
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts"
+          ],
+          "expected_outputs": [
+            "project-ci-fill.test.ts passes",
+            "red-main-watch.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The first look of red-main-watch.ts (seen) and the last fill of project-ci-fill.ts (filled, with its fingerprint) are kept in kept-ci under the key they compare today: head and rolled-up checks of the default branch and the CI record. Only settled answers are kept: green, no CI at all, and GitHub's 404 for a workflow that does not exist. A red, an unfinished and a failed answer are never kept, so a red main is read again after every start. The verdict for a merge is asked from GitHub as today."
+        },
+        "items": [
+          {
+            "id": "ci-keeps.ac1",
+            "title": "Given 11 projects with settled CI, when the dashboard starts again and no default branch moved, then neither the patrol nor the refill reads CI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-keeps.ac2",
+            "title": "Given a project without ci.yml, when the dashboard starts again, then nothing is asked about that workflow until the branch moves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-keeps.ac3",
+            "title": "Given a main that was red or still running at the stop, when the dashboard starts again, then its CI is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-keeps.ac4",
+            "title": "Given a merge that would start now, when a green answer is kept, then GitHub is asked for the verdict before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "second-start",
+        "title": "A second start is counted, and the docs say it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T20:44:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7419",
+          "files_scope": [
+            "src/lib/github-state/__tests__/second-start.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7419.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/second-start.test.ts"
+          ],
+          "expected_outputs": [
+            "second-start.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New second-start.test.ts on the simulated GitHub of PAN-7396 (simulated-github.ts): a home with 11 repositories, 25 waiting issues (11 held) and 5 open pull requests is started twice. It counts the calls of close-out, membership and CI at the second start. Document the kept files and their marks in docs/GITHUB-STATE.md, and the entry in changelog.d/pan-7419.md. After the deploy the real numbers go into a comment on the issue."
+        },
+        "items": [
+          {
+            "id": "second-start.ac1",
+            "title": "Given that home and no change, when it is started a second time, then close-out, membership and CI together send at most 5 requests in the first 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "second-start.ac2",
+            "title": "Given that home and one changed issue, when it is started a second time, then only its repository is asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "second-start.ac3",
+            "title": "Given changelog.d/pan-7419.md, when lint:docs runs, then the entry passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "kept-file",
+        "to": "close-out-keeps",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-file",
+        "to": "membership-keeps",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-file",
+        "to": "ci-keeps",
+        "type": "blocks"
+      },
+      {
+        "from": "close-out-keeps",
+        "to": "second-start",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-keeps",
+        "to": "second-start",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-keeps",
+        "to": "second-start",
+        "type": "blocks"
+      }
+    ]
+  }
+}

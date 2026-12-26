@@ -14,6 +14,7 @@ import { ensureInternalToken } from '../../lib/internal-token.js';
 import { startDataModeWatch } from '../../lib/network/data-mode.js';
 import { readDataModeSetting } from '../../lib/network/data-mode-setting.js';
 import { adoptStartHoldFromParent, heldStart, releaseStartHold } from '../../lib/network/start-hold.js';
+import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import type { DomainEvent } from '@overdeck/contracts';
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 
@@ -114,6 +115,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   } catch (err) {
     console.error('[deacon-child] gate process reap failed:', err);
   }
+  await flushKeptAnswers(); // PAN-7419
   await eventClient.flushNow().catch(() => undefined);
   process.exit(0);
 }

@@ -13,15 +13,19 @@ import { Effect } from 'effect';
 
 import { getIssuePause } from '../agents/agent-state.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
+import { branchNamesIssue } from '../issue-pr-reference.js';
+import { KeptAnswers } from '../kept-answers.js';
 import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
-import { resolveGitHubIssue } from '../tracker-utils.js';
-import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait } from './auto-close-out-patrol.js';
-import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
+import { resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, CloseOutChangeMark, KeptCloseOut } from './auto-close-out-patrol.js';
+import type { AutoCloseOutCandidate } from './closed-by-reference.js';
+import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { readCloseOutSettings } from './close-out-settings.js';
 import { emitOnceOutcome } from './deferred-verification-patrol.js';
@@ -30,6 +34,31 @@ import { locateIssuePr } from './pr-facts-preview.js';
 import { listVerifyingOnMainIssues } from './verifying-on-main-listing.js';
 
 const AUTO_CLOSE_OUT_ACTOR = 'deacon-lite:auto-close-out';
+
+const kept = new KeptAnswers<KeptCloseOut>('close-out');
+
+/**
+ * PAN-7419: the issue's own `updatedAt`, and the pull requests that name it. Not the newest change of the
+ * repository: that one moves with every label and every merge, so nothing would ever count as unchanged.
+ * Undefined for an issue that spans projects: its pull requests are in other repositories.
+ */
+export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined {
+  const local = gitHubLocalState();
+  const repo = local && resolveGitHubPullRequestRepo(issueId);
+  if (!local || !repo || !updatedAt || hasRegisteredMembers(issueId)) return undefined;
+  const repository = `${repo.owner}/${repo.repo}`;
+  const open = local.openPullRequests(repository);
+  const finished = local.finishedPullRequests(repository);
+  if (!open || !finished) {
+    void local.refresh({ repository });
+    return null;
+  }
+  const adopted = adoptedHomePullRequest(issueId);
+  const branch = reviewBranchFor(issueId);
+  const naming = [...open.value, ...finished.value].filter(({ key, headBranch, title }) => key.number === adopted
+    || headBranch === branch || branchNamesIssue(headBranch ?? '', issueId) || branchNamesIssue(title ?? '', issueId));
+  return { updatedAt, pullRequests: naming.map((pr) => `#${pr.key.number} ${pr.state} ${pr.updatedAt ?? ''}`) };
+}
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
 async function readOpenLabels(issueId: string): Promise<string[] | null> {
@@ -67,7 +96,7 @@ async function laterClosingPullRequest(issueId: string, mergedAt: string | null)
     .sort((a, b) => Date.parse(b.mergedAt!) - Date.parse(a.mergedAt!))[0];
   if (!later) return null;
   const { pr, error } = await fetchPullRequestByNumber(issueId, slug, later.number);
-  return pr?.mergedAt ? pr : { waitingOn: `PR #${later.number}, which closes the issue, could not be read${error ? `: ${error}` : ''}` };
+  return pr?.mergedAt ? pr : { waitingOn: `PR #${later.number}, which closes the issue, could not be read${error ? `: ${error}` : ''}`, unread: true };
 }
 
 /**
@@ -89,7 +118,7 @@ async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoClose
   // PAN-7396: an open pull request ends the look here; that one merged is read from GitHub.
   if (known?.kind === 'found' && known.pr.state === 'open') return { waitingOn: `PR #${known.pr.key.number} is not merged` };
   const { pr, error } = await fetchIssuePullRequest(issueId);
-  if (error) return { waitingOn: `the pull request could not be read: ${error}` };
+  if (error) return { waitingOn: `the pull request could not be read: ${error}`, unread: true };
   if (pr && !pr.mergedAt) return { waitingOn: `PR #${pr.number} is not merged` };
   const finishing = lastMergedAt ? null : await laterClosingPullRequest(issueId, pr?.mergedAt ?? null);
   if (finishing && 'waitingOn' in finishing) return finishing;
@@ -114,6 +143,8 @@ export function productionAutoCloseOutDeps(
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
       return [...labelled, ...await listClosedByReferenceIssues(Date.now())];
     }),
+    changeMark: closeOutChangeMark,
+    kept,
     issuePause: (issueId) => getIssuePause(issueId).status,
     readMerge: (issueId) => withGitHubCaller('close-out', () => readMerge(issueId)),
     resolveContext,

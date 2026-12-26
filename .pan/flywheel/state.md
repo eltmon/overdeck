@@ -1397,3 +1397,11 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - Decided: no faster Enter after the paste (#7418): 0.5 s is not worth a lost message.
 - Learning: page checks on the live dashboard must refuse every request but GET, also the beacon at closing; four unread marks were lost that way. Two agents repaired the same red main twice: whoever starts such a repair must be named to the others at once.
 - The order book 2026-12-19 is complete: 241 of 244 closed, 3 merged.
+
+## 2026-12-26, 16:35 — at most 20 GitHub calls at a start (PAN-7436)
+
+- The operator's budget: a few calls at a start, more than 20 is an alarm; fewest open connections. My 100 is void. Scope decided: what Overdeck sends by itself in 5 minutes; deliberate actions of people and agents are counted, never refused.
+- Three independent designs (Astra 6.3 on Claude Code, Gemini 4 Neon on Antigravity, the author of #7397) agree: one pulse first, everything known on disk by the pulse's mark, patrols do not search, one connection, a budget at the door. Parts: PAN-7438, 7441, 7442, 7437, 7420, 7381, 7439, 7440.
+- Learned: ask independent advisers BEFORE accepting my own target; and my page checks right after a start raise the count (an open issue page asks GitHub itself), so no issue page in the first 5 minutes of a measured start.
+- Regression of #7397 repaired (#7427): "not known yet" counted as "has no pull request" for some minutes; only the display was wrong.
+- Gemini runs only through Antigravity (PAN-7431). My lookup printed a key from config.yaml: never grep that file's provider lines, only named non-secret keys.

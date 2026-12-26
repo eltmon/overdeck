@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Cause, Effect, Exit, Layer } from 'effect';
+import { IssueNotFound } from '../typed-errors.js';
 
 // ─── Mock tracker-utils ───────────────────────────────────────────────────────
 
@@ -65,7 +66,8 @@ async function makeTestLayer() {
   });
 
   const githubLayer = Layer.succeed(GitHubClient, {
-    getIssue: vi.fn(),
+    // The labels cannot be read, so all are written (PAN-7381); issue-lifecycle-label-calls.test.ts reads them.
+    getIssue: () => Effect.fail(new IssueNotFound({ id: 'unread' })),
     addLabel: mockGitHubAddLabel,
     removeLabel: mockGitHubRemoveLabel,
     closeIssue: mockGitHubCloseIssue,
