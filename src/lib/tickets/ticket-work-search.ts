@@ -116,6 +116,15 @@ export interface TicketKeysWorkDeps {
   concurrency?: number;
   sourceBudgetMs?: number;
   now?: () => number;
+  /**
+   * PAN-7388: one search over many GitHub repositories, by "owner/name" in lower
+   * case. A repository absent from the answer is searched alone.
+   */
+  searchTogether?: (
+    repositories: readonly string[],
+    keys: readonly string[],
+    opts: TicketSourceCallOptions,
+  ) => Promise<Map<string, TicketCandidatePr[]>>;
   /** Called once with the number of sources, then after each source. */
   onProgress?: (progress: { done: number; total: number; latest?: TicketKeysSourceWork }) => void;
 }
@@ -123,6 +132,7 @@ export interface TicketKeysWorkDeps {
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_SOURCE_BUDGET_MS = 20_000;
 const MAX_BRANCHES_PER_KEY = 50;
+const JOINT_CONCURRENCY = 2;
 
 function errorMessageFor(err: unknown): string {
   const stderr = err && typeof err === 'object' && 'stderr' in err ? (err as { stderr?: unknown }).stderr : undefined;
@@ -287,10 +297,57 @@ export async function findTicketWork(key: string, deps: TicketWorkDeps): Promise
   };
 }
 
+/** What one source has read so far. */
+interface SourceRead {
+  source: TicketWorkSource;
+  found: Map<number, TicketCandidatePr>;
+  /** The keys whose forge search finished. */
+  searched: Set<string>;
+}
+
+const keepPrs = (found: Map<number, TicketCandidatePr>, prs: readonly TicketCandidatePr[]) => {
+  for (const pr of prs) if (!found.has(pr.number)) found.set(pr.number, pr);
+};
+
+/**
+ * PAN-7388: search all GitHub repositories together, a group of keys at a time,
+ * and fill the reads it covered. What fails or does not answer in `budget` is
+ * left for each source to search alone, so it never fails.
+ */
+async function searchJointly(
+  reads: readonly SourceRead[],
+  keys: readonly string[],
+  searchTogether: NonNullable<TicketKeysWorkDeps['searchTogether']>,
+  budget: number,
+  now: () => number,
+): Promise<void> {
+  const joint = reads.filter((read) => read.source.forge === 'github' && read.source.joinedSearch);
+  if (joint.length < 2) return;
+
+  const repositories = joint.map((read) => read.source.repository);
+  const groupSize = Math.min(...joint.map((read) => read.source.joinedSearch!.maxKeys));
+  const groups = Array.from({ length: Math.ceil(keys.length / groupSize) }, (_, i) => keys.slice(i * groupSize, (i + 1) * groupSize));
+
+  await withinBudget(budget, now, (remaining) => withConcurrencyLimit(groups.map((group) => async () => {
+    try {
+      const answers = await searchTogether(repositories, group, { timeoutMs: remaining() });
+      for (const { source, found, searched } of joint) {
+        const prs = answers.get(source.repository.toLowerCase());
+        if (!prs) continue;
+        keepPrs(found, prs);
+        for (const key of group) searched.add(key);
+      }
+    } catch {
+      // Each source searches this group alone.
+    }
+  }), JOINT_CONCURRENCY));
+}
+
 /**
  * Fill `found` with every PR of one source that may name one of `keys`, and
- * `searched` with the keys whose forge search finished. Both outlive a failure
- * or a time-out, so the caller keeps what was read before it.
+ * `searched` with the keys whose forge search finished. Keys already in
+ * `searched` are not searched again. Both outlive a failure or a time-out, so
+ * the caller keeps what was read before it.
  */
 async function collectForKeys(
   source: TicketWorkSource,
@@ -299,9 +356,7 @@ async function collectForKeys(
   found: Map<number, TicketCandidatePr>,
   searched: Set<string>,
 ): Promise<void> {
-  const keep = (prs: readonly TicketCandidatePr[]) => {
-    for (const pr of prs) if (!found.has(pr.number)) found.set(pr.number, pr);
-  };
+  const keep = (prs: readonly TicketCandidatePr[]) => keepPrs(found, prs);
   const searchOne = (key: string) => source.candidatePullRequests(key, { timeoutMs: remaining(), skipCommitReads: true });
 
   const branchesRead = source.remoteBranches({ timeoutMs: remaining() });
@@ -310,8 +365,9 @@ async function collectForKeys(
 
   const joined = source.joinedSearch;
   const groupSize = joined?.maxKeys ?? 1;
-  for (let start = 0; start < keys.length; start += groupSize) {
-    const group = keys.slice(start, start + groupSize);
+  const open = keys.filter((key) => !searched.has(key));
+  for (let start = 0; start < open.length; start += groupSize) {
+    const group = open.slice(start, start + groupSize);
     const page = joined ? await joined.search(group, { timeoutMs: remaining() }) : await searchOne(group[0]!);
     keep(page.prs);
     if (page.truncated && group.length > 1) {
@@ -334,7 +390,8 @@ async function collectForKeys(
 
 /**
  * PAN-7137: {@link findTicketWork} for many keys. Each source reads its branches
- * once and joins as many keys in one search as its forge allows. A source that
+ * once and joins as many keys in one search as its forge allows; with
+ * `searchTogether`, GitHub sources also share a search (PAN-7388). A source that
  * fails or runs out of time keeps what it read, and names the keys it did not
  * reach. An invalid key throws.
  */
@@ -353,9 +410,10 @@ export async function findTicketWorkForKeys(keys: readonly string[], deps: Ticke
   let done = 0;
   deps.onProgress?.({ done, total });
 
-  const tasks = sources.map((source) => async (): Promise<TicketKeysSourceWork> => {
-    const found = new Map<number, TicketCandidatePr>();
-    const searched = new Set<string>();
+  const reads: SourceRead[] = sources.map((source) => ({ source, found: new Map(), searched: new Set() }));
+  if (deps.searchTogether) await searchJointly(reads, wanted, deps.searchTogether, budget, now);
+
+  const tasks = reads.map(({ source, found, searched }) => async (): Promise<TicketKeysSourceWork> => {
     const outcome = await withinBudget(budget, now, (remaining) => collectForKeys(source, wanted, remaining, found, searched));
 
     const newestFirst = [...found.values()].sort((a, b) => b.number - a.number);

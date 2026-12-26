@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildTicketWorkSources } from '../../../../src/lib/tickets/ticket-forge-sources.js';
+import { readHeldRemoteBranches, readRemoteBranches } from '../../../../src/lib/tickets/ticket-remote-branches.js';
 import type { ProjectConfig } from '../../../../src/lib/projects.js';
+
+vi.mock('../../../../src/lib/tickets/ticket-remote-branches.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/tickets/ticket-remote-branches.js')>(),
+  readRemoteBranches: vi.fn(async () => ['fresh']),
+  readHeldRemoteBranches: vi.fn(async () => ['held']),
+}));
 
 function neverCalled(name: string) {
   return async (path: string): Promise<string | null> => {
@@ -139,5 +146,32 @@ describe('buildTicketWorkSources', () => {
     expect(sources).toHaveLength(1);
     expect(sources[0]!.forge).toBe('gitlab');
     expect(sources[0]!.repository).toBe('api');
+  });
+
+  const bothForges: ProjectConfig = {
+    name: 'proj', path: '/repos/proj', github_repo: 'acme/proj',
+    workspace: { type: 'polyrepo', repos: [{ name: 'fe', path: 'fe', forge: 'github' }, { name: 'api', path: 'api', forge: 'gitlab' }] },
+  };
+  const slugs = { githubSlug: async () => 'acme/fe', gitlabSlug: async () => 'acme-group/api' };
+
+  it('passes the branch reader to GitHub and GitLab sources', async () => {
+    const remoteBranches = vi.fn(async () => ['main']);
+
+    const sources = await buildTicketWorkSources({ projects: async () => [{ key: 'proj', config: bothForges }], ...slugs, remoteBranches });
+    for (const source of sources) expect(await source.remoteBranches({ timeoutMs: 1000 })).toEqual(['main']);
+
+    expect(sources.map((source) => source.forge)).toEqual(['github', 'gitlab']);
+    expect(remoteBranches.mock.calls).toEqual([['/repos/proj/fe', 1000], ['/repos/proj/api', 1000]]);
+  });
+
+  // The route of a ticket's "find work" panel builds its sources this way (D-3).
+  it('reads the branches fresh when no reader is passed', async () => {
+    vi.mocked(readRemoteBranches).mockClear();
+    vi.mocked(readHeldRemoteBranches).mockClear();
+    const sources = await buildTicketWorkSources({ projects: async () => [{ key: 'proj', config: bothForges }], ...slugs });
+    for (const source of sources) expect(await source.remoteBranches({ timeoutMs: 1000 })).toEqual(['fresh']);
+
+    expect(vi.mocked(readRemoteBranches)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(readHeldRemoteBranches)).not.toHaveBeenCalled();
   });
 });

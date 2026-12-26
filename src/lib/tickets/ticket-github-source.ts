@@ -90,33 +90,90 @@ function toCandidatePr(node: RawTicketPrNode): TicketCandidatePr {
   };
 }
 
+/** One GitHub search for `keys` over all of `repositories` ("owner/name"). */
+async function searchRepositoriesOnce(
+  repositories: readonly string[],
+  keys: readonly string[],
+  timeoutMs: number,
+  runGhFn: typeof runGh,
+): Promise<TicketSearchPage> {
+  if (keys.length === 0 || keys.length > GITHUB_MAX_KEYS_PER_SEARCH) {
+    throw new Error(`A GitHub search takes 1 to ${GITHUB_MAX_KEYS_PER_SEARCH} ticket keys, not ${keys.length}`);
+  }
+  const scope = repositories.map((repository) => `repo:${repository}`).join(' ');
+  const q = `${scope} is:pr ${keys.map((key) => `"${key}"`).join(' OR ')}`;
+  const { stdout } = await runGhFn(['api', 'graphql', '-f', `query=${SEARCH_QUERY}`, '-f', `q=${q}`], {
+    caller: 'ui',
+    timeout: timeoutMs,
+    maxBuffer: MAX_BUFFER,
+    onSuccess: readGraphqlRateLimit,
+  });
+  const parsed = JSON.parse(stdout) as {
+    data: { search: { issueCount: number; nodes: Array<RawTicketPrNode | Record<string, unknown>> } };
+  };
+  const nodes = parsed.data.search.nodes.filter((node): node is RawTicketPrNode => typeof (node as RawTicketPrNode).number === 'number');
+  return {
+    prs: nodes.map(toCandidatePr),
+    truncated: parsed.data.search.issueCount > 50,
+  };
+}
+
+/** "owner/name" in lower case, of a pull request's address. */
+const repositoryOfUrl = (url: string): string | undefined =>
+  /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+$/.exec(url)?.[1]?.toLowerCase();
+
+/**
+ * PAN-7388: one search over many repositories, by "owner/name" in lower case. A
+ * repository that is absent was not read completely: search it alone.
+ *
+ * One busy repository can fill the 50 results and hide the others. So after a
+ * full page the repositories it does not name are asked once more, together.
+ */
+export async function searchGitHubRepositories(
+  repositories: readonly string[],
+  keys: readonly string[],
+  opts: TicketSourceCallOptions,
+  deps: Pick<GitHubTicketSourceDeps, 'runGh'> = {},
+): Promise<Map<string, TicketCandidatePr[]>> {
+  const runGhFn = deps.runGh ?? runGh;
+  const deadline = Date.now() + opts.timeoutMs;
+  const found = new Map<string, TicketCandidatePr[]>();
+  const take = (asked: readonly string[], prs: readonly TicketCandidatePr[]) => {
+    for (const repository of asked) found.set(repository.toLowerCase(), []);
+    for (const pr of prs) {
+      const repository = repositoryOfUrl(pr.url);
+      if (repository) found.get(repository)?.push(pr);
+    }
+  };
+
+  const first = await searchRepositoriesOnce(repositories, keys, opts.timeoutMs, runGhFn);
+  if (!first.truncated) {
+    take(repositories, first.prs);
+    return found;
+  }
+  const busy = new Set(first.prs.map((pr) => repositoryOfUrl(pr.url)));
+  const quiet = repositories.filter((repository) => !busy.has(repository.toLowerCase()));
+  // A page that names no asked repository does not say which ones are busy.
+  if (quiet.length === 0 || quiet.length === repositories.length) return found;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return found;
+  try {
+    const second = await searchRepositoriesOnce(quiet, keys, remaining, runGhFn);
+    if (!second.truncated) take(quiet, second.prs);
+  } catch {
+    // Each of these repositories searches alone.
+  }
+  return found;
+}
+
 export function createGitHubTicketSource(input: GitHubTicketSourceInput, deps: GitHubTicketSourceDeps = {}): TicketWorkSource {
   const runGhFn = deps.runGh ?? runGh;
   const remoteBranchesFn = deps.remoteBranches ?? readRemoteBranches;
   const slashIndex = input.repository.indexOf('/');
   const owner = input.repository.slice(0, slashIndex);
   const name = input.repository.slice(slashIndex + 1);
-
-  async function searchPullRequests(keys: readonly string[], opts: TicketSourceCallOptions): Promise<TicketSearchPage> {
-    if (keys.length === 0 || keys.length > GITHUB_MAX_KEYS_PER_SEARCH) {
-      throw new Error(`A GitHub search takes 1 to ${GITHUB_MAX_KEYS_PER_SEARCH} ticket keys, not ${keys.length}`);
-    }
-    const q = `repo:${input.repository} is:pr ${keys.map((key) => `"${key}"`).join(' OR ')}`;
-    const { stdout } = await runGhFn(['api', 'graphql', '-f', `query=${SEARCH_QUERY}`, '-f', `q=${q}`], {
-      caller: 'ui',
-      timeout: opts.timeoutMs,
-      maxBuffer: MAX_BUFFER,
-      onSuccess: readGraphqlRateLimit,
-    });
-    const parsed = JSON.parse(stdout) as {
-      data: { search: { issueCount: number; nodes: Array<RawTicketPrNode | Record<string, unknown>> } };
-    };
-    const nodes = parsed.data.search.nodes.filter((node): node is RawTicketPrNode => typeof (node as RawTicketPrNode).number === 'number');
-    return {
-      prs: nodes.map(toCandidatePr),
-      truncated: parsed.data.search.issueCount > 50,
-    };
-  }
+  const searchPullRequests = (keys: readonly string[], opts: TicketSourceCallOptions) =>
+    searchRepositoriesOnce([input.repository], keys, opts.timeoutMs, runGhFn);
 
   async function pullRequestsForBranches(
     branches: string[],

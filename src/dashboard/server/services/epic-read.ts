@@ -11,7 +11,8 @@
  * requests, waits and marks (`epic-overlay.ts`).
  *
  * The search for other pull requests that name a ticket runs in the background,
- * in rounds of 24 keys, and a read never waits for it. What it finds decides
+ * in rounds of 24 keys, two repositories at a time and those of the tickets' own
+ * projects first, and a read never waits for it. What it finds decides
  * nothing: it is shown as `found` or `mentions`, unless it is on the ticket's
  * own repository and branch.
  *
@@ -21,9 +22,10 @@
  * tickets, or after 15 minutes, because not every tracker marks the epic then.
  *
  * Holds, per epic: a failed tracker read 15 s; the derived states and counting
- * pull requests 15 s; the key search 10 minutes. All reads
- * of one epic share one flight. A tracker failure answers 502 with the last
- * good answer, when there is one, marked stale.
+ * pull requests 15 s; the key search 10 minutes. The search reads the branches of
+ * a repository once in 5 minutes for all epics, and `?refresh=1` does not skip
+ * that hold. All reads of one epic share one flight. A tracker failure answers 502
+ * with the last good answer, when there is one, marked stale.
  *
  * The list waits for nothing: it answers each kept epic's last summary, and
  * reads in the background those older than 15 minutes, or 60 s after a failure,
@@ -47,6 +49,8 @@ import { listAnswers, listEpicItems, listKeptEpics, type StoredEpicItem } from '
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
+import { searchGitHubRepositories } from '../../../lib/tickets/ticket-github-source.js';
+import { readHeldRemoteBranches } from '../../../lib/tickets/ticket-remote-branches.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
 import {
   findTicketWorkForKeys, ticketHomeFor,
@@ -72,6 +76,8 @@ const STATES_HOLD_MS = 15_000;
 const SEARCH_HOLD_MS = 10 * 60_000;
 /** Four GitHub searches; more would not fit in one source's 20 s budget (D-13). */
 const EPIC_KEYS_PER_ROUND = 24;
+/** PAN-7388: nobody waits for this search, so it reads fewer repositories at once than a ticket's. */
+const SEARCH_CONCURRENCY = 2;
 const MAX_EPICS = 50;
 const MAX_CHILDREN = 100;
 const COUNTING_CONCURRENCY = 8;
@@ -117,8 +123,8 @@ const liveDeps: EpicReadDeps = {
   polledIssues,
   loadStates: (keys, issues) => loadIssueStatesForIssues(keys, { issues, readStoredMergedPrs }),
   readCounting: (key, derived) => readCountingPullRequests(key, derived),
-  buildSources: () => buildTicketWorkSources(),
-  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
+  buildSources: () => buildTicketWorkSources({ remoteBranches: readHeldRemoteBranches }),
+  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, { ...searchDeps, searchTogether: searchGitHubRepositories })),
   isOwnSearchResult,
   listAnswers,
   listEpicItems,
@@ -428,12 +434,16 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     return held.states;
   }
 
-  /** Search `keys` in rounds. Every finished source is shown at once. Never rejects. */
-  async function runSearch(held: HeldEpic, search: KeySearch, keys: readonly string[]): Promise<void> {
+  /**
+   * Search `keys` in rounds, the repositories of `ownProjects` first. Every
+   * finished source is shown at once. Never rejects.
+   */
+  async function runSearch(held: HeldEpic, search: KeySearch, keys: readonly string[], ownProjects: ReadonlySet<string>): Promise<void> {
     const finds = (held.finds ??= new Map());
     const pending = new Set(keys);
     try {
-      const sources = await deps.buildSources();
+      const own = (source: TicketWorkSource) => Number(ownProjects.has(source.projectKey));
+      const sources = [...await deps.buildSources()].sort((a, b) => own(b) - own(a));
       search.sources = sources.length;
       const current = new Set(sources.map(sourceId));
       for (const id of finds.keys()) if (!current.has(id)) finds.delete(id);
@@ -442,6 +452,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         const round = keys.slice(start, start + EPIC_KEYS_PER_ROUND);
         await deps.findWork(round, {
           sources: async () => sources,
+          concurrency: SEARCH_CONCURRENCY,
           onProgress: ({ latest }) => {
             if (!latest) return;
             search.finished += 1;
@@ -480,7 +491,8 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       asked: new Set(ordered), finishedAt: null, sources: 0, rounds: Math.ceil(ordered.length / EPIC_KEYS_PER_ROUND), finished: 0,
       errors: new Map(), unsearched: new Set(),
     };
-    void runSearch(held, held.search, ordered).catch(() => {});
+    const ownProjects = new Set(children.flatMap((child) => (child.projectKey ? [child.projectKey] : [])));
+    void runSearch(held, held.search, ordered, ownProjects).catch(() => {});
   }
 
   function prSearchOf(held: HeldEpic, children: readonly EpicChild[]): EpicPrSearch {

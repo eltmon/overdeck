@@ -1,3 +1,4 @@
+import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { throughGitDoor } from '../network/git-network.js';
 
@@ -37,4 +38,24 @@ export async function readRemoteBranches(
   const args = ['ls-remote', '--heads', 'origin'];
   const { stdout } = await throughGitDoor(repoPath, args, () => exec(args, { cwd: repoPath, timeout: timeoutMs }));
   return parseLsRemoteHeads(stdout);
+}
+
+export const REMOTE_BRANCHES_HOLD_MS = 5 * 60_000;
+const HELD_READ_TIMEOUT_MS = 20_000;
+
+/** By checkout path. A failed read is not kept. */
+const heldBranches = createSettledTtlPromiseCache<string, string[]>(REMOTE_BRANCHES_HOLD_MS);
+
+export function _resetHeldRemoteBranchesForTests(): void {
+  heldBranches.invalidate(undefined, { includeInFlight: true });
+}
+
+/**
+ * PAN-7388: {@link readRemoteBranches}, read once in 5 minutes per checkout, for
+ * the epic search. `_timeoutMs` is there only to fit `typeof readRemoteBranches`:
+ * the read is shared, so it has its own 20 s and not the time its first caller
+ * has left. Each caller still stops at its own budget.
+ */
+export function readHeldRemoteBranches(repoPath: string, _timeoutMs?: number, exec?: GitExec): Promise<string[]> {
+  return heldBranches(repoPath, () => readRemoteBranches(repoPath, HELD_READ_TIMEOUT_MS, exec));
 }

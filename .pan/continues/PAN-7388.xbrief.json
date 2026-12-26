@@ -1,0 +1,103 @@
+{
+  "version": "1",
+  "issueId": "PAN-7388",
+  "created": "2026-12-24T18:55:12.401Z",
+  "updated": "2026-12-26T17:51:18.817Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-25T13:43:02.817Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-26T17:51:18.817Z"
+    }
+  ],
+  "items": {
+    "branch-hold": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7388",
+      "claimedAt": "2026-12-24T18:55:12.401Z",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "branch-hold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "branch-hold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "branch-hold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "branch-hold.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "branch-hold.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:58:39.605Z"
+    },
+    "joint-search": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7388",
+      "claimedAt": "2026-12-24T18:58:44.942Z",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "joint-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "joint-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "joint-search.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "joint-search.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "joint-search.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:03:41.301Z"
+    },
+    "pacing-and-count": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7388",
+      "claimedAt": "2026-12-24T19:03:47.001Z",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    },
+    "pacing-and-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    },
+    "pacing-and-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    },
+    "pacing-and-count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    },
+    "pacing-and-count.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    },
+    "pacing-and-count.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T19:09:55.364Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5-6"
+}

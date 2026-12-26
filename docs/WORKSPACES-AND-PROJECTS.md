@@ -1072,22 +1072,29 @@ comes only from the tracker.
 repository, in the background; the route never waits for it. `prSearch` tells
 how many repositories are done, which failed, and which keys cannot be
 searched: Rally tickets and GitHub issues of an unregistered repository. The
-keys are searched in rounds of 24, with the pacing of
-[Finding a ticket's work](#finding-a-tickets-work-pan-6984). A repository that
-fails or runs out of time keeps what it found, and the keys it did not reach
-come first in the next search.
+keys are searched in rounds of 24, two repositories at a time, those of the
+tickets' own projects first
+([Finding a ticket's work](#finding-a-tickets-work-pan-6984) reads four at a
+time). A repository that fails or runs out of time keeps what it found, and the
+keys it did not reach come first in the next search.
 
 One GitHub query holds at most six keys. GitHub allows five `OR` operators,
 and answers a longer query with zero results and no error, which looks like
-"nothing found"; the source refuses such a query. GitLab is asked for one key
-at a time and its commit messages are not read, to stay inside its request
-limit, so a merge request that names a key only in a commit is not listed.
-The search also stops while less than 30% of GitLab's budget is left, so that
-merges keep the rest. A large epic over many GitLab repositories can reach that
-limit; those repositories then show an error in `prSearch.errors`.
+"nothing found"; the source refuses such a query. One search names all GitHub
+repositories. When it counts more than the 50 it returns, the repositories the
+page does not name are asked once more, together. Every repository that no
+joint search read completely is then searched alone, also after a joint search
+that failed or ran out of its 20 seconds.
 
-**Holds.** Everything is held in memory, for at most 50 epics, and a restart
-drops it:
+GitLab is asked for one key at a time and its commit messages are not read, to
+stay inside its request limit, so a merge request that names a key only in a
+commit is not listed. The search also stops while less than 30% of GitLab's
+budget is left, so that merges keep the rest. A large epic over many GitLab
+repositories can reach that limit; those repositories then show an error in
+`prSearch.errors`.
+
+**Holds.** Everything is held in memory, and a restart drops it. All but the
+branch hold is per epic, for at most 50 epics:
 
 | What | Held for |
 | --- | --- |
@@ -1095,9 +1102,11 @@ drops it:
 | Derived states and counting pull requests | 15 seconds |
 | One adopted pull request outside its repository's listing | 60 seconds |
 | The key search | 10 minutes, or until the epic gets a new child |
+| The branches of a repository, for the search | 5 minutes, one hold per checkout for all epics |
 
 `?refresh=1` skips the tracker, state and search holds. It joins a search that
-is already running.
+is already running. It does not skip the branch hold: "Try again" is for
+repositories that failed, and a failed branch read is not held.
 
 **Errors.** 400 for a malformed key. 404 when no project owns the key, or the
 tracker does not know the ticket. 502 when the tracker failed: the body has the
