@@ -6,12 +6,17 @@
  * and for repairs) a pull request changing. The local GitHub state shows all
  * four, so a look reads GitHub only when one of them moved. The rolled-up state
  * includes advisory checks: it only says when to read, never what the answer is.
+ *
+ * A settled answer survives a restart under the same key (PAN-7419). A red, an
+ * unfinished and a failed one do not, so a red main is read after every start,
+ * and neither does one with recovered runs, which the patrol still has to write down.
  */
 import type { ProjectCiSnapshot } from '@overdeck/contracts';
 
 import type { MainCiState } from '../../../lib/ci/red-main.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { gitHubLocalState, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
+import type { KeptAnswers } from '../../../lib/kept-answers.js';
 
 /** While a CI run of the branch is unfinished, and after a failed read, one read per this. */
 export const UNFINISHED_REREAD_MS = 5 * 60_000;
@@ -26,6 +31,23 @@ export interface CiAnswer {
 interface Seen extends CiAnswer { key: string; at: number }
 
 const seen = new Map<string, Seen>();
+/** `missing`: GitHub said that there is no such workflow. */
+interface KeptCi { state: MainCiState; missing?: true }
+let kept: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'> | null = null;
+
+/** Only the primary dashboard calls this. */
+export function keepWatchedCi(next: typeof kept): void {
+  kept = next;
+}
+
+function keep(projectKey: string, { key, state, error }: Seen): void {
+  if (state.verdict.kind === 'red' || state.unfinished || state.recovered.length > 0 || (error !== undefined && !isAnswer(error))) {
+    // An older green answer must not come back for the same key.
+    kept?.delete(`watch:${projectKey}`);
+    return;
+  }
+  kept?.set(`watch:${projectKey}`, key, { state, ...(error !== undefined ? { missing: true as const } : {}) } satisfies KeptCi);
+}
 const repairs = new Map<string, { key: string; branches: string[] }>();
 const texts = new Map<string, { updatedAt: string; text: string }>();
 
@@ -60,8 +82,15 @@ function changeKey(local: GitHubLocalState, repo: string, record: ProjectCiSnaps
 export async function watchCi(project: { key: string; repo: string }, record: ProjectCiSnapshot | null, read: () => Promise<CiAnswer>): Promise<MainCiState> {
   const local = gitHubLocalState();
   if (!local) return (await read()).state;
-  const last = seen.get(project.key);
+  let last = seen.get(project.key);
   const key = changeKey(local, project.repo, record, last);
+  if (!last && key !== null) {
+    const saved = kept?.get(`watch:${project.key}`, key);
+    if (saved) {
+      const { state, missing } = saved.value as KeptCi;
+      seen.set(project.key, last = { state, key, at: saved.at, ...(missing ? { error: new Error('HTTP 404') } : {}) });
+    }
+  }
   if (key === null) {
     void local.refresh({ repository: project.repo });
     return last?.state ?? { verdict: { kind: 'unknown' }, recovered: [], settled: [] };
@@ -80,6 +109,7 @@ export async function watchCi(project: { key: string; repo: string }, record: Pr
   const next: Seen = { ...answer, key: '', at };
   next.key = changeKey(local, project.repo, record, next) ?? key;
   seen.set(project.key, next);
+  keep(project.key, next);
   return answer.state;
 }
 

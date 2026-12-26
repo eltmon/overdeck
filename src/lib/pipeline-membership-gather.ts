@@ -5,7 +5,8 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { isProvenComplete, listOpenIssuesKept } from './open-issue-list.js';
+import { isProvenComplete, listOpenIssuesKept, trustProvenList, type OpenIssue } from './open-issue-list.js';
+import { listPhaseLabeledKept, shareChanges } from './phase-labeled-list.js';
 import { forgetClosedIssue, noteIssueStates, stillClosedIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -26,7 +27,7 @@ import { withGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
 import { withNetworkLane } from './network/network-call.js';
-import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, type PullRequestRow } from './pipeline-membership-local.js';
+import { GitHubStateUnknownError, issueStatesPerChange, knownIssuesStamp, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -469,11 +470,21 @@ const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
+const listChangedOnce = shareChanges(appFallbackListers.listChangedIssues, knownIssuesStamp);
+
 const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: perIssueChange('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
-    listAll: appFallbackListers.listOpenIssues, listChanged: appFallbackListers.listChangedIssues, count: countOpenIssues,
+  listOpenIssues: perIssueChange<OpenIssue[]>('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
+    listAll: appFallbackListers.listOpenIssues, listChanged: listChangedOnce, count: countOpenIssues,
+  }), {
+    pack: (issues) => ({ issues, proven: isProvenComplete(issues) }),
+    unpack: (data) => {
+      const { issues, proven } = data as { issues: OpenIssue[]; proven: boolean };
+      return proven ? trustProvenList(issues) : issues;
+    },
+  }),
+  listPhaseLabeledIssues: perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, {
+    listAll: appFallbackListers.listPhaseLabeledIssues, listChanged: listChangedOnce, ...phaseLabeledStore,
   })),
-  listPhaseLabeledIssues: perIssueChange('labelled', appFallbackListers.listPhaseLabeledIssues),
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
   listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),

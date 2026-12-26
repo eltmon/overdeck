@@ -34,11 +34,11 @@ const defaultDeps: VerifyingListingDeps = {
 interface Listing {
   listedAt: number;
   changedAt: string | null;
-  issues: Array<{ number: number; labels: string[] }>;
+  issues: Array<{ number: number; labels: string[]; updatedAt?: string | undefined }>;
 }
 
 interface Response {
-  data?: Record<string, { issues: { nodes: Array<{ number: number; labels: { nodes: Array<{ name: string }> } | null }> } } | null> | null;
+  data?: Record<string, { issues: { nodes: Array<{ number: number; updatedAt?: string; labels: { nodes: Array<{ name: string }> } | null }> } } | null> | null;
 }
 
 const listings = new Map<string, Listing>();
@@ -67,13 +67,13 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
   try {
     for (let offset = 0; offset < due.length; offset += REPOSITORIES_PER_REQUEST) {
       const asked = due.slice(offset, offset + REPOSITORIES_PER_REQUEST);
-      const selections = asked.map(({ owner, repo }, index) => `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN, labels: ["verifying-on-main"], first: 100) { nodes { number labels(first: 50) { nodes { name } } } } }`);
+      const selections = asked.map(({ owner, repo }, index) => `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN, labels: ["verifying-on-main"], first: 100) { nodes { number updatedAt labels(first: 50) { nodes { name } } } } }`);
       const { data } = JSON.parse(await deps.run(`query { ${selections.join(' ')} rateLimit { cost remaining limit resetAt } }`)) as Response;
       if (!data) throw new Error('GitHub returned no issue lists');
       for (const [index, { key, changedAt }] of asked.entries()) {
         const nodes = data[`r${index}`]?.issues.nodes;
         // One renamed or unreadable repository must not hide the others, and what it held before is no longer proven.
-        const issues = (nodes ?? []).map((node) => ({ number: node.number, labels: node.labels?.nodes.map(({ name }) => name) ?? [] }));
+        const issues = (nodes ?? []).map((node) => ({ number: node.number, updatedAt: node.updatedAt, labels: node.labels?.nodes.map(({ name }) => name) ?? [] }));
         listings.set(key, { listedAt: now, changedAt: nodes ? changedAt : null, issues });
       }
     }
@@ -83,5 +83,5 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
     askAgainAt = now + noAnswerBackoffMs(failures, FAILURE);
     console.warn(`[deacon-lite] auto close-out could not list the issues on main: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return repos.flatMap(({ key, prefix }) => (listings.get(key)?.issues ?? []).map(({ number, labels }) => ({ issueId: `${prefix}-${number}`, labels })));
+  return repos.flatMap(({ key, prefix }) => (listings.get(key)?.issues ?? []).map(({ number, labels, updatedAt }) => ({ issueId: `${prefix}-${number}`, labels, ...(updatedAt ? { updatedAt } : {}) })));
 }
