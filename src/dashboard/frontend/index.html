@@ -29,6 +29,56 @@
           document.documentElement.classList.add('dark');
         }
       })();
+
+      /* PAN-7374: Ctrl+K (or Ctrl+J) before the app listens. Without this box the
+         key press is lost, and the typed text lands in the Home composer once
+         that mounts. The app takes the box over: src/lib/earlySearch.ts.
+         Keep it in <head>: a script after the built stylesheets waits for them
+         to load, and keys pressed meanwhile would be lost. */
+      (function () {
+        var id = 'pan-early-search';
+        function open(scope) {
+          var box = document.createElement('div');
+          box.id = id;
+          box.setAttribute('role', 'dialog');
+          box.setAttribute('aria-modal', 'true');
+          box.setAttribute('aria-label', 'Command palette');
+          box.setAttribute('data-scope', scope);
+          var input = document.createElement('input');
+          input.type = 'text';
+          input.placeholder = 'Search commands, issues, conversations, memory…';
+          input.setAttribute('autocomplete', 'off');
+          input.setAttribute('spellcheck', 'false');
+          box.appendChild(input);
+          (document.body || document.documentElement).appendChild(box);
+          input.focus();
+        }
+        function onKey(e) {
+          if (e.isComposing) return;
+          var box = document.getElementById(id);
+          if (e.key === 'Escape') {
+            if (box) { e.preventDefault(); box.remove(); }
+            return;
+          }
+          // The same keys as src/lib/shortcuts/keys.ts: Meta on a Mac, else Ctrl.
+          var mac = navigator.platform.indexOf('Mac') !== -1;
+          var modifier = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+          if (!modifier || e.altKey || e.shiftKey) return;
+          var key = e.key.toLowerCase();
+          var all = key === 'k' || e.code === 'KeyK';
+          if (!all && key !== 'j' && e.code !== 'KeyJ') return;
+          e.preventDefault();
+          if (all && box) { box.remove(); return; }
+          var scope = all ? 'all' : 'conversations';
+          if (!box) { open(scope); return; }
+          box.setAttribute('data-scope', scope);
+          box.querySelector('input').focus();
+        }
+        window.addEventListener('keydown', onKey, true);
+        window.__panEarlySearch = {
+          stop: function () { window.removeEventListener('keydown', onKey, true); }
+        };
+      })();
     </script>
     <script>
       // Flash prevention (PAN-3410): apply the Overdeck Theme design language
@@ -70,6 +120,20 @@
         border-radius: 50%; animation: pan-spin 0.8s linear infinite;
       }
       @keyframes pan-spin { to { transform: rotate(360deg); } }
+      /* PAN-7374: the search box for Ctrl+K before the app listens, placed where
+         the palette's card appears. Literal colors like #pan-boot: the tokens are
+         not loaded yet. */
+      #pan-early-search {
+        position: fixed; inset: 0; z-index: 60;
+        display: flex; justify-content: center; align-items: flex-start;
+        padding: 15vh 16px 0; background: rgba(0, 0, 0, 0.5);
+      }
+      #pan-early-search input {
+        box-sizing: border-box; width: 100%; max-width: 36rem; padding: 12px 16px;
+        font-family: var(--font-sans, 'DM Sans', system-ui, sans-serif); font-size: 14px;
+        color: #111827; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; outline: none;
+      }
+      html.dark #pan-early-search input { color: #e5e7eb; background: #11151c; border-color: #262c36; }
     </style>
   </head>
   <body>

@@ -572,7 +572,7 @@ type ConversationTranscriptTarget =
   | { kind: 'failed'; result: ConversationReadResult };
 
 /** Resolves a conversation's transcript, or one subagent's, the same way for every transcript read. */
-async function resolveConversationTranscript(
+export async function resolveConversationTranscript(
   name: string,
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile'>,
   agentId: string | undefined,

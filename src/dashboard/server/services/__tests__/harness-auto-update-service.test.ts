@@ -11,6 +11,7 @@ import {
   stopHarnessAutoUpdateService,
   type HarnessAutoUpdateServiceDeps,
 } from '../harness-auto-update-service.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   let resolve!: (v: T) => void;
@@ -489,5 +490,20 @@ describe('harness auto-update service (PAN-5108)', () => {
       failures: [],
       failedUpdates: [],
     });
+  });
+
+  it('checks and downloads nothing in low-data mode, and runs within the hour after it (PAN-7396)', async () => {
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      startHarnessAutoUpdateService(makeDeps());
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_BOOT_DELAY_MS + 5 * HARNESS_AUTO_UPDATE_RETRY_MS);
+      expect(detectClis).not.toHaveBeenCalled();
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
+      setDataModeState({ setting: 'auto', low: false, reason: null });
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_RETRY_MS);
+      expect(detectClis).toHaveBeenCalledTimes(1);
+    } finally {
+      resetDataModeForTests();
+    }
   });
 });

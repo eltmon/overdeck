@@ -58,7 +58,10 @@ import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
+import { forgetWatchedCi, heldRedCi, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches, type CiAnswer } from './red-main-watch.js';
 
 /** How old a verdict may be when a merge asks for it. */
 const STATE_TTL_MS = 30_000;
@@ -99,27 +102,51 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-const states = new Map<string, { at: number; state: Promise<MainCiState> }>();
+const states = new Map<string, { at: number; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
 /** One read per project and 30 s, shared by everyone who asks. A failed read is `unknown`. */
-function mainCiState(project: WatchedProject, read: typeof readMainCiState = readMainCiState): Promise<MainCiState> {
+function askMainCi(project: WatchedProject): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.state;
-  const state = read(project.repo, project.branch, projectCiGhApi).then((answer) => {
+  if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.answer;
+  const answer = readMainCiState(project.repo, project.branch, projectCiGhApi).then((state): CiAnswer => {
     readFailures.delete(project.key);
-    return answer;
-  }, (err: unknown): MainCiState => {
-    const why = err instanceof Error ? err.message : String(err);
+    return { state };
+  }, (error: unknown): CiAnswer => {
+    const why = error instanceof Error ? error.message : String(error);
     // Once per reason: a project without the CI workflow answers the same every minute.
     if (readFailures.get(project.key) !== why) console.warn(`[red-main] ${project.key}: could not read CI of ${project.branch}: ${why}`);
     readFailures.set(project.key, why);
-    return { verdict: { kind: 'unknown' }, recovered: [], settled: [] };
+    return { state: { verdict: { kind: 'unknown' }, recovered: [], settled: [] }, error };
   });
-  states.set(project.key, { at: Date.now(), state });
-  return state;
+  states.set(project.key, { at: Date.now(), answer });
+  return answer;
 }
+
+const mainCiState = async (project: WatchedProject): Promise<MainCiState> => (await askMainCi(project)).state;
+
+/** The patrol's look: it reads GitHub only after something about the branch moved (PAN-7396). */
+const watchedCiState = (project: WatchedProject): Promise<MainCiState> => watchCi(project, readProjectCi(project.key), () => askMainCi(project));
+
+/**
+ * The verdict for a merge that would start now: a red that nothing moved since
+ * keeps it waiting without a read; anything else is asked from GitHub, in the
+ * foreground. `null`: GitHub did not answer, so nobody knows.
+ */
+async function verdictForMerge(project: WatchedProject): Promise<MainCiState['verdict'] | null> {
+  const held = heldRedCi(project, readProjectCi(project.key));
+  if (held) return held.verdict;
+  return withNetworkLane('foreground', async () => {
+    const shared = states.get(project.key);
+    // A read that a patrol was refused is no answer for a merge.
+    if (shared && (await shared.answer).error !== undefined && states.get(project.key) === shared) states.delete(project.key);
+    const { state, error } = await askMainCi(project);
+    return error !== undefined && isNoAnswer(error) ? null : state.verdict;
+  });
+}
+
+const noAnswerSentence = (branch: string): string => `waits because GitHub does not say now whether ${branch} is red`;
 
 export interface RedMainHoldDeps {
   project?: (issueId: string) => WatchedProject | null;
@@ -129,8 +156,10 @@ export interface RedMainHoldDeps {
 }
 
 async function defaultPrText(repo: string, number: number): Promise<string> {
-  const pr = await projectCiGhApi(`repos/${repo}/pulls/${number}`) as { title?: string; body?: string | null };
-  return `${pr.title ?? ''}\n${pr.body ?? ''}`;
+  return watchPrText(repo, number, () => withNetworkLane('foreground', async () => {
+    const pr = await projectCiGhApi(`repos/${repo}/pulls/${number}`) as { title?: string; body?: string | null };
+    return `${pr.title ?? ''}\n${pr.body ?? ''}`;
+  }));
 }
 
 function projectOf(issueId: string): WatchedProject | null {
@@ -146,14 +175,22 @@ export function holdSentence(red: RedMain, branch: string): string {
   return `waits because ${branch} is red since ${red.sha.slice(0, 9)}${red.rechecking ? ' and is being checked again' : red.newerRun ? ' and a newer run is checking it' : ''}; only a pull request that repairs it merges now (${red.url})`;
 }
 
-/** Why a merge of this pull request waits, or null. Never throws: a failed read holds nothing. */
+/**
+ * Why a merge of this pull request waits, or null. Never throws. A CI state that cannot be read holds nothing, no
+ * answer at all holds it, and once main is known to be red, so does a text that cannot be read (PAN-7396).
+ */
 export async function redMainHold(issueId: string, prNumber: number | null | undefined, deps: RedMainHoldDeps = {}): Promise<string | null> {
   try {
     const project = acting((deps.project ?? projectOf)(issueId));
     if (!project) return null;
-    const { verdict } = await (deps.state ?? mainCiState)(project);
+    const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project);
+    if (!verdict) return noAnswerSentence(project.branch);
     if (verdict.kind !== 'red' || verdict.quiet) return null;
-    if (prNumber && repairsMain(await (deps.prText ?? defaultPrText)(project.repo, prNumber), verdict)) return null;
+    if (prNumber) {
+      const text = await (deps.prText ?? defaultPrText)(project.repo, prNumber).catch(() => null);
+      if (text === null) return `${holdSentence(verdict, project.branch)}, and GitHub does not say now whether this one does`;
+      if (repairsMain(text, verdict)) return null;
+    }
     return holdSentence(verdict, project.branch);
   } catch (err) {
     console.warn(`[red-main] ${issueId}: could not tell whether to hold: ${err instanceof Error ? err.message : String(err)}`);
@@ -161,11 +198,22 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
   }
 }
 
+/**
+ * PAN-7396: the hold of a red that the patrol has read and nothing moved since,
+ * without a read. Null says nothing: ask {@link redMainHold} before a merge.
+ */
+export async function knownRedMainHold(issueId: string, prNumber: number | null | undefined): Promise<string | null> {
+  const project = acting(projectOf(issueId));
+  return project && heldRedCi(project, readProjectCi(project.key)) ? redMainHold(issueId, prNumber) : null;
+}
+
 /** {@link redMainHold} for a whole project: a batch repairs nothing by itself. */
 export async function redMainProjectHold(projectKey: string): Promise<string | null> {
   const project = acting(watched(projectKey, getProjectSync(projectKey)));
-  const verdict = project && (await mainCiState(project)).verdict;
-  return project && verdict?.kind === 'red' && !verdict.quiet ? holdSentence(verdict, project.branch) : null;
+  if (!project) return null;
+  const verdict = await verdictForMerge(project);
+  if (!verdict) return noAnswerSentence(project.branch);
+  return verdict.kind === 'red' && !verdict.quiet ? holdSentence(verdict, project.branch) : null;
 }
 
 /** How long a merge waits for the first look at a project. A project whose CI cannot be read must not wait for ever. */
@@ -332,6 +380,7 @@ export const quietRedMain = (projectKey: string): QuietRedMain | null => quietRe
 
 /** Test seam. */
 export function _resetRedMainForTests(): void {
+  resetRedMainWatchForTests();
   states.clear();
   recorded.clear();
   seenRed.clear();
@@ -435,6 +484,7 @@ async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTi
     return why;
   } finally {
     states.delete(project.key);
+    forgetWatchedCi(project.key);
   }
 }
 
@@ -445,7 +495,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
   }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
   const announce = deps.announce ?? defaultAnnounce;
-  const { verdict, recovered, settled } = await (deps.state ?? mainCiState)(project);
+  const { verdict, recovered, settled } = await (deps.state ?? watchedCiState)(project);
   /** Every entry that can stand: after a restart nobody knows which one does. */
   const allEntries = [...(verdict.kind === 'red' ? [verdict.runId] : []), ...settled].flatMap((runId) => RED_ENTRIES.map((entry) => redEntryId(project, runId, entry)));
 
@@ -464,7 +514,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     clearedEntries.delete(project.key);
     const first = !verdict.again;
     // Before the rest: the route of a repair must not wait for the logs. A failed read keeps the last answer.
-    await (deps.repairBranches ?? ((repo, red) => readRepairBranches(repo, red, projectCiGhApi)))(project.repo, verdict)
+    await (deps.repairBranches ?? ((repo, red) => watchRepairBranches(repo, red.runId, () => readRepairBranches(repo, red, projectCiGhApi))))(project.repo, verdict)
       .then((branches) => setRedMainRepairs(project.key, branches.flatMap((branch) => issueIdFromBranch(branch) ?? [])))
       .catch((err: unknown) => console.warn(`[red-main] ${project.key}: could not read which pull requests repair ${project.branch}: ${err instanceof Error ? err.message : String(err)}`));
 

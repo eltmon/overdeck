@@ -5,6 +5,7 @@ import { resolveGitHubPullRequestRepo } from './tracker-utils.js';
 import { compileGlob, type CompiledGlob } from './xbrief/dag.js';
 import { findProjectByPath, getProjectSwarmHotspots } from './projects.js';
 import type { ResolvedProjectRepo } from './project-repos.js';
+import { throughGitDoor } from './network/git-network.js';
 
 export interface MergeQueueItem {
   issueId: string;
@@ -319,11 +320,13 @@ const refreshFeatureRefs = (namespaces: readonly string[], cwd: string) =>
     if (namespaces.length === 0) return true;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const refspecs = namespaces.map((ns) => `+refs/heads/${ns}*:refs/remotes/origin/${ns}*`);
-    const cmd = ChildProcess.make('git', ['fetch', '--prune', 'origin', ...refspecs], { cwd });
-    return yield* spawner.exitCode(cmd).pipe(
-      Effect.map((code) => Number(code) === 0),
-      Effect.orElseSucceed(() => false),
-    );
+    const args = ['fetch', '--prune', 'origin', ...refspecs];
+    // PAN-7396: not sent (offline, low-data mode) reads as any other failed fetch.
+    return yield* Effect.tryPromise(() => throughGitDoor(cwd, args, async () => {
+      const code = Number(await Effect.runPromise(spawner.exitCode(ChildProcess.make('git', args, { cwd }))));
+      if (code !== 0) throw new Error(`git fetch exited with ${code}`);
+      return true;
+    })).pipe(Effect.orElseSucceed(() => false));
   });
 
 /**

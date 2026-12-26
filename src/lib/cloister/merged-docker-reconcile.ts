@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 
 import { createPromiseConcurrencyLimiter } from '../concurrency.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
-import { getPrFacts } from './pr-facts.js';
+import { previewPrFacts } from './pr-facts-preview.js';
 import { reconcileMergedDockerCleanupQueue } from './merged-docker-cleanup-worker.js';
 
 const execAsync = promisify(exec);
@@ -41,7 +41,10 @@ export async function listFeatureDevnetIssueIds(): Promise<string[] | null> {
   }
 }
 
-/** Queue Docker cleanup for every devnet network whose issue's PR has merged. */
+/**
+ * Queue Docker cleanup for every devnet network whose issue's PR has merged.
+ * PAN-7396: found in the local GitHub state; the worker asks GitHub before it removes anything.
+ */
 export async function reconcileMergedIssueDocker(): Promise<string[]> {
   const devnetIssueIds = await listFeatureDevnetIssueIds();
   if (!devnetIssueIds) return [];
@@ -52,7 +55,7 @@ export async function reconcileMergedIssueDocker(): Promise<string[]> {
     // PAN-6442: bounded, and metered as close-out (deferrable under the quota pause gate).
     const limit = createPromiseConcurrencyLimiter(MERGED_DOCKER_CONCURRENCY);
     const read = await withGitHubCaller('close-out', () => Promise.all(devnetIssueIds.map((issueId) =>
-      limit(async () => ({ issueId, facts: await getPrFacts(issueId) })))));
+      limit(async () => ({ issueId, facts: await previewPrFacts(issueId) })))));
     mergedIssueIds = read.filter((entry) => entry.facts.merged).map((entry) => entry.issueId);
     // A failed read is not evidence the issue is unmerged: keep its queued cleanup.
     unreadIssueIds = read.filter((entry) => entry.facts.error).map((entry) => entry.issueId);

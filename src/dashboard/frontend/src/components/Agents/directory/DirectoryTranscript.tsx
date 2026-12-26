@@ -20,6 +20,7 @@ import { SubagentTranscript } from '../../chat/SubagentTranscript';
 import type { SubagentSummary } from '../../chat/chat-types';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { fetchConversations } from '../../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 import { isLiveState } from './directory-tree';
 
 export function sessionAgentFromEntry(entry: DirectoryEntry, agentId: string): SessionAgent {
@@ -60,7 +61,7 @@ function useConversationByName(name: string | null): { conversation: Conversatio
   const { data, isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10_000,
+    ...usePageStatusPolling('conversations', 10_000),
     enabled: name !== null,
   });
   return { conversation: data?.find((row) => row.name === name) ?? null, loading: isLoading };

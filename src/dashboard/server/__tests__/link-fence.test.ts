@@ -89,6 +89,7 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     for (const [method, path] of [
       ['GET', '/api/conversations/x/attachments/shot.png'],
       ['GET', '/api/conversations/x/tool-body/toolu_1'],
+      ['GET', '/api/conversations/x/tool-body/toolu_1/pictures/0'],
       ['GET', '/api/conversations/x/diffs/full'],
       ['POST', '/api/conversations/x/switch-model'],
       ['POST', '/api/conversations/x/compact'],
@@ -450,6 +451,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/backend-restart-recovery/resume-all': 'refused',
   'POST /api/backend-restart-recovery/dismiss': 'refused',
   'POST /api/backend-restart-recovery/stop': 'refused',
+  'POST /api/network/resume-held': 'refused',
   'POST /api/plan-usage/refresh': 'refused',
   'POST /api/usage-limit-hold/resume-all': 'refused',
   'POST /api/usage-limit-hold/stop': 'refused',

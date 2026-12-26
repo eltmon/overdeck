@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadConfigSync } from './config.js';
+import { packageRoot } from './paths.js';
 
 const SMEE_URL_PATH = join(homedir(), '.overdeck', 'github-app', 'smee-url');
 const SMEE_PID_PATH = join(homedir(), '.overdeck', 'github-app', 'smee.pid');
@@ -46,6 +47,13 @@ function getWebhookTarget(): string {
 
 function getSmeeBinaryPath(): string {
   return require.resolve('smee-client/bin/smee.js');
+}
+
+/** Our runner of the same client, which backs off while smee.io cannot be reached (PAN-7396). */
+const SMEE_RELAY_PATH = join(packageRoot, 'dist', 'smee-relay.js');
+
+function isRelayRunner(argv: string[]): boolean {
+  return argv.some((arg) => arg.endsWith('/smee-relay.js'));
 }
 
 function isProcessAlive(pid: number): boolean {
@@ -140,8 +148,8 @@ export function isSmeeProcessRunning(): boolean {
   return false;
 }
 
-function reconcileExistingSmeeProcesses(smeeUrl: string, target: string): number | null {
-  const matchingPids = findMatchingSmeeProcesses(smeeUrl, target);
+function reconcileExistingSmeeProcesses(smeeUrl: string, target: string, replaced: ReadonlySet<number>): number | null {
+  const matchingPids = findMatchingSmeeProcesses(smeeUrl, target).filter((pid) => !replaced.has(pid));
   if (matchingPids.length === 0) return null;
 
   const pidfilePid = readSmeePid();
@@ -182,7 +190,18 @@ export function startSmeeProcess(): void {
   }
 
   const target = getWebhookTarget();
-  const existingPid = reconcileExistingSmeeProcesses(smeeUrl, target);
+  const replaced = new Set<number>();
+  const runner = existsSync(SMEE_RELAY_PATH) ? [SMEE_RELAY_PATH] : [];
+  if (runner.length > 0) {
+    // A relay an earlier version started asks every 3 s while offline, or ended its retries: replace it.
+    for (const pid of findMatchingSmeeProcesses(smeeUrl, target)) {
+      if (!isRelayRunner(readProcessArgv(pid) ?? [])) {
+        terminateProcess(pid);
+        replaced.add(pid);
+      }
+    }
+  }
+  const existingPid = reconcileExistingSmeeProcesses(smeeUrl, target, replaced);
   if (existingPid !== null) {
     console.log('[smee] Process already running');
     return;
@@ -199,7 +218,7 @@ export function startSmeeProcess(): void {
     logFd = openSync('/dev/null', 'w');
   }
 
-  const child = spawn(process.execPath, [smeeBin, '--url', smeeUrl, '--target', target], {
+  const child = spawn(process.execPath, [...runner, smeeBin, '--url', smeeUrl, '--target', target], {
     detached: true,
     stdio: ['ignore', logFd, logFd],
   });

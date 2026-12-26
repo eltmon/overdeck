@@ -166,6 +166,38 @@ describe('scheduled messages store', () => {
     expect(store.listConversationsWithDueWork(Date.parse(RESETS_AT) + 60_000)).toEqual(['conv-a', 'conv-b']);
   });
 
+  it('stamps each queue, with another stamp for every change that the page shows (PAN-7355)', async () => {
+    const store = await setup();
+    await setup('conv-b');
+    const deps = (now: number) => ({ now: () => now, readUsageLimit: async () => limited });
+    const stamp = () => store.scheduledMessageStamps()['conv-a'];
+    expect(store.scheduledMessageStamps()).toEqual({});
+
+    await store.scheduleConversationMessage('conv-a', 'first', deps(NOW));
+    const seen = [stamp()];
+    expect(stamp()).toBe(seen[0]);
+    await store.scheduleConversationMessage('conv-b', 'other', deps(NOW));
+    expect(stamp()).toBe(seen[0]);
+    await store.scheduleConversationMessage('conv-a', 'second', deps(NOW + 1));
+    seen.push(stamp());
+    const [first, second] = store.listScheduledMessages('conv-a');
+    store.editScheduledMessage('conv-a', first!.id, 'edited', NOW + 2);
+    seen.push(stamp());
+    // The page makes the same stamp from the rows that it holds.
+    const updated = store.listScheduledMessages('conv-a').map((row) => Date.parse(row.updatedAt));
+    expect(stamp()).toBe(`2-${Math.max(...updated)}`);
+    // Removes the row that is not the newest: only the count tells.
+    store.cancelScheduledMessage('conv-a', second!.id);
+    seen.push(stamp());
+    expect(new Set(seen).size).toBe(4);
+
+    store.claimScheduledMessage(first!.id, NOW + 3);
+    store.markScheduledSent(first!.id, NOW + 4);
+    expect(store.scheduledMessageStamps()).toEqual({ 'conv-b': `1-${NOW}` });
+    store.markScheduledDelivered(first!.id, NOW + 5);
+    expect(stamp()).toBeUndefined();
+  });
+
   it('prunes delivered rows older than seven days', async () => {
     const store = await setup();
     const result = await store.scheduleConversationMessage('conv-a', 'hi', { now: () => NOW, readUsageLimit: notLimited });

@@ -17,15 +17,23 @@
 import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { gitHubLocalState } from '../github-state/local-state.js';
+import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
-import type { AutoCloseOutCandidate } from './auto-close-out-patrol.js';
+
+export interface AutoCloseOutCandidate {
+  issueId: string;
+  labels: string[];
+}
 
 /** These issues wait at least the close-out delay anyway, so they are listed less often than the labelled ones. */
 export const CLOSED_BY_REFERENCE_SCAN_MS = 30 * 60_000;
+/** PAN-7396: how often a repository is searched whose changes the local GitHub state does not know. */
+export const UNANNOUNCED_SEARCH_MS = 6 * 60 * 60_000;
 const MAX_PAGES = 5;
 const OWN_WORK_LABELS: ReadonlySet<string> = new Set(['verifying-on-main', 'planning', 'in-planning', 'planned', 'in-progress', 'in-review']);
 
@@ -54,6 +62,8 @@ export interface ClosedByReferenceDeps {
   repos: () => ReadonlyArray<{ owner: string; repo: string; prefix: string }>;
   gh: (args: string[]) => Promise<string>;
   hasWorkspace: (issueId: string) => boolean;
+  /** Moves when an issue changes or a pull request merges; null when that is not known. */
+  changeMark: (repository: string) => string | null;
 }
 
 const defaultDeps: ClosedByReferenceDeps = {
@@ -63,13 +73,21 @@ const defaultDeps: ClosedByReferenceDeps = {
     const path = getIssueWorkspacePath(issueId);
     return path !== null && existsSync(path);
   },
+  changeMark: (repository) => {
+    const local = gitHubLocalState();
+    const issues = local?.issuesChangedAt(repository);
+    const main = local?.defaultBranch(repository);
+    return issues && main ? `${issues.value} ${main.value.sha}` : null;
+  },
 };
 
 let lastScanAt: number | null = null;
+const searches = new Map<string, { at: number; mark: string | null; found: AutoCloseOutCandidate[] }>();
 
 /** Test seam: forget when the issues were last listed. */
 export function resetClosedByReferenceForTests(): void {
   lastScanAt = null;
+  searches.clear();
 }
 
 async function openIssuesWithPullRequests(slug: string, deps: ClosedByReferenceDeps): Promise<IssueNode[]> {
@@ -89,37 +107,50 @@ async function openIssuesWithPullRequests(slug: string, deps: ClosedByReferenceD
   return issues;
 }
 
+/** An epic, or an issue that is planned or worked on by its label. */
+export function hasWorkOfItsOwn(labels: readonly string[]): boolean {
+  return hasEpicLabel([...labels]) || labels.some((label) => OWN_WORK_LABELS.has(label.toLowerCase()));
+}
+
 function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string): boolean {
   if (issue.state !== 'OPEN') return false;
   const issueId = `${prefix}-${issue.number}`;
   const namesIssue = new RegExp(`(^|[^a-z0-9])${prefix}-\\d+`, 'i');
-  const labels = issue.labels.nodes.map(({ name }) => name.toLowerCase());
-  if (hasEpicLabel(labels) || labels.some((label) => OWN_WORK_LABELS.has(label))) return false;
+  if (hasWorkOfItsOwn(issue.labels.nodes.map(({ name }) => name.toLowerCase()))) return false;
   const merged = issue.closedByPullRequestsReferences.nodes
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase());
   return merged.some((ref) => namesIssue.test(ref.headRefName ?? '')) && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
 }
 
-/** The issues, at most once per `CLOSED_BY_REFERENCE_SCAN_MS`; empty in between. A repository that fails is skipped. */
+/**
+ * The issues, at most once per `CLOSED_BY_REFERENCE_SCAN_MS`; empty in between. A repository without a change is not
+ * searched again (PAN-7396). One that fails gives what its last search found.
+ */
 export async function listClosedByReferenceIssues(now: number, overrides: Partial<ClosedByReferenceDeps> = {}): Promise<AutoCloseOutCandidate[]> {
   if (lastScanAt !== null && now - lastScanAt < CLOSED_BY_REFERENCE_SCAN_MS) return [];
   lastScanAt = now;
   const deps: ClosedByReferenceDeps = { ...defaultDeps, ...overrides };
   const candidates: AutoCloseOutCandidate[] = [];
   const seen = new Set<string>();
+  let unreachable = false;
   for (const { owner, repo, prefix } of deps.repos()) {
     const slug = `${owner}/${repo}`;
     if (seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
+    const last = searches.get(slug);
+    const mark = deps.changeMark(slug);
+    const unchanged = last && (mark !== null && last.mark !== null ? mark === last.mark : now - last.at < UNANNOUNCED_SEARCH_MS);
     try {
-      for (const issue of await openIssuesWithPullRequests(slug, deps)) {
-        const issueId = `${prefix}-${issue.number}`;
-        if (!isClosedByAnotherIssue(issue, prefix, slug) || deps.hasWorkspace(issueId)) continue;
-        candidates.push({ issueId, labels: issue.labels.nodes.map(({ name }) => name) });
+      if (!unchanged && !unreachable) {
+        const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, slug))
+          .map((issue) => ({ issueId: `${prefix}-${issue.number}`, labels: issue.labels.nodes.map(({ name }) => name) }));
+        searches.set(slug, { at: now, mark, found });
       }
     } catch (error) {
+      if (trackerGaveNoAnswer(error)) unreachable = true;
       console.warn(`[deacon-lite] auto close-out could not list the issues of ${slug} that merged pull requests close: ${error instanceof Error ? error.message : String(error)}`);
     }
+    candidates.push(...(searches.get(slug)?.found ?? []).filter(({ issueId }) => !deps.hasWorkspace(issueId)));
   }
   return candidates;
 }

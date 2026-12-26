@@ -6,12 +6,15 @@ import { projectListingRepos } from '../overdeck/project-pr-listing.js';
 import type { ReadySetRepo } from '../overdeck/ready-set.js';
 import { createGitHubTicketSource } from './ticket-github-source.js';
 import { createGitLabTicketSource } from './ticket-gitlab-source.js';
+import type { readRemoteBranches } from './ticket-remote-branches.js';
 import type { TicketWorkSource } from './ticket-work-search.js';
 
 export interface BuildTicketWorkSourcesDeps {
   projects?: () => Promise<Array<{ key: string; config: ProjectConfig }>>;
   githubSlug?: (repoPath: string) => Promise<string | null>;
   gitlabSlug?: (repoPath: string) => Promise<string | null>;
+  /** How each source reads its branches; without it, fresh from the remote. */
+  remoteBranches?: typeof readRemoteBranches;
 }
 
 function failedGitHubSource(projectKey: string, repo: ReadySetRepo, detail?: string | null): TicketWorkSource {
@@ -39,6 +42,8 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
   const githubSlugFn = deps.githubSlug ?? gitHubRepoForListing;
   const gitlabSlugFn =
     deps.gitlabSlug ?? ((repoPath: string) => resolveGitLabRepoTarget(repoPath).then((target) => target?.projectPath ?? null));
+
+  const sourceDeps = { remoteBranches: deps.remoteBranches };
 
   const projects = await projectsFn();
   const sources: TicketWorkSource[] = [];
@@ -74,7 +79,7 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
         sources.push(
           slug
             ? {
-              ...createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug }),
+              ...createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug }, sourceDeps),
               ...(repo.ciNone ? { ciNone: true } : {}),
             }
             : failedGitHubSource(projectKey, repo, slugError),
@@ -94,7 +99,10 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);
         sources.push(
-          createGitLabTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug ?? repo.repoKey }),
+          createGitLabTicketSource(
+            { projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug ?? repo.repoKey },
+            sourceDeps,
+          ),
         );
       }
     }

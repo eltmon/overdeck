@@ -75,8 +75,8 @@ async function branchOnOrigin(projectRoot: string, branch: string): Promise<bool
  */
 async function updateLinearToInProgress(apiKey: string, issueIdentifier: string): Promise<boolean> {
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../../lib/tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
 
     // Search for the issue by identifier
     const results = await client.searchIssues(issueIdentifier, { first: 1 });

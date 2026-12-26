@@ -27,10 +27,13 @@ export function useAgentSetInvalidation(queryClient: QueryClient): void {
   // A string compares by value, so the caller re-renders only when the set of
   // agent ids changes, not on every agent update (PAN-4560).
   const signature = useDashboardStore((s) => agentSetSignature(selectAgents(s) as Array<{ id: string }>));
+  const bootstrapped = useDashboardStore((s) => s.bootstrapComplete);
   const lastSignature = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // The store fills once after the page opens. That is no change, and the lists were just read (PAN-7369).
+    if (!bootstrapped) return;
     if (lastSignature.current === null) {
       // First observation is the baseline, not a change.
       lastSignature.current = signature;
@@ -44,7 +47,7 @@ export function useAgentSetInvalidation(queryClient: QueryClient): void {
       refetchWhenShown(queryClient, { queryKey: ['command-deck-projects'] });
       refetchWhenShown(queryClient, { queryKey: ['project-pipeline-membership'] });
     }, AGENT_SET_INVALIDATION_DEBOUNCE_MS);
-  }, [signature, queryClient]);
+  }, [bootstrapped, signature, queryClient]);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);

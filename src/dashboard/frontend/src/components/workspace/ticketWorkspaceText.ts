@@ -190,12 +190,12 @@ export interface HomePrFacts {
   url: string;
   number: number;
   reviewState: NonNullable<MemberPr['review']>;
-  checks: 'green' | 'red' | 'pending';
+  checks: 'green' | 'red' | 'pending' | 'unknown';
   mergeable: boolean | null;
   merged?: boolean;
 }
 
-const DERIVED_CHECKS: Record<HomePrFacts['checks'], MemberPr['checks']> = { green: 'passing', red: 'failing', pending: 'pending' };
+const DERIVED_CHECKS: Record<HomePrFacts['checks'], MemberPr['checks']> = { green: 'passing', red: 'failing', pending: 'pending', unknown: 'unknown' };
 
 /**
  * The one row of an ordinary (single-repo) ticket. Its issue has no

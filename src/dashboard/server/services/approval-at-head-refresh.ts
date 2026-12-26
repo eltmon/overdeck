@@ -153,7 +153,7 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   const { checksPass } = await import('../../../lib/cloister/member-ci.js');
   const needsRefresh = deps.needsRefresh ?? approvalAtHeadNeedsRefresh;
   const evaluateGate = deps.evaluateGate
-    ?? (async (issueId: string) => (await import('../../../lib/cloister/merge-gate.js')).evaluateIssueMergeGate(issueId));
+    ?? (async (issueId: string) => (await import('../../../lib/cloister/preview-gate.js')).previewIssueMergeGate(issueId));
   const evaluateMemberGate = deps.evaluateMemberGate
     ?? (async (issueId: string, url: string, repo: { readonly ciNone?: boolean }) =>
       (await import('../../../lib/cloister/merge-gate.js')).evaluateMemberPrApprovalAtHead(issueId, url, {}, repo));

@@ -2,8 +2,8 @@
  * Keeps the last comparison of the user's GitHub App with the one list (PAN-6896 WI-11).
  *
  * The first pass runs 2 minutes after the primary dashboard starts, so also after every update.
- * The next one runs 6 hours after a pass ends, or 5 minutes while a row is missing. A request
- * (Settings, `pan github connect`) runs one at once. The result lives in memory, because GitHub
+ * The next one runs 6 hours after a pass ends, also while a row is missing (PAN-7396). A
+ * request (Settings, `pan github connect`) runs one at once. The result lives in memory, because GitHub
  * holds the truth (D-11).
  *
  * A pass that fails keeps the rows of the last good one and adds the error, so a network fault
@@ -21,7 +21,6 @@ import { activateGitHubApp } from './github-app-activation.js';
 
 export const GITHUB_APP_CHECK_BOOT_DELAY_MS = 2 * 60_000;
 export const GITHUB_APP_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
-export const GITHUB_APP_CHECK_MISSING_INTERVAL_MS = 5 * 60_000;
 
 export interface GitHubAppCheckServiceDeps {
   readState: () => Promise<GitHubAppSetupState>;
@@ -103,9 +102,7 @@ export function runGitHubAppCheck(): Promise<void> {
     })
     .finally(() => {
       running = null;
-      if (started) {
-        schedule(gitHubAppMissingCount(snapshot.check) > 0 ? GITHUB_APP_CHECK_MISSING_INTERVAL_MS : GITHUB_APP_CHECK_INTERVAL_MS);
-      }
+      if (started) schedule(GITHUB_APP_CHECK_INTERVAL_MS);
     });
   return running;
 }

@@ -6,23 +6,8 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { createListReader } from '../../../lib/listDeltaFetch';
+import { fetchCostsByIssue } from './issueCostRows';
 import type { IssueCostBreakdown } from '../../CommandDeck/ProjectOverview';
-
-interface IssueCostEntry {
-  issueId: string;
-  totalCost: number;
-  byModel: IssueCostBreakdown['byModel'];
-  byStage: IssueCostBreakdown['byStage'];
-}
-
-/** Every issue's cost; after the first read, only the issues that changed are downloaded (PAN-7177). */
-export const fetchCostsByIssue = createListReader<IssueCostEntry>({
-  path: '/api/costs/by-issue',
-  keyOf: (row) => row.issueId,
-  rowsOf: (body) => (body as { issues?: IssueCostEntry[] } | null)?.issues ?? [],
-  failure: 'Failed to fetch costs',
-});
 
 export interface IssueCosts {
   issueCosts: Record<string, number>;

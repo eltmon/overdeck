@@ -63,7 +63,8 @@ import { readMessagesQuery } from '../services/conversation/window.js';
 import { withApprovalWait } from '../services/conversation-approval-wait.js';
 import { permissionAnswerPathOf } from '../permission-answer-path.js';
 import { guardSessionPermissionAnswer } from '../../../lib/overdeck/session-permission-guard.js';
-import { createListDelta, LIST_MARK_HEADER } from '../services/list-delta.js';
+import { conversationListSince } from '../services/conversation-list-mark.js';
+import { LIST_MARK_HEADER } from '../services/list-delta.js';
 import { getMergedConversationList } from '../services/conversation-list-merged.js';
 import {
   invalidateConversationFavoritesCache,
@@ -188,8 +189,6 @@ export { conversationReadDependencies };
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }
-/** One for all pages: it holds one copy of the list. */
-const conversationListSince = createListDelta('name');
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;

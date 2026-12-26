@@ -15,6 +15,8 @@
  * run's back, and reports which members merged.
  */
 
+import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { gitHubRepositoryOfUrl, paceByRepositories, UNPROMPTED_READ_MS } from '../../../../lib/github-state/repository-watch.js';
 import type { AutoMergeCancel, ForgeAdapter, ForgeType, MergeReadiness } from '../../../../lib/forge.js';
 
 /** Same bound as the GitLab adapter's own wait (`GITLAB_MERGE_TIMEOUT_MS`). */
@@ -39,10 +41,6 @@ export type PolyrepoAdapterFor = (forge: ForgeType) => Pick<ForgeAdapter, 'readM
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapterFor): Promise<MergeReadiness> {
@@ -79,23 +77,45 @@ export async function awaitPolyrepoMergeReady(
   const timeoutMs = options.timeoutMs ?? POLYREPO_READY_TIMEOUT_MS;
   const waited = timeoutMs >= 60_000 ? `${timeoutMs / 60_000} minutes` : 'one readiness check';
   const deadline = Date.now() + timeoutMs;
+  const pace = paceByRepositories();
+  const isGitHub = (member: PolyrepoMember) => gitHubLocalState() !== null && gitHubRepositoryOfUrl(member.artifactUrl) !== null;
+  const last = new Map<PolyrepoMember, MergeReadiness>();
+  let gitHubReadAt = 0;
+  let readAll = true;
+  try {
   for (;;) {
+    // PAN-7396: while another forge is polled, a GitHub member is read again on a change, or once a minute.
+    const gitHubDue = readAll || pace.changed() || Date.now() - gitHubReadAt >= UNPROMPTED_READ_MS
+      || !members.some((member) => last.get(member)?.state === 'pending' && !isGitHub(member));
+    if (gitHubDue) gitHubReadAt = Date.now();
+    const kept = (member: PolyrepoMember) => (!gitHubDue && isGitHub(member) ? last.get(member) : undefined);
+    const keptSome = members.some((member) => kept(member) !== undefined);
     const readings = await Promise.all(members.map(async (member) => ({
       member,
-      readiness: await readReadiness(member, adapterFor),
+      readiness: kept(member) ?? await readReadiness(member, adapterFor),
     })));
+    for (const { member, readiness } of readings) last.set(member, readiness);
+    readAll = false;
     const blocked = readings.filter(({ readiness }) => readiness.state === 'blocked');
     if (blocked.length > 0) {
       const why = blocked.map(({ member, readiness }) => `${member.repoKey} ${'reason' in readiness ? readiness.reason : ''}`).join('; ');
       return `Cannot merge: ${why}; no repo was merged`;
     }
     const pending = readings.filter(({ readiness }) => readiness.state === 'pending');
-    if (pending.length === 0) return null;
+    if (pending.length === 0) {
+      if (!keptSome) return null;
+      // Every member must be ready in one and the same reading.
+      readAll = true;
+      continue;
+    }
     if (Date.now() >= deadline) {
       const why = pending.map(({ member, readiness }) => `${member.repoKey} ${'reason' in readiness ? readiness.reason : ''}`).join('; ');
       return `Cannot merge: after ${waited}, ${why}; no repo was merged`;
     }
-    await delay(POLYREPO_READY_POLL_MS);
+    await pace.wait(pending.map(({ member }) => member.artifactUrl ?? member.forge), POLYREPO_READY_POLL_MS, deadline);
+  }
+  } finally {
+    pace.stop();
   }
 }
 

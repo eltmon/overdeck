@@ -16,6 +16,7 @@
 
 import { useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { PULL_REQUEST_UNKNOWN } from '../../../lib/forgeRead';
 import { usePrDiffQuery, usePrQuery, type PullRequestData } from './queries';
 import { LoadingBoundary } from '../../primitives/LoadingBoundary';
 
@@ -95,7 +96,7 @@ function StateBadge({ pr }: { pr: PullRequestData }) {
 }
 
 export function PrDiffTab({ issueId }: PrDiffTabProps) {
-  const { data, isLoading, isError } = usePrQuery(issueId);
+  const { data, isLoading, error } = usePrQuery(issueId);
   const diffQuery = usePrDiffQuery(issueId);
 
   // fileMax drives the bar-chart scale. Naively using `Math.max(...)` lets one
@@ -132,10 +133,10 @@ export function PrDiffTab({ issueId }: PrDiffTabProps) {
     );
   }
 
-  if (isError || !data) {
+  if (!data) {
     return (
-      <div data-testid="prdiff-tab-error" style={{ padding: 16, fontSize: 12, color: 'var(--destructive)' }}>
-        Failed to load pull request.
+      <div data-testid="prdiff-tab-error" style={{ padding: 16, fontSize: 12, color: 'var(--muted-foreground)' }}>
+        {PULL_REQUEST_UNKNOWN}{error ? ` (${error.message})` : ''}
       </div>
     );
   }
@@ -149,14 +150,6 @@ export function PrDiffTab({ issueId }: PrDiffTabProps) {
         <div style={{ fontSize: 14, fontWeight: 600 }}>No pull request yet</div>
         <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
           No PR found for branch <code>feature/{issueId.toLowerCase()}</code>.
-          {data.error ? (
-            <>
-              {' '}
-              <span data-testid="prdiff-tab-error-msg" style={{ color: 'var(--destructive)' }}>
-                ({data.error})
-              </span>
-            </>
-          ) : null}
         </div>
       </div>
     );

@@ -8,11 +8,12 @@
  */
 
 import {
-  useQuery,
+  useQuery, useQueryClient,
   type UseQueryOptions,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { DocumentPlace } from '../../xbrief/ReadFromLine';
+import { FORGE_READ_SPACING_MS, readForgeAnswer, useForgeRefresh } from '../../../lib/forgeRead';
 import type { SettingsConfig } from '../../Settings/types';
 import type { XBriefDocument } from '../../xbrief/types';
 
@@ -93,15 +94,12 @@ export interface ActivityResponse {
   resolvedTotalCost?: number | null;
 }
 
+/** One session of one agent. An agent can own several sessions, and agents can share one. */
 export interface SessionCost {
   sessionId: string;
-  agentId?: string;
-  startedAt: string;
-  endedAt: string | null;
-  type: string;
-  model: string;
-  cost?: number;
-  tokenCount?: number;
+  agentId: string | null;
+  cost: number;
+  tokenCount: number;
 }
 
 export interface IssueCostData {
@@ -239,13 +237,11 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
 /** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
 export const RESTING_ROW_REFETCH_MS = 300_000;
 
-/** `read: false` shows what another reader on the page has loaded, and asks the server for nothing. */
-export function useIssueCostsQuery(issueId: string, { read = true }: { read?: boolean } = {}): UseQueryResult<IssueCostData> {
+export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],
     queryFn: () => fetchJson<IssueCostData>(`/api/issues/${issueId}/costs`),
     refetchInterval: 30_000,
-    enabled: read,
   });
 }
 
@@ -336,10 +332,12 @@ export function useIssueCheckRunsQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<IssueCheckRunsResponse>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<IssueCheckRunsResponse> {
+  const queryKey = ['issueCheckRuns', issueId];
+  useForgeRefresh(issueId, queryKey, !!issueId);
   return useQuery({
-    queryKey: ['issueCheckRuns', issueId],
-    queryFn: () => fetchJson<IssueCheckRunsResponse>(`/api/issues/${issueId}/check-runs`),
-    refetchInterval: 30_000,
+    queryKey,
+    queryFn: async () => readForgeAnswer<IssueCheckRunsResponse>(await fetch(`/api/issues/${issueId}/check-runs`)),
+    staleTime: FORGE_READ_SPACING_MS,
     enabled: !!issueId,
     ...options,
   });
@@ -349,10 +347,12 @@ export function usePrQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<PrEndpointResponse>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<PrEndpointResponse> {
+  const queryKey = ['issuePr', issueId];
+  useForgeRefresh(issueId, queryKey, !!issueId);
   return useQuery({
-    queryKey: ['issuePr', issueId],
-    queryFn: () => fetchJson<PrEndpointResponse>(`/api/issues/${issueId}/pr`),
-    refetchInterval: 30_000,
+    queryKey,
+    queryFn: async () => readForgeAnswer<PrEndpointResponse>(await fetch(`/api/issues/${issueId}/pr`)),
+    staleTime: FORGE_READ_SPACING_MS,
     enabled: !!issueId,
     ...options,
   });
@@ -404,11 +404,18 @@ export interface DiscussionsResponse {
 export function useDiscussionsQuery(
   issueId: string,
 ): UseQueryResult<DiscussionsResponse> {
+  const client = useQueryClient();
+  const queryKey = ['issueDiscussions', issueId];
+  useForgeRefresh(issueId, queryKey);
   return useQuery({
-    queryKey: ['issueDiscussions', issueId],
+    queryKey,
     queryFn: () =>
-      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`),
-    refetchInterval: 30_000,
+      fetchJson<DiscussionsResponse>(`/api/issues/${issueId}/discussions`).then((read) => {
+        // A source that did not answer is missing from `items`: what was known of it stays, with the error.
+        const known = client.getQueryData<DiscussionsResponse>(queryKey);
+        return read.errors?.length && known && known.items.length > read.items.length ? { ...known, errors: read.errors } : read;
+      }),
+    staleTime: FORGE_READ_SPACING_MS,
   });
 }
 
@@ -485,13 +492,20 @@ export interface WorkspaceStackHealthBatchResponse {
   workspaces: Record<string, WorkspaceData>;
 }
 
+/** The one read of an issue's workspace; every surface that shows it shares the answer. */
+export function workspaceQueryOptions(issueId: string) {
+  return {
+    queryKey: ['workspace', issueId],
+    queryFn: () => fetchJson<WorkspaceData>(`/api/workspaces/${issueId}`),
+  };
+}
+
 export function useWorkspaceQuery(
   issueId: string,
   options?: Omit<UseQueryOptions<WorkspaceData>, 'queryKey' | 'queryFn'>,
 ): UseQueryResult<WorkspaceData> {
   return useQuery({
-    queryKey: ['workspace', issueId],
-    queryFn: () => fetchJson<WorkspaceData>(`/api/workspaces/${issueId}`),
+    ...workspaceQueryOptions(issueId),
     refetchInterval: 30_000,
     ...options,
   });

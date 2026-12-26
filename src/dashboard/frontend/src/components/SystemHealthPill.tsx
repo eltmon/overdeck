@@ -267,8 +267,8 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
   notices?: ReactNode;
   children?: ReactNode;
 }) {
-  const { data, isLoading, error } = useSystemHealth();
   const [open, setOpen] = useState(false);
+  const { data, isLoading, error, dataUpdatedAt, refetch } = useSystemHealth({ live: open });
   const [highlightLeakedOnly, setHighlightLeakedOnly] = useState(false);
   const previousState = useRef<HealthState | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -379,7 +379,12 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
 
   const relayPresentation = data ? webhookRelayPresentation(data) : null;
 
+  // The tooltip and the popover name the free memory, which nobody reads while they are closed (PAN-7355).
+  const readIfOld = () => {
+    if (data && Date.now() - dataUpdatedAt >= data.nextPollMs) void refetch({ cancelRefetch: false });
+  };
   const toggle = () => {
+    if (!open) readIfOld();
     setHighlightLeakedOnly(false);
     setOpen((value) => !value);
   };
@@ -404,6 +409,8 @@ export function SystemHealthPill({ compact = false, signal = null, notices, chil
         ref={triggerRef}
         type="button"
         onClick={toggle}
+        onPointerEnter={readIfOld}
+        onFocus={readIfOld}
         className="chrome-control relative inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent"
         data-signal={signal?.phase ?? 'none'}
         data-testid="system-health-pill"

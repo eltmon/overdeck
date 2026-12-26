@@ -5,18 +5,20 @@
  * verification gates in a popover; the gates mount only while it is open.
  */
 import { useRef, useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import type { DerivedPrChecksState } from '@overdeck/contracts';
+import { Check, CircleHelp, Loader2, X } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
 import { MenuOverlay, PopoverSurface } from '../shared/ContextMenu';
 import { VerificationGates } from './VerificationGates';
 
-type Checks = 'green' | 'red' | 'pending';
+type Checks = DerivedPrChecksState;
 
-const CHECKS: Record<Checks, { label: string; status: 'passed' | 'failed' | 'running' }> = {
+const CHECKS: Record<Checks, { label: string; status: 'passed' | 'failed' | 'running' | 'unknown' }> = {
   green: { label: 'Checks pass', status: 'passed' },
   red: { label: 'Checks failed', status: 'failed' },
   pending: { label: 'Checks running', status: 'running' },
+  unknown: { label: 'Checks not known', status: 'unknown' },
 };
 
 export function IssueChecksChip({ issueId, checks }: { issueId: string; checks: Checks | undefined }) {
@@ -53,6 +55,7 @@ export function IssueChecksChip({ issueId, checks }: { issueId: string; checks: 
       >
         {checks === 'green' ? <Check aria-hidden className="h-[14px] w-[14px] text-success-foreground" />
           : checks === 'red' ? <X aria-hidden className="h-[14px] w-[14px] text-destructive-foreground" />
+          : checks === 'unknown' ? <CircleHelp aria-hidden className="h-[14px] w-[14px] text-muted-foreground" />
           : <Loader2 aria-hidden className="h-[14px] w-[14px] animate-spin text-info-foreground motion-reduce:animate-none" />}
         {label}
       </button>

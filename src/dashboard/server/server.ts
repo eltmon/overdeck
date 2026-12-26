@@ -1,4 +1,5 @@
 import type { Server as NodeServer } from 'node:http';
+import { dirname, resolve } from 'node:path';
 import { jsonResponse } from "./http-helpers.js";
 /**
  * Dashboard HTTP server — Effect-based with dual-runtime support (PAN-428 B5)
@@ -53,6 +54,7 @@ import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
+import { operatorLaneLayer } from './operator-lane-layer.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
 import { formerProjectKeyRedirectResponse } from './former-project-key-redirect.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
@@ -116,7 +118,7 @@ import { fleetWorkRouteLayer } from './routes/fleet-work.js'
 import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
-import { staticFileResponse } from './static-file.js'
+import { keepFirstPageFiles, keptFileResponse, staticFileResponse } from './static-file.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { pageStatusRouteLayer } from './routes/page-status.js'
 import { factoryResultsRouteLayer } from './routes/factory-results.js'
@@ -210,6 +212,7 @@ import { conversationCompanionTerminalRouteLayer } from './routes/conversation-c
 import { conversationPullRequestRoutes } from './routes/conversation-pull-requests.js';
 import { conversationPermissionRoutes } from './routes/conversation-permission.js';
 import { conversationAttachmentRoutes } from './routes/conversation-attachments.js';
+import { conversationToolPictureRoutes } from './routes/conversation-tool-pictures.js';
 import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
@@ -234,6 +237,7 @@ import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubAppRouteLayer } from './routes/github-app.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
+import { networkRouteLayer } from './routes/network.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
 import { budgetsRouteLayer } from './routes/budgets.js';
@@ -270,6 +274,7 @@ import { restartGateRouteLayer } from './routes/restart-gate.js';
 import { dashboardSessionPreflightRouteLayer, dashboardSessionRouteLayer } from './routes/dashboard-session.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { holdRequestsUntilServed, retryDashboardBind } from './server-bind.js';
+import { recordStartRequests, startRequestRouteLayer } from './start-request-log.js';
 import { setupWorkspaceWakeHost, workspaceWakeRouteLayer } from './routes/workspace-wake.js';
 import { setupRelayIngressGuard } from './relay-ingress-guard.js';
 import { buildDashboardHealthResponse } from './health-response.js';
@@ -342,8 +347,10 @@ const HttpServerLive = Layer.unwrap(
       Effect.promise(() => import('@effect/platform-node/NodeHttpServer')),
       Effect.promise(() => import('node:http')),
     ]);
+    yield* Effect.promise(() => keepFirstPageFiles(resolveStaticRoot())); // PAN-7369
     const bind = retryDashboardBind(NodeHttpServer.make(() => {
       const nodeServer = NodeHttp.createServer();
+      recordStartRequests(nodeServer); // PAN-7369: before the hold, which takes the next `request` listener for the app
       holdRequestsUntilServed(nodeServer);
       installRawNodeHandlers(nodeServer);
       if (hostsMachineLinks()) bindAgentApiSocket(nodeServer); // PAN-5754 D-6
@@ -381,6 +388,23 @@ const healthRouteLayer = HttpRouter.add(
 
 // ─── Static file route ────────────────────────────────────────────────────────
 
+/**
+ * Resolve static directory: OVERDECK_FRONTEND_DIR env var or default
+ * When running from source (Bun): import.meta.dir = src/dashboard/server → ../../.. = project root
+ * When running from bundle (Node): import.meta.url = dist/dashboard/server.js → ../.. = project root
+ * Fallback: CWD (works if started from project root)
+ */
+function resolveStaticRoot(): string {
+  const selfUrl = new URL(import.meta.url);
+  const selfPath = selfUrl.protocol === 'file:' ? dirname(selfUrl.pathname) : process.cwd();
+  // Detect if we're in dist/ (bundled) or src/ (source)
+  const inDist = selfPath.includes('/dist/');
+  const projectRoot = inDist
+    ? resolve(selfPath, '..', '..')  // dist/dashboard/ → project root
+    : resolve(selfPath, '..', '..', '..'); // src/dashboard/server/ → project root
+  return resolve(process.env['OVERDECK_FRONTEND_DIR'] ?? resolve(projectRoot, 'dist', 'dashboard', 'public'));
+}
+
 const staticRouteLayer = HttpRouter.add(
   'GET',
   '*',
@@ -403,26 +427,9 @@ const staticRouteLayer = HttpRouter.add(
     const useHttps = plainHttpNavigationGuard(request, url.value.pathname);
     if (useHttps) return useHttps;
 
-    const config = yield* ServerConfig;
     const fileSystem = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-
-    // Resolve static directory: OVERDECK_FRONTEND_DIR env var or default
-    // When running from source (Bun): import.meta.dir = src/dashboard/server → ../../.. = project root
-    // When running from bundle (Node): import.meta.url = dist/dashboard/server.js → ../.. = project root
-    // Fallback: CWD (works if started from project root)
-    const selfUrl = new URL(import.meta.url);
-    const selfPath = selfUrl.protocol === 'file:' ? pathService.dirname(selfUrl.pathname) : process.cwd();
-    // Detect if we're in dist/ (bundled) or src/ (source)
-    const inDist = selfPath.includes('/dist/');
-    const projectRoot = inDist
-      ? pathService.resolve(selfPath, '..', '..')  // dist/dashboard/ → project root
-      : pathService.resolve(selfPath, '..', '..', '..'); // src/dashboard/server/ → project root
-    const staticDir =
-      process.env['OVERDECK_FRONTEND_DIR'] ??
-      pathService.resolve(projectRoot, 'dist', 'dashboard', 'public');
-
-    const staticRoot = pathService.resolve(staticDir);
+    const staticRoot = resolveStaticRoot();
     const urlPath = url.value.pathname === '/' ? '/index.html' : url.value.pathname;
     const rawRelative = urlPath.replace(/^[/\\]+/, '');
     const normalized = pathService.normalize(rawRelative).replace(/^[/\\]+/, '');
@@ -440,6 +447,9 @@ const staticRouteLayer = HttpRouter.add(
     if (!isWithinRoot(filePath)) {
       return HttpServerResponse.text('Invalid path', { status: 400 });
     }
+
+    const kept = keptFileResponse(normalized, request.headers['accept-encoding']);
+    if (kept) return kept;
 
     // If no extension, try appending /index.html (SPA routing)
     if (!pathService.extname(filePath)) {
@@ -491,10 +501,14 @@ const staticRouteLayer = HttpRouter.add(
 export const makeRoutesLayer = Layer.mergeAll(
   // PAN-7119 WI-8: first, so it wraps every other layer; names the cause of a 500 after the files changed.
   deploymentCoherenceLayer,
+  // PAN-7369: names the route of each request of the start for the [start-requests] log.
+  startRequestRouteLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
   remoteRequestGateLayer,
   // PAN-4947 D-5: rate limit and audit public MCP requests through Tailscale Funnel.
   publicMcpFunnelLayer,
+  // PAN-7396: what a person asks for with a non-GET request goes ahead of background network work.
+  operatorLaneLayer,
   // PAN-4650 D-4650-4: /api/conversations/@<machine>/… forwards to the owner (admitted requests only).
   linkedConversationProxyLayer,
   healthRouteLayer,
@@ -590,6 +604,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationPullRequestRoutes,
   conversationPermissionRoutes,
   conversationAttachmentRoutes,
+  conversationToolPictureRoutes,
   conversationRewindRouteLayer, // PAN-5852 Edit from here
   eventsRouteLayer,
   projectsRouteLayer,
@@ -615,6 +630,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubAppRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
+  networkRouteLayer,
   usageLimitHoldRouteLayer,
   budgetsRouteLayer, // PAN-6517: budget holds, root credential only
   notificationsRouteLayer,

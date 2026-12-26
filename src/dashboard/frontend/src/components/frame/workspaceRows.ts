@@ -34,7 +34,7 @@ export interface WorkspaceRegistryRow {
 
 /** PAN-6979: the issue's primary PR facts the server puts on an issue row. */
 export interface WorkspacePrSummary {
-  checks: 'green' | 'red' | 'pending';
+  checks: 'green' | 'red' | 'pending' | 'unknown';
   reviewState: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none';
   mergeable: boolean | null;
   merged: boolean;

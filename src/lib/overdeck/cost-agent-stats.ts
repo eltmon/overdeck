@@ -14,7 +14,7 @@ let agentRollupFallbackWarned = false;
 function warnAgentRollupFallbackOnce(): void {
   if (agentRollupFallbackWarned) return;
   agentRollupFallbackWarned = true;
-  console.warn('[cost-agent-rollup] rollup unavailable; using full-scan aggregate');
+  console.warn('[cost-agent-rollup] rollup unavailable; agent cost reads scan the ledger or are left out');
 }
 
 function roundCents(value: number): number {
@@ -98,6 +98,35 @@ export function agentCostStatsSql(count: number): string {
       GROUP BY agent_id
     ) w ON w.agent_id = r.agent_id
     WHERE r.agent_id IN (${ids})`;
+}
+
+/** Ids that name an issue's agent: `agent-pan-1`, `planning-pan-1`, `strike-pan-1`, with any suffix. */
+const ISSUE_AGENT_ID = /^(?:agent|planning|strike)-([a-z]+-\d+)(?:-|$)/i;
+
+/**
+ * PAN-7320: lifetime billable USD of each agent, by upper-case issue id. Reads
+ * only the rollup: without it the answer is empty, never a ledger scan.
+ */
+export function getAgentCostsByIssue(): Record<string, Record<string, number>> {
+  const db = getOverdeckDatabase();
+  if (!ensureCostAgentRollup(db)) {
+    warnAgentRollupFallbackOnce();
+    return {};
+  }
+  const rows = db.prepare(`
+    SELECT agent_id AS agentId, billable_cost + billable_err AS totalUsd
+    FROM cost_agent_rollup
+    WHERE agent_id LIKE 'agent-%' OR agent_id LIKE 'planning-%' OR agent_id LIKE 'strike-%'
+  `).all() as Array<{ agentId: string; totalUsd: number }>;
+
+  const byIssue: Record<string, Record<string, number>> = {};
+  for (const { agentId, totalUsd } of rows) {
+    const issueId = ISSUE_AGENT_ID.exec(agentId)?.[1]?.toUpperCase();
+    const cost = Math.round(totalUsd * 10_000) / 10_000;
+    if (!issueId || cost === 0) continue;
+    (byIssue[issueId] ??= {})[agentId] = cost;
+  }
+  return byIssue;
 }
 
 export interface AgentRunCost {

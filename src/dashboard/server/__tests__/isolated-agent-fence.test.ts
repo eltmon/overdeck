@@ -149,6 +149,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       '/api/conversations/flywheel/messages',      // stored name, transcript
       '/api/conversations/flywheel/about',
       '/api/conversations/flywheel/tool-body/t1',
+      '/api/conversations/flywheel/tool-body/t1/pictures/0',
       '/api/conversations/pan-1-chat/messages',    // an operator conversation on the same issue
       '/api/conversations/conv-flywheel/messages', // the pane name
       '/api/conversations/42/messages',            // a numeric row id
@@ -195,6 +196,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
       '/api/needs-you', '/api/needs-you/feeds', '/api/push/history', '/api/agent-requests', '/events/stream',
       '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
+      '/api/agents/agent-pan-2/conversation/tool-body/t1/pictures/0',
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
     }
@@ -361,6 +363,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/backend-restart-recovery/resume-all': 'fenced',
   'POST /api/backend-restart-recovery/dismiss': 'fenced',
   'POST /api/backend-restart-recovery/stop': 'fenced',
+  'POST /api/network/resume-held': 'fenced',
   'POST /api/usage-limit-hold/resume-all': 'fenced',
   'POST /api/usage-limit-hold/stop': 'fenced',
   'POST /api/usage-limit-hold/:id/auto-continue': 'fenced',

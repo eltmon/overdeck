@@ -15,6 +15,7 @@ import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { resetFirstRunCheckMemo } from '../../../lib/first-run-checks.js';
 import { ensureHerdr, isHerdrSetupSkipped, type EnsureHerdrReport } from '../../../lib/herdr-setup/ensure.js';
 import { probeHerdrServer, type HerdrServerProbe } from '../../../lib/herdr-setup/server-probe.js';
+import { runUnlessHeld } from '../../../lib/network/start-hold.js';
 import { herdrAutoInstallAllowed, type SetupInstaller } from '../../../lib/setup-installer.js';
 import { HERDR_DOWN_NEXT_STEP } from '../../../lib/terminal-backends/herdr-api.js';
 import {
@@ -86,8 +87,11 @@ export async function startTerminalBackendBoot(deps: TerminalBackendBootDeps = d
     console[level](line);
     if (!probe || !herdrAutoInstallAllowed({ session: probe.session, uid: deps.uid, env: deps.env })) return;
     if (probe.binary === null) {
-      console.log('[setup] Herdr is not installed; installing it now.');
-      deps.installer().start('herdr', 'boot');
+      // PAN-7396: a start in low-data mode downloads nothing by itself.
+      runUnlessHeld({ kind: 'download', id: 'herdr', label: 'Download and install Herdr', issueId: null }, () => {
+        console.log('[setup] Herdr is not installed; installing it now.');
+        deps.installer().start('herdr', 'boot');
+      });
       return;
     }
     await recoverHerdrServer(probe, deps);

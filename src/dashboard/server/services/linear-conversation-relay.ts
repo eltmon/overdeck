@@ -27,9 +27,11 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { CONVERSATION_ENDED_RESPONSE } from './factory-linearReply.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
-import { isTransient } from './linear-command-run.js';
+import { gaveNoAnswer, isTransient } from './linear-command-run.js';
 import { readConversationActivity, type ConversationActivity } from './linear-conversation-activity.js';
 import type { LinearPendingTurn, LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
+import { hostOf, isHostResting } from '../../../lib/network/outbound.js';
+import { LINEAR_GRAPHQL_URL } from '../../../lib/tracker/linear-client.js';
 
 export const RELAY_TICK_MS = 10_000;
 export const ANSWER_TIMEOUT_MS = 30 * 60_000;
@@ -122,6 +124,8 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
     try {
       await linear.postActivity(record.installationId, record.sessionId, { type: 'response', body });
     } catch (error) {
+      // PAN-7396: Linear gave no answer, so this was no attempt; the turn waits for the next pass.
+      if (gaveNoAnswer(error)) return;
       if (!isTransient(error)) {
         note(record.sessionId, 'post_permanent');
         await deps.sessions.setPendingTurn(record.sessionId, null, now());
@@ -179,7 +183,7 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
   }
 
   async function pass(): Promise<void> {
-    if (stopped || api === null || !(await enabled())) return;
+    if (stopped || api === null || isHostResting(hostOf(LINEAR_GRAPHQL_URL)) || !(await enabled())) return;
     const waiting = await deps.sessions.pendingConversationTurns();
     for (const record of waiting) {
       if (stopped) return;

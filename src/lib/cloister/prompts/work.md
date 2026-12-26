@@ -60,7 +60,7 @@ It MUST return `{{BRANCH_NAME}}`. If it returns anything else — `main`, a diff
 - NEVER run destructive git commands outside your workspace
 - **NEVER run history-rewriting git commands:** `git rebase -i`, `git commit --amend`, `git reset --hard`, `git squash`, or any operation that changes commit hashes. These are forbidden — they destroy review history and break the pipeline.
 - **If `pan done` refuses with "Uncommitted changes":** commit your work (`git add -A && git commit -m "..."`), discard explicitly (`git restore --staged --worktree .`) only when the work is known disposable, or report the blocker with `pan tell`. Do NOT use `git stash` — `pan done` will keep refusing until the worktree is clean.
-- **If `pan done` fails with rebase conflicts:** run `git merge main` (or `git merge origin/main`) and resolve the single merge conflict. Do NOT attempt to squash, rewrite, or rebase-interactively to avoid conflicts.
+- **If `pan done` names files that conflict with the target branch:** run the `git merge origin/<target>` it prints, resolve those files, commit, and run `pan done` again. No check had run yet. Do NOT attempt to squash, rewrite, or rebase-interactively to avoid conflicts.
 - Your workspace is a git worktree — it has its own branch and working tree independent of the main repo
 - Running git commands in the parent repo will destroy other agents' uncommitted work
 - If you need to check main branch state, use `git log origin/main` from within your workspace

@@ -75,7 +75,7 @@ export function getCachedSupervisorUrl(): string | null {
   return cachedSupervisorUrl;
 }
 
-export async function fetchBackendHealth(): Promise<{ version: string }> {
+export async function fetchBackendHealth(): Promise<{ version: string; isDev?: boolean }> {
   const res = await fetch('/api/version');
   if (!res.ok) throw new Error(`Backend returned ${res.status}`);
   const data = await res.json();

@@ -17,6 +17,7 @@ import { clearSinceMarker, readSinceMarker, writeSinceMarker } from './quality-g
  * admitted alone (PAN-5285), which needs only the hard reserve. An owner's
  * reservation is the part of its footprint it has not allocated yet (D4).
  * PAN-7146: also holds the queue's memory marker.
+ * PAN-7382: each peak also carries how long the run took, for {@link readGateIsShort}.
  *
  * Kept free of memory-governor.ts and runaway-process-patrol.ts (NFR-6):
  * the tsc wrapper and the Vitest globalSetup load it.
@@ -26,10 +27,15 @@ const GiB = 1024 ** 3
 
 export const DEFAULT_GATE_FOOTPRINT_BYTES = 2.5 * GiB
 export const GATE_FOOTPRINT_HISTORY = 5
+/** PAN-7382: a gate is short when each known run time among its last {@link GATE_FOOTPRINT_HISTORY} runs is below this. */
+export const SHORT_GATE_MS = 30_000
+const SHORT_GATE_MIN_RUNS = 3
 
 interface FootprintPeak {
   bytes: number
   at: number
+  /** PAN-7382: absent on runs from older checkouts, which keep the field of the entries they rewrite. */
+  ranMs?: number
 }
 
 interface FootprintFile {
@@ -72,6 +78,12 @@ export async function readGateFootprintEstimate(key: string, admissionRoot: stri
   return Math.max(...peaks.map((peak) => peak.bytes))
 }
 
+/** PAN-7382: is `key` known to be short: at least 3 known run times among its last runs, every one under 30 s? */
+export async function readGateIsShort(key: string, admissionRoot: string): Promise<boolean> {
+  const runs = (await readPeaks(key, admissionRoot)).flatMap(({ ranMs }) => (typeof ranMs === 'number' ? [ranMs] : []))
+  return runs.length >= SHORT_GATE_MIN_RUNS && runs.every((ranMs) => ranMs < SHORT_GATE_MS)
+}
+
 /**
  * Append one peak for `key`, keeping the newest {@link GATE_FOOTPRINT_HISTORY}.
  * Written to a temp file in the same directory, then renamed over the target;
@@ -82,11 +94,12 @@ export async function recordGateFootprintPeak(
   peakBytes: number,
   admissionRoot: string,
   now: () => number = Date.now,
+  ranMs?: number,
 ): Promise<void> {
   if (!Number.isFinite(peakBytes) || peakBytes <= 0) return
   const dir = footprintStoreDir(admissionRoot)
   await mkdir(dir, { recursive: true })
-  const peaks = [...(await readPeaks(key, admissionRoot)), { bytes: peakBytes, at: now() }]
+  const peaks = [...(await readPeaks(key, admissionRoot)), { bytes: peakBytes, at: now(), ...(ranMs != null ? { ranMs } : {}) }]
     .slice(-GATE_FOOTPRINT_HISTORY)
   const name = footprintFileName(key)
   const tempPath = join(dir, `.tmp-${process.pid}-${tempSequence++}-${name}`)
@@ -98,6 +111,36 @@ export async function recordGateFootprintPeak(
     await unlink(tempPath).catch(() => undefined)
     throw error
   }
+}
+
+export interface QualityGateMemorySample {
+  memAvailableBytes: number
+  memTotalBytes: number
+}
+
+export async function sampleProcMemory(): Promise<QualityGateMemorySample | 'unknown' | null> {
+  const { readProcMemory } = await import('../../dashboard/server/services/proc-memory.js')
+  const { memAvailable, memTotal } = await readProcMemory()
+  return memAvailable === null ? 'unknown' : { memAvailableBytes: memAvailable, memTotalBytes: memTotal }
+}
+
+/** NFR-2: an unreadable or zero MemAvailable skips the memory rule. PAN-7076: `unknown` runs gates one at a time. */
+export async function readMemory(
+  sample: () => Promise<QualityGateMemorySample | 'unknown' | null>,
+): Promise<QualityGateMemorySample | 'unknown' | null> {
+  try {
+    const memory = await sample()
+    if (memory === 'unknown') return memory
+    return memory && memory.memAvailableBytes > 0 ? memory : null
+  } catch {
+    return null
+  }
+}
+
+/** The gate's own MemAvailable read; null when unknown, unreadable or zero. */
+export async function readQualityGateMemory(): Promise<QualityGateMemorySample | null> {
+  const memory = await readMemory(sampleProcMemory)
+  return memory === 'unknown' ? null : memory
 }
 
 function reserveBytes(gb: unknown, fallbackGb: number): number {

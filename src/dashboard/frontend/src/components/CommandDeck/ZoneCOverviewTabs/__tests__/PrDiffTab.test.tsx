@@ -7,7 +7,7 @@
  *   - Loading state
  *   - Error state (isError true)
  *   - Empty state (pr === null) renders feature/<id-lower> in the body
- *   - Empty state surfaces a `data.error` message when one is set
+ *   - A pull request that could not be read is not called absent
  *   - Populated state renders header, state badge, CI checks, reviewers, files,
  *     and the diff body with hunk-coloring
  *   - Merged + draft + closed state badge labels are rendered correctly
@@ -22,6 +22,7 @@ const prResult = vi.hoisted(() => ({
   data: undefined as undefined | PrEndpointResponse,
   isLoading: false,
   isError: false,
+  error: null as Error | null,
 }));
 
 const prDiffResult = vi.hoisted(() => ({
@@ -100,11 +101,19 @@ describe('PrDiffTab', () => {
     expect(screen.getByTestId('prdiff-tab-empty').textContent).toContain('feature/pan-830');
   });
 
-  it('surfaces a backend error message in the empty state', () => {
-    prResult.data = { issueId: ISSUE, pr: null, error: 'gh pr list failed: not authenticated' };
+  it('says that it does not know, and why, when the pull request could not be read', () => {
+    prResult.isError = true;
+    prResult.error = new Error('gh pr list failed: not authenticated');
     render(<PrDiffTab issueId={ISSUE} />);
-    expect(screen.getByTestId('prdiff-tab-error-msg')).toBeInTheDocument();
-    expect(screen.getByTestId('prdiff-tab-error-msg').textContent).toContain('gh pr list failed');
+    expect(screen.queryByTestId('prdiff-tab-empty')).toBeNull();
+    expect(screen.getByTestId('prdiff-tab-error').textContent).toBe('The pull request could not be read, so its state is not known. (gh pr list failed: not authenticated)');
+  });
+
+  it('keeps the last known pull request when a later read fails', () => {
+    prResult.data = { issueId: ISSUE, pr: makePr() };
+    prResult.isError = true;
+    render(<PrDiffTab issueId={ISSUE} />);
+    expect(screen.getByTestId('prdiff-tab-link')).toHaveTextContent('#642');
   });
 
   it('renders the header, badge, checks, reviewers, files, and diff for a populated PR', () => {

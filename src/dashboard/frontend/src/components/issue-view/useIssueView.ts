@@ -38,7 +38,7 @@ function shortModel(model: string | undefined): string {
   return v.replace(/^claude-/, '');
 }
 
-/** The one session-cost formatter — AgentStepRow's useSessionCost calls this too (AC2). */
+/** The one session-cost formatter — AgentStepRow calls this too (AC2). */
 export function formatSessionCost(cost: number | undefined, tokenCount: number | undefined, display?: DisplayCurrency): string | undefined {
   if (cost === undefined || Number.isNaN(cost) || cost <= 0) return undefined;
   const tokens = tokenCount && tokenCount > 0
@@ -218,11 +218,15 @@ function pickSessionAgents(
 
 function findCostForSession(session: SessionNode, costs?: IssueCostData, display?: DisplayCurrency): string | undefined {
   if (!costs) return undefined;
-  const hit = costs.sessions.find((entry) =>
+  const hits = costs.sessions.filter((entry) =>
     entry.sessionId === session.sessionId ||
     (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)),
   );
-  return hit ? formatSessionCost(hit.cost, hit.tokenCount, display) : undefined;
+  return formatSessionCost(
+    hits.reduce((sum, entry) => sum + entry.cost, 0),
+    hits.reduce((sum, entry) => sum + entry.tokenCount, 0),
+    display,
+  );
 }
 
 const PANE_ROLE_BY_SESSION_TYPE: Partial<Record<SessionNode['type'], BackendPane['role']>> = {

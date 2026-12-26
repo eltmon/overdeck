@@ -18,6 +18,7 @@ const toastMock = vi.hoisted(() => ({
 
 vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
+  dashboardMutationJsonHeaders: async () => ({}),
 }));
 
 vi.mock('sonner', () => ({
@@ -40,6 +41,7 @@ import { MarkdownFileLink, fileLinkIconForPath } from '../MarkdownFileLink';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useXbriefFileStore } from '../../../lib/xbriefFileStore';
+import { useImageLightboxStore } from '../ImageLightbox';
 
 const meta = {
   filePath: '/home/eltmon/project/src/App.tsx',
@@ -757,6 +759,57 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
     fireEvent.click(screen.getByRole('link'));
     await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: '/elsewhere/y.ts', editor: 'vscode' }));
     expect(stage.openBeside).not.toHaveBeenCalled();
+  });
+
+  describe('picture paths (PAN-7375)', () => {
+    const picture = (path: string) => ({ filePath: path, targetPath: path, displayPath: path.slice(1), basename: path.split('/').pop()! });
+    const fetchMock = vi.fn<typeof fetch>();
+
+    beforeEach(() => {
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+    afterEach(() => {
+      useImageLightboxStore.getState().close();
+      vi.unstubAllGlobals();
+    });
+
+    it('opens a picture that the conversation changed in the lightbox, not in the diff', async () => {
+      const path = 'docs/board.png';
+      changesCtxMock.value = {
+        conversation: { name: 'c1' }, rootId: 'project:p', stage, openDiffWindow: vi.fn(),
+        changes: { ...changes, uncommitted: [{ ...changes.uncommitted[0], path }] },
+      };
+      fetchMock.mockResolvedValue(Response.json({ rootId: 'project:p', relPath: path, kind: 'file' }));
+      render(<MarkdownFileLink {...picture(`${REPO}/${path}`)} />);
+
+      fireEvent.click(screen.getByRole('link'));
+
+      await waitFor(() => expect(useImageLightboxStore.getState().image).toEqual({
+        src: '/api/explorer/download?root=project%3Ap&path=docs%2Fboard.png&inline=1', alt: 'board.png',
+      }));
+      expect(stage.openDiff).not.toHaveBeenCalled();
+      expect(stage.openBeside).not.toHaveBeenCalled();
+    });
+
+    it('opens a picture outside every project in the editor, without an error of the lookup', async () => {
+      toastMock.error.mockReset();
+      fetchMock.mockResolvedValue(Response.json({ error: 'outside-projects' }, { status: 404 }));
+      render(<MarkdownFileLink {...picture('/tmp/shot.png')} />);
+
+      fireEvent.click(screen.getByRole('link'));
+
+      await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: '/tmp/shot.png', editor: 'vscode' }));
+      expect(useImageLightboxStore.getState().image).toBeNull();
+      expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it('opens an SVG as before', () => {
+      render(<MarkdownFileLink {...picture(`${REPO}/docs/logo.svg`)} />);
+      fireEvent.click(screen.getByRole('link'));
+      expect(stage.openBeside).toHaveBeenCalledWith('docs/logo.svg', undefined);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it('changes nothing without the context', async () => {

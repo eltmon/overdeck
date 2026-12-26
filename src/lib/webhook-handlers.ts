@@ -26,10 +26,10 @@ import {
   observationFromCheckSuite,
   resolveProjectForRepo,
 } from './ci/project-ci-observation.js';
-import { resolveCiHead } from './ci/project-ci-github.js';
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
+import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
 export { ADVISORY_CHECK_NAMES, isAdvisoryCheckName };
 
@@ -188,6 +188,9 @@ async function resolvePullRequestsForHead(
     console.log(`[webhook] ${label}: no pull_requests and no issue branch (head_branch=${headBranch ?? 'null'}); skipping`);
     return [];
   }
+  const known = repository?.full_name ? knownPullRequestAtHead(repository.full_name, headBranch!, headSha) : undefined;
+  if (known === 'finished') return [];
+  if (known) return [{ number: known.key.number, head: { ref: known.headBranch ?? headBranch!, sha: headSha, repo: repository } }];
   try {
     const { fetchIssuePullRequest } = await import('./overdeck/pull-requests.js');
     const facts = await getPrFacts(issueId, { fetchGitHubPr: fetchIssuePullRequest });
@@ -252,10 +255,9 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
     && projectSuite.id != null
   ) {
     try {
-      const authoritativeHead = await resolveCiHead(
-        project.repo,
-        project.branch,
-      );
+      const authoritativeHead = await ciHeadForSuite(project.repo, project.branch, {
+        id: projectSuite.id, sha: projectSuite.head_sha, completed: projectSuite.status === 'completed',
+      });
       const observation = observationFromCheckSuite(
         payload,
         new Date().toISOString(),
@@ -408,6 +410,7 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
       // PAN-3965: a green CI test job resets the verification attempt count
       // for a `verification.tests: ci` project (a no-op for any other project,
       // and for a strike or bypass PR, whose head is not the feature branch).
+      if (otherTestChecksRun(repo, pr.number, pr.head.sha)) continue;
       await recordCiTestGatePass({ issueId, headSha: pr.head.sha, headRef: pr.head.ref, source: sourceKey });
     }
   }
@@ -644,6 +647,7 @@ export async function handlePullRequestReviewThread(payload: WebhookPayload): Pr
   if (!isTrackedRepository(payload.repository?.full_name)) return;
   const pr = payload.pull_request;
   if (!pr || !payload.thread) return;
+  (await import('./cloister/unresolved-threads.js')).noteReviewThreadEvent(payload.repository!.full_name);
   const issueId = issueIdForPayloadPr(payload, pr);
   if (!issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
@@ -694,7 +698,15 @@ export async function handleStatus(payload: WebhookPayload): Promise<void> {
     if (state !== 'failure' && state !== 'error') continue;
     if (!payload.sha) continue;
 
-    // A commit status carries no PR identity. The forge does.
+    // A commit status carries no PR identity. The local state or the forge does.
+    const known = knownPullRequestAtHead(repo, branch.name, payload.sha);
+    if (known === 'finished') continue;
+    if (known) {
+      await relayCiFailureFeedback({
+        issueId, repo, prNumber: known.key.number, headSha: payload.sha, headRef: branch.name, prUrl: prUrlFor(repo, known.key.number), source: sourceKey,
+      });
+      continue;
+    }
     const facts = await getPrFacts(issueId);
     if (!facts.open || facts.number == null || !facts.url) continue;
     await relayCiFailureFeedback({

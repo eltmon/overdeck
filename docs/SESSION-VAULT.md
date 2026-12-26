@@ -277,6 +277,14 @@ with a copy of yours, so it never touches your index, worktree, stash or branche
 and deletes one temporary `refs/overdeck/wip/<vaultId>-<pid>` ref. A checkout with nothing
 uncommitted and nothing unpushed records `clean` and uploads nothing.
 
+Edits to files marked assume-unchanged or skip-worktree are captured too
+([PAN-7383](https://github.com/eltmon/overdeck/issues/7383)): capture clears the marks in the
+temporary index only. A marked file that is not on disk depends on the mark. Assume-unchanged
+records it as deleted. Skip-worktree keeps it as the index has it, because that is how a sparse
+checkout leaves a file out. New and edited files outside the folders of a sparse checkout are
+captured, and the files that are not checked out stay in the tree. The marks do not travel with
+the snapshot, so a marked file that differs shows as changed after a resume.
+
 **What is excluded.** Files matched by `.gitignore` (unless already tracked), the
 staged-versus-unstaged split (everything arrives unstaged), submodule internals, a submodule
 pointer moved but not staged and any other nested git repository (PAN-6845: `git add` would
@@ -296,7 +304,8 @@ settlement records `skipped: too-large` with its size and `save` prints
 with the same patterns as transcripts. A hit uploads nothing, records `skipped: secret`, and
 `save` prints the file and pattern (never the value) with the command to allow it:
 `pan vault allow-secret <id> --file <path>`, then `pan vault save` again. The transcript
-itself still saves.
+itself still saves. A credential in a marked file blocks the snapshot in the same way, as one
+in an untracked file does. Marked files are often local settings, so check them first.
 
 **Storage.** The bundle is split into 8 MiB parts, each zstd-compressed and sealed with
 AES-256-GCM under the vault key, and stored as ordinary vault objects. Snapshots are

@@ -58,7 +58,7 @@ import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlacehold
 import { FirstMessageNotice } from './FirstMessageNotice';
 import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
-import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
+import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
@@ -680,6 +680,8 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
 
   const visibleOptimistic = useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? [], data?.streaming ?? false, transcriptSource);
   const scheduled = useScheduledMessages(conversation.name, !agentId);
+  // PAN-7355: a usage limit ends a turn, opens the limit menu or starts a hold, so one of these changes with it.
+  useScheduledLimitRefresh(conversation.name, JSON.stringify([conversation.isWorking, conversation.pendingInputKinds?.includes('usageLimit'), usageLimitEntry?.since]));
   const messages = [...serverMessages, ...visibleOptimistic, ...scheduledToChatMessages(scheduled.messages), ...commandResults];
 
   // PAN-4268: only Claude Code's agent selector says where typed input goes.

@@ -15,6 +15,7 @@ const { octokitConstructed, getGitHubConfigMock } = vi.hoisted(() => ({
 
 vi.mock('@octokit/rest', () => ({
   Octokit: class {
+    hook = { wrap: vi.fn() };
     issues = { listForRepo: vi.fn() };
     paginate = vi.fn(async (_fn: unknown, _params: unknown, mapFn?: (response: unknown) => unknown[]) =>
       mapFn ? mapFn({ headers: { 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data: [] }) : []);
@@ -64,6 +65,7 @@ describe('IssueDataService GitHub poll during a quota pause (PAN-4264)', () => {
       getBackoffMs: () => 0,
       getSuspensionMs: () => 0,
       getEtag: () => null,
+      getStale: () => null,
       set: vi.fn(),
       updateRateLimit: vi.fn(),
     } as any;
@@ -95,7 +97,7 @@ describe('IssueDataService GitHub poll during a quota pause (PAN-4264)', () => {
 
     (svc as any).started = true;
     (svc as any).scheduleNext('github');
-    expect((svc as any).trackers.github.currentInterval).toBe(30_000);
+    expect((svc as any).trackers.github.currentInterval).toBe(900_000);
     svc.stop();
   });
 

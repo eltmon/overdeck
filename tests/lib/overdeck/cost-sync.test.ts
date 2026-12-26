@@ -17,6 +17,7 @@ import {
   getIssueTotalCost,
   getAgentCostStats,
   getEffortRollup,
+  getIssueSessionCosts,
 } from '../../../src/lib/overdeck/cost-sync.js';
 import { buildAgentStatsSnapshot } from '../../../src/dashboard/server/routes/resources/agents-stats.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
@@ -424,5 +425,33 @@ describe('agent resource cost aggregates', () => {
     })));
     expect(new Map(getAgentCostStats({ agentIds: ['agent-rounding'], nowMs: Date.now() }))
       .get('agent-rounding')?.totalUsd).toBe(1.96);
+  });
+});
+
+describe('getIssueSessionCosts (PAN-7320)', () => {
+  const FIRST = '0f4c1a52-1d7e-4a52-9a1c-6f2b7d9e0a11';
+  const SECOND = '7b9d2c30-5e6f-4b0a-8c3d-2a1f9e8d7c22';
+
+  it('sums each session of each agent, highest cost first, whatever the case of the issue id', () => {
+    const base = { issueId: 'PAN-1', agentId: 'agent-pan-1' };
+    insertCostEvent(costEvent({ ...base, sessionId: FIRST, cost: 0.25 }));
+    insertCostEvent(costEvent({ ...base, sessionId: SECOND, cost: 1 }));
+    insertCostEvent(costEvent({ ...base, sessionId: SECOND, cost: 0.5, cacheRead: 10, cacheWrite: 5 }));
+    insertCostEvent(costEvent({ issueId: 'PAN-2', agentId: 'agent-pan-2', sessionId: FIRST, cost: 9 }));
+
+    expect(getIssueSessionCosts('pan-1')).toEqual([
+      { sessionId: SECOND, agentId: 'agent-pan-1', cost: 1.5, tokenCount: 315 },
+      { sessionId: FIRST, agentId: 'agent-pan-1', cost: 0.25, tokenCount: 150 },
+    ]);
+  });
+
+  it('leaves out memory-extraction rows and rows without a session, and keeps a session without an agent', () => {
+    insertCostEvent(costEvent({ issueId: 'PAN-1', agentId: FIRST, sessionId: FIRST }));
+    insertCostEvent(costEvent({ issueId: 'PAN-1', agentId: 'agent-pan-1' }));
+    insertCostEvent(costEvent({ issueId: 'PAN-1', sessionId: SECOND, cost: 0.75 }));
+
+    expect(getIssueSessionCosts('PAN-1')).toEqual([
+      { sessionId: SECOND, agentId: null, cost: 0.75, tokenCount: 150 },
+    ]);
   });
 });

@@ -9,15 +9,17 @@
  *
  * Only these forms are taken: a GET of `repos/…` or `rate_limit` with no option but `-H Accept: …`,
  * `--hostname github.com` and `--paginate --slurp`, and `graphql` with `-f name=value` fields. For any other
- * form, without a time limit or a token, behind a proxy, or when the connection fails, `gh` runs as before.
+ * form, without a time limit or a token, behind a proxy, or for a certificate only `gh` trusts, `gh` runs as before.
+ * When the connection fails, `gh` would fail the same way: the failure is thrown, shaped like the exec's (PAN-7396 FR-2).
  */
-import { createPromiseConcurrencyLimiter } from '../concurrency.js';
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
+
+import { isCertificateFailure } from '../network/failure.js';
 import { withRequestLimit } from '../time-limit.js';
+import { GITHUB_API_HOST, gitHubFetch, gitHubNetworkCall } from './github-door.js';
 import { forgetGhUserToken, getGhUserToken } from './user-token.js';
 
 const ORIGIN = 'https://api.github.com';
-/** Like the limit on background children (PAN-6176): a refresh of many repositories does not ask GitHub all at once. */
-const REQUESTS_MAX = 8;
 const PAGES_MAX = 100;
 /** `gh` takes its host, token or connection from these; this module does not. */
 const GH_ENVIRONMENT = ['GH_HOST', 'GH_REPO', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
@@ -119,68 +121,88 @@ async function readText(response: Response, maxBytes: number): Promise<{ text: s
   return { text: Buffer.concat(chunks).toString('utf-8'), bytes };
 }
 
-/** The answer's text, or null when the connection failed. Both limits cover every page. */
-function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number }, fetchImpl: typeof fetch): Promise<string | null> {
-  const { body } = request;
-  return withRequestLimit('gh api', limits.timeout, async (signal) => {
-    const pages: string[] = [];
-    let bytesLeft = limits.maxBuffer;
-    let url: string | null = `${ORIGIN}/${request.path}`;
-    while (url !== null) {
-      let response: Response;
-      let text: string;
-      try {
-        response = await fetchImpl(url, {
-          method: body === undefined ? 'GET' : 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`, Accept: request.accept, 'User-Agent': 'overdeck',
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json; charset=utf-8' }),
-          },
-          ...(body === undefined ? {} : { body }),
-          signal,
-        });
-        const read = await readText(response, bytesLeft);
-        text = read.text;
-        bytesLeft -= read.bytes;
-      } catch (error) {
-        if (error instanceof TooLongError) throw error;
-        if (!signal.aborted) console.warn(`[gh-api] ${request.path.split('?')[0]}: ${error instanceof Error ? error.message : String(error)}; gh asks instead`);
-        return null;
-      }
-      if (!response.ok) {
-        if (response.status === 401) forgetGhUserToken();
-        throw ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);
-      }
-      pages.push(text);
-      url = request.allPages ? nextPage(response) : null;
-      if (url !== null && pages.length >= PAGES_MAX) return null;
-    }
-    if (request.allPages) return `[${pages.join(',')}]`;
-    const text = pages[0]!;
-    if (body !== undefined) {
-      // GraphQL answers 200 with its errors in the body; `gh` prints the body, then exits 1.
-      const { errors } = JSON.parse(text) as { errors?: Array<{ message?: string }> };
-      if (errors?.length) throw ghFailure(errors.map((error) => `gh: ${error.message ?? ''}\n`).join(''), text);
-    }
-    return text;
-  }, timedOut);
+/** What `execFile` rejects with when `gh` cannot connect. */
+function noConnection(cause: unknown): Error {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  const stderr = `error connecting to ${GITHUB_API_HOST}: ${reason}\n`;
+  return Object.assign(new Error(`Command failed: gh api\n${stderr}`, { cause }), { code: 1, killed: false, stderr, stdout: '' });
 }
 
-const inTurn = createPromiseConcurrencyLimiter(REQUESTS_MAX);
+interface Page { response: Response; text: string; bytes: number }
+
+/** One page in one slot, or null when only `gh` can ask. */
+function sendPage(request: GhApiRequest, url: string, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller }, fetchImpl: typeof fetch): Promise<Page | null> {
+  const { body } = request;
+  return gitHubNetworkCall({ caller: limits.caller, write: false, waitLimitMs: limits.timeout }, () => withRequestLimit('gh api', limits.timeout, async (signal) => {
+    try {
+      const response = await gitHubFetch(fetchImpl, url, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`, Accept: request.accept, 'User-Agent': 'overdeck',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json; charset=utf-8' }),
+        },
+        ...(body === undefined ? {} : { body }),
+        signal,
+      });
+      return { response, ...await readText(response, limits.maxBuffer) };
+    } catch (error) {
+      if (error instanceof TooLongError) throw error;
+      // `gh` reads the system's own certificates; Node does not.
+      if (isCertificateFailure(error)) return null;
+      throw noConnection(error);
+    }
+  }, timedOut));
+}
+
+/** The answer's text, or null when `gh` must ask. Both limits cover every page; the wait for a slot is not counted. */
+async function send(request: GhApiRequest, token: string, limits: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void }, fetchImpl: typeof fetch): Promise<string | null> {
+  const pages: string[] = [];
+  let bytesLeft = limits.maxBuffer;
+  let timeLeft = limits.timeout;
+  let startedAt = 0;
+  const timedFetch = ((...args: Parameters<typeof fetch>) => {
+    startedAt = Date.now();
+    return fetchImpl(...args);
+  }) as typeof fetch;
+  let url: string | null = `${ORIGIN}/${request.path}`;
+  while (url !== null) {
+    if (timeLeft <= 0) throw timedOut();
+    const page: Page | null = await sendPage(request, url, token, { ...limits, timeout: timeLeft, maxBuffer: bytesLeft }, timedFetch);
+    if (page === null) return null;
+    const { response, text } = page;
+    limits.onHeaders?.(response.headers);
+    bytesLeft -= page.bytes;
+    timeLeft -= Date.now() - startedAt;
+    if (!response.ok) {
+      if (response.status === 401) forgetGhUserToken();
+      throw ghFailure(`gh: ${messageOf(text)} (HTTP ${response.status})\n`, text);
+    }
+    pages.push(text);
+    url = request.allPages ? nextPage(response) : null;
+    if (url !== null && pages.length >= PAGES_MAX) return null;
+  }
+  if (request.allPages) return `[${pages.join(',')}]`;
+  const text = pages[0]!;
+  if (request.body !== undefined) {
+    // GraphQL answers 200 with its errors in the body; `gh` prints the body, then exits 1.
+    const { errors } = JSON.parse(text) as { errors?: Array<{ message?: string }> };
+    if (errors?.length) throw ghFailure(errors.map((error) => `gh: ${error.message ?? ''}\n`).join(''), text);
+  }
+  return text;
+}
 
 /**
- * The stdout of `gh <args>` without starting it, or null when `gh` must run. `timeout` and `maxBuffer` as for `execFile`. A `waits` caller, one whose data
- * may be late, takes its turn among at most `REQUESTS_MAX`; the others are sent at once.
+ * The stdout of `gh <args>` without starting it, or null when `gh` must run. `timeout` and `maxBuffer` as for `execFile`.
+ * Each page takes its turn in `networkCall`, in the lane of `caller`. `onHeaders` gets what `gh` would not show: each answer's headers.
  */
 export async function fetchGhApi(
   args: readonly string[],
-  options: { timeout: number; maxBuffer: number; waits: boolean },
+  options: { timeout: number; maxBuffer: number; caller: GitHubQuotaCaller; onHeaders?: (headers: Headers) => void },
   deps: GhApiFetchDeps = {},
 ): Promise<string | null> {
   const request = parseGhApiRead(args);
   if (!request || options.timeout <= 0 || GH_ENVIRONMENT.some((name) => process.env[name])) return null;
   const token = await (deps.userToken ?? getGhUserToken)();
   if (token === null) return null;
-  const run = () => send(request, token, options, deps.fetchImpl ?? fetch);
-  return options.waits ? inTurn(run) : run();
+  return send(request, token, options, deps.fetchImpl ?? fetch);
 }

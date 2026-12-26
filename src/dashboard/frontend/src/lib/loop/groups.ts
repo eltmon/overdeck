@@ -116,14 +116,14 @@ export interface LoopPrRow {
   number: number;
   /** The URL is a GitLab merge request (`/merge_requests/`): render `!<n>`, not `#<n>`. */
   isMergeRequest: boolean;
-  checks: 'passed' | 'failed' | 'running' | null;
+  checks: 'passed' | 'failed' | 'running' | 'unknown' | null;
   review: string;
   projectKey?: string;
 }
 
 export const MERGED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-const CHECKS_WORD = { green: 'passed', red: 'failed', pending: 'running' } as const;
+const CHECKS_WORD = { green: 'passed', red: 'failed', pending: 'running', unknown: 'unknown' } as const;
 
 /** D-7 review word. A row with no `pr` (a merged epic slice) has none. */
 function reviewWord(derived: DerivedIssueState): string {

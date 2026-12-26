@@ -25,6 +25,12 @@ describe('ShipProgress component', () => {
     expect(screen.getByText('Checks are red')).toBeTruthy();
   });
 
+  it('does not read an unknown mergeability as no (PAN-7396)', () => {
+    render(<ShipProgress ship={makeShip({ ...OPEN_PR, checks: 'green', mergeable: null })} />);
+    expect(screen.getByText('not known')).toBeTruthy();
+    expect(screen.queryByText('no')).toBeNull();
+  });
+
   it('says so plainly when there is no pull request yet', () => {
     render(<ShipProgress ship={makeShip()} />);
     expect(screen.getByText('No pull request yet')).toBeTruthy();

@@ -18,6 +18,7 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
+import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
   HARNESS_OPTIONS,
@@ -295,6 +296,9 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   useEffect(() => {
     async function loadModels() {
       try {
+        // Before the wait below, so that both share one GET /api/settings (PAN-7369).
+        const settingsRead = readSettings();
+        settingsRead.catch(() => {}); // handled by allSettled, which attaches later
         await ensureDefaultConversationModel();
         const [availRes, orRes, settingsRes] = await Promise.allSettled([
           fetch('/api/settings/available-models').then((r) => r.json()) as Promise<
@@ -311,18 +315,18 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             models: Array<{ id: string; name: string; promptCostPer1M: number | null; supportsThinking: boolean }>;
             favorites: string[];
           }>,
-          fetch('/api/settings').then((r) => r.json()) as Promise<{
+          settingsRead as Promise<{
             models?: {
               provider_harnesses?: Partial<Record<string, Harness | ''>>;
               provider_default_harnesses?: Partial<Record<string, Harness>>;
             };
             experimental?: { showHarnessModelPermutations?: boolean };
-          }>,
+          } | null>,
         ]);
 
         const avail = availRes.status === 'fulfilled' ? availRes.value : {};
         const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
-        if (settingsRes.status === 'fulfilled') {
+        if (settingsRes.status === 'fulfilled' && settingsRes.value) {
           const defaults = settingsRes.value.models?.provider_default_harnesses ?? {};
           const overrides = settingsRes.value.models?.provider_harnesses ?? {};
           const nextProviderHarnesses: ProviderHarnesses = {};

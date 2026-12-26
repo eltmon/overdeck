@@ -45,7 +45,8 @@ export interface BrowserDevServerListing {
 
 const EMPTY_LISTING: BrowserDevServerListing = { servers: [], discovery: 'on', unreachable: [] }
 
-interface WorkspaceBody {
+/** The fields of `GET /api/workspaces/:issueId` that make rows. */
+export interface WorkspaceBody {
   readonly frontendUrl?: unknown
   readonly apiUrl?: unknown
   readonly services?: unknown
@@ -82,11 +83,15 @@ const workspaceRow = (label: string, value: unknown, owner: BrowserTabOwner, sta
 
 const readJson = async (response: Response): Promise<unknown> => (response.ok ? response.json().catch(() => null) : null)
 
-async function workspaceRows(issueId: string, fetchImpl: typeof fetch): Promise<BrowserDevServer[]> {
-  const body = (await readJson(
+async function loadWorkspaceRows(issueId: string, fetchImpl: typeof fetch): Promise<BrowserDevServer[]> {
+  return workspaceDevServerRows(issueId, (await readJson(
     await fetchImpl(`/api/workspaces/${encodeURIComponent(issueId)}`, { credentials: 'include' }),
-  )) as WorkspaceBody | null
-  if (body === null) return []
+  )) as WorkspaceBody | null)
+}
+
+/** The service URLs of an issue's workspace as rows; none while the workspace is not known. */
+export function workspaceDevServerRows(issueId: string, body: WorkspaceBody | null | undefined): BrowserDevServer[] {
+  if (!body) return []
   const owner: BrowserTabOwner = { kind: 'issue', issueId }
   const health = body.stackHealth ?? null
   const stopped = body.hasDocker === true && health !== null && (health.healthy === false || health.stackExpected === false)
@@ -148,20 +153,24 @@ export async function loadBrowserDevServerListing(
   if (query === null) return EMPTY_LISTING
   const [listing, workspace] = await Promise.all([
     discoveredListing(query, fetchImpl).catch(() => EMPTY_LISTING),
-    owner.kind === 'issue' ? workspaceRows(owner.issueId, fetchImpl).catch(() => []) : Promise.resolve([]),
+    owner.kind === 'issue' ? loadWorkspaceRows(owner.issueId, fetchImpl).catch(() => []) : Promise.resolve([]),
   ])
   return { ...listing, servers: mergeDevServerRows(listing.servers, workspace) }
 }
 
-/** The owner's dev servers; a failed request yields none. */
-export async function loadBrowserDevServers(owner: BrowserTabOwner, fetchImpl: typeof fetch = fetch): Promise<BrowserDevServer[]> {
-  return [...(await loadBrowserDevServerListing(owner, fetchImpl)).servers]
+/** The discovered and configured rows of up to 10 issues in one request (PAN-7369); each row names its issue as `owner`. */
+export async function loadIssuesDevServers(issueIds: readonly string[], fetchImpl: typeof fetch = fetch): Promise<BrowserDevServer[]> {
+  if (issueIds.length === 0) return []
+  return [...(await discoveredListing(`issues=${issueIds.map(encodeURIComponent).join(',')}`, fetchImpl)).servers]
 }
 
 const ownerKey = (owner: BrowserTabOwner): string =>
   owner.kind === 'issue' ? `issue:${owner.issueId}` : owner.kind === 'conversation' ? `conversation:${owner.name}` : 'floating'
 
-export const browserDevServersQueryKey = (owner: BrowserTabOwner) => ['browser-dev-servers', ownerKey(owner)] as const
+/** The prefix of every dev-server list. */
+export const BROWSER_DEV_SERVERS_KEY = ['browser-dev-servers'] as const
+export const browserDevServersQueryKey = (owner: BrowserTabOwner) => [...BROWSER_DEV_SERVERS_KEY, ownerKey(owner)] as const
+export const issuesDevServersQueryKey = (issueIds: readonly string[]) => [...BROWSER_DEV_SERVERS_KEY, 'issues', ...issueIds] as const
 
 /**
  * D-13: a surface that shows the list refetches every 10 s and on window focus. Polling is opt-in

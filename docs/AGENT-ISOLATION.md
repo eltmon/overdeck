@@ -274,10 +274,10 @@ per request — a stdio server serves one caller for its whole life.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
     and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
     the same way.
-- **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
-  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. It reads the
-  workspace's HEAD and rebase state there, runs the fetch, rebase, conflict resolution, merge fallback and push in
-  a private tree (above), and moves the workspace to the result. The `.git` file is mounted read-only, but in a
+- **`pan done` update and push (PAN-6692).** `updateBranches` and `pushBranches` (`src/lib/rebase-helper.ts`) resolve each
+  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. They read the
+  workspace's HEAD and rebase state there and run the fetch, merge, conflict resolution and push in a private tree
+  (above). The update moves the workspace to its result, and the push sends only that commit (PAN-7390). The `.git` file is mounted read-only, but in a
   polyrepo workspace the agent can rename its repository directory and create a new `.git` beside the moved mount
   (probed with bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is
   refused before any git runs.
@@ -297,7 +297,7 @@ per request — a stdio server serves one caller for its whole life.
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
   (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
   at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
-  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  (`pan done` neither updates nor pushes the wrapper), and any other plan home inside the workspace that is no
   root is refused.
 - **Nested repositories (PAN-6747).** `GIT_DIR` does not reach a repository nested in a workspace repository:
   when the index holds a gitlink whose path has a `.git`, git enters it with that `.git`, whose config the agent
@@ -313,7 +313,7 @@ per request — a stdio server serves one caller for its whole life.
     refuses a repository holding a nested one at a path that is no submodule in the registered checkout's index.
     The index decides, not a `.git` on disk: a monorepo workspace lies inside the registered checkout, so the
     agent could create one there. A nested repository at a registered submodule's path is allowed, unless
-    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its rebase too), the merge
+    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its update too), the merge
     door, verification and the review context all take their environment from `trustedGitEnv`, so all refuse.
   - The `pan sync-main` pre-sync commit leaves nested repositories out of `git add -A` (`preSyncPathspec`). **A
     moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The

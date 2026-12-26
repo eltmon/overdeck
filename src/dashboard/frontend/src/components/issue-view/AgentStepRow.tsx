@@ -38,7 +38,7 @@ import { useResolvedModels, resolveWorkTypeKey } from '../../lib/useResolvedMode
 import { useAvailableModels, type Harness, type ModelGroup } from '../shared/ModelPicker';
 import { StatusDot, type StatusDotStatus } from '../CommandDeck/StatusDot';
 import { toolNameToPhase, isSpinnerPhase, type WorkingPhase } from '../../lib/workingPhase';
-import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { useAgentCost } from '../frame/deck/issueCostRows';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { formatSessionCost } from './useIssueView';
 import { permissionWaitLabel } from '@overdeck/contracts';
@@ -304,19 +304,6 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
   return <PhaseIcon runtime={runtime} dotStatus={dotStatus} />;
 }
 
-function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
-  // The sidebar has many rows, so a row must not poll by itself. An open issue view reads this answer (PAN-7177).
-  const costs = useIssueCostsQuery(issueId ?? '', { read: false });
-  const { display } = useMoneyFormat();
-  const sessions = costs.data?.sessions ?? [];
-  return useCallback((session: SessionNodeType) => {
-    const hit = sessions.find((entry) =>
-      entry.sessionId === session.sessionId
-      || (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)));
-    return formatSessionCost(hit?.cost, hit?.tokenCount, display);
-  }, [sessions, display]);
-}
-
 function describeWaitingReason(runtime: AgentRuntimeSnapshot | undefined): string {
   switch (runtime?.waiting?.reason) {
     case 'tool_permission': return `${permissionWaitLabel(runtime.waiting.startedAt, Date.now())}.`;
@@ -579,7 +566,8 @@ export function AgentStepRow({
   const dotStatus = session.awaitingInput ? 'waiting' : deriveDotStatus(runtime, session.presence);
   const activity = effectiveActivity(runtime, session.presence);
   const isLive = session.presence === 'active' || session.presence === 'idle' || session.presence === 'suspended';
-  const costOf = useSessionCost(issueId);
+  const agentCost = useAgentCost(issueId, session.sessionId);
+  const { display } = useMoneyFormat();
   // PAN-4290: the outcome label (Merged, Review approved, …) replaces the
   // bare status word for an ended session; null while the session is live.
   const outcome = useSessionNodeOutcome(session, issueId);
@@ -600,7 +588,7 @@ export function AgentStepRow({
   const defaultModel = workTypeKey ? (resolvedModels[workTypeKey] ?? null) : null;
   const sessionModel = deriveSessionModel(session, defaultModel);
   const sessionLabel = density === 'cockpit' ? cockpitLabel(session) : deriveSessionLabel(session);
-  const cost = costOf(session);
+  const cost = formatSessionCost(agentCost, undefined, display);
 
   const canPause = session.presence === 'active' && density === 'rail';
   const canResume = session.presence === 'suspended';
@@ -852,7 +840,15 @@ export function AgentStepRow({
             </span>
           )}
           {cost && (
-            <span className={railStyles.sessionDuration} data-section={SECTIONS.cost}>{cost}</span>
+            <span
+              className={railStyles.sessionDuration}
+              data-section={SECTIONS.cost}
+              title={isLive && session.duration != null && session.duration > 0
+                ? `Cost of this agent so far. Running for ${formatDuration(session.duration)}.`
+                : 'Cost of this agent.'}
+            >
+              {cost}
+            </span>
           )}
           {!cost && isLive && session.duration != null && session.duration > 0 && (
             <span className={railStyles.sessionDuration} data-section={SECTIONS.duration}>{formatDuration(session.duration)}</span>

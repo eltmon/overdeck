@@ -16,7 +16,7 @@
 import type { UatGenerationMember } from '../../../lib/overdeck/merge-types.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
-import { readOpenRepoPullRequests, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
+import { readOpenRepoPullRequests, readOpenRepoPullRequestsNow, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import { readRepoMergeRequests, type GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import { forgeForProject } from './derived-issue-state.js';
 import { excludedAsSpanning, spanningRefusal } from '../../../lib/workspace-manager/spanning-exclusion.js';
@@ -32,8 +32,15 @@ export interface DepartureEvidenceDeps {
   readMergeRequests(repoPath: string): Promise<readonly GlabMrRow[] | null>;
 }
 
-const defaultDeps: DepartureEvidenceDeps = {
+/** What this process knows: enough to find a member that may have left. */
+const knownListings: DepartureEvidenceDeps = {
   readOpenPullRequests: readOpenRepoPullRequests,
+  readMergeRequests: readRepoMergeRequests,
+};
+
+/** Asked from GitHub now: what ends a batch, or lands one, needs this (PAN-7396). */
+const defaultDeps: DepartureEvidenceDeps = {
+  readOpenPullRequests: readOpenRepoPullRequestsNow,
   readMergeRequests: readRepoMergeRequests,
 };
 
@@ -122,12 +129,13 @@ export function departureEvidenceFor(
 ): (member: UatGenerationMember) => Promise<string | null> {
   // Resolved on first use: the train-on pass never asks.
   let repos: DepartureRepo[] | undefined;
-  return (member) => {
+  return async (member) => {
     // PAN-6944: a member that gained member projects leaves the batch; its merge set owns it now.
-    if (excludedAsSpanning(member.issueId)) return Promise.resolve(spanningRefusal('batch promotion'));
+    if (excludedAsSpanning(member.issueId)) return spanningRefusal('batch promotion');
     repos ??= config.workspace?.type === 'polyrepo'
       ? memberReposForProject(projectPath, config).map((r) => ({ repoKey: r.repoKey, repoPath: r.repoPath, forge: r.forge }))
       : [{ repoKey: config.name ?? projectPath, repoPath: projectPath, forge: forgeForProject(projectPath) }];
+    if (await memberDepartureEvidence(member, repos, knownListings) === null) return null;
     return memberDepartureEvidence(member, repos);
   };
 }

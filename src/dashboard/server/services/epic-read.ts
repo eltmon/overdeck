@@ -11,14 +11,21 @@
  * requests, waits and marks (`epic-overlay.ts`).
  *
  * The search for other pull requests that name a ticket runs in the background,
- * in rounds of 24 keys, and a read never waits for it. What it finds decides
+ * in rounds of 24 keys, two repositories at a time and those of the tickets' own
+ * projects first, and a read never waits for it. What it finds decides
  * nothing: it is shown as `found` or `mentions`, unless it is on the ticket's
  * own repository and branch.
  *
- * Holds, per epic: the tracker read 60 s, or 15 s after a failure; the derived
- * states and counting pull requests 15 s; the key search 10 minutes. All reads
- * of one epic share one flight. A tracker failure answers 502 with the last
- * good answer, when there is one, marked stale.
+ * A page that opens reads the tracker. While it stays open, the epic and its
+ * tickets follow the issue poller (PAN-7396), and the tracker is read again only
+ * when the poller shows a change of the epic itself, which can change its list of
+ * tickets, or after 15 minutes, because not every tracker marks the epic then.
+ *
+ * Holds, per epic: a failed tracker read 15 s; the derived states and counting
+ * pull requests 15 s; the key search 10 minutes. The search reads the branches of
+ * a repository once in 5 minutes for all epics, and `?refresh=1` does not skip
+ * that hold. All reads of one epic share one flight. A tracker failure answers 502
+ * with the last good answer, when there is one, marked stale.
  *
  * The list waits for nothing: it answers each kept epic's last summary, and
  * reads in the background those older than 15 minutes, or 60 s after a failure,
@@ -34,12 +41,16 @@ import { epicTicketSubject, parseEpicKey, type EpicKey } from '../../../lib/epic
 import { epicCounts, epicSignal, epicTicketState, isReadyToMerge } from '../../../lib/epics/epic-state.js';
 import { parsePullRequestRefText, pullRequestRefOf } from '../../../lib/epics/pull-request-ref.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
 import { listAnswers, listEpicItems, listKeptEpics, type StoredEpicItem } from '../../../lib/overdeck/epic-items.js';
 import { readStoredMergedPrs } from '../../../lib/overdeck/stored-merged-prs.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { buildTicketWorkSources } from '../../../lib/tickets/ticket-forge-sources.js';
+import { searchGitHubRepositories } from '../../../lib/tickets/ticket-github-source.js';
+import { readHeldRemoteBranches } from '../../../lib/tickets/ticket-remote-branches.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
 import {
   findTicketWorkForKeys, ticketHomeFor,
@@ -53,14 +64,20 @@ import { noteEpicFinished } from './epic-finished.js';
 import { loadEpicOverlay, looseAttachments, pullRequestId, waitsBySubject, type EpicAttachment, type EpicOverlay } from './epic-overlay.js';
 import { countingFromSearch, isOwnSearchResult, newestFirst, readConfirmedPullRequest, readCountingPullRequests } from './epic-pull-requests.js';
 import { createDeployProofs, pullRequestPreview, ticketNamedBy, type DeployProofs } from './epic-waits.js';
+import { polledIssues, type PolledIssue } from './polled-issues.js';
 import { classifyTrackerError, resolveProjectTracker, TRACKER_TIMEOUT, type ProjectTrackerDeps } from './project-tracker.js';
 
-const TRACKER_HOLD_MS = 60_000;
+/** A page asks every 30 s, so a read after a longer pause is a page that opens. It takes a tracker read this young. */
+const OPENED_AFTER_MS = 60_000;
+/** An open page reads the tracker at least this often. */
+const TRACKER_HOLD_MS = 15 * 60_000;
 const TRACKER_FAILURE_HOLD_MS = 15_000;
 const STATES_HOLD_MS = 15_000;
 const SEARCH_HOLD_MS = 10 * 60_000;
 /** Four GitHub searches; more would not fit in one source's 20 s budget (D-13). */
 const EPIC_KEYS_PER_ROUND = 24;
+/** PAN-7388: nobody waits for this search, so it reads fewer repositories at once than a ticket's. */
+const SEARCH_CONCURRENCY = 2;
 const MAX_EPICS = 50;
 const MAX_CHILDREN = 100;
 const COUNTING_CONCURRENCY = 8;
@@ -82,6 +99,7 @@ export interface EpicReadDeps {
   /** Overrides of how `resolveProjectTracker` builds the client. */
   projectTracker: Partial<ProjectTrackerDeps>;
   gitHubRepos: typeof parseGitHubRepos;
+  polledIssues: typeof polledIssues;
   loadStates: (keys: readonly string[], issues: Record<string, TrackerIssueFacts>) => Promise<Map<string, DerivedIssueState>>;
   readCounting: (key: string, derived: DerivedIssueState | undefined) => ReturnType<typeof readCountingPullRequests>;
   buildSources: () => Promise<TicketWorkSource[]>;
@@ -102,10 +120,11 @@ const liveDeps: EpicReadDeps = {
   listProjects: listProjectsAsync,
   projectTracker: {},
   gitHubRepos: parseGitHubRepos,
+  polledIssues,
   loadStates: (keys, issues) => loadIssueStatesForIssues(keys, { issues, readStoredMergedPrs }),
   readCounting: (key, derived) => readCountingPullRequests(key, derived),
-  buildSources: () => buildTicketWorkSources(),
-  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, searchDeps)),
+  buildSources: () => buildTicketWorkSources({ remoteBranches: readHeldRemoteBranches }),
+  findWork: (keys, searchDeps) => withGitHubCaller('ui', () => findTicketWorkForKeys(keys, { ...searchDeps, searchTogether: searchGitHubRepositories })),
   isOwnSearchResult,
   listAnswers,
   listEpicItems,
@@ -190,6 +209,12 @@ interface HeldEpic {
   search?: KeySearch;
   finds?: Map<string, RepositoryFinds>;
   good?: TrackerRead;
+  /** The poller's row of the epic (`rowMark`) when the tracker was last asked. */
+  askedAtRow?: string;
+  /** The tracker is asked for a change once low-data mode is off. */
+  owed?: boolean;
+  /** When a page last asked for the epic. */
+  pageAt?: number;
   failure?: TrackerFailure;
   states?: StatesRead;
   /** What the operator can answer about, as the last answer showed it. By `epicPairKey`. */
@@ -255,6 +280,17 @@ function trackerStatusOf(tracker: EpicTracker, issue: Issue): string | null {
   if (tracker !== 'github') return issue.rawState || null;
   if (issue.state === 'closed') return 'Closed';
   return issue.state === 'in_progress' ? 'In progress' : 'Open';
+}
+
+/** Changes when the poller sees a change of the epic itself. */
+const rowMark = (row: PolledIssue | undefined) => (row ? `${row.updatedAt} ${row.subIssues ?? 0}` : undefined);
+
+/** A tracker's answer with what the poller has seen since. The poller's own list can be older than the answer. */
+function followed(issue: Issue, row: PolledIssue | undefined): Issue {
+  if (!row || !(Date.parse(row.updatedAt) > Date.parse(issue.updatedAt))) return issue;
+  const { subIssues: _total, canonicalState, ...fields } = row;
+  // Only some clients fill it: a followed ticket must not read differently from a freshly read one.
+  return { ...issue, ...fields, ...(issue.canonicalState === undefined ? {} : { canonicalState }) };
 }
 
 const sourceId = (source: Pick<TicketWorkSource, 'projectKey' | 'repoKey' | 'forge'>) => `${source.forge}:${source.projectKey}/${source.repoKey}`;
@@ -344,11 +380,6 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     ]);
     if (!issue.ok) {
       if (!issue.notFound) return failed(issue.message);
-      // Two clients report any failure of getIssue as "not found". For Rally nothing
-      // tells them apart (D-21); for Linear the child read does.
-      if (type === 'rally') return failed(`Rally has no ticket ${epic.key}, or it could not be reached`);
-      if (type === 'linear' && children.ok) return failed(`Linear did not answer for ${epic.key}`);
-      if (type === 'linear' && !children.ok && !children.notFound) return failed(children.message);
       return missing;
     }
     if (!children.ok) return children.notFound ? missing : failed(children.message);
@@ -360,6 +391,25 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       truncated: children.value.length > MAX_CHILDREN || (type === 'jira' && children.value.length === MAX_CHILDREN),
       at: deps.now(),
     };
+  }
+
+  /** Bring the last good answer up to the poller's rows. No I/O. Returns the poller's row of the epic. */
+  function follow(epic: EpicKey, held: HeldEpic): PolledIssue | undefined {
+    const { good } = held;
+    const rows = deps.polledIssues([epic.key, ...(good?.children ?? []).map((child) => child.key)]);
+    const own = rows.get(epic.key);
+    if (!good) return own;
+    const issue = followed(good.epic, own);
+    const children = good.children.map((child) => {
+      const next = followed(child.issue, rows.get(child.key.toUpperCase()));
+      return next === child.issue ? child : { ...child, issue: next };
+    });
+    const isChanged = children.some((child, index) => child !== good.children[index]);
+    if (issue === good.epic && !isChanged) return own;
+    // The states are held for one list of children: a new list reads them again.
+    held.good = { ...good, epic: issue, children: isChanged ? children : good.children };
+    noteEpicFinished(epic.key, issue.state === 'closed');
+    return own;
   }
 
   async function readStates(held: HeldEpic, read: TrackerRead, refresh: boolean): Promise<StatesRead> {
@@ -384,12 +434,16 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     return held.states;
   }
 
-  /** Search `keys` in rounds. Every finished source is shown at once. Never rejects. */
-  async function runSearch(held: HeldEpic, search: KeySearch, keys: readonly string[]): Promise<void> {
+  /**
+   * Search `keys` in rounds, the repositories of `ownProjects` first. Every
+   * finished source is shown at once. Never rejects.
+   */
+  async function runSearch(held: HeldEpic, search: KeySearch, keys: readonly string[], ownProjects: ReadonlySet<string>): Promise<void> {
     const finds = (held.finds ??= new Map());
     const pending = new Set(keys);
     try {
-      const sources = await deps.buildSources();
+      const own = (source: TicketWorkSource) => Number(ownProjects.has(source.projectKey));
+      const sources = [...await deps.buildSources()].sort((a, b) => own(b) - own(a));
       search.sources = sources.length;
       const current = new Set(sources.map(sourceId));
       for (const id of finds.keys()) if (!current.has(id)) finds.delete(id);
@@ -398,6 +452,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
         const round = keys.slice(start, start + EPIC_KEYS_PER_ROUND);
         await deps.findWork(round, {
           sources: async () => sources,
+          concurrency: SEARCH_CONCURRENCY,
           onProgress: ({ latest }) => {
             if (!latest) return;
             search.finished += 1;
@@ -436,7 +491,8 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       asked: new Set(ordered), finishedAt: null, sources: 0, rounds: Math.ceil(ordered.length / EPIC_KEYS_PER_ROUND), finished: 0,
       errors: new Map(), unsearched: new Set(),
     };
-    void runSearch(held, held.search, ordered).catch(() => {});
+    const ownProjects = new Set(children.flatMap((child) => (child.projectKey ? [child.projectKey] : [])));
+    void runSearch(held, held.search, ordered, ownProjects).catch(() => {});
   }
 
   function prSearchOf(held: HeldEpic, children: readonly EpicChild[]): EpicPrSearch {
@@ -621,23 +677,39 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
   }
 
   async function run(epic: EpicKey, held: HeldEpic, project: { key: string; config: ProjectConfig }, projects: Projects, options: ReadOptions): Promise<EpicReadResult> {
-    const { refresh } = options;
+    const { refresh, search: isPage } = options;
     const age = (at: number) => deps.now() - at;
+    const isOpened = isPage && (held.pageAt === undefined || age(held.pageAt) >= OPENED_AFTER_MS);
+    if (isPage) held.pageAt = deps.now();
+    // Before `follow` brings the answer up to the row.
+    const seen = held.good?.epic.updatedAt ?? '';
+    const row = follow(epic, held);
+    const mark = rowMark(row);
+    // A row that only caught up with what the tracker answered is no change.
+    const [, total] = (held.askedAtRow ?? '').split(' ');
+    const isChanged = held.owed === true || row !== undefined && mark !== held.askedAtRow
+      && (!(Date.parse(row.updatedAt) <= Date.parse(seen)) || (total !== undefined && Number(total) !== (row.subIssues ?? 0)));
     const isHeld = !refresh && (held.failure
       ? age(held.failure.at) < TRACKER_FAILURE_HOLD_MS
-      : held.good !== undefined && age(held.good.at) < TRACKER_HOLD_MS);
-    if (!isHeld) {
+      : held.good !== undefined && !isChanged && age(held.good.at) < (isOpened ? OPENED_AFTER_MS : TRACKER_HOLD_MS));
+    // Low-data mode sends no background read: the last answer stays, and follows the poller.
+    const isPostponed = !isHeld && !refresh && !isOpened && held.good !== undefined && !held.failure && isLowData();
+    if (isPostponed) held.owed = true;
+    if (!isHeld && !isPostponed) {
       const built = trackerFor(project.key, project.config);
       if ('unsupported' in built) return { ok: true, epic: unsupportedAnswer(epic) };
       const read = 'message' in built
         ? { status: 502 as const, message: built.message }
-        : await readTracker(epic, built.type, built.tracker, projects);
+        // A person waits for a page that opens; what an open page reads by itself is background work.
+        : await withNetworkLane(refresh || isOpened ? 'foreground' : 'background', () => readTracker(epic, built.type, built.tracker, projects));
       if ('status' in read) {
         held.failure = { ...read, at: deps.now() };
         listedEpic(epic.key).failedAt = held.failure.at;
       } else {
         held.good = read;
         held.failure = undefined;
+        held.askedAtRow = mark;
+        held.owed = false;
         listedEpic(epic.key).failedAt = undefined;
         noteEpicFinished(epic.key, read.epic.state === 'closed');
       }
@@ -669,7 +741,11 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     // with a search one without; it follows that read.
     while (held.flight && ((refresh && !held.flight.refresh) || (search && !held.flight.search))) await held.flight.result.catch(() => {});
     if (held.flight) return held.flight.result;
-    const result = run(epic, held, project, projects, { refresh, search }).finally(() => { held.flight = undefined; });
+    const result = run(epic, held, project, projects, { refresh, search }).finally(() => {
+      held.flight = undefined;
+      // The page's next request comes 30 s after this answer, however long it took.
+      if (search) held.pageAt = deps.now();
+    });
     held.flight = { refresh, search, result };
     return result;
   }

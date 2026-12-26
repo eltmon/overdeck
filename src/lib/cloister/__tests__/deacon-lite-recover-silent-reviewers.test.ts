@@ -31,6 +31,8 @@ const {
 } = await import('../silent-reviewer-recovery.js');
 type SilentReviewerDeps = import('../silent-reviewer-recovery.js').SilentReviewerDeps;
 
+const { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } = await import('../../network/start-hold.js');
+
 const NOW = Date.parse('2026-09-30T12:00:00.000Z');
 const MINUTE = 60_000;
 const ISSUE = 'PAN-4383';
@@ -396,5 +398,21 @@ describe('recoverSilentReviewers — report freshness', () => {
     await tick();
 
     expect(deps.redispatchParent).not.toHaveBeenCalled();
+  });
+});
+
+describe('after a start in low-data mode (PAN-7396)', () => {
+  afterEach(() => resetStartHoldForTests());
+
+  it('holds the re-dispatch without journaling a stall, and does it once after the release', async () => {
+    beginStartHold('iPhone hotspot', NOW);
+    expect(await tick()).toEqual([]);
+    expect(entries('review.stalled')).toHaveLength(0);
+    expect(heldStart()?.items).toMatchObject([{ kind: 'review', id: ISSUE }]);
+
+    releaseStartHold();
+    await tick();
+    await tick();
+    expect(deps.redispatchParent).toHaveBeenCalledTimes(1);
   });
 });

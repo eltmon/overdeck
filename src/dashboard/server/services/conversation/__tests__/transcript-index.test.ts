@@ -32,6 +32,8 @@ const user = (i: number, content: unknown, extra: object = {}): string =>
 const answer = (i: number): string =>
   line({ type: 'assistant', uuid: `a${i}`, timestamp: at(i), message: { id: `m${i}`, role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: `answer to the "user" ${i}` }] } });
 
+const IMAGE_NOTE = '[Image: original 1920x2160, displayed at 1817x2044. Multiply coordinates by 1.06 to map to original image.]';
+
 /** Runs steps until the index is complete and returns how many there were. */
 async function index(stepBytes?: number): Promise<number> {
   for (let steps = 1; ; steps++) {
@@ -72,6 +74,9 @@ describe('the outline of a transcript', () => {
     user(15, '<pasted_content id="1">\nan old\n message</pasted_content id="1">'),
     user(16, '## Conversation Summary Fork\nContext'),
     user(17, '[Deacon] still there?'),
+    user(18, IMAGE_NOTE, { isMeta: true }),
+    user(19, [{ type: 'text', text: IMAGE_NOTE }], { isMeta: true }),
+    user(20, IMAGE_NOTE),
     user(13, `@/home/someone/picture.png\nlook at this ${'x'.repeat(200)}`),
   ].join('');
 
@@ -102,6 +107,12 @@ describe('the outline of a transcript', () => {
     expect(last.preview).toHaveLength(OUTLINE_PREVIEW_CHARS);
     expect(outline(last.position)).toEqual([]);
     expect(outline(outline().at(-2)!.position)).toEqual([last]);
+  });
+
+  it('has a row for a typed image note and none for the one Claude Code writes (PAN-7375)', async () => {
+    await writeFile(file, transcript);
+    await index();
+    expect(outline().filter((row) => row.preview.startsWith('[Image: original')).map((row) => [row.messageId, row.kind])).toEqual([['u20', 'typed']]);
   });
 
   it('gives the same rows in small steps, also when a line is longer than a step', async () => {
@@ -150,6 +161,18 @@ describe('updateTranscriptIndex', () => {
     await change();
     expect(await name()).not.toBe(first);
     expect(outline().map((row) => row.preview)).toEqual(['other']);
+  });
+
+  it('drops the image note from an outline stored by version 2 (PAN-7375)', async () => {
+    await writeFile(file, user(0, 'one') + user(1, IMAGE_NOTE, { isMeta: true }) + answer(2));
+    await index();
+    db().prepare("INSERT INTO transcript_outline (path, position, message_id, at, kind, preview) VALUES (?, 1, 'u1', ?, 'injected', ?)").run(file, at(1), IMAGE_NOTE);
+    db().prepare('UPDATE transcript_index SET version = 2').run();
+    expect(outline()).toHaveLength(2);
+
+    await index();
+
+    expect(outline().map((row) => row.messageId)).toEqual(['u0']);
   });
 
   it('goes on with an index that was stored before its rows had a name of their own', async () => {

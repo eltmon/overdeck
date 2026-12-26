@@ -27,6 +27,7 @@ vi.mock('../components/ClaudeAccountBanner', () => ({
   ClaudeAccountBanner: ({ variant }: { variant: string }) => <span data-testid={`mock-claude-account-${variant}`} />,
 }));
 vi.mock('../components/LowCostModePill', () => ({ LowCostModePill: marker('mock-low-cost') }));
+vi.mock('../components/NetworkStatusChip', () => ({ NetworkStatusChip: marker('mock-network-status') }));
 vi.mock('../components/StaleBuildChip', () => ({ StaleBuildChip: marker('mock-stale-build') }));
 vi.mock('../components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: marker('mock-indexing') }));
 vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mock-quota-section') }));
@@ -60,6 +61,7 @@ for (const [path, name] of [
   ['../components/LinearMcpAuthBanner', 'LinearMcpAuthBanner'],
   ['../components/RestartApprovalBanner', 'RestartApprovalBanner'],
   ['../components/GitHubRateLimitBanner', 'GitHubRateLimitBanner'],
+  ['../components/HeldStartBanner', 'HeldStartBanner'],
   ['../components/SetupChecklistBanner', 'SetupChecklistBanner'],
   ['../components/ClaudeCodeUpgradeBanner', 'ClaudeCodeUpgradeBanner'],
   ['../components/SyncRequiredBanner', 'SyncRequiredBanner'],

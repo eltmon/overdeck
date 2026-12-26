@@ -46,6 +46,7 @@ import { listWorkspaces } from '../workspaces/resolver.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
+import { heldAtStart, heldStartPass } from '../network/start-hold.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
@@ -434,10 +435,11 @@ async function recoverDeadSynthesis(issueId: string, workspacePath: string, runI
  * review route. The route journals `review.requested`, which ends the halt;
  * the cooldown keeps a refused request from repeating every tick.
  */
-async function rerequestHaltedReview(issueId: string, now: number): Promise<string | null> {
+async function rerequestHaltedReview(issueId: string, haltedAt: string, now: number): Promise<string | null> {
   if (getIssuePause(issueId).status !== 'unpaused') return null;
   const lastRedispatch = lastReviewRedispatchAt.get(issueId);
   if (lastRedispatch !== undefined && now - lastRedispatch < STALLED_REVIEW_COOLDOWN_MS) return null;
+  if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, Date.parse(haltedAt))) return null;
   lastReviewRedispatchAt.set(issueId, now);
 
   const { requestReviewThroughRoute } = await import('./review-request-route.js');
@@ -517,7 +519,7 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     if (!tail) continue;
     const last = await reviewStepBehindPass(issueId, workspace.path, tail) ?? tail; // PAN-7335
     if (last.type === 'review.halted') {
-      const action = await rerequestHaltedReview(issueId, now);
+      const action = await rerequestHaltedReview(issueId, last.at, now);
       if (action) actions.push(action);
       continue;
     }
@@ -563,6 +565,11 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     // The in-memory map dies with the deacon child; our own journal entry is
     // the cooldown that survives a restart (PAN-3914).
     if (last.type === 'review.redispatched' && now - at < STALLED_REVIEW_COOLDOWN_MS) continue;
+
+    // PAN-7396: a low-data start leaves reviews that stalled before it, and the stack a deferred verification rebuilds, to the operator.
+    if (heldAtStart(deferralTail
+      ? { kind: 'stack', id: issueId, label: `Rebuild the stack of ${issueId} and verify it`, issueId }
+      : { kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue;
 
     // Cheapest first: relaunching missing lanes against the existing run reuses
     // the parent's own state.json, which survives a server restart, so nothing
@@ -874,7 +881,7 @@ export function runDeaconLitePatrol(): Promise<void> {
 
 async function runDeaconLitePatrolOnce(): Promise<void> {
   try {
-    await runDeaconLite();
+    await heldStartPass(runDeaconLite);
     lastRunAt = new Date().toISOString();
     lastRunError = null;
   } catch (err) {

@@ -36,6 +36,9 @@
  *    store's idempotency key keeps it to one post across passes and deacon
  *    restarts, and a different set of misses posts again.
  *
+ * The candidates come from lists that are read again only after issues changed
+ * (PAN-7396), so an issue is read once more, fresh, right before its close-out.
+ *
  * Just before close-out it reads what says the issue is not finished (PAN-7259,
  * `lifecycle/close-out-holds.ts`): no merged pull request that finishes it, an
  * open pull request, or a pushed branch with unmerged commits. Such an issue
@@ -55,6 +58,7 @@ import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
+import { hasWorkOfItsOwn, type AutoCloseOutCandidate } from './closed-by-reference.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
@@ -70,11 +74,6 @@ export interface AutoCloseOutSettings {
    * patrol validates it, so a hand-edited `false` or `""` is not coerced to 0.
    */
   delayMinutes: unknown;
-}
-
-export interface AutoCloseOutCandidate {
-  issueId: string;
-  labels: string[];
 }
 
 export interface AutoCloseOutMerge {
@@ -109,11 +108,15 @@ export interface AutoCloseOutDeps {
   readHolds(ctx: LifecycleContext): Promise<CloseOutHold[]>;
   /** PAN-7293: why the GitHub issue is not known to be this ticket (`githubIssueWriteRefusal`), or null. */
   writeRefusal(issueId: string): Promise<string | null>;
+  /** PAN-7396: the labels of the open issue, read now: the list it came from may be old. Null when it is closed or nobody can say. */
+  readOpenLabels(issueId: string): Promise<string[] | null>;
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
   /** `emitOnceOutcome`: post an activity entry once per id. */
   announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<'posted' | 'duplicate' | 'failed'>;
 }
+
+const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
 
 let lastScanAt: number | null = null;
 const retryAfter = new Map<string, number>();
@@ -346,6 +349,13 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       if (refusal) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         logWait(issueId, `auto-close-out: ${issueId} is left alone: ${refusal}`);
+        continue;
+      }
+      const labelsNow = (await deps.readOpenLabels(issueId))?.map((label) => label.toLowerCase());
+      const wasLabelled = labels.some((label) => label.toLowerCase() === VERIFYING_ON_MAIN_LABEL);
+      if (!labelsNow || labelsNow.includes(PARKED_LABEL) || (wasLabelled ? !labelsNow.includes(VERIFYING_ON_MAIN_LABEL) : hasWorkOfItsOwn(labelsNow))) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        logWait(issueId, `auto-close-out: ${issueId} waits: ${labelsNow ? 'its labels changed' : 'GitHub does not confirm that it is open'}`);
         continue;
       }
       // The pause read above is stale after the merge, deploy and hold reads.

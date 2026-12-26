@@ -3,7 +3,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockResolveTrackerTypeSync = vi.fn();
 const mockResolveGitHubIssueSync = vi.fn();
 const mockGetIssue = vi.fn();
-const mockCreateTracker = vi.fn(() => ({ getIssue: mockGetIssue }));
+const mockCreateTracker = vi.fn((_config?: unknown) => ({ getIssue: mockGetIssue, getIssuesByRef: byRef }));
+const mockReadBatch = vi.fn();
+
+/** Linear's batch read, answered issue by issue from `mockGetIssue`. */
+function byRef(refs: readonly string[]) {
+  return Effect.forEach(refs, (ref) => (mockGetIssue(ref) as import('effect').Effect.Effect<unknown, { _tag?: string }>).pipe(
+    Effect.map((issue) => [ref, issue] as const),
+    Effect.catch((error) => (error._tag === 'IssueNotFoundError' ? Effect.succeed([ref, null] as const) : Effect.fail(error))),
+  )).pipe(Effect.map((rows) => new Map(rows.filter(([, issue]) => issue !== null))));
+}
 const mockCreateJiraTrackerForIssue = vi.fn((_id: string) => ({ getIssue: mockGetIssue }));
 
 vi.mock('../../../../lib/tracker-utils.js', () => ({
@@ -14,6 +23,8 @@ vi.mock('../../../../lib/tracker/factory.js', () => ({
   createTracker: (config: unknown) => mockCreateTracker(config),
   createJiraTrackerForIssue: (id: string) => mockCreateJiraTrackerForIssue(id),
 }));
+
+vi.mock('../../../../lib/tracker/github-issue-batch.js', () => ({ ISSUES_PER_REQUEST: 100, readGitHubIssueBatch: (refs: unknown) => mockReadBatch(refs) }));
 
 // Import once at module scope; vi.mock hoisting ensures mocks are wired.
 const { resolveMissingIssueTitles, resolveMissingIssue, missingIssueFailureKind, readIssueNow } = await import('../issue-title-fallback.js');
@@ -72,9 +83,10 @@ describe('resolveMissingIssueTitles', () => {
     expect(echoed.has('MIN-9877')).toBe(false);
   });
 
-  it('caps tracker lookups per pass', async () => {
+  it('caps the lookups of a tracker that is read issue by issue', async () => {
+    mockResolveTrackerTypeSync.mockReturnValue('jira');
     mockGetIssue.mockReturnValue(issueEffect('some title'));
-    const ids = Array.from({ length: 20 }, (_, i) => `MIN-77${i.toString().padStart(2, '0')}`);
+    const ids = Array.from({ length: 20 }, (_, i) => `PROJ-77${i.toString().padStart(2, '0')}`);
     const resolved = await resolveMissingIssueTitles(ids);
     expect(resolved.size).toBe(8);
     expect(mockGetIssue).toHaveBeenCalledTimes(8);
@@ -97,10 +109,26 @@ describe('GitHub tracker binding (PAN-3659)', () => {
     });
     mockGetIssue.mockReturnValue(issueEffect('backfill fix'));
 
-    const result = await resolveMissingIssueTitles(['PAN-3659']);
+    const result = await resolveMissingIssue('PAN-3659');
 
     expect(mockCreateTracker).toHaveBeenCalledWith({ type: 'github', owner: 'eltmon', repo: 'overdeck' });
-    expect(result.get('PAN-3659')).toBe('backfill fix');
+    expect(result?.title).toBe('backfill fix');
+  });
+
+  it('reads several GitHub issues in one request, and an opened one with its body', async () => {
+    mockResolveGitHubIssueSync.mockImplementation((id: string) => ({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: Number(id.slice(4)) }));
+    mockReadBatch.mockReset().mockResolvedValue([{ kind: 'found', issue: { title: 'one', state: 'closed' } }, { kind: 'not-found' }]);
+
+    const titles = await resolveMissingIssueTitles(['PAN-7001', 'PAN-7002']);
+    expect(mockReadBatch).toHaveBeenCalledExactlyOnceWith([{ owner: 'eltmon', repo: 'overdeck', number: 7001 }, { owner: 'eltmon', repo: 'overdeck', number: 7002 }]);
+    expect(mockGetIssue).not.toHaveBeenCalled();
+    expect(titles).toEqual(new Map([['PAN-7001', 'one']]));
+    expect(missingIssueFailureKind('PAN-7002')).toBe('not-found');
+
+    mockGetIssue.mockReturnValue(Effect.succeed({ title: 'one', state: 'closed', description: 'body' }));
+    expect(await resolveMissingIssue('PAN-7001')).toMatchObject({ description: 'body' });
+    expect(await resolveMissingIssue('PAN-7001')).toMatchObject({ description: 'body' });
+    expect(mockGetIssue).toHaveBeenCalledTimes(1);
   });
 
   it('resolves nothing when the github prefix maps to no repo', async () => {
@@ -263,7 +291,7 @@ describe('missingIssueFailureKind', () => {
     expect(missingIssueFailureKind('MIN-6004')).toBeNull();
   });
 
-  it('clears the failure kind once FAILURE_RETRY_MS has elapsed', async () => {
+  it('keeps "not found" for a day, and asks again after 10 minutes for somebody who opens it', async () => {
     vi.useFakeTimers();
     try {
       mockGetIssue.mockReturnValue(Effect.fail(new IssueNotFoundError({ id: 'MIN-6005', tracker: 'linear' })));
@@ -273,7 +301,12 @@ describe('missingIssueFailureKind', () => {
       expect(missingIssueFailureKind('MIN-6005')).toBe('not-found');
 
       await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 1);
+      await resolveMissingIssueTitles(['MIN-6005']);
+      expect(mockGetIssue).toHaveBeenCalledTimes(1);
+      await resolveMissingIssue('MIN-6005');
+      expect(mockGetIssue).toHaveBeenCalledTimes(2);
 
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
       expect(missingIssueFailureKind('MIN-6005')).toBeNull();
     } finally {
       vi.useRealTimers();
