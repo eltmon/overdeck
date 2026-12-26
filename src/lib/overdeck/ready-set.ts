@@ -101,7 +101,7 @@ export interface ReadySetRepo {
 
 export interface ReadySetDeps {
   /** GitHub monorepo: the open PR rows (today's dep; a failed read is empty). */
-  readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[]>;
+  readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
   /** A GitHub repo's open rows, null when the read failed. */
   readonly readOpenPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
   /** A GitHub repo's rows of every state, null when the read failed. */
@@ -190,6 +190,17 @@ async function defaultGithubPrFacts(issueId: string, row: GhPrRow): Promise<PrFa
 }
 
 /**
+ * PAN-7396: the listing did not say what the checks are, for a PR that only
+ * they keep out. Then the set is unknown: a set without it would end the batch
+ * that holds it.
+ */
+function requireReadChecks(repoPath: string, row: GhPrRow, pr: LoadedPr): void {
+  if (row.statusCheckRollup !== undefined || row.isDraft || pr.merged || pr.mergeable === false) return;
+  if (pr.reviewState === 'changes-requested' || row.reviewDecision === 'REVIEW_REQUIRED') return;
+  throw new ReadySetUnavailableError(repoPath, `the checks of PR #${pr.number} were not read yet`);
+}
+
+/**
  * Whether one open GitHub PR row is ready. The listing rules a row out, and
  * rules it in on a forge decision. With no decision (PAN-5638: no branch
  * protection, so a self-authored PR's verdict is a marker comment) the PR's
@@ -203,6 +214,7 @@ async function githubRowReady(
   pr: LoadedPr,
   deps: ReadySetDeps,
 ): Promise<boolean> {
+  requireReadChecks(repoPath, row, pr);
   if (row.isDraft || pr.checks !== 'green' || pr.mergeable !== true) return false;
   if (pr.reviewState === 'approved') return true;
   if (pr.reviewState === 'changes-requested') return false;
@@ -371,7 +383,8 @@ async function readyInProjectRepos(projectPath: string, deps: ReadySetDeps): Pro
   const repos = readySetRepos(projectPath, deps);
   if (repos) return readyAcrossRepos(repos, deps);
 
-  const rows = await (deps.listPullRequests ?? (async (p) => (await readOpenRepoPullRequests(p)) ?? []))(projectPath);
+  const rows = await (deps.listPullRequests ?? readOpenRepoPullRequests)(projectPath);
+  if (rows === null) throw new ReadySetUnavailableError(projectPath, 'the GitHub PR listing could not be read');
   const ready: ReadyIssue[] = [];
   for (const row of rows) {
     if (row.isDraft) continue;
@@ -388,6 +401,7 @@ async function readyInProjectRepos(projectPath: string, deps: ReadySetDeps): Pro
     // auto-merge scheduler (which read its facts) held it for a batch that
     // never came. Only such a row costs a facts read; a protected repo's
     // REVIEW_REQUIRED row does not.
+    requireReadChecks(projectPath, row, pr);
     const isReady = (row.reviewDecision ?? '') === ''
       ? await githubRowReady({ repoPath: projectPath }, issueId, row, pr, deps)
       : pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true;

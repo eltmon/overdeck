@@ -97,7 +97,8 @@ function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHead
  */
 export function withCiNone(pr: LoadedPr, row: GhPrRow | undefined, ciNone: boolean | undefined): LoadedPr {
   if (!ciNone || pr.merged || pr.checks !== 'pending') return pr;
-  return row && (row.statusCheckRollup ?? []).length === 0 ? { ...pr, checks: 'green' } : pr;
+  // Absent means that nobody read the checks, not that none ran (PAN-7396).
+  return row?.statusCheckRollup?.length === 0 ? { ...pr, checks: 'green' } : pr;
 }
 
 /**

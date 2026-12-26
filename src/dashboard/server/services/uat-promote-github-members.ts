@@ -29,7 +29,7 @@ import { evaluateMergeReadiness, type PrFacts } from '../../../lib/cloister/pr-f
 import { evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from '../../../lib/cloister/repo-merge-guards.js';
 import { issueRunsTestsOnCi } from '../../../lib/cloister/verification-tests-mode.js';
 import type { UatGenerationMember } from '../../../lib/overdeck/merge-types.js';
-import { readOpenRepoPullRequests, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
+import { readOpenRepoPullRequestsNow, type GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import { readMemberPrFacts, type MemberPrRow, type ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
 import { GITHUB_OPEN_LISTING_CAP, sameCommit } from './uat-departure-evidence.js';
 
@@ -76,7 +76,7 @@ export async function gitHubOnlyMemberRefusal(
   contributions: readonly GitHubOnlyContribution[],
   deps: GitHubOnlyMemberDeps = {},
 ): Promise<string | null> {
-  const listOpen = deps.readOpenPullRequests ?? readOpenRepoPullRequests;
+  const listOpen = deps.readOpenPullRequests ?? readOpenRepoPullRequestsNow;
   const readFacts = deps.memberFacts ?? readMemberPrFacts;
   const ciTestsRequired = (deps.ciTestsRequired ?? issueRunsTestsOnCi)(issueId);
   let uatRequired: boolean | undefined;
