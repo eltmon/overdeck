@@ -270,8 +270,8 @@ async function getExistingGitHubArtifact(
   } catch (err: any) {
     const stderr = String(err?.stderr ?? '');
     if (/no pull requests found for branch/i.test(stderr)) return null;
-    if (err?.killed) throw new Error(`gh pr view ${branchName} timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`);
-    throw new Error(`gh pr view ${branchName} failed: ${stderr.trim() || err?.message || String(err)}`);
+    if (err?.killed) throw new Error(`gh pr view ${branchName} timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`, { cause: err });
+    throw new Error(`gh pr view ${branchName} failed: ${stderr.trim() || err?.message || String(err)}`, { cause: err });
   }
   const trimmed = stdout.trim();
   if (!trimmed) return null;
@@ -311,8 +311,8 @@ async function getExistingGitLabArtifact(
     ));
   } catch (err: any) {
     if (err instanceof GitLabRateLimitedError) throw err;
-    if (err?.killed) throw new Error(`glab mr list timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`);
-    throw new Error(`glab mr list failed: ${String(err?.stderr ?? '').trim() || err?.message || String(err)}`);
+    if (err?.killed) throw new Error(`glab mr list timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`, { cause: err });
+    throw new Error(`glab mr list failed: ${String(err?.stderr ?? '').trim() || err?.message || String(err)}`, { cause: err });
   }
   const trimmed = stdout.trim();
   if (!trimmed) return null;

@@ -13,7 +13,7 @@ import {
   getRepoInstallationToken,
   resetRepoInstallationCache,
 } from './github-app-installations.js';
-import { getGitHubLogin } from './github-quota/identity.js';
+import { getGitHubLogin, isGitHubLoginUnknown } from './github-quota/identity.js';
 import { clearAppNotInstalled } from './github-quota/repo-notes.js';
 import { listProjectsSync } from './projects.js';
 
@@ -78,6 +78,7 @@ export async function resolveRepoIdentity(
       detail: appConfigured ? 'GitHub App is not installed on this repository' : 'No GitHub App is configured',
     };
   }
+  if (!deps.ghLogin && isGitHubLoginUnknown()) return { mode: 'none', actor: null, detail: 'GitHub did not answer, so the gh user is unknown for now' };
   return { mode: 'none', actor: null, detail: 'gh is not signed in. Run: gh auth login' };
 }
 

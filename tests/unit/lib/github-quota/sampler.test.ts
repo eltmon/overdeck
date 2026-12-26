@@ -11,7 +11,7 @@ import { join } from 'path';
 import { aggregateLedger, appendLedgerEntry, flushLedgerWrites, readLedgerWindow } from '../../../../src/lib/github-quota/ledger.js';
 import { activeGitHubPause, recordGitHubRefusal } from '../../../../src/lib/github-quota/pause-gate.js';
 import { recordRestResponse } from '../../../../src/lib/github-quota/rest-meter.js';
-import { LOGIN_RETRY_MS, getGitHubLogin, resetGitHubLoginForTests } from '../../../../src/lib/github-quota/identity.js';
+import { isGitHubLoginUnknown, LOGIN_NO_ANSWER_RETRY_MS, LOGIN_RETRY_MS, getGitHubLogin, resetGitHubLoginForTests } from '../../../../src/lib/github-quota/identity.js';
 import {
   refreshStaleRateLimits,
   resetStaleRateLimitsForTests,
@@ -176,6 +176,15 @@ describe('GitHub quota sampler (PAN-4264)', () => {
   it('never throws when gh fails', async () => {
     const exec = vi.fn().mockRejectedValue(Object.assign(new Error('gh: not logged in'), { stderr: 'not logged in' }));
     await expect(sampleGitHubRateLimits({ exec, isAppConfigured: () => false })).resolves.toBeUndefined();
+  });
+
+  it('asks for the login again a minute after the network gave no answer', async () => {
+    const offline = vi.fn().mockRejectedValue(Object.assign(new Error('gh failed'), { code: 'ENOTFOUND' }));
+    await expect(getGitHubLogin(offline)).resolves.toBeNull();
+    expect(isGitHubLoginUnknown()).toBe(true);
+    await vi.advanceTimersByTimeAsync(LOGIN_NO_ANSWER_RETRY_MS);
+    await expect(getGitHubLogin(vi.fn().mockResolvedValue({ stdout: 'octo-login\n' }))).resolves.toBe('octo-login');
+    expect(isGitHubLoginUnknown()).toBe(false);
   });
 
   it('memoizes the login, and retries a failure only after 10 minutes', async () => {
