@@ -26,6 +26,7 @@ vi.mock('../../../../lib/overdeck/feature-branch-cache.js', async (importOrigina
 
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { invalidateRepoPullRequests } from '../../../../lib/overdeck/pr-listing.js';
+import { resetLocalListingForTests } from '../../../../lib/overdeck/pr-listing-local.js';
 import { deleteResourceVenvEffect, resetReclaimForTests, setReclaimProjectRootForTests, setReclaimVenvDeleteForTests } from '../../routes/resources/reclaim.js';
 import { getDerivedIssueState, loadIssueStatesForProject } from '../derived-issue-state.js';
 import { getIssueStateBeforeMerge, getIssueStateForDecision, isIssueFinishedNow } from '../issue-state-for-decision.js';
@@ -81,6 +82,45 @@ describe('an issue whose pull requests are not known yet', () => {
     mocks.findProjectByPath.mockReturnValue({ name: 'repo', path: '/projects/elsewhere', tracker: 'github' });
     mocks.origin = 'https://git.example.org/o/repo.git';
     expect((await getDerivedIssueState('PAN-8')).prUnknown).toBeUndefined();
+  });
+});
+
+describe('a merged pull request that is not in the local state (PAN-7425)', () => {
+  const answer = <T>(value: T) => ({ value, confirmedAt: Date.now(), restored: false });
+  const finished = (number: number) => ({ key: { repository: 'o/repo', number }, state: 'merged', headBranch: `feature/pan-${number}`, baseBranch: 'main', headSha: 'a', title: 'x', author: 'o', mergedAt: '2026-12-26T00:00:00Z', closedAt: '2026-12-26T00:00:00Z', updatedAt: '2026-12-26T00:00:00Z', isDraft: false, fromFork: false, mergeable: null, reviewRequested: false, mergeCommitSha: null, changedAt: 0, checks: 'pending', checksRead: false, checkRows: [] });
+  const stored = { pr: { url: mergedRow.url, number: 7, reviewState: 'none', checks: 'green', mergeable: null, merged: true, headRef: 'feature/pan-7' }, title: null } as const;
+  const readStoredMergedPrs = vi.fn(async (_path: string, ids: readonly string[]) => new Map(ids.filter((id) => id === 'PAN-7').map((id) => [id, stored])));
+  const derive = async (issue: { open: boolean; labels: string[] }) =>
+    (await loadIssueStatesForProject(PATH, ['PAN-7'], { issues: { 'PAN-7': issue }, panes: [], readStoredMergedPrs })).get('PAN-7');
+
+  beforeEach(() => {
+    withdraw();
+    resetLocalListingForTests();
+    // The first pulse: the newest 30. The older ones never arrive in these tests.
+    mocks.runGh.mockImplementation(() => new Promise(() => undefined));
+    withdraw = setGitHubLocalState({
+      openPullRequests: () => answer([]), finishedPullRequests: () => answer(Array.from({ length: 30 }, (_, i) => finished(100 + i))), pullRequest: () => null, pullRequestByHead: () => null,
+      issuesChangedAt: () => null, defaultBranch: () => null, refresh, hold: () => () => undefined, onChange: () => () => undefined,
+    } as unknown as GitHubLocalState);
+  });
+  afterEach(() => resetLocalListingForTests());
+
+  it('comes from what Overdeck stored, for a closed issue and for one that waits for its close-out', async () => {
+    expect(await derive({ open: false, labels: [] })).toMatchObject({ state: 'closed', pr: { number: 7, merged: true } });
+    expect(await derive({ open: true, labels: ['bug', 'Verifying-on-main'] })).toMatchObject({ state: 'merged', pr: { number: 7 } });
+  });
+
+  it('does not make an issue merged that was opened again; that one is not known', async () => {
+    const state = await derive({ open: true, labels: ['in-progress'] });
+    expect(state?.state).not.toBe('merged');
+    expect(state).toMatchObject({ prUnknown: true });
+  });
+
+  it('is asked from GitHub by a decision, which does not take "not in the list" for "none"', async () => {
+    expect(await getDerivedIssueState('PAN-7')).toMatchObject({ prUnknown: true });
+    invalidateRepoPullRequests(PATH);
+    answerGh([mergedRow]);
+    expect((await getIssueStateForDecision('PAN-7')).state).toBe('merged');
   });
 });
 

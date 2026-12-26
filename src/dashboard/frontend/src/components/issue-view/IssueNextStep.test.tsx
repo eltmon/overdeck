@@ -116,7 +116,7 @@ describe('IssueNextStep', () => {
 
   it('shows Plan… filled and no second filled button for an unplanned issue', async () => {
     stubFetch({ planned: false, pickup: pickupState({ ready: true }) });
-    mockStore({ currentIssue: issue() });
+    mockStore({ currentIssue: issue(), derived: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } });
 
     renderNextStep();
 
@@ -126,9 +126,20 @@ describe('IssueNextStep', () => {
     await waitFor(() => expect(filledButtons()).toHaveLength(1));
   });
 
+  it.each([
+    ['no state yet', {}], ['a pull request nobody knows of yet', { 'PAN-1': { issueId: 'PAN-1', state: 'backlog', prUnknown: true } }],
+  ])('offers neither a plan nor a start with %s (PAN-7425)', async (_, derived) => {
+    const fetchMock = stubFetch({ planned: false, pickup: pickupState({ ready: true }) });
+    mockStore({ currentIssue: issue(), derived });
+    renderNextStep();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByTestId('issue-action-plan')).toBeNull();
+    expect(screen.queryByTestId('issue-action-startAgent')).toBeNull();
+  });
+
   it('shows Release for pickup filled for a planned, unreleased issue and POSTs the released label', async () => {
     const fetchMock = stubFetch({ planned: true, pickup: pickupState({ ready: true, planned: true, inPipeline: true }) });
-    mockStore({ currentIssue: issue({ hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }), currentAgent: agent() });
+    mockStore({ currentIssue: issue({ hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }), currentAgent: agent(), derived: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } } });
 
     renderNextStep();
 

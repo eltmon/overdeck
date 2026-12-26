@@ -31,10 +31,10 @@ import { isTransientForgeFailure, listOpenPullRequestsSnapshot } from '../../pip
 import { choosePrForBranch, prFromGhRow } from '../derived-issue-state.js';
 import { withCiNone } from '../github-member-prs.js';
 import {
-  type GhPrRow, invalidateRepoPullRequests, listRepoPullRequests, peekPullRequestIssueIds, peekRepoPullRequests, readOpenRepoPullRequests,
+  type GhPrRow, invalidateRepoPullRequests, isPartialListing, listRepoPullRequests, peekPullRequestIssueIds, peekRepoPullRequests, readOpenRepoPullRequests,
   readOpenRepoPullRequestsNow, readRepoPullRequests, readRepoPullRequestsStaleOk,
 } from '../pr-listing.js';
-import { resetLocalListingForTests } from '../pr-listing-local.js';
+import { onOlderPullRequests, resetLocalListingForTests } from '../pr-listing-local.js';
 
 const REPO = 'O/Repo';
 const PATH = '/projects/repo';
@@ -198,6 +198,28 @@ describe('requests', () => {
     await vi.advanceTimersByTimeAsync(20 * 60_000);
     expect(await readRepoPullRequests(PATH)).toHaveLength(60);
     expect(gh.count()).toBe(1);
+  });
+
+  it('says that older finished pull requests are missing until they are read, and tells when they are there (PAN-7425)', async () => {
+    github.add(REPO, { prs: Array.from({ length: 60 }, (_, index) => ({ number: index + 1, state: 'merged' as const, updatedAt: T(index + 1) })) });
+    world = startLocalReader(github);
+    await vi.advanceTimersByTimeAsync(SEEDED_MS);
+    const arrived = vi.fn();
+    const off = onOlderPullRequests(arrived);
+    const first = (await readRepoPullRequests(PATH))!;
+    expect(choosePrForBranch(first, 'feature/pan-3')).toBeNull();
+    expect(isPartialListing(first)).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    expect(isPartialListing((await readRepoPullRequests(PATH))!)).toBe(false);
+    off();
+  });
+
+  it('a repository with few finished pull requests is complete from the start', async () => {
+    everyKind();
+    world = startLocalReader(github);
+    await vi.advanceTimersByTimeAsync(SEEDED_MS);
+    expect(isPartialListing((await readRepoPullRequests(PATH))!)).toBe(false);
   });
 
   it('a decision asks GitHub now, and has no answer while it cannot be reached', async () => {
