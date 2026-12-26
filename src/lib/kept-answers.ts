@@ -22,7 +22,7 @@ const SAVE_DELAY_MS = 5_000;
 interface Entry<T> { mark: string; value: T; at: number }
 
 /** The deacon writes the two of the close-out; the dashboard the others. */
-export type KeptName = 'close-out' | 'close-out-searches' | 'membership' | 'ci';
+export type KeptName = 'close-out' | 'close-out-searches' | 'membership' | 'ci' | 'starts';
 
 /** Those with answers that are not on disk yet. */
 const unsaved = new Set<{ flush: () => Promise<void> }>();

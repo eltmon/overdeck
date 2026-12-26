@@ -49,6 +49,10 @@ Something Overdeck could not read is shown as not known. It is never shown as cl
 
 A merge, a review verdict and closing an issue always ask GitHub first. Without a connection they do not happen.
 
+## After a restart
+
+A restart does not repeat daily and timed checks. Updates of agent programs, the sync of your memory and the vault, and the polls of Linear, Rally and Jira run when they are due, and until then Overdeck shows what they last found. A check that became due while Overdeck was off runs once, shortly after the start. Programs whose last update failed for a lasting reason are checked again 2 minutes after a start, so a repair followed by a restart is noticed. Changing the key of a tracker makes the next start read it at once.
+
 ## Turn off the shared GitHub reader
 
 One reader keeps the GitHub data for every part of Overdeck. If you suspect that it shows something wrong, turn it off and restart:

@@ -116,6 +116,9 @@ What was known before the stop is still true until the pulse says that something
 | `kept-close-out-searches` (deacon) | Issues that another pull request closes | Newest issue change and head of the default branch |
 | `kept-membership` (dashboard) | The issue lists, issue states and merged branches of the pipeline | Newest issue change; a branch that was not merged: head of the default branch |
 | `kept-ci` (dashboard) | Settled CI of a default branch, also "no such workflow" | Its head, its checks and the dashboard's CI record |
+| `kept-starts` (dashboard, PAN-7440) | When timed work last ran and what it found: agent program updates, operator memory, the vault | An owner, not a state: the hash of the vault's address, or a fixed mark |
+
+`kept-starts` is not about GitHub. It lets a start do only what is due (`services/kept-starts.ts`): work whose time passed while Overdeck was off runs once after its boot delay, the rest waits for its time. A run that was skipped by low-data mode, switched off or ended offline is not kept. The next poll of Linear, Rally and Jira and Linear's last full read are kept the same way in `cache.db` (`services/kept-polls.ts`), under a hash of the tracker's configuration.
 
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
