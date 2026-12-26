@@ -11,11 +11,12 @@ const OUTPUT_PER_MINUTE = [30_000, 55_000, 40_000, 70_000, 40_000];
 export function seedTokenRate(home: string): void {
   // Rows for the minutes to come count once their minute is full, so the rate holds for the whole run.
   const now = Math.floor(Date.now() / MINUTE);
-  const db = new DatabaseSync(path.join(home, 'overdeck.db'));
+  // The dashboard already runs and may be writing; without a timeout this fails at once with "database is locked".
+  const db = new DatabaseSync(path.join(home, 'overdeck.db'), { timeout: 10_000 });
   const insert = db.prepare(`INSERT INTO cost_events
     (ts, agent_id, session_type, provider, model, input, output, cache_read, cache_write, cost)
     VALUES (?, ?, 'conversation', ?, 'm', ?, ?, ?, ?, ?)`);
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE'); // takes the write lock first, which is the step that waits
   for (let minute = now - 30; minute <= now + 30; minute += 1) {
     const output = OUTPUT_PER_MINUTE[minute % OUTPUT_PER_MINUTE.length]!;
     [0.6, 0.3, 0.1].forEach((share, i) => {
