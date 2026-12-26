@@ -239,6 +239,26 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
     expect(Object.values(requests).reduce((sum, count) => sum + count, 0)).toBeLessThan(10);
   });
 
+  it('shows an agent its cost without a request of its own (PAN-7320)', async () => {
+    const trees = answers['/api/session-trees'];
+    const costs = answers['/api/costs/by-issue'];
+    const session = { type: 'work', sessionId: 'agent-pan-821', model: 'claude-sonnet-4-6', startedAt: '2026-12-01T00:00:00.000Z', duration: 3600, status: 'stopped', presence: 'ended' };
+    answers['/api/session-trees'] = { trees: [{ projectKey: 'alpha', features: [{ issueId: 'PAN-821', title: 'Test', sessions: [session] }] }] };
+    answers['/api/costs/by-issue'] = { issues: [{ issueId: 'PAN-821', totalCost: 3, byModel: {}, byStage: {}, agentCosts: { 'agent-pan-821': 1.25 } }] };
+    try {
+      // A tab that opens with these answers, in place of the one of beforeEach.
+      cleanup();
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })}><DialogProvider><Deck /></DialogProvider></QueryClientProvider>);
+      await wait(10_000);
+
+      expect(document.body).toHaveTextContent('$1.25');
+      expect(await requestsIn(60_000)).toEqual(QUIET);
+    } finally {
+      answers['/api/session-trees'] = trees;
+      answers['/api/costs/by-issue'] = costs;
+    }
+  });
+
   it('sends the same while Overdeck speaks 6 times in that minute', async () => {
     const say = (speaking: boolean) => act(() => { for (const listener of streams) listener({ revision: 1, changed: [], speaking }); });
     expect(await requestsIn(60_000, async () => {

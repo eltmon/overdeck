@@ -38,7 +38,7 @@ function shortModel(model: string | undefined): string {
   return v.replace(/^claude-/, '');
 }
 
-/** The one session-cost formatter — AgentStepRow's useSessionCost calls this too (AC2). */
+/** The one session-cost formatter — AgentStepRow calls this too (AC2). */
 export function formatSessionCost(cost: number | undefined, tokenCount: number | undefined, display?: DisplayCurrency): string | undefined {
   if (cost === undefined || Number.isNaN(cost) || cost <= 0) return undefined;
   const tokens = tokenCount && tokenCount > 0
