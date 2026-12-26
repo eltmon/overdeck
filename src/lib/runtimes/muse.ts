@@ -88,7 +88,7 @@ export class MuseRuntimeSync implements AgentRuntimeSync {
       ? await agentPaneExists(config.agentId, backend)
       : await this.isRunning(config.agentId);
     if (running) throw new Error(`Agent ${config.agentId} is already running`);
-    const launch = await prepareHarnessLaunch('muse');
+    const launch = await prepareHarnessLaunch('muse', { model: config.model });
     const dir = join(getOverdeckHome(), 'agents', config.agentId);
     await mkdir(dir, { recursive: true });
     // PAN-3936: the supervisor socket is muse's delivery path on both backends.

@@ -48,7 +48,8 @@ import { DiffSection } from './sections/DiffSection';
 import { MaintenanceSection } from './sections/MaintenanceSection';
 import { TelemetrySection } from './sections/TelemetrySection';
 import { ExperimentalSection } from './sections/ExperimentalSection';
-import { MODELS_BY_PROVIDER, type OpenRouterFavoriteModel } from './modelCatalog';
+import type { OpenRouterFavoriteModel } from './modelCatalog';
+import { ClaudeCodeModelOptions } from './sections/ClaudeCodeModelOptions';
 import {
   SettingsLayout,
   SettingsHeader,
@@ -449,16 +450,10 @@ export function SettingsPage() {
   // MUST be declared before the early returns below — it's a hook (PAN-1597 fix:
   // a misplaced useMemo here caused React error #310 / hooks-order violation that
   // crashed the entire Settings page).
-  const chatModelOptionEls = useMemo(() => [
-    ...Object.entries(MODELS_BY_PROVIDER).flatMap(([, providerDef]) =>
-      providerDef.models.map((model) => (
-        <option key={model.id} value={model.id}>{providerDef.name} — {model.name}</option>
-      )),
-    ),
-    ...openRouterFavoriteModels.map((model) => (
-      <option key={model.id} value={model.id}>OpenRouter — {model.name}</option>
-    )),
-  ], [openRouterFavoriteModels]);
+  const chatModelOptionEls = useMemo(
+    () => <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />,
+    [openRouterFavoriteModels],
+  );
 
   const view = settingsPageView({ loading: isLoading || voiceSettingsLoading, hasFormData: formData !== null, hasVoiceFormData: voiceFormData !== null });
   if (view === 'loading') {

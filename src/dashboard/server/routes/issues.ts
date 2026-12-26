@@ -97,11 +97,11 @@ import {
   sanitizeResourceAllocatedIssues,
 } from '../services/resource-discovery.js';
 import {
-  fetchIssueCheckRuns,
   fetchIssuePullRequest,
   fetchIssuePullRequestDetails,
   fetchIssuePullRequestDiff,
 } from '../../../lib/overdeck/pull-requests.js';
+import { readPageCheckRuns } from '../../../lib/cloister/page-check-runs.js';
 import { fetchIssueDiscussions } from '../../../lib/overdeck/discussions.js';
 import {
   cleanupAgentStateDirs,
@@ -778,7 +778,7 @@ const getIssueCheckRunsRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => withDeliberateLane(() => fetchIssueCheckRuns(id)));
+    const result = yield* Effect.promise(() => withDeliberateLane(() => readPageCheckRuns(id)));
     return jsonResponse(result);
   })),
 );

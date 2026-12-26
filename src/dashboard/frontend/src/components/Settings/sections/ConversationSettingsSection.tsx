@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { MODELS_BY_PROVIDER, type OpenRouterFavoriteModel } from '../modelCatalog';
+import type { OpenRouterFavoriteModel } from '../modelCatalog';
 import type { ModelId, SettingsConfig } from '../types';
 import { AutoSettleIdleRow } from './AutoSettleIdleRow';
+import { ClaudeCodeModelOptions } from './ClaudeCodeModelOptions';
 
 interface ConversationSettingsSectionProps {
   children: ReactNode;
@@ -82,18 +83,7 @@ export function ConversationSettingsSection({
             onChange={(e) => handleCompactionModelChange(e.target.value as ModelId)}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
-            {Object.entries(MODELS_BY_PROVIDER).flatMap(([, providerDef]) =>
-              providerDef.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {providerDef.name} — {model.name}
-                </option>
-              ))
-            )}
-            {openRouterFavoriteModels.map((model) => (
-              <option key={model.id} value={model.id}>
-                OpenRouter — {model.name}
-              </option>
-            ))}
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
           </select>
         </div>
 
@@ -107,18 +97,7 @@ export function ConversationSettingsSection({
             onChange={(e) => handleTitleModelChange(e.target.value as ModelId)}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
-            {Object.entries(MODELS_BY_PROVIDER).flatMap(([, providerDef]) =>
-              providerDef.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {providerDef.name} — {model.name}
-                </option>
-              ))
-            )}
-            {openRouterFavoriteModels.map((model) => (
-              <option key={model.id} value={model.id}>
-                OpenRouter — {model.name}
-              </option>
-            ))}
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
           </select>
         </div>
 
@@ -133,18 +112,7 @@ export function ConversationSettingsSection({
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
             <option value="">Source conversation's model</option>
-            {Object.entries(MODELS_BY_PROVIDER).flatMap(([, providerDef]) =>
-              providerDef.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {providerDef.name} — {model.name}
-                </option>
-              ))
-            )}
-            {openRouterFavoriteModels.map((model) => (
-              <option key={model.id} value={model.id}>
-                OpenRouter — {model.name}
-              </option>
-            ))}
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
           </select>
         </div>
 

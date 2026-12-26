@@ -8,7 +8,6 @@ const {
   mockGetProviderForModel,
   mockGetProviderEnv,
   mockOpenAIAuthStatus,
-  mockBridgeGeminiAuth,
   CLIENT_KEY,
 } = vi.hoisted(() => ({
   CLIENT_KEY: ['routing', 'client', 'key'].join('-'),
@@ -16,7 +15,6 @@ const {
   mockGetProviderForModel: vi.fn(),
   mockGetProviderEnv: vi.fn(),
   mockOpenAIAuthStatus: vi.fn(),
-  mockBridgeGeminiAuth: vi.fn(),
 }));
 
 vi.mock('../../src/lib/config-yaml.js', async (importOriginal) => {
@@ -42,7 +40,6 @@ vi.mock('../../src/lib/openai-auth.js', () => ({
 
 vi.mock('../../src/lib/cliproxy.js', () => ({
   CLIPROXY_BASE_URL: 'http://127.0.0.1:8317',
-  bridgeGeminiAuthToCliproxy: (...args: Parameters<typeof mockBridgeGeminiAuth>) => mockBridgeGeminiAuth(...args),
   getCliproxyClientEnv: async () => ({
     ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317',
     ANTHROPIC_AUTH_TOKEN: CLIENT_KEY,
@@ -92,7 +89,6 @@ describe('agents auth routing', () => {
       return { name: 'anthropic', displayName: 'Anthropic', compatibility: 'direct', authType: 'env' };
     });
 
-    mockBridgeGeminiAuth.mockResolvedValue(true);
     mockGetProviderEnv.mockImplementation((_provider, authToken: string) => ({
       AUTH_TOKEN: authToken,
     }));
@@ -150,7 +146,7 @@ describe('agents auth routing', () => {
     );
   });
 
-  it('bridges Gemini API keys into CLIProxy env instead of provider-native env', async () => {
+  it('refuses Gemini env on every harness but Antigravity, also with a saved Google key (PAN-7431)', async () => {
     mockLoadYamlConfig.mockReturnValue({
       config: {
         apiKeys: { google: 'google-test-key' },
@@ -158,20 +154,18 @@ describe('agents auth routing', () => {
       },
     });
 
-    const env = await getProviderEnvForModel('gemini-3-flash-preview');
-
-    expect(mockBridgeGeminiAuth).toHaveBeenCalledWith('google-test-key');
+    for (const harness of [undefined, 'claude-code', 'pi', 'ohmypi'] as const) {
+      await expect(getProviderEnvForModel('gemini-4-argon', harness)).rejects.toMatchObject({
+        name: 'GeminiHarnessError',
+        message: 'Gemini models run only through Antigravity. Select the Antigravity harness.',
+      });
+    }
     expect(mockGetProviderEnv).not.toHaveBeenCalled();
-    expect(env).toEqual({
-      ANTHROPIC_BASE_URL: 'http://127.0.0.1:8317',
-      ANTHROPIC_AUTH_TOKEN: CLIENT_KEY,
-    });
+    await expect(getProviderEnvForModel('gemini-4-argon', 'antigravity')).resolves.toEqual({});
   });
 
-  it('launches Gemini models with Claude Code through CLIProxy-compatible direct routing', async () => {
-    expect(await getAgentRuntimeBaseCommand('gemini-3-flash-preview')).toBe(
-      "claude --permission-mode bypassPermissions --model 'gemini-3-flash-preview'"
-    );
+  it('refuses the spawn env of a Gemini one-shot, which has no harness (PAN-7431)', async () => {
+    await expect(buildSpawnEnvForModel('gemini-4-argon')).rejects.toMatchObject({ name: 'GeminiHarnessError' });
   });
 
   it('launches MiniMax models directly with Claude Code', async () => {

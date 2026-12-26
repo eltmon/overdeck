@@ -161,7 +161,7 @@ Rally Features (PortfolioItems) get special treatment in the dashboard:
 
 ### Multi-Model Support
 
-Overdeck supports multiple AI model providers through direct Anthropic-compatible endpoints (Kimi, GLM, MiniMax, MiMo, OpenRouter) and a built-in CLIProxy sidecar (OpenAI, Gemini). You can also use the [Pi harness](https://github.com/badlogic/pi-mono) for native multi-provider routing.
+Overdeck supports multiple AI model providers through direct Anthropic-compatible endpoints (Kimi, GLM, MiniMax, MiMo, OpenRouter) and a built-in CLIProxy sidecar (OpenAI). Gemini models run only on the Antigravity harness. You can also use the [Pi harness](https://github.com/badlogic/pi-mono) for native multi-provider routing.
 
 📋 **[Configuration file reference →](CONFIGURATION.md)**
 🧠 **[Model recommendations →](MODEL_RECOMMENDATIONS.md)**
@@ -185,10 +185,7 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gemini-4-hydrogen` - Haiku tier; fast and cost-efficient; thinks up to xhigh
 - `gemini-3.8-flash` - Fast tier
 - `gemini-3.6-flash` - Fast tier
-- `gemini-3.5-flash-lite` - Budget tier
 - `gemini-3.1-pro-preview` - Previous flagship
-- `gemini-3-flash-preview` - Fast tier; supports `thinking_level: minimal|low|medium|high`
-- `gemini-3.1-flash-lite` - Budget tier
 
 **Z.AI**
 - `glm-5.3` - Flagship model

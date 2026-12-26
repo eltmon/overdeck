@@ -21,6 +21,7 @@ import { AntigravityAuthPanel } from './AntigravityAuthPanel';
 import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../../../../../../lib/antigravity-models.js';
 import type { Harness, HarnessOverride, Provider, SettingsConfig } from '../types';
 import { nextSecretInput } from '@overdeck/contracts';
 
@@ -101,13 +102,13 @@ function harnessLabel(harness: Harness): string {
  * Providers Prime Agent can reach with credentials Overdeck resolves (the
  * provider map in src/lib/prime-agent/provider-map.ts, PAN-3668).
  */
-const PRIME_AGENT_PROVIDERS: ReadonlySet<Provider | 'openrouter'> = new Set(['anthropic', 'openai', 'google', 'kimi', 'minimax', 'openrouter', 'zai', 'mimo']);
+const PRIME_AGENT_PROVIDERS: ReadonlySet<Provider | 'openrouter'> = new Set(['anthropic', 'openai', 'kimi', 'minimax', 'openrouter', 'zai', 'mimo']);
 
 /**
  * Harness choices offered for a provider. `acp` and `kimi-code` are Kimi-only
  * at the policy gate (src/lib/harness-policy.ts), so offering them on another
- * provider would write a config that fails at every spawn; `antigravity` is
- * likewise Google-only. `prime-agent` is
+ * provider would write a config that fails at every spawn. Google runs only on
+ * `antigravity` (PAN-7431). `prime-agent` is
  * offered only for providers Prime Agent has a credential mapping for.
  */
 function harnessOptionsFor(provider: Provider | 'openrouter'): Harness[] {
@@ -116,9 +117,9 @@ function harnessOptionsFor(provider: Provider | 'openrouter'): Harness[] {
   // PAN-6367: pi is the only harness verified against the xAI API.
   if (provider === 'xai') return ['pi'];
   if (provider === 'meta') return ['muse'];
+  if (provider === 'google') return ['antigravity'];
   const shared: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex'];
-  // Antigravity (PAN-5587) runs Google models only; the policy gate limits it to the ids agy serves.
-  const options: Harness[] = provider === 'kimi' ? [...shared, 'acp', 'kimi-code'] : provider === 'google' ? [...shared, 'antigravity'] : shared;
+  const options: Harness[] = provider === 'kimi' ? [...shared, 'acp', 'kimi-code'] : shared;
   return PRIME_AGENT_PROVIDERS.has(provider) ? [...options, 'prime-agent'] : options;
 }
 
@@ -304,6 +305,8 @@ export function ProviderManagementSection({
             const isExpanded = expandedProviders[provider.id] || false;
             const providerHarness = formData.models.provider_harnesses?.[provider.id] ?? '';
             const builtInHarness = formData.models.provider_default_harnesses?.[provider.id] ?? 'claude-code';
+            // PAN-7431: a saved harness that Gemini cannot use stays visible, but cannot be picked again.
+            const deniedGoogleHarness = provider.id === 'google' && providerHarness && providerHarness !== 'antigravity' ? providerHarness : null;
 
             const getAuthSummary = () => {
               if (isOpenCode) return { text: 'OpenCode sign-in', variant: 'neutral' as const };
@@ -537,12 +540,14 @@ export function ProviderManagementSection({
                           className="w-full bg-background border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary focus:border-primary"
                         >
                           <option value="">Default ({harnessLabel(builtInHarness)})</option>
+                          {deniedGoogleHarness && <option value={deniedGoogleHarness} disabled>{harnessLabel(deniedGoogleHarness)} (not allowed)</option>}
                           {harnessOptionsFor(provider.id).map((option) => (
                             <option key={option} value={option}>{harnessOptionLabel(option, builtInHarness)}</option>
                           ))}
                         </select>
                       </div>
                     </label>
+                    {deniedGoogleHarness && <p className="text-xs text-warning-foreground">{GEMINI_ANTIGRAVITY_ONLY_REASON}</p>}
                     {!isDefault && apiKey && !apiKey.startsWith('$') && (
                       <div className="flex items-center gap-2">
                         <button

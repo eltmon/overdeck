@@ -132,7 +132,7 @@ ANTHROPIC_API_KEY=sk-ant-api03-...
 # OpenAI (optional - requires router)
 OPENAI_API_KEY=sk-...
 
-# Google (optional - requires router)
+# Google (optional - used only with antigravity_auth: api-key)
 GOOGLE_API_KEY=...
 
 # Z.AI / GLM (optional - direct API, no router)
@@ -151,7 +151,7 @@ LINEAR_API_KEY=lin_api_...
 HUME_API_KEY=your-hume-api-key
 ```
 
-**Note**: Direct-compatible providers (Kimi, GLM, MiniMax, MiMo) route through their native Anthropic-compatible endpoints. OpenAI and Gemini route through Overdeck's built-in CLIProxy sidecar.
+**Note**: Direct-compatible providers (Kimi, GLM, MiniMax, MiMo) route through their native Anthropic-compatible endpoints. OpenAI routes through Overdeck's built-in CLIProxy sidecar. Gemini runs only on the Antigravity harness, not through CLIProxy (see [Antigravity CLI](../configuration/harnesses.mdx#antigravity-cli)).
 
 **Note**: `HUME_API_KEY` is only needed if your project uses Hume EVI integration (see [External Service Integrations](#external-service-integrations) below). The key is looked up, in order, in the running process's environment, the project's `workspace.env.secrets_file`, and `~/.overdeck.env`. `~/.overdeck.env` is read fresh each time, so a dashboard started before the key was added still finds it.
 
@@ -508,13 +508,14 @@ Different LLM providers have different compatibility with Claude Code's API form
 
 **🔄 Requires CLIProxy** (Anthropic-compatible sidecar):
 - **OpenAI** - Subscription auth via Codex CLI / CLIProxy sidecar
-- **Google Gemini** - API key bridged into CLIProxy sidecar
+
+**Not available in Claude Code:** Google Gemini. Overdeck runs Gemini models only on the Antigravity harness.
 
 ### Why Use Alternative APIs?
 
 - **Cost savings**: Kimi and other providers may offer lower API costs
 - **API limits**: Continue working when Anthropic credits are exhausted
-- **Model access**: Use alternative models like Kimi K2, GLM, Gemini, GPT
+- **Model access**: Use alternative models like Kimi K2, GLM, GPT
 
 ### Configuring Direct-Compatible APIs (Kimi, GLM)
 
@@ -578,15 +579,15 @@ claude /status
 
 You should see the custom API endpoint listed in the status output.
 
-### CLIProxy Sidecar (OpenAI, Gemini)
+### CLIProxy Sidecar (OpenAI)
 
-For providers whose APIs differ from Anthropic's format (OpenAI, Gemini), Overdeck
+OpenAI's API differs from Anthropic's format, so for GPT models Overdeck
 runs a local CLIProxy sidecar that translates requests. The sidecar starts
 automatically with the dashboard — no manual installation needed.
 
 **Architecture Decision**:
 - **Direct APIs** (Kimi, GLM, MiniMax, MiMo): Use `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` ← Simpler, less overhead
-- **Incompatible APIs** (OpenAI, Gemini): Use CLIProxy sidecar ← Handles auth bridging and API translation
+- **Incompatible APIs** (OpenAI): Use CLIProxy sidecar ← Handles auth bridging and API translation
 
 #### CLIProxy configuration (v8)
 
@@ -648,8 +649,8 @@ by hand does not take effect while `config.yaml` holds the hash of the old key.
 `pan restart --cliproxy`, so Overdeck generates a new key and lists it in
 `config.yaml`. If you copied the old key into `access.api-keys` in
 `config.extra.yaml`, remove it there first: Overdeck keeps the keys you list, so
-the old key would stay accepted. Then restart every agent that routes through CLIProxy (GPT or
-Gemini models on the Claude Code harness): a running agent keeps sending the old
+the old key would stay accepted. Then restart every agent that routes through CLIProxy (GPT
+models on the Claude Code harness): a running agent keeps sending the old
 key until it restarts.
 
 **Adding a Claude account:** run the command below, open the printed URL in a

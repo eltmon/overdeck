@@ -52,7 +52,7 @@ export interface AcpRuntimeOptions {
   readonly provider?: string
   readonly overdeckHome?: string
   readonly execCommand?: (command: string) => Promise<{ readonly stdout: string }>
-  readonly prepareLaunch?: () => Promise<{ readonly binaryPath: string; readonly pathExport: string }>
+  readonly prepareLaunch?: (model?: string) => Promise<{ readonly binaryPath: string; readonly pathExport: string }>
   readonly listAgentStates?: () => AgentState[]
 }
 
@@ -70,7 +70,7 @@ export class AcpRuntimeSync implements AgentRuntimeSync {
   private readonly provider: string
   private readonly overdeckHome: string | undefined
   private readonly execCommand: (command: string) => Promise<{ readonly stdout: string }>
-  private readonly prepareLaunch: () => Promise<{ readonly binaryPath: string; readonly pathExport: string }>
+  private readonly prepareLaunch: (model?: string) => Promise<{ readonly binaryPath: string; readonly pathExport: string }>
   private readonly resolveAgentStates: () => AgentState[]
 
   constructor(options: AcpRuntimeOptions = {}) {
@@ -78,7 +78,7 @@ export class AcpRuntimeSync implements AgentRuntimeSync {
     this.provider = options.provider ?? (this.name === 'opencode' ? 'opencode' : this.name === 'grok' ? 'grok' : this.name === 'antigravity' ? 'antigravity' : 'kimi')
     this.overdeckHome = options.overdeckHome
     this.execCommand = options.execCommand ?? execAsync
-    this.prepareLaunch = options.prepareLaunch ?? (() => prepareHarnessLaunch(this.name))
+    this.prepareLaunch = options.prepareLaunch ?? ((model) => prepareHarnessLaunch(this.name, { model }))
     this.resolveAgentStates = options.listAgentStates ?? (() => listAgentStates())
   }
 
@@ -180,7 +180,7 @@ export class AcpRuntimeSync implements AgentRuntimeSync {
     if (this.name === 'grok' && !config.model) throw new Error('Grok Build requires an explicit model')
     if (this.name === 'antigravity' && !config.model) throw new Error('Antigravity requires an explicit model')
     const provider = config.provider ?? (this.name === 'opencode' && config.model?.startsWith('opencode-go/') ? 'opencode-go' : this.provider)
-    const { binaryPath } = await this.prepareLaunch()
+    const { binaryPath } = await this.prepareLaunch(config.model)
     const contextFile = materializeAcpContextFile(
       join(this.home(), 'agents', config.agentId),
       config.workspace,
