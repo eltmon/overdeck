@@ -346,7 +346,7 @@ export class AnalyticsService {
 }
 
 const telemetryFetch: NonNullable<PostHogOptions['fetch']> = (url, options) =>
-  networkFetch(url, options as RequestInit, { lane: 'pulse', write: false }) as ReturnType<NonNullable<PostHogOptions['fetch']>>;
+  networkFetch(url, options as RequestInit, { lane: 'background', write: false }) as ReturnType<NonNullable<PostHogOptions['fetch']>>;
 
 export function getAnalyticsService(clientType: AnalyticsClientType): AnalyticsService {
   const existing = sharedAnalyticsServices.get(clientType);
