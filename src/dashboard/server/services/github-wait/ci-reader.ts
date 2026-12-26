@@ -12,6 +12,7 @@
 import { MAIN_CI_WORKFLOW_FILE, projectCiGhApi, type ProjectCiGhApi } from '../../../../lib/ci/project-ci-github.js';
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { appCoversRepo } from '../../../../lib/github-app-installations.js';
+import { withNetworkLane } from '../../../../lib/network/network-call.js';
 import { webhooksHealthy } from '../../../../lib/overdeck/pr-freshness.js';
 import { type BranchRecord, ciSuitesOf, recordCiCheck, recordCommitSuite, readBranchRecord } from './commit-ring.js';
 
@@ -40,6 +41,8 @@ export interface CiReaderDeps {
   ghApi?: ProjectCiGhApi;
   /** Whether webhooks keep this repository's default branch current. */
   webhookCovered?: (repository: string) => Promise<boolean>;
+  /** Whether the GitHub state reader keeps this branch current; then only a single commit is read here. */
+  keptCurrent?: (repository: string, branch: string) => boolean;
 }
 
 const lastRead = new Map<string, { at: number; failed: boolean }>();
@@ -174,8 +177,9 @@ export async function refreshCi(
     return Boolean(record && commit && ciSuitesOf(record, commit).length > 0);
   };
 
+  const kept = deps.keptCurrent?.(repository, branch) === true;
   let interval = CI_POLL_MS;
-  if (before?.checkedAt != null) {
+  if (!kept && before?.checkedAt != null) {
     if (hasUnidentifiedSuite(before) || (sha !== undefined && needsConfirmation(repository, branch, sha))) {
       interval = CI_CONFIRM_SPACING_MS;
     } else if (isDefaultBranch(repository, branch) && await (deps.webhookCovered ?? defaultWebhookCovered)(repository)) {
@@ -183,7 +187,7 @@ export async function refreshCi(
       else if (identified()) interval = CI_HELD_REPAIR_MS;
     }
   }
-  await spaced(branchKey, interval, () => readBranchRuns(repository, branch, ghApi));
+  if (!kept) await spaced(branchKey, interval, () => readBranchRuns(repository, branch, ghApi));
 
   const record = readBranchRecord(repository, branch);
   if (sha === undefined || !record || record.hasCiWorkflow === null) return;
@@ -191,7 +195,10 @@ export async function refreshCi(
   const confirm = needsConfirmation(repository, branch, sha);
   const stale = options.held && (commit?.checkedAt ?? 0) < (record.checkedAt ?? 0);
   if (confirm || stale || !identified()) {
-    await spaced(`${branchKey}#${sha}`, confirm ? CI_CONFIRM_SPACING_MS : CI_POLL_MS, () => readCommitRuns(repository, branch, sha, ghApi));
+    await spaced(`${branchKey}#${sha}`, confirm ? CI_CONFIRM_SPACING_MS : CI_POLL_MS, () => (
+      // Somebody waits for this commit, so low-data mode does not refuse it.
+      withNetworkLane('pulse', () => readCommitRuns(repository, branch, sha, ghApi))
+    ));
   }
 }
 

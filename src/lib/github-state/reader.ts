@@ -353,6 +353,23 @@ export class GitHubStateReader {
     this.wake();
   }
 
+  /** Somebody asks for one PR whose checks were not read. Resolves when they are known, or could not be read. */
+  async wantChecks(repository: string, number: number): Promise<void> {
+    const state = this.#repos.get(repository.toLowerCase());
+    const key = `checks #${number}`;
+    if (!state || this.#stopped || this.#notBefore() > Date.now() || state.failures.has(key)) return;
+    this.#want(state, key, Date.now(), () => this.#readChecks(state, number));
+    await this.#nextRun();
+  }
+
+  /** Resolves when everything that is due now was tried. */
+  #nextRun(): Promise<void> {
+    return new Promise((resolve) => {
+      this.#afterRun.push(resolve);
+      this.wake();
+    });
+  }
+
   /** Somebody reads the CI branch's runs. Resolves when they are known, or could not be read. */
   async wantCi(repository: string): Promise<void> {
     const state = this.#repos.get(repository.toLowerCase());
@@ -360,10 +377,7 @@ export class GitHubStateReader {
     state.ciWantedAt = Date.now();
     if (state.ci || this.#stopped || this.#notBefore() > Date.now() || state.failures.has('ci')) return;
     this.#want(state, 'ci', Date.now(), () => this.#readCi(state));
-    await new Promise<void>((resolve) => {
-      this.#afterRun.push(resolve);
-      this.wake();
-    });
+    await this.#nextRun();
   }
 
   /** A webhook changed the CI branch's suites. */

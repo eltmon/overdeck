@@ -244,6 +244,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
   { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/github/discussions/:owner/:repo/:number', scope: 'read:state' },
+  // PAN-7396: what the dashboard knows about GitHub, for the deacon. Refused to isolated agents.
+  { method: 'GET', path: '/api/github/local-state', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
   { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },

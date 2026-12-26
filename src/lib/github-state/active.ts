@@ -1,6 +1,6 @@
 /**
- * PAN-6698: how the webhook route and the lib code reach the GitHub state
- * store. Only the primary dashboard registers one, and only when
+ * PAN-6698: how the webhook route hands payloads to the GitHub state store.
+ * Readers use `local-state.ts`. Only the primary dashboard registers one, and only when
  * `github_reader.mode` is not `off`; every other process finds none. A leaf
  * module, so neither side loads the other.
  */

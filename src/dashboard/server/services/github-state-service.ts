@@ -1,57 +1,52 @@
 /**
- * PAN-6698 phase 4: runs the GitHub state store in the primary dashboard.
+ * PAN-6698, PAN-7396: runs the GitHub state store and its one reader in the
+ * primary dashboard, and answers `gitHubLocalState()` there.
  *
  * `github_reader.mode`, read once at start:
- * - `off`: nothing runs.
- * - `shadow` (default): webhooks and the reader fill the store, and it is
- *   compared with the PR listing and the CI head. Nothing is served from it:
- *   CI goes to a ring of its own, and waits keep their existing source.
- * - `serve`: PR waits read the store, and CI goes to the ring waits read.
+ * - `serve` (default): webhooks and the reader fill the store; waits, and every
+ *   reader of `gitHubLocalState()`, are answered from it.
+ * - `off`: nothing runs, and there is no local state.
  *
- * The comparison's record is `lib/github-state/soak-log.ts`, printed by
- * `pan doctor github-quota`.
+ * What was known before the start is shown from disk until GitHub confirms it
+ * (`lib/github-state/saved.ts`).
  */
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
+
+import { listAgentStatesAsync } from '../../../lib/agents/agent-state-read.js';
+import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
-import { eventsFor } from '../../../lib/github-app-requirements.js';
-import { repoInstallationAccess } from '../../../lib/github-issue-comments.js';
-import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
-import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { githubRest, type GitHubRestRequest } from '../../../lib/github-quota/github-rest.js';
+import { githubGraphqlPartial } from '../../../lib/github-quota/graphql-partial.js';
 import { setActiveGitHubState } from '../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interest.js';
-import { GitHubStateReader, type ReaderRequest, type ReaderUsage } from '../../../lib/github-state/reader.js';
+import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { EMPTY_LOCAL_STATE, type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
+import type { PulseGraphql } from '../../../lib/github-state/pulse.js';
+import { GitHubStateReader, type GitHubStateReaderDeps } from '../../../lib/github-state/reader.js';
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
-import { readReviewDecisions } from '../../../lib/github-state/review-batch.js';
-import { ShadowComparison } from '../../../lib/github-state/shadow-compare.js';
-import { appendSoakEntry, pruneSoakLog, SOAK_HEARTBEAT_MS } from '../../../lib/github-state/soak-log.js';
+import { readSavedState, type SavedState, StateSaver } from '../../../lib/github-state/saved.js';
 import { GitHubStateStore } from '../../../lib/github-state/store.js';
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
-import { setOpenListingObserver } from '../../../lib/overdeck/pr-listing.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { getEventStore } from '../event-store.js';
 import { hasUnidentifiedSuite, readBranchRuns } from './github-wait/ci-reader.js';
-import { ciHeadOf, ciSuitesOf, commitRecord, liveRing, readBranchRecord, recordCiCheck, recordCommitSuite, shadowRing } from './github-wait/commit-ring.js';
-import { readProjectCi } from './github-wait/project-ci-view.js';
+import { ciHeadOf, ciSuitesOf, commitRecord, readBranchRecord, recordCiCheck, recordCommitSuite } from './github-wait/commit-ring.js';
 import { ciViewOf, existingDataSource, serveGitHubStateFrom } from './github-wait/sources.js';
 import { prViewOf, storeSource } from './github-wait/store-source.js';
+import { isPageOpen, onPageOpened } from './page-status.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
 
-/** Boot traffic settles first. Webhooks are taken from the start. */
-export const READER_START_DELAY_MS = 60_000;
+const CALLER: GitHubQuotaCaller = 'github-state';
 /** A repository counts as sending webhooks while one arrived this recently. */
 const WEBHOOK_RECEIPT_MS = 24 * 60 * 60_000;
-const CI_COMPARE_MS = 60_000;
-/** With the heartbeat that records it, a change of the App's events shows within an hour. */
-const EVENTS_CHECK_MS = 30 * 60_000;
+/** The deacon renews what it holds with each request; a hold it stops renewing ends after this. */
+export const REMOTE_HOLD_MS = 90_000;
 
-/** The webhook events the store can use. Without one, the reader's REST reads stand in for it. */
-export const STORE_WEBHOOK_EVENTS: readonly string[] = eventsFor('state-store').map((event) => event.name);
-
-/** The repositories whose PRs today's listings read. */
+/** The repositories whose PRs the dashboard shows. Reads git config only. */
 async function trackedRepositories(): Promise<string[]> {
   const paths = (await listProjectsAsync()).flatMap(({ config }) => gitHubListingPaths(config.path, config));
   const repositories = await Promise.all(paths.map(async (path) => {
@@ -66,12 +61,13 @@ async function trackedRepositories(): Promise<string[]> {
 
 export interface GitHubStateServiceDeps {
   readMode?: () => Promise<GitHubReaderMode>;
+  graphql?: PulseGraphql;
   rest?: (request: GitHubRestRequest) => ReturnType<typeof githubRest>;
-  readReviews?: (repository: string, page: () => void) => Promise<ReadonlyMap<number, string | null>>;
+  readSaved?: () => Promise<SavedState>;
   listRepositories?: () => Promise<readonly string[]>;
   relayRunning?: () => boolean;
   coversRepo?: (repository: string) => Promise<boolean>;
-  installationEvents?: (repository: string) => Promise<readonly string[] | null>;
+  attended?: () => Promise<boolean>;
 }
 
 class NotModified extends Error {}
@@ -84,30 +80,56 @@ function emit(type: 'github.pr_state_changed' | 'github.ci_state_changed', paylo
   }
 }
 
-function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDeps): () => void {
+const defaultAttended = async (): Promise<boolean> => (
+  isPageOpen() || (await listAgentStatesAsync()).some((state) => state.status === 'running' || state.status === 'starting')
+);
+
+interface RunningService {
+  stop: () => void;
+  snapshot: (request: SnapshotRequest) => Promise<GitHubLocalStateSnapshot>;
+  status: () => GitHubReaderStatus;
+}
+
+export interface SnapshotRequest {
+  /** Ask GitHub first: about one repository, or about all. */
+  refresh?: string | true | undefined;
+  /** Repositories the asking process holds, until its next request. */
+  hold?: readonly string[] | undefined;
+}
+
+let running: RunningService | null = null;
+let switchedOff = false;
+
+/** What the deacon reads over localhost. Null while the reader has not started. */
+export async function gitHubLocalStateSnapshot(request: SnapshotRequest = {}): Promise<GitHubLocalStateSnapshot | 'off' | null> {
+  return running ? running.snapshot(request) : switchedOff ? 'off' : null;
+}
+
+/** How current the GitHub data is. Null while no reader runs here. */
+export function gitHubReaderStatus(): GitHubReaderStatus | null {
+  return running?.status() ?? null;
+}
+
+function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
   const rest = deps.rest ?? githubRest;
   const coversRepo = deps.coversRepo ?? ((repository: string) => {
     const [owner = '', name = ''] = repository.split('/');
     return appCoversRepo(owner, name);
   });
-  const installationEvents = deps.installationEvents ?? (async (repository: string) => {
-    const [owner = '', name = ''] = repository.split('/');
-    return (await withGitHubCaller('github-state', () => repoInstallationAccess(owner, name)))?.events ?? null;
-  });
-  const ring = mode === 'serve' ? liveRing : shadowRing;
   const store = new GitHubStateStore();
   const interest = new InterestSet();
   const receipts = new Map<string, number>();
   const webhooksArrive = (repository: string): boolean => (deps.relayRunning ?? isWebhookRelayRunningInLastSample)()
     && Date.now() - (receipts.get(repository.toLowerCase()) ?? 0) < WEBHOOK_RECEIPT_MS;
   const ciBranch = (repository: string): string | null => resolveProjectForRepo(repository)?.branch ?? null;
+  const watched = async () => (await listPullRequestWatches().catch(() => [])).filter((watch) => watch.host === 'github.com');
 
   /** Publish the branch's CI when `write` changed it. */
   const publishingCi = <T>(repository: string, branch: string, write: () => T): T => {
-    const before = readBranchRecord(repository, branch, ring)?.version ?? 0;
+    const before = readBranchRecord(repository, branch)?.version ?? 0;
     const publish = () => {
-      if ((readBranchRecord(repository, branch, ring)?.version ?? 0) === before) return;
-      const view = ciViewOf(repository, branch, undefined, null, ring);
+      if ((readBranchRecord(repository, branch)?.version ?? 0) === before) return;
+      const view = ciViewOf(repository, branch, undefined, null);
       if (view) emit('github.ci_state_changed', view);
     };
     const result = write();
@@ -116,7 +138,7 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
     return result;
   };
 
-  const readCi = (repository: string, branch: string, request: ReaderRequest): Promise<void> => publishingCi(repository, branch, async () => {
+  const readCi: GitHubStateReaderDeps['readCi'] = (repository, branch, request) => publishingCi(repository, branch, async () => {
     const at = Date.now();
     try {
       await readBranchRuns(repository, branch, async (path) => {
@@ -124,132 +146,82 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
         if (answer.status === 304) throw new NotModified();
         if (answer.status === 404) throw new Error('HTTP 404');
         return answer.body;
-      }, ring);
+      });
     } catch (error) {
       if (!(error instanceof NotModified)) throw error;
-      recordCiCheck(repository, branch, { at }, ring);
+      recordCiCheck(repository, branch, { at });
     }
   });
 
   const reader = new GitHubStateReader({
-    store,
-    rest: (request) => rest({ ...request, caller: 'github-state' }) as never,
-    readReviews: deps.readReviews ?? readReviewDecisions,
-    readCi,
-    ci: (repository) => {
+    store, saved, readCi, ciBranch, webhooksArrive,
+    graphql: deps.graphql ?? ((query, signal) => githubGraphqlPartial(query, {}, { caller: CALLER, ...(signal ? { signal } : {}) })),
+    rest: (request) => rest({ ...request, caller: CALLER }) as never,
+    ciUnsettled: (repository) => {
       const branch = ciBranch(repository);
-      if (branch === null) return null;
-      const record = readBranchRecord(repository, branch, ring);
+      const record = branch === null ? undefined : readBranchRecord(repository, branch);
       const head = ciHeadOf(record);
-      const running = Boolean(record && head && ciSuitesOf(record, head).some((suite) => suite.status !== 'completed'));
-      return { branch, urgent: record !== undefined && (hasUnidentifiedSuite(record) || (running && !webhooksArrive(repository))) };
+      return {
+        running: Boolean(record && head && ciSuitesOf(record, head).some((suite) => suite.status !== 'completed')),
+        unidentified: record !== undefined && hasUnidentifiedSuite(record),
+      };
     },
     listRepositories: deps.listRepositories ?? trackedRepositories,
     interest: async (repository) => {
-      const watched = (await listPullRequestWatches().catch(() => []))
-        .filter((watch) => watch.host === 'github.com' && watch.repository.toLowerCase() === repository).map((watch) => watch.number);
+      const watches = (await watched()).filter((watch) => watch.repository.toLowerCase() === repository).map((watch) => watch.number);
       const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);
-      return new Set([...interest.heldNumbers(repository), ...watched, ...pipeline]);
+      return new Set([...interest.heldNumbers(repository), ...watches, ...pipeline]);
     },
-    webhooksArrive,
+    heldPullRequests: (repository) => interest.heldNumbers(repository),
+    heldRepositories: async () => [...interest.heldRepositories(), ...(await watched()).map((watch) => watch.repository)],
+    attended: deps.attended ?? defaultAttended,
     poolOf: async (repository) => (await coversRepo(repository) ? 'app' : 'user'),
   });
-  interest.onHold = (repository) => reader.wake(repository);
+  interest.onHold = (repository) => void reader.interestChanged(repository);
 
   const sink: GitHubStateSink = {
     store,
     ciBranch,
-    recordSuite: (repository, branch, sha, suite) => publishingCi(repository, branch, () => recordCommitSuite(repository, branch, sha, suite, Date.now(), ring)),
-    recordPush: (repository, branch, sha) => publishingCi(repository, branch, () => void commitRecord(repository, branch, sha, Date.now(), ring)),
+    recordSuite: (repository, branch, sha, suite) => {
+      publishingCi(repository, branch, () => recordCommitSuite(repository, branch, sha, suite));
+      reader.ciChanged(repository);
+      // The branch's rolled-up state moved, and no webhook says to what.
+      if (suite.status === 'completed') reader.askSoon(repository);
+    },
+    recordPush: (repository, branch, sha) => {
+      publishingCi(repository, branch, () => void commitRecord(repository, branch, sha));
+      reader.askSoon(repository);
+    },
     wantMergeable: (repository, number) => reader.wantMergeable(repository, number),
-    wantReviews: (repository) => reader.wantReviews(repository),
+    wantReviews: (repository) => reader.askSoon(repository),
+    issuesChanged: (repository, updatedAt) => reader.issuesChanged(repository, updatedAt),
   };
 
-  const comparison = new ShadowComparison(store, (divergence) => void appendSoakEntry(divergence));
-  const compareCi = () => {
-    for (const repository of reader.repositories()) {
-      const project = resolveProjectForRepo(repository);
-      const live = project ? readProjectCi(project.projectKey) : null;
-      if (!project || !live) continue;
-      const record = readBranchRecord(repository, project.branch, shadowRing);
-      // With no CI workflow the two sides mean different heads: the branch's, and the newest commit with a run.
-      if (record?.hasCiWorkflow === false) continue;
-      const head = ciHeadOf(record);
-      const held = head ? {
-        headSha: head.sha, at: head.firstSeenAt,
-        suites: Object.fromEntries([...head.suites.values()].map(({ id, status, conclusion, updatedAt }) => [id, { status, conclusion, at: Date.parse(updatedAt) }])),
-      } : null;
-      const updatedAt = Date.parse(live.updatedAt);
-      comparison.compareCi(`${repository}@${project.branch}`, {
-        headSha: live.headSha, at: updatedAt,
-        suites: Object.fromEntries(Object.entries(live.suites).map(([id, { status, conclusion, observedAt }]) => (
-          [id, { status, conclusion, at: observedAt ? Date.parse(observedAt) : updatedAt }]
-        ))),
-      }, held, webhooksArrive(repository));
-    }
+  // A restart must not continue a version the deacon already holds.
+  const boot = Date.now().toString(36);
+  let revision = 0;
+  const remoteHolds = new Map<string, { release: () => void; timer: NodeJS.Timeout }>();
+  const holdForRemote = (repository: string) => {
+    const held = remoteHolds.get(repository);
+    if (held) clearTimeout(held.timer);
+    const release = held?.release ?? reader.hold(repository);
+    const timer = setTimeout(() => {
+      remoteHolds.delete(repository);
+      release();
+    }, REMOTE_HOLD_MS);
+    timer.unref();
+    remoteHolds.set(repository, { release, timer });
   };
 
-  const missingEvents: Record<string, string[]> = {};
-  const checkEvents = async (): Promise<void> => {
-    for (const repository of reader.repositories()) {
-      try {
-        if (!await coversRepo(repository)) continue;
-        const events = await installationEvents(repository);
-        const missing = events === null ? [] : STORE_WEBHOOK_EVENTS.filter((event) => !events.includes(event));
-        if (missing.length > 0) missingEvents[repository] = missing;
-        else delete missingEvents[repository];
-      } catch (error) {
-        console.warn(`[github-state] could not read the GitHub App's events on ${repository}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-  };
-
-  let beatAt = Date.now();
-  let usage: ReaderUsage = reader.usage();
-  const heartbeat = () => {
-    const now = Date.now();
-    const current = reader.usage();
-    const repositories = reader.repositories();
-    void appendSoakEntry({
-      ts: new Date(now).toISOString(), kind: 'heartbeat', mode, coversMs: now - beatAt, ...comparison.takeCounts(),
-      requests: {
-        app: current.app - usage.app, user: current.user - usage.user,
-        graphql: current.graphql - usage.graphql, notModified: current.notModified - usage.notModified,
-      },
-      repositories: { tracked: repositories.length, seeded: repositories.filter((repository) => store.isSeeded(repository)).length },
-      missingEvents: { ...missingEvents },
-    });
-    beatAt = now;
-    usage = current;
-  };
-
-  const timers: NodeJS.Timeout[] = [];
-  const every = (ms: number, work: () => void) => { timers.push(setInterval(work, ms)); };
-  timers.push(setTimeout(() => {
-    beatAt = Date.now();
-    reader.start();
-    every(SOAK_HEARTBEAT_MS, heartbeat);
-    // In `serve` mode both sides read the live ring.
-    if (mode === 'shadow') every(CI_COMPARE_MS, compareCi);
-    timers.push(setTimeout(() => void checkEvents(), CI_COMPARE_MS));
-    every(EVENTS_CHECK_MS, () => void checkEvents());
-    for (const timer of timers) timer.unref();
-  }, READER_START_DELAY_MS));
-  timers[0]!.unref();
-
-  void pruneSoakLog();
-  setOpenListingObserver(({ projectPath, rows, startedAt }) => {
-    const settledAt = Date.now();
-    void gitHubRepoForListing(projectPath).then((repository) => {
-      if (repository) comparison.comparePullRequests({ repository: repository.toLowerCase(), rows, startedAt }, webhooksArrive(repository), settledAt);
-    }).catch(() => undefined);
-  });
+  const saver = new StateSaver(() => reader.toSave());
   const stops = [
+    reader.onChange(() => { revision += 1; saver.schedule(); }),
     setActiveGitHubState({
       onWebhook: (event, payload) => {
         const repository = payload.repository?.full_name;
         if (repository) receipts.set(repository.toLowerCase(), Date.now());
         reduceGitHubWebhook(event, payload, sink);
+        if (repository) reader.webhookApplied(repository);
       },
       headBranchOf: (repository, number) => {
         const record = store.getPrByNumber(repository, number);
@@ -257,31 +229,74 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
       },
     }),
     store.onChange('*', (record) => emit('github.pr_state_changed', prViewOf(store, record))),
-    ...(mode === 'serve' ? [serveGitHubStateFrom(storeSource(store, interest, existingDataSource()))] : []),
+    onPageOpened(() => reader.pageOpened()),
+    setGitHubLocalState(localStateFrom((repository) => reader.view(repository), {
+      refresh: (options) => reader.refresh(options?.repository),
+      hold: (repository) => reader.hold(repository),
+      onChange: (listener) => reader.onChange(listener),
+    })),
+    serveGitHubStateFrom(storeSource(store, interest, reader, existingDataSource({
+      ci: { keptCurrent: (repository, branch) => reader.tracks(repository) && ciBranch(repository) === branch },
+    }))),
   ];
-  console.log(`[github-state] store started in ${mode} mode`);
+  reader.start();
 
-  return () => {
-    setOpenListingObserver(null);
-    for (const timer of timers) clearTimeout(timer);
-    reader.stop();
-    for (const stop of stops) stop();
+  return {
+    stop: () => {
+      for (const { timer } of remoteHolds.values()) clearTimeout(timer);
+      void saver.flush();
+      reader.stop();
+      for (const stop of stops) stop();
+    },
+    status: () => reader.status(),
+    snapshot: async ({ refresh, hold = [] }) => {
+      for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
+      if (refresh !== undefined) await reader.refresh(refresh === true ? undefined : refresh);
+      const status = reader.status();
+      return {
+        // The ages move with every pulse, whether or not an answer changed.
+        version: `${boot}.${revision}.${status.lastPulseAt ?? 0}`,
+        status,
+        repositories: Object.fromEntries(reader.repositories().flatMap((repository) => {
+          const view = reader.view(repository);
+          return view ? [[repository, view]] : [];
+        })),
+      };
+    },
   };
 }
 
 /** Starts the store unless `github_reader.mode` is `off`. A peer dashboard never runs one (D-1). Returns the stop function. */
 export function startGitHubStateService(options: { readonly isPeerDashboard: boolean }, deps: GitHubStateServiceDeps = {}): () => void {
   if (options.isPeerDashboard) return () => undefined;
-  let stop: (() => void) | null = null;
   let stopped = false;
+  // From the first moment: a reader that finds no provider would ask GitHub itself.
+  let withdraw = setGitHubLocalState(EMPTY_LOCAL_STATE);
   const readMode = deps.readMode ?? (async () => (await loadConfigNoMigration()).config.githubReader.mode);
-  void readMode().then((mode) => {
-    if (!stopped && mode !== 'off') stop = run(mode, deps);
-  }).catch((error: unknown) => {
+  void (async () => {
+    const mode = await readMode().catch((error: unknown): GitHubReaderMode => {
+      console.warn(`[github-state] the reader mode could not be read, so it serves: ${error instanceof Error ? error.message : String(error)}`);
+      return 'serve';
+    });
+    const saved = mode === 'off' ? {} : await (deps.readSaved ?? readSavedState)();
+    if (stopped) return;
+    switchedOff = mode === 'off';
+    if (switchedOff) {
+      withdraw();
+      return;
+    }
+    const service = run(saved, deps);
+    running = service;
+    withdraw = () => {
+      if (running === service) running = null;
+      service.stop();
+    };
+    console.log('[github-state] the store serves GitHub state');
+  })().catch((error: unknown) => {
     console.warn(`[github-state] not started: ${error instanceof Error ? error.message : String(error)}`);
   });
   return () => {
     stopped = true;
-    stop?.();
+    withdraw();
   };
 }
