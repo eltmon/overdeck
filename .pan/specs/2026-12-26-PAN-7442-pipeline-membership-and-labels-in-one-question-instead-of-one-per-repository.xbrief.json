@@ -4,17 +4,17 @@
     "created": "2026-12-26T21:48:45Z",
     "author": "overdeck/0.101.0",
     "description": "Plan for PAN-7442: Pipeline membership and labels in one question instead of one per repository",
-    "updated": "2026-12-26T21:55:01.330Z"
+    "updated": "2026-12-26T21:55:24.474Z"
   },
   "plan": {
     "id": "pan-7442",
     "title": "Pipeline membership and labels in one question instead of one per repository",
-    "status": "proposed",
+    "status": "running",
     "uid": "7363da4f-5a89-4dec-85d8-dcf37af6ac3b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T21:48:45Z",
-    "updated": "2026-12-26T21:55:01.330Z",
+    "updated": "2026-12-26T21:55:24.474Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7442",
@@ -513,5 +513,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
