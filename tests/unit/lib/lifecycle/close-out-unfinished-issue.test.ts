@@ -175,6 +175,7 @@ describe('the 02:52 case', () => {
     const deps = {
       readSettings: async () => ({ auto: true, delayMinutes: 60 }),
       listCandidates: async () => [{ issueId: 'PAN-7176', labels: ['verifying-on-main'] }],
+      noteOutlook: () => {},
       issuePause: () => 'unpaused' as const,
       readMerge: async () => ({ mergedAt: at('06:28:00.000') }),
       resolveContext: () => CTX,
@@ -235,13 +236,13 @@ describe('which merged pull request finishes an issue', () => {
 
   it("holds an issue that was reopened after another issue's pull request closed it (#243, #1406)", async () => {
     const options = { closing: [1406], closingBranch: 'feature/pan-1331', branches: {} };
-    expect(await holds([], { ...options, reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual(['partial: PAN-243 was reopened after #1406 merged, so its work is not done']);
+    expect(await holds([], { ...options, reopenedAt: at('07:00:00.000') }, 'PAN-243')).toEqual(['reopened: PAN-243 was reopened after #1406 merged, so its work is not done']);
     expect(await holds([], { ...options, reopenedAt: at('05:00:00.000') }, 'PAN-243')).toEqual([]);
   });
 
   it("holds an issue that was reopened after its own pull request finished it, by reference or as the plan's", async () => {
     const reopenedAt = at('07:00:00.000');
-    const text = ['partial: PAN-7176 was reopened after #7227 merged, so its work is not done'];
+    const text = ['reopened: PAN-7176 was reopened after #7227 merged, so its work is not done'];
     const plan: Pr = { ...PR_7227, body: issueReferenceLine('PAN-7176') };
     expect(await holds([PR_7227], { closing: [7227], closingBranch: 'feature/pan-7176', branches, reopenedAt })).toEqual(text);
     expect(await holds([plan], { branches, reopenedAt })).toEqual(text);

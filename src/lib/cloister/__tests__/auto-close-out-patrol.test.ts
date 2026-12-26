@@ -18,7 +18,8 @@ vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
 /** What `readCloseOutSettings` returns for `close_out.auto_delay_minutes` (PAN-6809). */
 let rawDelay: unknown = 60;
-vi.mock('../close-out-settings.js', () => ({
+vi.mock('../close-out-settings.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../close-out-settings.js')>()),
   readCloseOutSettings: vi.fn(async () => ({
     remove_workspace: { value: true, source: 'default' },
     delete_feature_branch: { value: false, source: 'default' },
@@ -38,6 +39,7 @@ const {
   autoCloseOutVerifiedIssues,
 } = await import('../auto-close-out-patrol.js');
 type AutoCloseOutDeps = import('../auto-close-out-patrol.js').AutoCloseOutDeps;
+type CloseOutOutlook = import('../close-out-outlook.js').CloseOutOutlook;
 
 const MINUTE = 60_000;
 const MERGED_AT = Date.parse('2026-12-19T10:00:00.000Z');
@@ -80,6 +82,8 @@ function missedCloseOut(issueId: string, missed: DodRowResult): WorkflowResult {
 
 let workspace: string;
 let posted: Map<string, { message: string; details?: string }>;
+/** Every outlook the patrol noted, in order (PAN-7452). */
+let noted: Array<CloseOutOutlook | null>;
 
 function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps & {
   runCloseOut: ReturnType<typeof vi.fn>;
@@ -90,6 +94,7 @@ function makeDeps(overrides: Partial<AutoCloseOutDeps> = {}): AutoCloseOutDeps &
   const deps = {
     readSettings: vi.fn(async () => ({ auto: true, delayMinutes: 60 })),
     listCandidates: vi.fn(async () => [{ issueId: ISSUE, labels: ['verifying-on-main'] }]),
+    noteOutlook: vi.fn((_issueId: string, outlook: CloseOutOutlook | null) => { noted.push(outlook); }),
     issuePause: vi.fn(() => 'unpaused' as const),
     readMerge: vi.fn(async () => ({ mergedAt: new Date(MERGED_AT).toISOString(), mergeCommit: MERGE_COMMIT })),
     resolveContext: vi.fn((issueId: string): LifecycleContext => ({
@@ -129,6 +134,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   workspace = mkdtempSync(join(tmpdir(), 'auto-close-out-'));
   posted = new Map();
+  noted = [];
   rawDelay = 60;
   __resetAutoCloseOutPatrolForTests();
 });
@@ -564,5 +570,76 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     at(130);
     await pass(deps);
     expect(announce).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the outlook of a waiting issue (PAN-7452)', () => {
+  const LIVE = { checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'not this project')) };
+  const held = (reason: string, details: string, needsYou: boolean): CloseOutOutlook => ({ status: 'held', reason, details, needsYou });
+  const failedAt = (step: string, error?: string): WorkflowResult => ({
+    workflow: 'close-out', issueId: ISSUE, success: false, steps: [{ step, success: false, skipped: false, error }], duration: 1,
+  });
+  const PAUSED = held('its agent is paused', 'The agent of the issue is paused.', false);
+  const part = { kind: 'partial' as const, text: '#7 merged without closing it' };
+  const PART = held(
+    'no merged pull request finishes it',
+    '#7 merged without closing it. The issue closes by itself after a pull request that says "Closes #9001" merges and nothing else of it is open. If it is finished already, run `pan close PAN-9001`.',
+    true,
+  );
+
+  it.each<[string, Partial<AutoCloseOutDeps>, Array<CloseOutOutlook | null>]>([
+    ['parked', { listCandidates: async () => [{ issueId: ISSUE, labels: ['verifying-on-main', 'Parked'] }] }, [held('it is parked', 'The issue has the label "parked".', false)]],
+    ['paused', { issuePause: () => 'paused' }, [PAUSED]],
+    ['paused, or not: the pause cannot be read', { issuePause: () => 'unknown' }, [null]],
+    ['paused just before its close-out', { issuePause: vi.fn<AutoCloseOutDeps['issuePause']>().mockReturnValueOnce('unpaused').mockReturnValue('paused') }, [PAUSED]],
+    ['paused during its close-out', { runCloseOut: async () => failedAt('close-out:operator-hold') }, [PAUSED]],
+    ['of no project', { resolveContext: () => null }, [null]],
+    ['not merged everywhere', { readMerge: async () => ({ waitingOn: 'PR #8 is not merged' }) }, [held('not every pull request of it is merged', 'PR #8 is not merged', false)]],
+    ['not readable: its merge', { readMerge: async () => ({ waitingOn: 'offline', unread: true }) }, []],
+    ['not live', { checkDeploy: async () => row('deploy', 8, 'miss', 'build 1111 does not contain the merge') }, [{ status: 'not-live', details: 'build 1111 does not contain the merge' }]],
+    ['held', { readHolds: async () => [part] }, [PART]],
+    ['held, and a read failed', { readHolds: async () => [part, { kind: 'unreadable', text: 'offline' }] }, [{ ...PART, needsYou: false } as CloseOutOutlook]],
+    ['not readable: its holds', { readHolds: async () => [{ kind: 'unreadable', text: 'offline' }] }, []],
+    ['perhaps not this ticket', { writeRefusal: async () => 'acme/app#1 is a pull request' }, [held('the GitHub issue may not be this ticket', 'acme/app#1 is a pull request', true)]],
+    ['relabelled meanwhile', { readOpenLabels: async () => ['in-progress'] }, [null]],
+    ['not confirmed as open', { readOpenLabels: async () => null }, []],
+    ['short of a last check', { runCloseOut: async () => missedCloseOut(ISSUE, row('main-verify', 6, 'miss', 'main CI red')) }, [held('a last check did not pass', 'Row 6 (main-verify) row main-verify: main CI red', true)]],
+    ['not closed by a failed step', { runCloseOut: async () => failedAt('teardown:worktree', 'worktree locked') }, [held('the close-out failed', 'teardown:worktree: worktree locked', true)]],
+    ['closed', {}, [null]],
+    ['in error', { readHolds: async () => { throw new Error('boom'); } }, []],
+  ])('of an issue that is %s', async (_name, overrides, expected) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    at(61);
+    await pass(makeDeps({ ...LIVE, ...overrides }));
+    vi.mocked(console.warn).mockRestore();
+    expect(noted).toEqual(expected);
+  });
+
+  it('gives the start of the delay while it runs, and nothing in a back-off', async () => {
+    const deps = makeDeps({ readHolds: vi.fn(async () => [part]) });
+    at(10);
+    await pass(deps);
+    at(40);
+    await pass(deps);
+    const since = new Date(MERGED_AT + 10 * MINUTE).toISOString();
+    expect(noted).toEqual([{ status: 'scheduled', since }, { status: 'scheduled', since }]);
+    at(75);
+    await pass(deps);
+    at(81);
+    await pass(deps);
+    expect(noted.slice(2)).toEqual([PART]);
+  });
+
+  it('never shows a held issue as closing when it is read again', async () => {
+    const deps = makeDeps({ readHolds: vi.fn(async () => [part]) });
+    at(10);
+    await pass(deps);
+    noted = [];
+    for (const minute of [75, 110, 145]) {
+      at(minute);
+      await pass(deps);
+    }
+    expect(deps.readHolds).toHaveBeenCalledTimes(3);
+    expect(noted).toEqual([PART, PART, PART]);
   });
 });

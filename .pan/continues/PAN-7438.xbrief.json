@@ -1,0 +1,143 @@
+{
+  "version": "1",
+  "issueId": "PAN-7438",
+  "created": "2026-12-26T21:46:20.706Z",
+  "updated": "2026-12-26T22:21:47.456Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "count-real-requests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:46:20.706Z",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "count-real-requests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "count-real-requests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "count-real-requests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "count-real-requests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "count-real-requests.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:49:49.971Z"
+    },
+    "github-budget": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:49:50.582Z",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "github-budget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "github-budget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "github-budget.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "github-budget.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "github-budget.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:53:17.528Z"
+    },
+    "shared-budget": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:53:17.963Z",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "shared-budget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "shared-budget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "shared-budget.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "shared-budget.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "shared-budget.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:54:50.676Z"
+    },
+    "start-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:54:51.498Z",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:57:13.169Z"
+    },
+    "start-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7438",
+      "claimedAt": "2026-12-26T21:57:13.844Z",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    },
+    "start-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    },
+    "start-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    },
+    "start-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    },
+    "start-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    },
+    "start-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:21:47.456Z"
+    }
+  }
+}
