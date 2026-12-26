@@ -42,6 +42,7 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { checksWaitNote, settledPullRequestState } from '../../services/merge-check-wait.js';
 import { redMainHold } from '../../services/red-main.js';
+import { withNetworkLane } from '../../../../lib/network/network-call.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from '../dashboard-auth.js';
@@ -243,7 +244,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
   }
   mergesInFlight.add(key);
   try {
-    return await runMerge(issueId, request);
+    return await withNetworkLane('foreground', () => runMerge(issueId, request));
   } finally {
     mergesInFlight.delete(key);
   }
