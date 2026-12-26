@@ -7,10 +7,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Network } from 'lucide-react';
 import { loadMachines, MACHINES_QUERY_KEY } from '../Settings/anywhere/machinesApi';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { requestSettingsSection } from '../../lib/settingsSection';
 
 export function useOnlineMachineCount(): number {
-  const { data } = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines, staleTime: 15_000, refetchInterval: 30_000 });
+  const { data } = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines, staleTime: 15_000, ...usePageStatusPolling('machines', 30_000) });
   return Array.isArray(data?.links) ? data.links.filter((l) => l.state === 'online').length : 0;
 }
 

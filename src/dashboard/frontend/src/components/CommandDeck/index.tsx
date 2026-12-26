@@ -24,6 +24,7 @@ import { useDeckProjects } from '../frame/deck/useDeckProjects';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import { useProjectScope } from '../frame/deck/useProjectScope';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
@@ -93,7 +94,7 @@ export function CommandDeck({
   const { projectsWithSessions } = useDeckProjects();
   const { issueCosts, issueCostDetails } = useIssueCosts();
 
-  // isLoadingError, not isError: the project poll refetches this query, and a failed refetch keeps the
+  // isLoadingError, not isError: each project list read refetches this query, and a failed refetch keeps the
   // list. The Stage must stay then, with its tabs and unsaved text (PAN-7369).
   const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError, refetch: refetchRegisteredProjects } = useQuery({
     queryKey: ['registered-projects'],
@@ -124,7 +125,7 @@ export function CommandDeck({
   const { data: conversationList = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
 
   const { conversations, error: conversationRouteError } = usePriorityConversation(convId, conversationList);

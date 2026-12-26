@@ -33,6 +33,7 @@ import { loadWorkspaceMetadata } from '../../../../lib/remote/workspace-metadata
 import {
   collectDockerContainerLifecycleSnapshot,
   getWorkspaceStackHealth,
+  type WorkspaceStackHealth,
 } from '../../../../lib/workspace/stack-health.js';
 import type { DockerContainerLifecycle } from '../../../../lib/docker-stats.js';
 import { capturePane } from '../../../../lib/tmux.js';
@@ -329,6 +330,102 @@ async function readWorkspaceUatChangedFiles(workspacePath: string): Promise<UatC
 }
 // ─── Route: GET /api/workspace-stack-health ──────────────────────────────────
 
+export interface WorkspaceStacksRead {
+  /** By upper-case issue id; without `stackHealth` when the workspace is on another machine or does not exist. */
+  workspaces: Record<string, { exists: boolean; issueId: string; stackHealth?: WorkspaceStackHealth }>;
+  containers: DockerContainerLifecycle[] | undefined;
+}
+
+/** The stack health of each workspace, from one listing of the containers, which it also gives: absent when no project here has a stack. An id that is not an issue id is left out. */
+export async function readWorkspaceStackHealth(issueIds: readonly string[]): Promise<WorkspaceStacksRead> {
+  const workspaceRequests = issueIds.flatMap((issueId) => parseIssueId(issueId) ?? []).map((parsed) => {
+    const normalizedIssueId = parsed.raw.toUpperCase();
+    const workspaceMetadata = (() => {
+      try {
+        return loadWorkspaceMetadata(normalizedIssueId);
+      } catch {
+        return null;
+      }
+    })();
+    if (workspaceMetadata?.location === 'remote') {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: true, issueId: normalizedIssueId, location: 'remote', isRemote: true },
+      };
+    }
+
+    const resolved = resolveProjectFromIssueSync(normalizedIssueId);
+    if (!resolved) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+
+    const projectConfig = getProjectSync(resolved.projectKey);
+    if (!projectConfig) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+    const workspacePath = join(
+      resolved.projectPath,
+      projectConfig.workspace?.workspaces_dir ?? 'workspaces',
+      `feature-${parsed.normalized}`,
+    );
+    if (!existsSync(workspacePath)) {
+      return {
+        kind: 'response' as const,
+        normalizedIssueId,
+        response: { exists: false, issueId: normalizedIssueId },
+      };
+    }
+
+    return {
+      kind: 'local' as const,
+      normalizedIssueId,
+      projectConfig,
+      projectPath: resolved.projectPath,
+      workspacePath,
+    };
+  });
+
+  const containers = workspaceRequests.some((request) =>
+    request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
+  )
+    ? await Effect.runPromise(
+        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+      )
+    : undefined;
+
+  const entries = await Promise.all(workspaceRequests.map(async (request) => {
+    if (request.kind === 'response') {
+      return [request.normalizedIssueId, request.response] as const;
+    }
+
+    const stackHealth = await Effect.runPromise(getWorkspaceStackHealth(request.normalizedIssueId, {
+      projectConfig: { ...request.projectConfig, path: request.projectPath },
+      workspacePath: request.workspacePath,
+      containers,
+      reclaimAware: true,
+    }));
+
+    return [request.normalizedIssueId, {
+      exists: true,
+      issueId: request.normalizedIssueId,
+      path: request.workspacePath,
+      stackHealth,
+      hasDocker: Boolean(request.projectConfig.workspace?.docker?.compose_template),
+      location: 'local',
+    }] as const;
+  }));
+  return { workspaces: Object.fromEntries(entries), containers };
+}
+
 const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
   'GET',
   '/api/workspace-stack-health',
@@ -341,101 +438,13 @@ const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
       .filter(Boolean)))
       .slice(0, 100);
 
-    const parsedIds = issueIds.map((issueId) => ({ issueId, parsed: parseIssueId(issueId) }));
-    const invalid = parsedIds.find(({ parsed }) => !parsed);
-    if (invalid) {
-      return jsonResponse({ error: `Invalid issue ID: ${invalid.issueId}` }, { status: 400 });
+    const invalid = issueIds.find((issueId) => !parseIssueId(issueId));
+    if (invalid !== undefined) {
+      return jsonResponse({ error: `Invalid issue ID: ${invalid}` }, { status: 400 });
     }
 
-    const workspaceRequests = parsedIds.map(({ parsed }) => {
-      const normalizedIssueId = parsed!.raw.toUpperCase();
-      const workspaceMetadata = (() => {
-        try {
-          return loadWorkspaceMetadata(normalizedIssueId);
-        } catch {
-          return null;
-        }
-      })();
-      if (workspaceMetadata?.location === 'remote') {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: true, issueId: normalizedIssueId, location: 'remote', isRemote: true },
-        };
-      }
-
-      const resolved = resolveProjectFromIssueSync(normalizedIssueId);
-      if (!resolved) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-
-      const projectConfig = getProjectSync(resolved.projectKey);
-      if (!projectConfig) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-      const workspacePath = join(
-        resolved.projectPath,
-        projectConfig.workspace?.workspaces_dir ?? 'workspaces',
-        `feature-${parsed!.normalized}`,
-      );
-      if (!existsSync(workspacePath)) {
-        return {
-          kind: 'response' as const,
-          normalizedIssueId,
-          response: { exists: false, issueId: normalizedIssueId },
-        };
-      }
-
-      return {
-        kind: 'local' as const,
-        normalizedIssueId,
-        projectConfig,
-        projectPath: resolved.projectPath,
-        workspacePath,
-      };
-    });
-
-    const entries = yield* Effect.promise(async () => {
-      const containers = workspaceRequests.some((request) =>
-        request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
-      )
-        ? await Effect.runPromise(
-            collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
-          )
-        : undefined;
-
-      return Promise.all(workspaceRequests.map(async (request) => {
-        if (request.kind === 'response') {
-          return [request.normalizedIssueId, request.response] as const;
-        }
-
-        const stackHealth = await Effect.runPromise(getWorkspaceStackHealth(request.normalizedIssueId, {
-          projectConfig: { ...request.projectConfig, path: request.projectPath },
-          workspacePath: request.workspacePath,
-          containers,
-          reclaimAware: true,
-        }));
-
-        return [request.normalizedIssueId, {
-          exists: true,
-          issueId: request.normalizedIssueId,
-          path: request.workspacePath,
-          stackHealth,
-          hasDocker: Boolean(request.projectConfig.workspace?.docker?.compose_template),
-          location: 'local',
-        }] as const;
-      }));
-    });
-
-    return jsonResponse({ workspaces: Object.fromEntries(entries) });
+    const { workspaces } = yield* Effect.promise(() => readWorkspaceStackHealth(issueIds));
+    return jsonResponse({ workspaces });
   })),
 );
 // ─── Route: GET /api/workspaces/:issueId ─────────────────────────────────────

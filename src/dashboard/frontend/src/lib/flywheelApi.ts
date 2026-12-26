@@ -11,6 +11,7 @@ import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 import { conversationMessagesQueryKey } from '../components/chat/useConversationMessagesStream';
 import { useComposerStore } from './composerStore';
+import { usePageStatusPolling } from './pageStatusPush';
 
 export { useMergeTrainConfig, useMergeTrainConfigMutation } from '../components/merge-train/config';
 
@@ -59,19 +60,22 @@ async function fetchFlywheelStatus(): Promise<FlywheelDerivedStatus> {
  * `enabled: false` reads the cached status without ever fetching: for a reader
  * on a page where another observer (the app sidebar) already polls this query.
  */
-export function useFlywheelStatus(opts: { refetchInterval?: number; enabled?: boolean } = {}) {
+export function useFlywheelStatus({ refetchInterval = 5_000, enabled = true }: { refetchInterval?: number; enabled?: boolean } = {}) {
+  // The server announces a new run state or tick (PAN-7355). The Flywheel page also shows its board, so it polls.
+  const announced = usePageStatusPolling('flywheelStatus', refetchInterval);
   return useQuery({
     queryKey: FLYWHEEL_STATUS_QUERY_KEY,
     queryFn: fetchFlywheelStatus,
-    refetchInterval: opts.refetchInterval ?? 5_000,
-    enabled: opts.enabled ?? true,
+    ...(refetchInterval >= 30_000 ? announced : { refetchInterval }),
+    enabled,
   });
 }
 
 /**
  * The sidebar's `live` marker: true only when the derived run is `running`.
- * The sidebar is on every page, so it polls every 30 s; the Flywheel page's
- * own 5 s observer takes over while the page is open.
+ * The sidebar is on every page, so it polls every 30 s, and not at all while the
+ * server announces changes; the Flywheel page's own 5 s observer takes over while
+ * the page is open.
  */
 export function useFlywheelRunning(): boolean {
   const { data } = useFlywheelStatus({ refetchInterval: 30_000 });

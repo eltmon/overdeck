@@ -185,20 +185,16 @@ export function getIssuePrd(id: string) {
 }
 
 /**
+ * The body of `GET /api/issues/resource-allocated`.
  * PAN-7251: `withScan` answers `{ issues, scan }`, so a reader can tell "nothing is running" from
  * "not scanned yet". Without it the body stays the plain list, for tabs opened before an update.
  * `withKept` adds the rows from before the server's start, marked `kept`: only for a page that shows them as old.
  */
-export function getResourceAllocatedIssues(withScan = false, withKept = false) {
-  return Effect.gen(function* () {
-    // Read before the list: a project that is ready here has its scanned rows in the list.
-    const scan = withScan ? getResourceScan(withKept) : null;
-    const issues = yield* Effect.tryPromise({
-      try: async () => sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues(withScan && withKept)),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
-    return jsonResponse(scan ? { issues, scan } : issues);
-  });
+export async function readResourceAllocatedIssues(withScan = false, withKept = false) {
+  // Read before the list: a project that is ready here has its scanned rows in the list.
+  const scan = withScan ? getResourceScan(withKept) : null;
+  const issues = sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues(withScan && withKept));
+  return scan ? { issues, scan } : issues;
 }
 
 export function getIssueResourceDetails(rawId: string) {

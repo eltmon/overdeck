@@ -229,7 +229,7 @@ export function HealthDashboard({ onOpenSettings }: HealthDashboardProps = {}) {
     data: systemHealth,
     isLoading: isHealthLoading,
     error: healthError,
-  } = useSystemHealth();
+  } = useSystemHealth({ live: true });
   const {
     data: health,
     isLoading: isAgentHealthLoading,
