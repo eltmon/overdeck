@@ -56,6 +56,8 @@ The log gets one line for the first refusal of each caller, then one line a minu
 
 Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newest 50 (`start-record.ts`): at minute 5, or at the shutdown when that comes earlier. `pan doctor`, `pan doctor github-quota` and **Settings → Network** show the last one. `otherCommands` in it is the number of `gh` commands that other processes ran meanwhile, from the ledger.
 
+**The test of a start.** `tests/integration/github-start-budget.test.ts` runs the real services of the server and the real Deacon patrol for 5 simulated minutes against a made-up GitHub: cold, after a quiet restart, and after a restart with two changed repositories. `scripts/github-start-ceilings.txt` holds the most requests each caller may send in the last two; a caller without a row may send nothing. The file only goes down: `scripts/lint-ratchet-audit.sh` refuses a raise or a new row, also in a commit that names an issue. When your change asks less, lower the row to the highest of 5 runs. When the test does not know a question that your change asks, teach the made-up GitHub the answer in `github-start-world.ts`.
+
 ## Low-data mode
 
 `network.data_mode` in `~/.overdeck/config.yaml`, or **Settings → Network**: `normal` (default: full speed on every link), `auto` or `low`. A project's config cannot set it. It is read again every 30 seconds, and at once after a save in Settings, so it needs no restart. `auto` is low when a default gateway is an iPhone hotspot's (`172.20.10.1`) or NetworkManager calls the link metered. Both checks are local. User documentation: [configuration/network.mdx](../configuration/network.mdx).
