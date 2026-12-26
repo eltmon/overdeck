@@ -77,6 +77,11 @@ export type DashboardDbOperation =
   | 'rebuildUsageLedger'
   | 'transcriptOutline';
 
+/** Payload of `costReconcileSweep`. `claude-correction` writes to both cost stores in the worker itself (PAN-7459). */
+export type CostReconcileSweep =
+  | { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] }
+  | { source: 'claude-correction'; maxMs: number };
+
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane =
   | 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector' | 'conversation-index' | 'usage-ledger';
@@ -549,7 +554,11 @@ async function executeInline(
       return unshareArtifactBySlugJob(payload as string);
     }
     case 'costReconcileSweep': {
-      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const sweep = payload as CostReconcileSweep;
+      if (sweep.source === 'claude-correction') {
+        const { correctClaudeCosts } = await import('../../../lib/costs/claude-cost-correction.js');
+        return correctClaudeCosts({ maxMs: sweep.maxMs });
+      }
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: async batch => onProgress?.(batch) })

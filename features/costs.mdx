@@ -65,6 +65,23 @@ prices each part at its own rate. Older events did not record the duration and c
 5-minute price, so wherever they are part of a figure, the Usage page and the issue's cost
 breakdown say "At least this much", and a day in the Usage page's Day breakdown shows `≥`.
 
+#### Past days are corrected
+
+The dashboard corrects older Claude cost by itself, from the transcripts that still exist. Every
+5 minutes it reads transcripts for up to 30 seconds, newest first, until none is left; after that it
+reads only transcripts that grew. For every session Overdeck has recorded, it adds the advisor calls,
+the price difference of the 1-hour cache writes, and the requests that were never recorded. Those are
+mostly the last reply of a session, because no tool call follows it. A session's recorded cost then
+equals what its transcript adds up to. Until the first pass is done, older days show `≥`.
+
+Nothing that is already recorded changes: the difference is added as an event of its own, at the time
+of the original requests and at today's prices. An issue's cost can therefore rise for a past day, and
+spend limits count it.
+
+What stays marked with `≥`: requests whose transcript is gone, and requests whose transcript does not
+say how long the cache write lives. A transcript that changed in the last hour waits for its turn.
+Sessions Overdeck never recorded are not added.
+
 A model with no row in the price table is recorded with a cost of `0` and its full token counts,
 so a price you set later, or one inferred from LiteLLM, can price it when you read it. This holds
 for the Claude Code hook and the Claude, Pi, Grok and Muse sweeps; Pi events also carry an

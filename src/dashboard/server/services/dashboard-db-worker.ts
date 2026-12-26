@@ -44,6 +44,7 @@ import type { EnrichOptions } from '../../../lib/conversations/enrichment/index.
 import { embedSessions } from '../../../lib/conversations/embeddings/index.js';
 import type { EmbedSessionsOptions } from '../../../lib/conversations/embeddings/index.js';
 import { collectCodexCostEvents } from '../../../lib/overdeck/cost.js';
+import { correctClaudeCosts } from '../../../lib/costs/claude-cost-correction.js';
 import { collectPiCostEvents } from '../../../lib/costs/reconciler.js';
 import { parseAcpConversationMessages } from './acp-conversation-parser.js';
 import { parseCodexConversationMessages } from './codex-conversation-parser.js';
@@ -54,7 +55,7 @@ import { readCachedClaudeTranscript } from './conversation/claude-transcript-rea
 import { transcriptOutlineJob } from './conversation/transcript-index.js';
 import { parseEntireConversation } from './conversation-service.js';
 import type { ParseResult } from './conversation-service.js';
-import type { DashboardDbOperation } from './dashboard-db-task.js';
+import type { CostReconcileSweep, DashboardDbOperation } from './dashboard-db-task.js';
 import { createUsageLedger, usageLedgerKeptFile } from './usage-ledger.js';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial' | 'claude-window';
@@ -179,7 +180,8 @@ async function runJob(
       return unshareArtifactBySlugJob(payload as string);
     }
     case 'costReconcileSweep': {
-      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const sweep = payload as CostReconcileSweep;
+      if (sweep.source === 'claude-correction') return correctClaudeCosts({ maxMs: sweep.maxMs });
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: emitProgress })
