@@ -1,7 +1,7 @@
 /** PAN-7396: the network chip in the top bar, and the notice about what a low-data start held. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NO_NETWORK_REASON, type NetworkStatus } from '@overdeck/contracts';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
@@ -10,7 +10,8 @@ vi.mock('../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async ()
 
 import { usePageStatusPush } from '../../lib/pageStatusPush';
 import { HeldStartBanner } from '../HeldStartBanner';
-import { NetworkStatusChip } from '../NetworkStatusChip';
+import { NetworkLine } from '../mobile/NetworkLine';
+import { NetworkMenuNotice, NetworkSign, NetworkStatusChip } from '../NetworkStatusChip';
 
 const items = [
   { kind: 'agent', id: 'agent-pan-12', label: 'Work agent for PAN-12', issueId: 'PAN-12' },
@@ -75,6 +76,39 @@ describe('NetworkStatusChip', () => {
     act(() => usePageStatusPush.setState({ pushed: new Set() }));
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
     expect(reads()).toBeLessThanOrEqual(11);
+  });
+});
+
+describe('the network state on a phone', () => {
+  const offline = (): NetworkStatus => ({ ...normal, outages: [{ host: 'api.github.com', since: Date.now() - 42 * 60_000, retryAt: 0 }] });
+
+  it('is a sign at the health dot, a notice in the health menu and a line on /m, all from one read', async () => {
+    status = offline();
+    const onOpenSettings = vi.fn();
+    show(<><NetworkStatusChip /><NetworkSign /><NetworkMenuNotice onOpenSettings={onOpenSettings} /><NetworkLine /></>);
+    expect(await screen.findByTestId('network-sign')).toHaveTextContent(/^Offline since/);
+    const section = screen.getByRole('region', { name: 'Network' });
+    expect(section).toHaveTextContent(/GitHub has not answered since .+\. Overdeck asks again by itself\./);
+    expect(screen.getByTestId('network-line')).toHaveTextContent(/^Offline since/);
+    expect(reads()).toBe(1);
+    fireEvent.click(within(section).getByRole('button', { name: 'Network settings' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the whole sentence on /m after a tap', async () => {
+    status = { ...normal, dataMode: { setting: 'low', low: true, reason: 'set in the config' } };
+    show(<NetworkLine />);
+    const button = await screen.findByRole('button', { name: 'Low data: set in the config' });
+    expect(screen.queryByText(/reads GitHub less often/)).toBeNull();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/reads GitHub less often/)).toBeInTheDocument();
+  });
+
+  it('is absent on a normal link', async () => {
+    const view = show(<><NetworkSign /><NetworkMenuNotice /><NetworkLine /></>);
+    await waitFor(() => expect(reads()).toBe(1));
+    expect(view.container).toBeEmptyDOMElement();
   });
 });
 

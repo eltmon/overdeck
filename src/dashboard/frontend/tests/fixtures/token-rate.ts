@@ -12,6 +12,8 @@ export function seedTokenRate(home: string): void {
   // Rows for the minutes to come count once their minute is full, so the rate holds for the whole run.
   const now = Math.floor(Date.now() / MINUTE);
   const db = new DatabaseSync(path.join(home, 'overdeck.db'));
+  // The server that just started may be writing: wait for it, as its own connections do (PAN-7408).
+  db.exec('PRAGMA busy_timeout = 10000');
   const insert = db.prepare(`INSERT INTO cost_events
     (ts, agent_id, session_type, provider, model, input, output, cache_read, cache_write, cost)
     VALUES (?, ?, 'conversation', ?, 'm', ?, ?, ?, ?, ?)`);

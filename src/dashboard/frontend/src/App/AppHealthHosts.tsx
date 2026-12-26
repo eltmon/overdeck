@@ -19,6 +19,7 @@ import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, type JiraSiteStatus, restartCliproxy } from './api';
 import { countRunningAgents } from './AppLiveStoreHost';
+import { NETWORK_SIGN_ID, NetworkSign } from '../components/NetworkStatusChip';
 import { UpdateDialog } from './LazyHosts';
 
 /** The version poll while the event stream is down, or while the server does not answer. */
@@ -61,9 +62,9 @@ export function BackendHealthPoller() {
  * the connection (PAN-4279: restarting, unreachable, delayed live updates, then a
  * brief "Reconnected") and a newer build (PAN-5236). They live in the bar, where
  * the room is always there, so they never move the page. The connection is no
- * news once a safe shutdown completes (PAN-5342 D-12).
+ * news once a safe shutdown completes (PAN-5342 D-12). `notice` follows them in the menu.
  */
-export function TopBarHealth({ children }: { children?: ReactNode }) {
+export function TopBarHealth({ notice, children }: { notice?: ReactNode; children?: ReactNode }) {
   const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
 
   // Force Restart for the dashboard backend. Three-layer fallback chain:
@@ -132,6 +133,7 @@ export function TopBarHealth({ children }: { children?: ReactNode }) {
   return (
     <SystemHealthPill
       signal={signal}
+      sign={{ node: <NetworkSign />, textId: NETWORK_SIGN_ID }}
       notices={(
         <>
           {connection && (
@@ -147,6 +149,7 @@ export function TopBarHealth({ children }: { children?: ReactNode }) {
               <button type="button" onClick={build.onReload} className={`mt-2 ${NOTICE_BUTTON}`}>Reload</button>
             </div>
           )}
+          {notice}
         </>
       )}
     >
