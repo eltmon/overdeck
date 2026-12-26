@@ -58,6 +58,8 @@ export interface LocalListing {
   open: readonly GhPrRow[];
   /** Null when only the open pull requests are known. */
   finished: readonly GhPrRow[] | null;
+  /** PAN-7425: older finished pull requests exist and are not read yet, so one that is absent is not known, not missing. */
+  partial?: true;
 }
 
 export interface LocalListingOptions {
@@ -93,12 +95,23 @@ function rememberFinished(repository: string, rows: readonly GhPrRow[], replace:
   return memory;
 }
 
+const isPartial = (rows: number, memory: FinishedMemory | undefined): boolean => rows >= FIRST_FINISHED_PAGE && memory?.history !== 'read';
+
+const olderListeners = new Set<() => void>();
+
+/** Called when the older finished pull requests of a repository have arrived. Returns the unsubscribe function. */
+export function onOlderPullRequests(listener: () => void): () => void {
+  olderListeners.add(listener);
+  return () => { olderListeners.delete(listener); };
+}
+
 function readHistoryOnce(repository: string, memory: FinishedMemory, read: () => Promise<readonly GhPrRow[]>): void {
   if (memory.history !== 'none' || memory.rows.size < FIRST_FINISHED_PAGE || Date.now() < memory.retryAt) return;
   memory.history = 'running';
   void read().then((rows) => {
     rememberFinished(repository, rows, false);
     memory.history = 'read';
+    for (const listener of olderListeners) listener();
   }, () => {
     memory.history = 'none';
     memory.retryAt = Date.now() + HISTORY_RETRY_MS;
@@ -130,13 +143,16 @@ export async function readLocalListing(projectPath: string, options: LocalListin
   const rows = (prs: readonly LocalPullRequest[]) => prs.filter((pr) => !pr.fromFork).map((pr) => rowFromLocal(repository, pr));
   const openRows = rows(open.value).sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
   if (!finished) return { open: openRows, finished: null };
-  if (finished.restored) return { open: openRows, finished: rows(finished.value) };
+  if (finished.restored) {
+    const saved = rows(finished.value);
+    return { open: openRows, finished: saved, ...(isPartial(saved.length, finishedSeen.get(repository.toLowerCase())) ? { partial: true as const } : {}) };
+  }
   const memory = rememberFinished(repository.toLowerCase(), rows(finished.value), true);
   const isOpen = new Set(openRows.map((row) => row.number));
   // Reopened: the closed row of it is history.
   for (const number of isOpen) memory.rows.delete(number!);
   if (options.readHistory) readHistoryOnce(repository.toLowerCase(), memory, options.readHistory);
-  return { open: openRows, finished: [...memory.rows.values()] };
+  return { open: openRows, finished: [...memory.rows.values()], ...(isPartial(memory.rows.size, memory) ? { partial: true as const } : {}) };
 }
 
 /** Ask the reader for this checkout's repository, after an action of ours changed a pull request. */

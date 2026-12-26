@@ -350,11 +350,19 @@ export function invalidateOpenRepoPullRequests(projectPath: string): void {
   cachedOpenPullRequests.invalidate(projectPath, { includeInFlight: true });
 }
 
+const partialListings = new WeakSet<readonly GhPrRow[]>();
+
+/** PAN-7425: older finished pull requests are still missing from this listing: "not in it" is not "has none". */
+export const isPartialListing = (rows: readonly GhPrRow[]): boolean => partialListings.has(rows);
+
 /** Open and finished rows from the local GitHub state; undefined when this process holds none, null when either is unknown. */
 async function readLocalRows(projectPath: string, display: boolean): Promise<readonly GhPrRow[] | null | undefined> {
   const local = await readLocalListing(projectPath, { display, readHistory: () => listClosedRows(projectPath) });
   if (!local) return local;
-  return local.finished && [...local.open, ...local.finished].sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
+  if (!local.finished) return null;
+  const rows = [...local.open, ...local.finished].sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
+  if (local.partial) partialListings.add(rows);
+  return rows;
 }
 
 /**

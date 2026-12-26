@@ -1,0 +1,85 @@
+{
+  "version": "1",
+  "issueId": "PAN-7425",
+  "created": "2026-12-26T21:05:48Z",
+  "updated": "2026-12-26T21:11:14Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "An open issue takes a stored merged pull request only with the label merged or verifying-on-main. Without the label it may have been reopened for more work, and then merged would be wrong.",
+      "recordedAt": "2026-12-26T21:05:48Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "prUnknown reaches readers that wait on it.",
+      "mitigation": "It ends when the older pull requests arrive, within seconds; a failed read is tried again after 15 minutes, and decisions ask GitHub themselves."
+    }
+  ],
+  "items": {
+    "merged-is-known": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "merged-is-known.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "merged-is-known.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "merged-is-known.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "merged-is-known.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "merged-is-known.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "header": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "header.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "header.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "header.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "advisory": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "advisory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "advisory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "advisory.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    },
+    "advisory.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:11:14Z"
+    }
+  }
+}
