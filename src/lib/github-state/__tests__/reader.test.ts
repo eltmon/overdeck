@@ -288,6 +288,24 @@ describe('what a pulse makes the reader read', () => {
     expect(gitHubLocalState()!.defaultBranch(REPO)?.value).toEqual({ sha: 'main-2', checks: 'success' });
   });
 
+  it('a label change of any issue moves issuesChangedAt and is heard, by pulse and by webhook', async () => {
+    const repository = github.add(REPO);
+    start();
+    await seed();
+    const heard = vi.fn();
+    gitHubLocalState()!.onChange(heard);
+    // GitHub moves an issue's updatedAt for a label too; the pulse asks for the newest one.
+    repository.issuesAt = LATER;
+    await pass(5 * MINUTE);
+    expect(heard.mock.calls).toEqual([[[REPO]]]);
+    reader.issuesChanged(REPO, '2026-12-25T12:41:00Z');
+    await pass(0);
+    expect(heard).toHaveBeenCalledTimes(2);
+    // A webhook that comes late moves nothing back.
+    reader.issuesChanged(REPO, '2026-12-25T12:00:00Z');
+    expect(gitHubLocalState()!.issuesChangedAt(REPO)?.value).toBe('2026-12-25T12:41:00Z');
+  });
+
   it('says when the newest issue changed, from the pulse and from a webhook', async () => {
     const repository = github.add(REPO);
     start();
@@ -361,6 +379,25 @@ describe('what triggers a pulse', () => {
 });
 
 describe('failures', () => {
+  it.each([
+    ['offline', () => { github.down = true; }],
+    ['refused', () => { github.fail = () => new Error('GitHub GraphQL: HTTP 401: Bad credentials'); }],
+  ])('a refresh settles while GitHub is %s, asked at the start or later', async (_name, breakIt) => {
+    github.add(REPO);
+    breakIt();
+    start();
+    const settled = vi.fn();
+    void gitHubLocalState()!.refresh().then(settled);
+    void gitHubLocalState()!.refresh({ repository: REPO }).then(settled);
+    await seed();
+    expect(settled).toHaveBeenCalledTimes(2);
+    await pass(30 * MINUTE);
+    void gitHubLocalState()!.refresh().then(settled);
+    void gitHubLocalState()!.refresh({ repository: REPO }).then(settled);
+    await pass(SECOND);
+    expect(settled).toHaveBeenCalledTimes(4);
+  });
+
   it('one unreadable repository keeps its old state and does not fail the others', async () => {
     github.add(REPO, { prs: [{ number: 7 }] });
     github.add('o/other', { prs: [{ number: 1 }] });

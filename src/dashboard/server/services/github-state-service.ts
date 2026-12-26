@@ -22,7 +22,7 @@ import { setActiveGitHubState } from '../../../lib/github-state/active.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { InterestSet, isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { setGitHubLocalState } from '../../../lib/github-state/local-state.js';
-import { EMPTY_LOCAL_STATE, type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
+import { type GitHubLocalStateSnapshot, type GitHubReaderStatus, localStateFrom } from '../../../lib/github-state/local-view.js';
 import type { PulseGraphql } from '../../../lib/github-state/pulse.js';
 import { GitHubStateReader, type GitHubStateReaderDeps } from '../../../lib/github-state/reader.js';
 import { reduceGitHubWebhook, type GitHubStateSink } from '../../../lib/github-state/reducers.js';
@@ -86,6 +86,7 @@ const defaultAttended = async (): Promise<boolean> => (
 );
 
 interface RunningService {
+  reader: GitHubStateReader;
   stop: () => void;
   snapshot: (request: SnapshotRequest) => Promise<GitHubLocalStateSnapshot>;
   status: () => GitHubReaderStatus;
@@ -111,7 +112,7 @@ export function gitHubReaderStatus(): GitHubReaderStatus | null {
   return running?.status() ?? null;
 }
 
-function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
+function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (repositories: readonly string[]) => void): RunningService {
   const rest = deps.rest ?? githubRest;
   const coversRepo = deps.coversRepo ?? ((repository: string) => {
     const [owner = '', name = ''] = repository.split('/');
@@ -216,7 +217,11 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
 
   const saver = new StateSaver(() => reader.toSave(), deps.writeSaved);
   const stops = [
-    reader.onChange(() => { revision += 1; saver.schedule(); }),
+    reader.onChange((repositories) => {
+      revision += 1;
+      saver.schedule();
+      onChange(repositories);
+    }),
     setActiveGitHubState({
       onWebhook: (event, payload) => {
         const repository = payload.repository?.full_name;
@@ -231,11 +236,6 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
     }),
     store.onChange('*', (record) => emit('github.pr_state_changed', prViewOf(store, record))),
     onPageOpened(() => reader.pageOpened()),
-    setGitHubLocalState(localStateFrom((repository) => reader.view(repository), {
-      refresh: (options) => reader.refresh(options?.repository),
-      hold: (repository) => reader.hold(repository),
-      onChange: (listener) => reader.onChange(listener),
-    })),
     serveGitHubStateFrom(storeSource(store, interest, reader, existingDataSource({
       ci: { keptCurrent: (repository, branch) => reader.tracks(repository) && ciBranch(repository) === branch },
     }))),
@@ -243,6 +243,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
   reader.start();
 
   return {
+    reader,
     stop: () => {
       for (const { timer } of remoteHolds.values()) clearTimeout(timer);
       void saver.flush();
@@ -271,8 +272,40 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps): RunningService {
 export function startGitHubStateService(options: { readonly isPeerDashboard: boolean }, deps: GitHubStateServiceDeps = {}): () => void {
   if (options.isPeerDashboard) return () => undefined;
   let stopped = false;
-  // From the first moment: a reader that finds no provider would ask GitHub itself.
-  let withdraw = setGitHubLocalState(EMPTY_LOCAL_STATE);
+  let service: RunningService | null = null;
+  let markReady = (): void => undefined;
+  /** The reader runs, or never will. */
+  const ready = new Promise<void>((resolve) => { markReady = resolve; });
+  const listeners = new Set<(repositories: readonly string[]) => void>();
+  // One provider from the first moment, before the reader runs: a consumer that finds none would ask GitHub itself.
+  const withdraw = setGitHubLocalState(localStateFrom((repository) => service?.reader.view(repository) ?? null, {
+    refresh: async (about) => {
+      await ready;
+      await service?.reader.refresh(about?.repository);
+    },
+    hold: (repository) => {
+      let release: (() => void) | undefined;
+      let released = false;
+      void ready.then(() => { if (!released) release = service?.reader.hold(repository); });
+      return () => {
+        released = true;
+        release?.();
+      };
+    },
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  }));
+  const notify = (repositories: readonly string[]): void => {
+    for (const listener of listeners) {
+      try {
+        listener(repositories);
+      } catch (error) {
+        console.warn(`[github-state] a change listener failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  };
   const readMode = deps.readMode ?? (async () => (await loadConfigNoMigration()).config.githubReader.mode);
   void (async () => {
     const mode = await readMode().catch((error: unknown): GitHubReaderMode => {
@@ -286,18 +319,17 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
       withdraw();
       return;
     }
-    const service = run(saved, deps);
+    service = run(saved, deps, notify);
     running = service;
-    withdraw = () => {
-      if (running === service) running = null;
-      service.stop();
-    };
     console.log('[github-state] the store serves GitHub state');
   })().catch((error: unknown) => {
     console.warn(`[github-state] not started: ${error instanceof Error ? error.message : String(error)}`);
-  });
+  }).finally(markReady);
   return () => {
     stopped = true;
     withdraw();
+    service?.stop();
+    if (running === service) running = null;
+    markReady();
   };
 }

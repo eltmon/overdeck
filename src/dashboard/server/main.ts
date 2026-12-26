@@ -254,6 +254,11 @@ void warnIfAutonomousMergeBackendUnavailable();
 // at once exhausted Linear's 2500/hr quota. This mirrors the single-deacon invariant:
 // a peer dashboard is a read/UI peer, never a second orchestrator.
 const isPeerDashboard = isPeerDashboardProcess();
+// PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
+// and publish the quota snapshot to the read model every 30 s when it changes.
+// PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
+// PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
+const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
   console.log('[overdeck] IssueDataService started in CACHE-ONLY mode — peer dashboard (OVERDECK_DISABLE_DEACON=1) does not poll trackers (PAN-1817)');
@@ -589,10 +594,6 @@ if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
   console.log('[vault] started (boot +5s, then vault syncIntervalSec; browse copies on each sync)');
 }
 
-// PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
-// and publish the quota snapshot to the read model every 30 s when it changes.
-// PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
-const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
 void ensureOperatorHash();
 

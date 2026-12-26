@@ -61,8 +61,3 @@ export function localStateFrom(
     defaultBranch: (repository) => view(repository)?.defaultBranch ?? null,
   };
 }
-
-/** Knows nothing yet. Registered while the dashboard starts, so no reader takes "no provider" for "ask GitHub yourself". */
-export const EMPTY_LOCAL_STATE: GitHubLocalState = localStateFrom(() => null, {
-  refresh: async () => undefined, hold: () => () => undefined, onChange: () => () => undefined,
-});

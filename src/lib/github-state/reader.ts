@@ -316,9 +316,9 @@ export class GitHubStateReader {
     }));
   }
 
-  /** One pulse soon. Resolves when it was applied, or could not be made. */
+  /** One pulse soon; right after a start, the first one. Resolves when it was applied, or could not be made. */
   async refresh(repository?: string): Promise<void> {
-    if (this.#stopped || this.#notBefore() > Date.now()) return;
+    if (this.#stopped || this.#refusedUntil() > Date.now()) return;
     const wanted = repository?.toLowerCase() ?? null;
     if (wanted !== null) {
       if (!this.#repos.has(wanted) && Date.now() - (this.#listedAt ?? 0) > MINUTE) await this.#syncRepositories();
@@ -465,7 +465,12 @@ export class GitHubStateReader {
 
   /** Nothing is sent before this: the start, a failure's wait, or the breaker's next probe. */
   #notBefore(): number {
-    return Math.max(this.#startedAt + FIRST_PULSE_DELAY_MS, this.#retryAt, hostOutage(GITHUB_HOST)?.retryAt ?? 0);
+    return Math.max(this.#startedAt + FIRST_PULSE_DELAY_MS, this.#refusedUntil());
+  }
+
+  /** While this lies ahead, GitHub cannot be asked: it refused, or does not answer. */
+  #refusedUntil(): number {
+    return Math.max(this.#retryAt, hostOutage(GITHUB_HOST)?.retryAt ?? 0);
   }
 
   #triggerAt(): number {

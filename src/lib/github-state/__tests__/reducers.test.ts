@@ -114,9 +114,9 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
     expect(pr()?.checks).toBe('red');
   });
 
-  it('issues and issue_comment: say when an issue changed, and not for a pull request (PAN-7396)', () => {
+  it('issues (labels too) and issue_comment: say when an issue changed, and not for a pull request (PAN-7396)', () => {
     send('issues', { action: 'edited', issue: { updated_at: '2026-12-19T12:00:00Z' } });
-    send('issue_comment', { action: 'created', issue: { updated_at: '2026-12-19T12:05:00Z' } });
+    send('issues', { action: 'labeled', issue: { updated_at: '2026-12-19T12:05:00Z' } });
     send('issue_comment', { action: 'created', issue: { updated_at: '2026-12-19T12:06:00Z', pull_request: {} } });
     expect(sink.issuesChanged.mock.calls).toEqual([['Eltmon/Overdeck', '2026-12-19T12:00:00Z'], ['Eltmon/Overdeck', '2026-12-19T12:05:00Z']]);
   });

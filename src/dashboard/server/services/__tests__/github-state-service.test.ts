@@ -94,6 +94,36 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(gitHubLocalState()).toBeNull();
   });
 
+  it('PAN-7396 D: a refresh, a hold and a listener from before the reader exists all reach it', async () => {
+    let readMode = (_mode: GitHubReaderMode): void => undefined;
+    stop = startGitHubStateService({ isPeerDashboard: false }, deps({ readMode: () => new Promise((resolve) => { readMode = resolve; }), relayRunning: () => false }));
+    const local = gitHubLocalState()!;
+    const heard = vi.fn();
+    local.onChange(heard);
+    const release = local.hold('o/r');
+    const seen = local.refresh().then(() => local.issuesChangedAt('o/r')?.value);
+    await vi.advanceTimersByTimeAsync(1_000);
+    readMode('serve');
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    // One pulse answers it, well within the 15 seconds the issue poller waits.
+    expect(await seen).toBe('2026-12-25T11:00:00Z');
+    expect(heard).toHaveBeenCalledWith(['o/r']);
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(github.count(0, Infinity, 'graphql')).toBe(3);
+    release();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('PAN-7396 D: a refresh from before the start settles when the reader is off, and when the dashboard stops', async () => {
+    stop = startGitHubStateService({ isPeerDashboard: false }, deps({ readMode: async () => 'off' }));
+    await expect(gitHubLocalState()!.refresh()).resolves.toBeUndefined();
+    stop = startGitHubStateService({ isPeerDashboard: false }, deps({ readMode: () => new Promise(() => undefined) }));
+    const waiting = gitHubLocalState()!.refresh();
+    stop();
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
   it('serves when the config cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await started({ readMode: async () => { throw new Error('bad yaml'); } });
