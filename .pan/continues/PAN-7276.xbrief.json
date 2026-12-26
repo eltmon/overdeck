@@ -1,0 +1,68 @@
+{
+  "version": "1",
+  "issueId": "PAN-7276",
+  "created": "2026-12-24T18:38:01.793Z",
+  "updated": "2026-12-24T18:56:36.285Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-24T18:56Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-24T18:56:36.285Z"
+    }
+  ],
+  "items": {
+    "seed-from-own-index": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "seed-from-own-index.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    },
+    "remove-own-files-at-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:38:01.793Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-24T18:56:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7276\n\n# Review — PAN-7276\n## Verdict: CHANGES REQUESTED — a snapshot from a subfolder drops an empty tracked file that is staged with `git add -N` (ac1)\n## Context\n- Run ID: agent-pan-7276-review-c902f79f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7276/.pan/review/agent-pan-7276-review-c902f79f/context.json\n- Branch / workspace: feature/pan-7276, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7276 (PR #7385)\n- HEAD reviewed: c902f79f0d2fef8a58d7f1f5ea6b7bf2caec44f1\n- Base / prior cycle SHA: 82a509fd4c33419119cac7c9ea0bb17eedaa0bd2 / none\n\n## Blocking Findings\n### [correctness] A snapshot from a subfolder drops an empty tracked file that is marked intent-to-add — `src/lib/checkpoint/own-index.ts:68`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. It fails ac1, which names `git rm --cached`, `git add -N` and \"also from a subfolder\". It is blocking because an explicit criterion fails, not because the damage is large.\n- Trigger and changed-code connection: HEAD holds an empty file (such as `.gitkeep` or `__init__.py`) outside the folder of the conversation. `git rm --cached f` and `git add -N f` were run on it. The intent-to-add entry carries the empty blob's id, so `read-tree --reset` in `seedFromOwnIndex` takes it as equal to HEAD and keeps the mark. `git add -A -- .` in the subfolder does not reach the file, and `write-tree` leaves out marked entries.\n- Expected / observed / impact: expected the tree of a new index from `read-tree HEAD`, which holds the file. Observed a snapshot tree without it. A diff that uses this snapshot can show a file as deleted that nobody deleted. Edit from here is not affected: `restorePathspec()` limits the restore to `.`.\n- Evidence: reproduced by calling `captureCheckpoint` itself on a small repository, with cwd `pkg`. `git diff-tree -r <old way's tree> <snapshot tree>` prints exactly one line: `D empty`. With cwd at the top, the trees are equal. The existing test uses `git add -N` only on a new, non-empty file (`later.txt`), so it cannot see this.\n- Fix: return false (the old way) when the reset copy still holds an intent-to-add entry. `git ls-files --debug` shows it as flag `0x20000000` (`flags: 20004000`); I checked this with the file present and deleted. `git diff-index --cached HEAD` does NOT find it (exit 0), and `git diff-files --diff-filter=A` finds it only while the file exists. Add a test from `pkg` with an empty tracked file outside it.\n\n## Non-blocking Findings\n### [correctness] A child stdin error has no listener — `src/lib/checkpoint/checkpoint-manager.ts:48`\n- Severity: ~\n- Classification / requirement scope: implementation defect (hardening); in_pr_scope. The same pattern already exists in this file (`diff-tree --stdin`) and in `deleteRefs` of `rewind-snapshots.ts`.\n- Trigger and changed-code connection: `run.child.stdin?.end(input)` passes the list of runtime files to `git update-index --stdin`. If that git exits before it has read the list, and the list is larger than the pipe buffer (this repository has about 3,700 such files), stdin emits `EPIPE`.\n- Expected / observed / impact: the `catch` should fall back to `git rm`. A probe of the same call shape raised an uncaught `EPIPE` beside the rejected promise. `src/lib/dropped-connection.ts` deliberately treats a child pipe's EPIPE as fatal, so the dashboard would exit.\n- Evidence and limit: reproduced only with a git that I made fail at startup, not through `captureCheckpoint`. I found no ordinary input that makes `update-index` fail there, because `git add` and `ls-files` have just succeeded on the same index and config. An external kill of that git is the realistic case. Hence not blocking.\n- Fix: `run.child.stdin?.on('error', () => undefined)` before `.end(input)`, as `self-jobs.ts:149` and `legacy-pan-ignore.ts:161` do.\n\n### [docs] Stale process count — `src/lib/checkpoint/checkpoint-manager.ts`, comment of `captureTurnCheckpointBody`\n- Severity: ?\n- The comment still says \"a capture starts 11\", while `docs/DASHBOARD-ARCHITECTURE.md` was raised from 13 to 15 for the added gits.\n\n### [spec note] Intended difference for attributes and filters\n- A file git counts as unchanged now keeps HEAD's content where `.gitattributes` or `core.autocrlf` would store it differently. This departs from the issue's \"same tree as today\", but it is an explicit plan decision, and the docs and a test cover it. Not a defect.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| src/lib/checkpoint/own-index.ts | reviewed; blocking finding; git dir lookup, copy time, marks, fallback |\n| src/lib/checkpoint/checkpoint-manager.ts | reviewed; stdin finding, stale comment |\n| src/lib/conversations/rewind-snapshots.ts | reviewed; `Cause.isTimeoutError` exists in the installed effect |\n| src/lib/conversations/turn-snapshots.ts | reviewed |\n| src/lib/checkpoint/__tests__/own-index.test.ts | reviewed, run |\n| src/lib/checkpoint/__tests__/state-exclusions.test.ts | reviewed, run |\n| src/lib/checkpoint/__tests__/turn-checkpoint.test.ts | reviewed, run |\n| tests/unit/lib/conversations/rewind-snapshots.test.ts | reviewed, run |\n| tests/unit/lib/conversations/turn-snapshots.test.ts | reviewed, run |\n| docs/DASHBOARD-ARCHITECTURE.md | reviewed; matches the code |\n| changelog.d/pan-7276.md | reviewed |\n| .pan/specs/…PAN-7276….xbrief.json | reviewed as the requirements source |\n| .pan/continues/PAN-7276.xbrief.json | not applicable: generated plan state, not reviewed in detail |\n\n- **Correctness:** the copy's time is the original's rounded down, so git treats more entries as possibly changed, never fewer. If the index is replaced between `lstat` and the copy, the copy gets an older time, which is also the safe side.\n- **Security:** the index comes from the pinned `GIT_DIR` for recorded worktrees; refused folders still throw. A link or pipe as index is not opened. No shell is used.\n- **Performance:** see Verification. Unchanged turns keep the 3-process path.\n- **Requirements/UX:** no new UI. Non-goals hold: no setting, no change to refs, limit, restore or `wip-capture.ts`.\n\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 staged, conflicts, split index, submodules, subfolder | unmet | the blocking finding; the other named cases pass in own-index.test.ts and the randomized comparison |\n| 2 assume-unchanged / skip-worktree, logged once | met | own-index.test.ts |\n| 3 same-size edit in the index's second | met | own-index.test.ts |\n| 4 missing, damaged, pipe, no commit | met | own-index.test.ts |\n| 5 no unchanged file read, index bytes unchanged | met | own-index.test.ts (clean filter log, index comparison) |\n| 6 runtime files left out, tree equals `git rm` | met | state-exclusions.test.ts, from top and `pkg` |\n| 7 name that is not UTF-8 | met | state-exclusions.test.ts |\n| 8 log names the limit | met | rewind-snapshots.test.ts (5000 ms), turn-snapshots.test.ts (3000 ms) |\n\n## Verification\n- Vitest on the five named test files: 5 files, 61 tests passed. They ran under the default Vitest config, so the normal test command includes them.\n- Randomized comparison written for this review, git commands only, 3 seeds, 2,232 comparisons from the top and from a subfolder: 0 different trees. It mixes staged edits, `rm --cached`, `add -N`, file/folder swaps, links, split index, untracked cache and index v4. It did not cover conflicts, submodules or the fallback, and its random cases did not hit the empty-file corner, which a targeted probe did, first with git commands and then through `captureCheckpoint`.\n- One timing of the git steps on this worktree at load 24, objects written to a scratch folder, new way first: 0.18 s against 5.1 s, same tree. It is a single run of the git commands, not of `captureCheckpoint`; the PR's own figures are 0.6 to 0.8 s against 4.3 to 4.9 s.\n- `npm run lint:effect-diagnostics`: passed on this HEAD (219 known findings, none new).\n- CI, looked at once: `integrations` passed, `dist` pending, no test job result yet. Unverified, not a blocker.\n- Not run: full suite, typecheck (CI and the verification gate run them).\n- CodeRabbit: skipped, no findings. No Semgrep findings (status absent).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7276/.pan/review/agent-pan-7276-review-c902f79f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7276 -m \"Fixed review issues\"`"
+    }
+  ]
+}

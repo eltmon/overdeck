@@ -34,6 +34,8 @@ const STABLE_AFTER_MS = 60_000;
 const HELPER_OPTIONS = new Set(['cwd', 'env', 'encoding', 'timeout', 'maxBuffer', 'killSignal']);
 
 export interface ReadOptions extends ExecFileOptions {
+  /** Written to the program's standard input, which then ends. Without it the input stays open, as with `execFile`. */
+  input?: string;
   /** Kill the program with SIGKILL this long after it began, whatever its `killSignal` did. */
   killAfterMs?: number;
 }
@@ -182,10 +184,10 @@ function execFileError(file: string, args: readonly string[], answer: Answer, st
 
 /** `execFile` with text output, for a program that only reads. Not queued: `backgroundExecFile` is, and uses this. */
 export async function execFileRead(file: string, args: readonly string[], options: ReadOptions = {}): Promise<ReadResult> {
-  const { killAfterMs, ...plain } = options;
+  const { killAfterMs, input, ...plain } = options;
   const current = helper;
   if (!current || typeof (plain.cwd ?? '') !== 'string' || Object.keys(plain).some((name) => !HELPER_OPTIONS.has(name))) {
-    return execDirectly(file, args, plain, killAfterMs);
+    return execDirectly(file, args, plain, killAfterMs, input);
   }
   const { encoding: _text, ...sent } = plain;
   if (starts.hasSubscribers) starts.publish({ file, args });
@@ -203,20 +205,22 @@ export async function execFileRead(file: string, args: readonly string[], option
       lost: () => settle(null),
     });
     // The whole environment each time: the server's own can change, and a git environment must arrive as given.
-    const json = Buffer.from(JSON.stringify({ id, file, args, killAfterMs: mustEndMs, options: { ...sent, env: sent.env ?? process.env } }));
+    const json = Buffer.from(JSON.stringify({ id, file, args, input, killAfterMs: mustEndMs, options: { ...sent, env: sent.env ?? process.env } }));
     const frame = Buffer.allocUnsafe(12 + json.length);
     frame.fill(0, 0, 12).writeUInt32LE(json.length, 0);
     json.copy(frame, 12);
     current.process.stdin!.write(frame);
   });
-  if (!settled) return execDirectly(file, args, plain, killAfterMs);
+  if (!settled) return execDirectly(file, args, plain, killAfterMs, input);
   const { answer, stdout, stderr } = settled;
   if (answer.failed) throw execFileError(file, args, answer, stdout, stderr);
   return { stdout, stderr };
 }
 
-async function execDirectly(file: string, args: readonly string[], options: ExecFileOptions, killAfterMs?: number): Promise<ReadResult> {
+async function execDirectly(file: string, args: readonly string[], options: ExecFileOptions, killAfterMs?: number, input?: string): Promise<ReadResult> {
   const started = execFileAsync(file, args, { ...options, encoding: 'utf-8' });
+  // A program may end before it read everything; its exit says whether that is an error.
+  if (input !== undefined) started.child?.stdin?.on('error', () => undefined).end(input);
   const overdue = killAfterMs === undefined ? undefined : setTimeout(() => started.child?.kill('SIGKILL'), killAfterMs);
   overdue?.unref?.();
   try {

@@ -22,19 +22,16 @@
  * first rebuild here carries that file's Deft patterns into a `deft` block, so
  * repointing `core.excludesFile` never un-hides them.
  *
- * Async only: every git call goes through execFile. Config writes go through `editGitConfig`, which
+ * Async only: every git call here reads, through execFileRead. Config writes go through `editGitConfig`, which
  * keeps the config file's inode (PAN-6734).
  */
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
+import { execFileRead } from '../spawn-helper/client.js';
 import { editGitConfig } from './config-in-place.js';
-
-const execFileAsync = promisify(execFile);
 
 export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review' | 'plan';
 
@@ -52,8 +49,9 @@ const LEGACY_DEFT_HEADER = /^# overdeck:deft \S+$/;
 const GLOBAL_COPY_HEADER = '# overdeck: copy of the global excludes file';
 const BLOCK_LINE = /^# overdeck:([a-z]+) (begin|end)$/;
 
+/** Only reads: config writes go through `editGitConfig`. */
 async function git(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
+  return (await execFileRead('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
 }
 
 /** `git config <scope> --get <key>`, or null when unset. */
