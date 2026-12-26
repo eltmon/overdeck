@@ -1,0 +1,135 @@
+/** PAN-7442: the first gathers after a start follow the first pulse. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createProjectResourceRefreshQueue, PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS } from '../../../../../src/dashboard/server/services/project-resource-refresh-queue.js';
+import { FIRST_PULSE_WAIT_MS, startResourceWarmUp, type ResourceWarmUpDeps } from '../../../../../src/dashboard/server/services/resource-warm-up.js';
+import type { ProjectConfig } from '../../../../../src/lib/projects.js';
+
+const GATHER_MS = 3_000;
+const project = (name: string): ProjectConfig => ({ name, path: `/${name}`, issue_prefix: name.toUpperCase(), github_repo: `Acme/${name}` });
+const projects = ['a', 'b', 'c', 'd'].map(project);
+
+/** The batches the queue gathered, with the time since the start. */
+let gathered: Array<[string, number]>;
+let startedAt: number;
+let queue: ReturnType<typeof createProjectResourceRefreshQueue>;
+let confirmed: Set<string>;
+let pulse: () => void;
+let listeners: Set<(repositories: readonly string[]) => void>;
+let withState: boolean;
+const loadFirstList = vi.fn(async (): Promise<ReadonlySet<string>> => new Set(['/c', '/b']));
+const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
+  startedAt = Date.now();
+  const answered = new Promise<void>((resolve) => { pulse = resolve; });
+  return startResourceWarmUp({
+    loadFirstList, listProjects: () => projects,
+    localState: () => (withState ? {
+      refresh: () => answered,
+      openPullRequests: (repository) => (confirmed.has(repository.toLowerCase()) ? { value: [], confirmedAt: 1, restored: false } : null),
+      onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    } : null),
+    enqueue: (list, reason) => queue.enqueueProjects(list, reason), whenIdle: () => queue.whenIdle(), lastError: () => queue.getState().lastError,
+    ...over,
+  });
+};
+const confirm = (...repositories: string[]) => {
+  for (const repository of repositories) confirmed.add(repository);
+  for (const listener of listeners) listener(repositories);
+};
+const names = () => gathered.map(([batch]) => batch);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  gathered = [];
+  listeners = new Set();
+  withState = true;
+  confirmed = new Set(['acme/a', 'acme/b', 'acme/c', 'acme/d']);
+  loadFirstList.mockClear();
+  queue = createProjectResourceRefreshQueue({ refreshProjects: async (batch) => {
+    gathered.push([batch.map(({ name }) => name).join('+'), Date.now() - startedAt]);
+    await new Promise((resolve) => { setTimeout(resolve, GATHER_MS); });
+  } });
+});
+afterEach(() => { queue.stop(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('startResourceWarmUp', () => {
+  it('gathers nothing before the first pulse', async () => {
+    start();
+    expect(loadFirstList).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_WAIT_MS - 1);
+    expect(names()).toEqual([]);
+    pulse();
+    await vi.advanceTimersByTimeAsync(PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    expect(names()).toEqual(['b+c']);
+  });
+
+  it('goes on after 10 s without one', async () => {
+    start();
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);
+    expect(gathered).toEqual([['b+c', FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS]]);
+  });
+
+  it('live projects first, then one by one', async () => {
+    const { done } = start();
+    pulse();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    const step = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + GATHER_MS;
+    expect(gathered).toEqual([['b+c', 1_000], ['a', 1_000 + step], ['d', 1_000 + 2 * step]]);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('a project that was unknown is gathered once when its repository is confirmed', async () => {
+    confirmed.delete('acme/d');
+    const { done } = start();
+    pulse();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    expect(names()).toEqual(['b+c', 'a', 'd']);
+    // Something else changed, and then a change that does not confirm it yet.
+    confirm('acme/a');
+    for (const listener of listeners) listener(['acme/d']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(names()).toHaveLength(3);
+    confirm('acme/d');
+    confirm('acme/d');
+    await vi.advanceTimersByTimeAsync(5_000);
+    confirm('acme/d');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(names()).toEqual(['b+c', 'a', 'd', 'd']);
+  });
+
+  it('without a local state it does not wait', async () => {
+    withState = false;
+    start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(gathered[0]).toEqual(['b+c', PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS]);
+    expect(names()).toEqual(['b+c', 'a', 'd']);
+  });
+
+  it('gathers every project also when the list of live agents fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    start({ loadFirstList: async () => { throw new Error('no panes'); } });
+    pulse();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(names()).toEqual(['a', 'b', 'c', 'd']);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops', async () => {
+    confirmed.clear();
+    const { done, stop } = start();
+    pulse();
+    await vi.advanceTimersByTimeAsync(2_000);
+    stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    expect(names()).toEqual(['b+c']);
+    expect(listeners.size).toBe(0);
+    const other = start();
+    other.stop();
+    await other.done;
+    expect(names()).toEqual(['b+c']);
+  });
+});
