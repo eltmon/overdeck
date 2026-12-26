@@ -61,7 +61,7 @@ import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
-import { forgetWatchedCi, heldRedCi, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches, type CiAnswer } from './red-main-watch.js';
+import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairBranches, type CiAnswer } from './red-main-watch.js';
 
 /** How old a verdict may be when a merge asks for it. */
 const STATE_TTL_MS = 30_000;
@@ -576,7 +576,7 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
   for (const run of recovered) {
     const key = `recovered:${project.repo}:${run.id}`;
     const now = (deps.now ?? Date.now)();
-    if (recorded.has(key) || now - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS || now < (flakyRetryAt.get(key) ?? 0)) continue;
+    if (recorded.has(key) || recoveredWritten(key) || now - Date.parse(run.updated_at) > RECOVERED_WINDOW_MS || now < (flakyRetryAt.get(key) ?? 0)) continue;
     // Set before the logs are read, so a write that keeps failing does not load them every minute.
     flakyRetryAt.set(key, now + FLAKY_RETRY_MS);
     // The attempt that failed is the newest before the green one, unless that was cancelled.
@@ -593,7 +593,10 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
         said = await announce(`red-main-flaky:${project.repo}:${run.id}`, `${project.key}: failed on ${project.branch} and passed when it ran again: ${unwritten.map(testLabel).join('; ')}. No issue was opened${why}. ${run.html_url}`, { needsYou: false, link: run.html_url });
       }
     } else said = await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: true, link: run.html_url });
-    if (said !== 'failed') recorded.add(key);
+    if (said !== 'failed') {
+      recorded.add(key);
+      noteRecoveredWritten(key);
+    }
   }
 }
 

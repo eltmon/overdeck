@@ -6151,7 +6151,9 @@ database worker's `long` lane). A model gap over 10 minutes is no model time.
 **Recorder** (`services/delivery-timeline-recorder.ts`): `refreshOnPipelineJournalEntry` queues each
 `merge.completed` entry, and one merge is built at a time (`services/delivery-timeline-builder.ts`, GitHub
 reads in `services/delivery-timeline-github.ts` as caller `ci-repair`). When the primary dashboard starts,
-the merges of the last 7 days without a row follow, newest first, one start every 20 s. A build that fails
+the merges of the last 7 days without a row follow, newest first. The first build waits 10 minutes, off the
+boot burst of GitHub calls, and then one starts every 5 minutes (PAN-7437). A merge that completes in those
+10 minutes joins that queue; a later one is built at once. A build that fails
 or cannot read GitHub is tried again after 30 min until the merge is 7 days old. A peer dashboard records
 nothing. The GET route only reads rows: never a transcript, GitHub or the gate log.
 

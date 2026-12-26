@@ -24,6 +24,7 @@ vi.mock('../../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: 
 vi.mock('../../github-graphql-run.js', async (original) => ({ ...(await original<typeof import('../../github-graphql-run.js')>()), runGitHubGraphql: membership.askText }));
 
 import { keepWatchedCi, resetRedMainWatchForTests, watchCi } from '../../../dashboard/server/services/red-main-watch.js';
+import { keepMissingWorkflows } from '../../ci/project-ci-github.js';
 import { readMainCiState } from '../../ci/red-main.js';
 import { closeOutChangeMark } from '../../cloister/auto-close-out-deps.js';
 import { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues, type AutoCloseOutDeps, type KeptCloseOut } from '../../cloister/auto-close-out-patrol.js';
@@ -96,6 +97,7 @@ afterEach(() => {
   setOpenIssueListStore(null);
   setKnownClosedStore(null);
   keepWatchedCi(null);
+  keepMissingWorkflows(null);
   vi.useRealTimers();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -120,6 +122,7 @@ async function live(minutes: number): Promise<string[]> {
   setKnownClosedStore(store);
   const stopStates = enableIssueStateCache();
   keepWatchedCi(file('ci'));
+  keepMissingWorkflows(file('ci'));
   const world = startLocalReader(github);
 
   const mergedAt = new Date(Date.parse('2026-12-20T09:00:00Z')).toISOString();
