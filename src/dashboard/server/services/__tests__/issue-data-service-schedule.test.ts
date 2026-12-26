@@ -70,7 +70,7 @@ class FakeGitHub {
     this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane() });
     if (this.error) throw this.error();
     if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
-    const data = (this.issues.get(params.repo) ?? []).filter((issue) => issue.state === params.state)
+    const data = (this.issues.get(params.repo) ?? []).filter((issue) => issue.state === params.state && (!params.since || issue.updated_at >= params.since))
       .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
     const etag = JSON.stringify([params.since ?? '', data]);
     if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
@@ -210,6 +210,35 @@ describe('IssueDataService polling (PAN-7396)', () => {
       }
       expect(github.requests.length).toBeLessThanOrEqual(8);
       expect(github.requests.length).toBeGreaterThan(0);
+    });
+
+    it('reads the closed issues once in full, then only the changed ones, also after a restart', async () => {
+      useRepos('a');
+      const answers = new Map([['o/a', iso(START - HOUR)]]);
+      const state = localState(answers);
+      const closed = (number: number, at: number) => ({ number, state: 'closed' as const, updated_at: iso(at) });
+      const issues = [closed(1, START - 3 * HOUR), closed(2, START - 2 * HOUR), closed(3, START - HOUR)];
+      github.issues.set('a', issues);
+      const first = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(ids(first)).toEqual(['A-1', 'A-2', 'A-3']);
+      const closedReads = () => github.requests.filter((request) => request.state === 'closed').map((request) => request.since);
+      expect(closedReads()).toHaveLength(1);
+
+      // 2 is open again, 4 was closed.
+      github.issues.set('a', [issues[0]!, { number: 2, state: 'open', updated_at: iso(START + MINUTE) }, issues[2]!, closed(4, START + MINUTE)]);
+      state.tell('o/a', START + MINUTE);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(closedReads().slice(1)).toEqual([iso(START - HOUR)]);
+      expect(ids(first)).toEqual(['A-1', 'A-2', 'A-3', 'A-4']);
+      expect(first.getIssues({ cycle: 'all', includeCompleted: true }).find((issue) => issue.identifier === 'A-2')?.canonicalStatus).not.toBe('done');
+
+      first.stop();
+      const second = await start();
+      state.tell('o/a', Date.now());
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(new Set(closedReads().slice(2))).toEqual(new Set([iso(START + MINUTE)]));
+      expect(ids(second)).toEqual(['A-1', 'A-2', 'A-3', 'A-4']);
     });
 
     it('stops listening when it stops', async () => {

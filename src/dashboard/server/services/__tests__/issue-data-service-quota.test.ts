@@ -65,6 +65,7 @@ describe('IssueDataService GitHub poll during a quota pause (PAN-4264)', () => {
       getBackoffMs: () => 0,
       getSuspensionMs: () => 0,
       getEtag: () => null,
+      getStale: () => null,
       set: vi.fn(),
       updateRateLimit: vi.fn(),
     } as any;

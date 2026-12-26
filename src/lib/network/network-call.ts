@@ -20,7 +20,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { noteAnswered, noteUnreachable, releaseTurn, takeTurn } from './breaker.js';
-import { isLowData } from './data-mode.js';
+import { isLowData, pendingDataMode } from './data-mode.js';
 import { isConnectionFailure, isServerAnswer } from './failure.js';
 
 export type NetworkLane = 'foreground' | 'pulse' | 'background';
@@ -154,6 +154,8 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
   const held = heldHosts.getStore();
   if (held?.has(host)) return run();
   const lane = options.lane ?? laneContext.getStore() ?? defaultLane;
+  const pendingMode = lane === 'foreground' ? null : pendingDataMode();
+  if (pendingMode) await pendingMode;
   refuseWhenPaused(host, lane);
   const release = await acquire(host, lane, signal);
   try {

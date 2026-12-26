@@ -38,6 +38,14 @@ export function dataModeState(): DataModeState {
   return { ...state };
 }
 
+/** Set while the first check of `startDataModeWatch` runs. */
+let firstCheck: Promise<unknown> | null = null;
+
+/** Null once the mode is known. Until then background requests wait: a page can connect before the check is over. */
+export function pendingDataMode(): Promise<unknown> | null {
+  return firstCheck;
+}
+
 /** Called when `low` or its reason changes. Returns the unsubscribe function. */
 export function onDataModeChange(listener: (state: DataModeState) => void): () => void {
   listeners.add(listener);
@@ -123,6 +131,8 @@ export async function refreshDataMode(readSetting: () => Promise<DataModeSetting
 /** Keep the answer current. Await `ready` before starting anything that polls. */
 export function startDataModeWatch(readSetting: () => Promise<DataModeSetting>, deps: DetectDeps = {}): { ready: Promise<DataModeState>; stop: () => void } {
   const ready = refreshDataMode(readSetting, deps);
+  const settled = ready.catch(() => undefined).then(() => { if (firstCheck === settled) firstCheck = null; });
+  firstCheck = settled;
   const timer = setInterval(() => void refreshDataMode(readSetting, deps), DATA_MODE_CHECK_MS);
   timer.unref?.();
   return { ready, stop: () => clearInterval(timer) };
@@ -130,5 +140,6 @@ export function startDataModeWatch(readSetting: () => Promise<DataModeSetting>, 
 
 export function resetDataModeForTests(): void {
   state = { setting: 'auto', low: false, reason: null };
+  firstCheck = null;
   listeners.clear();
 }

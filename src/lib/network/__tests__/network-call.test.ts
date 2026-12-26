@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostReachability, onHostReachabilityChange, resetBreakersForTests } from '../breaker.js';
-import { defaultGatewaysFromProcRoute, detectLowDataLink, refreshDataMode, resetDataModeForTests, setDataModeState } from '../data-mode.js';
+import { defaultGatewaysFromProcRoute, detectLowDataLink, refreshDataMode, resetDataModeForTests, setDataModeState, startDataModeWatch } from '../data-mode.js';
 import { isConnectionFailure } from '../failure.js';
 import { networkCall, NetworkPausedError, networkLoad, resetNetworkCallsForTests, setDefaultNetworkLane, withNetworkLane, type NetworkLane } from '../network-call.js';
 
@@ -155,6 +155,20 @@ describe('a probe that ends without news about the host', () => {
 });
 
 describe('low-data mode', () => {
+  it('background calls wait until the first check of the link is over; what a person asks for does not', async () => {
+    let answer: (gateways: string[]) => void = () => undefined;
+    const watch = startDataModeWatch(async () => 'auto', { gateways: () => new Promise((resolve) => { answer = resolve; }), metered: async () => false });
+    const early = vi.fn(async () => 'sent');
+    const refused = expect(call('background', early)).rejects.toMatchObject({ reason: 'low-data' });
+    await expect(call('foreground')).resolves.toBe('ok');
+    expect(early).not.toHaveBeenCalled();
+    answer(['172.20.10.1']);
+    await watch.ready;
+    await refused;
+    expect(early).not.toHaveBeenCalled();
+    watch.stop();
+  });
+
   it('refuses background calls, and sends pulse and foreground ones', async () => {
     setDataModeState({ setting: 'low', low: true, reason: 'set in the config' });
     await expect(call('background')).rejects.toMatchObject({ reason: 'low-data' });
