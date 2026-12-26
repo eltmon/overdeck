@@ -47,7 +47,10 @@ import type { CommitCheckRuns } from '../../../lib/overdeck/pull-requests.js';
 import type { PromoteResult, UatPromoteDeps } from '../../../lib/cloister/uat-promote.js';
 import type { ReleaseHold } from '../../../lib/cloister/factory-release-store.js';
 import { isAdvisoryCheckName } from '../../../lib/advisory-checks.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import {
   CANCELLED_BATCH_CI_PREFIX,
   COMBINED_CI_DROP_PREFIX,
@@ -163,6 +166,8 @@ const noBatchCiNoticeSent = new Set<string>();
 export function _resetBatchAutoPromoteForTests(): void {
   noBatchCiNoticeSent.clear();
   lastLogged.clear();
+  lastWait.clear();
+  batchLooks.clear();
 }
 
 async function defaultBranchHead(projectPath: string, branch: string): Promise<string | null> {
@@ -194,6 +199,12 @@ async function defaultCheckRuns(projectPath: string, sha: string): Promise<Commi
   const { fetchCommitCheckRuns } = await import('../../../lib/overdeck/pull-requests.js');
   return fetchCommitCheckRuns(owner, name, sha);
 }
+
+/** How often a waiting batch's CI is read. */
+export const BATCH_LOOK_MS = 2 * 60_000;
+const batchLooks = createLookAgain(BATCH_LOOK_MS);
+/** Per-generation outcome of that look. */
+const lastWait = new Map<string, BatchAutoPromoteOutcome>();
 
 /** Per-generation last-logged line, so a waiting batch logs once per change. */
 const lastLogged = new Map<string, string>();
@@ -297,14 +308,27 @@ async function runTick(
         continue;
       }
 
-      const sha = await branchHead(projectPath, gen.name);
-      const verdict: BatchCiVerdict = sha ? batchCiVerdict(await workflowRuns(projectPath, sha)) : 'none';
+      // PAN-7396: a batch that waited, or that the promotion refused, at the last look is not looked at each minute.
+      if (!batchLooks.due(gen.name)) {
+        const waited = lastWait.get(gen.name);
+        if (waited) outcomes.push(waited);
+        continue;
+      }
+      const { sha, verdict } = await decisionRead(async () => {
+        const head = await branchHead(projectPath, gen.name);
+        return { sha: head, verdict: head ? batchCiVerdict(await workflowRuns(projectPath, head)) : 'none' as BatchCiVerdict };
+      });
+      const waitsOn = (outcome: BatchAutoPromoteOutcome) => {
+        outcomes.push(outcome);
+        lastWait.set(gen.name, outcome);
+        batchLooks.looked(gen.name);
+      };
       if (verdict === 'none' || verdict === 'running' || verdict === 'cancelled') {
         const readyAt = Date.parse(gen.updatedAt || gen.createdAt || '');
         const waited = Number.isFinite(readyAt) ? now() - readyAt : Number.POSITIVE_INFINITY;
         if (verdict === 'running' || waited < BATCH_CI_APPEAR_TIMEOUT_MS) {
           say(gen.name, `${gen.name} waits for its combined CI${sha ? ` at ${sha.slice(0, 10)}` : ' (branch not on origin yet)'} (${verdict})`);
-          outcomes.push({ projectKey: key, generation: gen.name, action: 'waiting-ci' });
+          waitsOn({ projectKey: key, generation: gen.name, action: 'waiting-ci' });
           continue;
         }
         // Never wait forever: no CI run appeared (or the run was cancelled and
@@ -358,7 +382,7 @@ async function runTick(
           outcomes.push({ projectKey: key, generation: gen.name, action: 'promoted' });
         } else {
           log(`[batch-auto-promote] ${gen.name}: promote refused (${result.reason}): ${result.message}`);
-          outcomes.push({ projectKey: key, generation: gen.name, action: 'promote-refused', detail: result.message });
+          waitsOn({ projectKey: key, generation: gen.name, action: 'promote-refused', detail: result.message });
         }
         continue;
       }
@@ -382,6 +406,10 @@ async function runTick(
       });
       outcomes.push({ projectKey: key, generation: gen.name, action: 'dropped', issueId: dropped.issueId, detail });
     } catch (err) {
+      if (isNoAnswer(err)) {
+        say(key, `${key} waits: GitHub is not reachable`);
+        continue;
+      }
       log(`[batch-auto-promote] ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

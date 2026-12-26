@@ -27,6 +27,7 @@ import { getMergeRun, setMergeRun } from './merge-queue-service.js';
 import { knownRedMainHold, redMainHold, redMainRepairUnknown } from './red-main.js';
 import { previewIssueMergeGate } from '../../../lib/cloister/preview-gate.js';
 import { decisionRead } from '../../../lib/github-state/decision-read.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { automaticMergeEligibility, automaticMergeGate, routesToMergeSet, type AutomaticMergeOptions } from './merge-set-gate.js';
 
@@ -327,6 +328,8 @@ function lookGate(deps: AutoMergeExecutorDeps): NonNullable<AutoMergeExecutorDep
   return (issueId, options) => automaticMergeGate(issueId, options, { singlePrGate: previewIssueMergeGate });
 }
 
+const waitingMergeSets = createLookAgain(2 * 60_000);
+
 /**
  * PAN-7396: a due row that still waits, by what is known already: for checks it
  * was seen waiting for, or for a red main that nothing moved since. It stays
@@ -335,7 +338,14 @@ function lookGate(deps: AutoMergeExecutorDeps): NonNullable<AutoMergeExecutorDep
 async function stillWaits(deps: AutoMergeExecutorDeps, entry: PendingAutoMerge, now: number): Promise<boolean> {
   const options = gateOptions(entry);
   const look = lookGate(deps);
-  if (!look || (deps.isMergeSet ?? routesToMergeSet)(entry.issueId, options)) return false;
+  if (!look) return false;
+  if ((deps.isMergeSet ?? routesToMergeSet)(entry.issueId, options)) {
+    // Its gate reads every member, so a merge set that was seen waiting is not asked at every tick.
+    const waits = checkWaits.has(entry.id) || deferredMerges.has(entry.issueId.toUpperCase());
+    if (waits && !waitingMergeSets.due(String(entry.id))) return true;
+    waitingMergeSets.looked(String(entry.id));
+    return false;
+  }
   const { ready, facts } = await look(entry.issueId, options);
   if (facts.error || windowRestart(entry, facts)) return false;
   if (!ready) {
