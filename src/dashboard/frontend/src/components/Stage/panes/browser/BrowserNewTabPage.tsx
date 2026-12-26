@@ -63,7 +63,6 @@ const serverKey = (server: BrowserDevServer) => `${server.machine?.environmentId
 function StopButton({ server, onRefused }: { readonly server: BrowserDevServer; readonly onRefused: (message: string | null) => void }) {
   const confirm = useConfirm()
   const queryClient = useQueryClient()
-  const { owner } = useBrowserChromeContext()
   const stop = async () => {
     const confirmed = await confirm({
       title: 'Stop dev server',
