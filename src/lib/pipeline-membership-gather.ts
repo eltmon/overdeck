@@ -465,7 +465,7 @@ const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
-const defaultDeps: PipelineMembershipGatherDeps = {
+export const defaultGatherDeps: PipelineMembershipGatherDeps = {
   listOpenIssues: async (owner, repo) => (await membershipIssues(owner, repo)).open,
   listPhaseLabeledIssues: async (owner, repo) => (await membershipIssues(owner, repo)).phaseLabeled,
   listOpenPullRequests: listOpenPullRequestsSnapshot,
@@ -701,7 +701,7 @@ export async function gatherIssueBranchContainment(
  */
 export function gatherProjectLensSignals(
   project: ProjectConfig,
-  deps: PipelineMembershipGatherDeps = defaultDeps,
+  deps: PipelineMembershipGatherDeps = defaultGatherDeps,
 ): Promise<IssueLensSignals[]> {
   return withGitHubCaller('pipeline-membership', () => gatherProjectLensSignalsMetered(project, deps));
 }
