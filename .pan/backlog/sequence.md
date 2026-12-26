@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-26T21:35:34.000Z · model: claude-opus-5-6 · open: 822_
+_Last sequenced: 2026-12-26T21:50:08.000Z · model: claude-opus-5-6 · open: 822_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
@@ -71,48 +71,48 @@ _Last sequenced: 2026-12-26T21:35:34.000Z · model: claude-opus-5-6 · open: 822
 | 64 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 65 | PAN-7381 | S | medium | ok |  |  | github-api (0.40), merge-door (0.70), post-merge-closeout (0.50) | Each merge runs about 14 gh label edits, most for labels not there. Read once, edit once; same function as PAN-4675, so fix together. |
 | 66 | PAN-7419 | M | high | ok |  |  | github-api (0.90), pipeline-state (0.70), post-merge-closeout (0.70) | After a start Overdeck makes 483 GitHub calls in 2 min for things it knew before. Keep close-out, label lists and CI answers on disk. |
-| 67 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 67 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | One old commit that conflicts stops the whole push. It came back: 189 sequence and order commits stayed local until 2026-12-26. |
 | 68 | PAN-7324 | L | high | ok |  |  | backlog-sequencer (0.40), ticket-workspace-page (0.80), xbrief-viewer (0.60) | Finished issues show no PRD, 0/0 tasks and no builder conversation; local main also drifted 264 commits behind without a warning. |
-| 69 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 70 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
-| 71 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 72 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 73 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 74 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 75 | PAN-7342 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.70) | The test role still reads strangers' comments through gh, and its verdict can block a merge. Give it the reviewer's refusal; close the gaps. |
+| 69 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 70 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
+| 71 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | Cost hook stamps requests with its own run time and misses a turn's last message, so spend can land on the wrong day; fix the cursor too. |
+| 72 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 73 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 74 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 75 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 76 | PAN-7422 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.40) | Offline, a failed GitHub read counts settled CodeRabbit findings as open: false Needs you entries, maybe false issues. Pass 'no answer' on. |
-| 77 | PAN-7434 | S | medium | ok |  |  | github-api (0.50), pipeline-state (0.50), spanning-members (0.50) | After a start, issues spanning projects or repositories with fork PRs can still show a wrong phase: a partial listing reads as complete. |
-| 78 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 79 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 80 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 81 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 82 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 83 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 84 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
+| 77 | PAN-7342 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.70) | The test role still reads strangers' comments through gh, and its verdict can block a merge. Give it the reviewer's refusal; close the gaps. |
+| 78 | PAN-7434 | S | medium | ok |  |  | github-api (0.50), pipeline-state (0.50), spanning-members (0.50) | After a start, issues spanning projects or repositories with fork PRs can still show a wrong phase: a partial listing reads as complete. |
+| 79 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 80 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 81 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 82 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 83 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 84 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
 | 85 | PAN-7212 | M | medium | ok |  |  | top-bar (0.50) | The 'Live updates are delayed' banner moves the page 35 px on every restart, so clicks miss; it also failed two browser tests in CI. |
 | 86 | PAN-7408 | M | medium | ok |  |  | top-bar (0.90) | A phone never says Overdeck is offline, and the notice pushes top bar buttons out at 1152-1280 px. Builds on #7397 of PAN-7396. |
-| 87 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
-| 88 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
-| 89 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab still downloads 0.5 MB a minute (was 12.7); target over a link is 0.2 MB. Measure a phone and a linked page first. |
+| 87 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
+| 88 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
+| 89 | PAN-7189 | M | medium | ok |  |  | conversation-runtime (0.40) | listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed. |
 | 90 | PAN-7320 | M | medium | ok |  |  | conversation-list (0.70), costs (0.70), ticket-workspace-page (0.40) | Agent rows never show their cost and the Costs tab says 0 sessions: the per-issue cost answer has no sessions. #7322 is on main. |
-| 91 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 92 | PAN-7428 | XS | medium | ok |  |  | review-pipeline (0.80) | An early reviewer keeps running when a retried verification fails before its quick checks. Wastes tokens only; no wrong verdict. |
-| 93 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 94 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 95 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 96 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 97 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 98 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 99 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 100 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 101 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 102 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 103 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 104 | PAN-7429 | M | high | ok |  |  | codex-runtime (0.80), conversation-runtime (0.50) | After a Codex sign-in expires, messages that failed are not resumed after signing in again and look lost. Resume once, in order. |
-| 105 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 106 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 107 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 108 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
+| 91 | PAN-7186 | M | medium | ok |  |  | anywhere-account (0.50), costs (0.40) | One idle tab still downloads 0.5 MB a minute (was 12.7); target over a link is 0.2 MB. Measure a phone and a linked page first. |
+| 92 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 93 | PAN-7428 | XS | medium | ok |  |  | review-pipeline (0.80) | An early reviewer keeps running when a retried verification fails before its quick checks. Wastes tokens only; no wrong verdict. |
+| 94 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 95 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 96 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 97 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 98 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 99 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 100 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 101 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 102 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 103 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 104 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 105 | PAN-7429 | M | high | ok |  |  | codex-runtime (0.80), conversation-runtime (0.50) | After a Codex sign-in expires, messages that failed are not resumed after signing in again and look lost. Resume once, in order. |
+| 106 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 107 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 108 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 109 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
 | 110 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
 | 111 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
@@ -1094,61 +1094,61 @@ Rank held directly after PAN-4675, because both change the label step after a me
 
 New follow-up of PAN-7396, placed after PAN-7381, which covers the label writes in the same measurement. GitHub quota has stalled merges and deploys before (PAN-6698), and every restart spends it on answers that did not change. This issue covers close-out, pipeline-membership and ci-repair and should bring the start to about 225 calls. The danger is acting on an old answer, so every action must still ask GitHub afresh.
 
-### PAN-4705 (rank 67)
+### PAN-4166 (rank 67)
 
-New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+Raised from 108 to the first free rank after PAN-4675, because the fault came back after the hand repair of September. By 2026-12-26 local main held 189 sequence and order book commits that never reached GitHub, so other readers of origin/main had an old ranking. A replay of those commits onto the origin side stops at the first one, a conflict in an order book, which is the failure this issue describes; none is a merge or touches a path outside .pan/. This machine was repaired by hand again, but the replay code is unchanged. The case of an identical untracked file is already handled and tested, so the first and third acceptance criteria are left.
 
 ### PAN-7324 (rank 68)
 
 New bug reported by the operator and reproduced on the live server, placed after PAN-7251 with the other pages that report work wrongly. No work is lost, but the issue page says no agent ran when a conversation did the work. The cause of the missing PRD is named: the reader never looks at origin/main. The drift of the local main is related to PAN-4166 at a higher importance; this issue adds the warning and the repair. The page part and the drift part could be split at planning.
 
-### PAN-6205 (rank 69)
+### PAN-4705 (rank 69)
+
+New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+
+### PAN-6205 (rank 70)
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-7211 (rank 70)
+### PAN-7211 (rank 71)
 
 New this pass, placed beside PAN-6205, the other defect that makes recorded cost wrong. On one machine 16.8% of output landed in the wrong minute and one row was 9.5 hours late. The cause is traced to one line and the fix is small, but the stream cursor must change with it. PAN-7178 has merged and changed when the hook records costs, but main still stamps rows with the current time, so build on that version. PAN-4544 covers the same route.
 
-### PAN-6093 (rank 71)
+### PAN-6093 (rank 72)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 72)
+### PAN-6117 (rank 73)
 
 Rank held. PAN-7338 (#7350) now writes one line per gate with its wait and run time to a separate gate log, so queue tuning can already be measured. What is left is small: the same two numbers in the verification result, its artifact and the worker log.
 
-### PAN-6301 (rank 73)
+### PAN-6301 (rank 74)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 74)
+### PAN-6302 (rank 75)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
-
-### PAN-7342 (rank 75)
-
-New follow-up of PAN-7309, placed with the small isolation hardening after PAN-6302. The larger risk, a reviewer whose verdict merges code, is already closed on main; the test role can only block a merge, and PAN-5537 says it does not run after an approval today. The gaps and the tests are named, and nothing holds it back.
 
 ### PAN-7422 (rank 76)
 
 New follow-up of the offline work in #7397, placed with the smaller GitHub fixes. It happened only twice in 167 Needs you entries, so it is not urgent, but when the connection returns between two reads Overdeck would file a follow-up issue about findings that are already answered. The cause and the three-step plan are in the body, and it builds on #7397, which is on main.
 
-### PAN-7434 (rank 77)
+### PAN-7342 (rank 77)
+
+New follow-up of PAN-7309, placed with the small isolation hardening after PAN-6302. The larger risk, a reviewer whose verdict merges code, is already closed on main; the test role can only block a merge, and PAN-5537 says it does not run after an approval today. The gaps and the tests are named, and nothing holds it back.
+
+### PAN-7434 (rank 78)
 
 New follow-up of PAN-7425, placed with the smaller GitHub fact fixes. Both gaps are visible on main: readMemberPr passes on 'none' without a check for a partial listing, and fork rows are filtered out before they are counted. Neither is a regression, and the wrong phase lasts only until the older pull requests arrive.
 
-### PAN-6586 (rank 78)
+### PAN-6586 (rank 79)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 79)
+### PAN-6561 (rank 80)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
-
-### PAN-6587 (rank 80)
-
-Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1157,7 +1157,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-26T21:35:34.000Z",
+  "generatedAt": "2026-12-26T21:50:08.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
   "openCount": 822,
@@ -3168,22 +3168,22 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "planning": "auto"
     },
     {
-      "issue": "PAN-4705",
+      "issue": "PAN-4166",
       "rank": 67,
       "size": "S",
-      "importance": "high",
-      "score": 76,
+      "importance": "critical",
+      "score": 84,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "verification-gates",
+          "zone": "backlog-sequencer",
           "source": "ai-inferred",
           "confidence": 0.5
         }
       ],
-      "why": "quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards.",
-      "rationale": "New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.",
+      "why": "One old commit that conflicts stops the whole push. It came back: 189 sequence and order commits stayed local until 2026-12-26.",
+      "rationale": "Raised from 108 to the first free rank after PAN-4675, because the fault came back after the hand repair of September. By 2026-12-26 local main held 189 sequence and order book commits that never reached GitHub, so other readers of origin/main had an old ranking. A replay of those commits onto the origin side stops at the first one, a conflict in an order book, which is the failure this issue describes; none is a merge or touches a path outside .pan/. This machine was repaired by hand again, but the replay code is unchanged. The case of an identical untracked file is already handled and tested, so the first and third acceptance criteria are left.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3218,8 +3218,28 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6205",
+      "issue": "PAN-4705",
       "rank": 69,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "verification-gates",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards.",
+      "rationale": "New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6205",
+      "rank": 70,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3249,7 +3269,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-7211",
-      "rank": 70,
+      "rank": 71,
       "size": "S",
       "importance": "medium",
       "score": 66,
@@ -3274,7 +3294,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6093",
-      "rank": 71,
+      "rank": 72,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3299,7 +3319,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6117",
-      "rank": 72,
+      "rank": 73,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3319,7 +3339,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6301",
-      "rank": 73,
+      "rank": 74,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3339,7 +3359,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6302",
-      "rank": 74,
+      "rank": 75,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3359,31 +3379,6 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       ],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7342",
-      "rank": 75,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "github-api",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "review-pipeline",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "The test role still reads strangers' comments through gh, and its verdict can block a merge. Give it the reviewer's refusal; close the gaps.",
-      "rationale": "New follow-up of PAN-7309, placed with the small isolation hardening after PAN-6302. The larger risk, a reviewer whose verdict merges code, is already closed on main; the test role can only block a merge, and PAN-5537 says it does not run after an approval today. The gaps and the tests are named, and nothing holds it back.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3413,8 +3408,33 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "planning": "auto"
     },
     {
-      "issue": "PAN-7434",
+      "issue": "PAN-7342",
       "rank": 77,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "github-api",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "review-pipeline",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "The test role still reads strangers' comments through gh, and its verdict can block a merge. Give it the reviewer's refusal; close the gaps.",
+      "rationale": "New follow-up of PAN-7309, placed with the small isolation hardening after PAN-6302. The larger risk, a reviewer whose verdict merges code, is already closed on main; the test role can only block a merge, and PAN-5537 says it does not run after an approval today. The gaps and the tests are named, and nothing holds it back.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7434",
+      "rank": 78,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -3444,7 +3464,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6586",
-      "rank": 78,
+      "rank": 79,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3458,7 +3478,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6561",
-      "rank": 79,
+      "rank": 80,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3483,7 +3503,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6587",
-      "rank": 80,
+      "rank": 81,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3497,7 +3517,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-4555",
-      "rank": 81,
+      "rank": 82,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3517,7 +3537,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-4572",
-      "rank": 82,
+      "rank": 83,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3531,7 +3551,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-5180",
-      "rank": 83,
+      "rank": 84,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3540,26 +3560,6 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "zones": [],
       "why": "Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes.",
       "rationale": "Moved up from 465: PAN-7177, the browser part of the performance sweep the operator asked for on 2026-12-23, names this issue as part of its area. It sits beside PAN-4572, the other known browser-side performance follow-up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7356",
-      "rank": 84,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "conversation-runtime",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        }
-      ],
-      "why": "First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part.",
-      "rationale": "New follow-up of the closed PAN-7177, placed with the browser performance follow-ups. The median is 147 ms and the misses are at most 25 ms over the target, so users hardly notice it. The cause is not proven, and the first step is to measure the WebSocket frames.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3604,8 +3604,28 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "planning": "auto"
     },
     {
-      "issue": "PAN-7187",
+      "issue": "PAN-7356",
       "rank": 87,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "conversation-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part.",
+      "rationale": "New follow-up of the closed PAN-7177, placed with the browser performance follow-ups. The median is 147 ms and the misses are at most 25 ms over the target, so users hardly notice it. The cause is not proven, and the first step is to measure the WebSocket frames.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7187",
+      "rank": 88,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3625,7 +3645,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-7189",
-      "rank": 88,
+      "rank": 89,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -3640,31 +3660,6 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       ],
       "why": "listConversations reads every conversation row (~35 ms) once per caller; share reads and ask only for the rows and columns needed.",
       "rationale": "New follow-up from PAN-7176. It costs about 1% of the main thread on a quiet server, so it ranks last of the three server-side follow-ups. PAN-5970 covers the work after this read, so neither has to wait for the other.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7186",
-      "rank": 89,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "anywhere-account",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "costs",
-          "source": "ai-inferred",
-          "confidence": 0.4
-        }
-      ],
-      "why": "One idle tab still downloads 0.5 MB a minute (was 12.7); target over a link is 0.2 MB. Measure a phone and a linked page first.",
-      "rationale": "Rank held. PAN-7177 is closed and cut the idle tab from 12.7 to 0.5 MB a minute, so most of the gain is already there. The target over a link is 200 KB a minute and nobody has measured a phone or a linked machine yet, so that comes first.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3699,8 +3694,33 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6340",
+      "issue": "PAN-7186",
       "rank": 91,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "One idle tab still downloads 0.5 MB a minute (was 12.7); target over a link is 0.2 MB. Measure a phone and a linked page first.",
+      "rationale": "Rank held. PAN-7177 is closed and cut the idle tab from 12.7 to 0.5 MB a minute, so most of the gain is already there. The target over a link is 200 KB a minute and nobody has measured a phone or a linked machine yet, so that comes first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6340",
+      "rank": 92,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3720,7 +3740,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-7428",
-      "rank": 92,
+      "rank": 93,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -3740,7 +3760,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6623",
-      "rank": 93,
+      "rank": 94,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3765,7 +3785,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-5962",
-      "rank": 94,
+      "rank": 95,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3785,7 +3805,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-4217",
-      "rank": 95,
+      "rank": 96,
       "size": "S",
       "importance": "critical",
       "score": 87,
@@ -3805,7 +3825,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-4708",
-      "rank": 96,
+      "rank": 97,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3819,7 +3839,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6124",
-      "rank": 97,
+      "rank": 98,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3839,7 +3859,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6303",
-      "rank": 98,
+      "rank": 99,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -3859,7 +3879,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6333",
-      "rank": 99,
+      "rank": 100,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3879,7 +3899,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-3566",
-      "rank": 100,
+      "rank": 101,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -3909,7 +3929,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-3050",
-      "rank": 101,
+      "rank": 102,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3929,7 +3949,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-5537",
-      "rank": 102,
+      "rank": 103,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3949,7 +3969,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6064",
-      "rank": 103,
+      "rank": 104,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3969,7 +3989,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-7429",
-      "rank": 104,
+      "rank": 105,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3994,7 +4014,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6120",
-      "rank": 105,
+      "rank": 106,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4024,7 +4044,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-6119",
-      "rank": 106,
+      "rank": 107,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -4054,7 +4074,7 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
     },
     {
       "issue": "PAN-3524",
-      "rank": 107,
+      "rank": 108,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -4079,26 +4099,6 @@ Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the 
       ],
       "why": "A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers.",
       "rationale": "Triage: verify the --changed verification-loop relaunch against deacon-lite's smaller suppression surface. Kept in the critical band: an unstoppable server-owned test loop is the worst kind of runaway.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4166",
-      "rank": 108,
-      "size": "S",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "backlog-sequencer",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main",
-      "rationale": "New issue (2026-09-24), the only delta since the prior run. pushPlanArtifacts replays the whole local range through git merge-tree, so one superseded rendering of .pan/backlog/sequence.md aborts the push and origin keeps serving a stale ranked order that the Flywheel reads for pickup; the silent reset --keep refusal then adds another unpushed commit every run, so the failure compounds. Ranked 31 rather than into the vacated top slots: the acute incident was hand-repaired (main is level with origin, the identical untracked drafts removed), so the bug is latent until the next untracked-draft collision, and it ranks behind the actively-biting pipeline blockers at 19-30 while staying in the critical band because a stale sequence misdirects every Flywheel pickup. Root cause is verified in the body with a named file, a proposed fix, and three mechanical acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
