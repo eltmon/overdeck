@@ -41,6 +41,8 @@ export interface MembershipBatchDeps {
   /** What a repository needs now; null: nothing, or its mark is not known. */
   needOf: (repository: string) => MembershipNeed | null;
   markOf: (repository: string) => string | undefined;
+  /** Every answer, before whoever asked gets it; not one that a newer question has overtaken. */
+  onAnswer?: (repository: string, answer: MembershipAnswer) => void;
   wait: (ms: number) => Promise<void>;
 }
 
@@ -69,7 +71,7 @@ const covers = (have: MembershipNeed, need: MembershipNeed): boolean => (
   (have.labelled || !need.labelled) && (have.since === null || (need.since !== null && have.since <= need.since))
 );
 
-function both(a: MembershipNeed, b: MembershipNeed): MembershipNeed {
+export function bothNeeds(a: MembershipNeed, b: MembershipNeed): MembershipNeed {
   if (a.since === null || b.since === null) return { since: null, labelled: true };
   return { since: Math.min(a.since, b.since), labelled: a.labelled || b.labelled };
 }
@@ -107,6 +109,7 @@ export function createMembershipBatch(deps: MembershipBatchDeps): { ask: AskMemb
     if (newest) {
       ready.delete(key);
       if (!entry.awaited && answer.mark !== undefined) ready.set(key, answer);
+      deps.onAnswer?.(entry.repository, answer);
     }
     entry.resolve(answer);
   }
@@ -200,7 +203,7 @@ export function createMembershipBatch(deps: MembershipBatchDeps): { ask: AskMemb
         });
       }
       const entry = next.get(key) ?? asked(repository, need, true);
-      entry.need = both(entry.need, need);
+      entry.need = bothNeeds(entry.need, need);
       next.set(key, entry);
       return entry.promise;
     },

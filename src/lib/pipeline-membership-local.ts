@@ -9,8 +9,10 @@
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
 import type { KeptAnswers } from './kept-answers.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
+import { noteIssueStates } from './known-closed-issues.js';
 import { issuesDue, repositoryIssues, type RepositoryIssues } from './open-issue-list.js';
-import { createMembershipBatch, GitHubStateUnknownError } from './pipeline-membership-batch.js';
+import { bothNeeds, createMembershipBatch, GitHubStateUnknownError, type MembershipAnswer, type MembershipNeed } from './pipeline-membership-batch.js';
 
 /** A repository of a registered project. */
 export interface MembershipRepository {
@@ -93,12 +95,20 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
   };
   return createMembershipBatch({
     graphql: (query) => githubGraphqlPartial(query, {}, { caller: 'pipeline-membership' }),
-    repositories: () => registered().filter(({ issues }) => issues).map(({ repository }) => repository),
+    repositories: () => registered().map(({ repository }) => repository),
     needOf: (repository) => {
       const mark = markOf(repository);
-      return mark === undefined ? null : issuesDue(repository, mark);
+      if (mark === undefined) return null;
+      const issues = registered().some((one) => one.issues && one.repository === repository) ? issuesDue(repository, mark) : null;
+      const heads = headsDue(repository);
+      return issues && heads ? bothNeeds(issues, heads) : issues ?? heads;
     },
     markOf,
+    onAnswer: (repository, answer) => {
+      const [owner, repo] = repository.split('/') as [string, string];
+      noteIssueStates(owner, repo, [...answer.labelled ?? [], ...answer.issues]);
+      takeMerges(repository, answer);
+    },
     wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
   });
 }
@@ -143,8 +153,49 @@ export function issueStatesPerChange(
 
 const keptHeads = new Map<string, Map<string, boolean>>();
 
-/** What is kept of the heads. `not` holds only while the default branch is where it was: nothing merged meanwhile. */
-interface SavedHeads { sha: string | null; merged: string[]; not: string[] }
+/** What is kept of the heads. `not` holds while the default branch is where it was, or every merge since `at` is known. */
+interface SavedHeads {
+  sha: string | null;
+  /** When the read of these began; missing in a record from before PAN-7442. */
+  at?: number;
+  merged: string[];
+  not: string[];
+}
+/** The clock of this machine may be ahead of GitHub's. */
+const MERGES_OVERLAP_MS = 5 * 60_000;
+
+const savedHeads = (repository: string): SavedHeads | undefined => kept?.get(`heads:${repository.toLowerCase()}`, 'heads')?.value as SavedHeads | undefined;
+const saveHeads = (repository: string, heads: SavedHeads): void => kept?.set(`heads:${repository.toLowerCase()}`, 'heads', heads);
+
+function mergedLately(state: GitHubLocalState, repository: string): string[] {
+  return (state.finishedPullRequests(repository)?.value ?? [])
+    .flatMap((pr) => (pr.state === 'merged' && !pr.fromFork && pr.headBranch !== null ? [pr.headBranch] : []));
+}
+
+/** The newest merges are needed: the default branch moved while Overdeck was down, and unmerged heads were kept. */
+function headsDue(repository: string): MembershipNeed | null {
+  // Once they are loaded, the local state's finished pull requests tell of every merge.
+  if (keptHeads.has(repository.toLowerCase())) return null;
+  const sha = gitHubLocalState()?.defaultBranch(repository)?.value.sha;
+  const saved = savedHeads(repository);
+  if (!sha || !saved || saved.sha === sha || saved.at === undefined || saved.not.length === 0) return null;
+  return { since: saved.at, labelled: false };
+}
+
+/** The kept "not merged" stays for the heads that are not among the merges since, when those reach back far enough. */
+function takeMerges(repository: string, { merged, readAt }: MembershipAnswer): void {
+  const state = gitHubLocalState();
+  const saved = savedHeads(repository);
+  if (!state || !saved || saved.at === undefined || !headsDue(repository)) return;
+  const all = merged.since === null || merged.since <= saved.at - MERGES_OVERLAP_MS;
+  const now = new Set([...merged.heads, ...mergedLately(state, repository)]);
+  saveHeads(repository, {
+    sha: state.defaultBranch(repository)?.value.sha ?? null,
+    at: readAt,
+    merged: [...saved.merged, ...saved.not.filter((head) => now.has(head))],
+    not: all ? saved.not.filter((head) => !now.has(head)) : [],
+  });
+}
 
 /**
  * `read` once per head branch. A merge after that read is among the local
@@ -157,29 +208,30 @@ export function mergedHeadsPerChange(
     const state = gitHubLocalState();
     if (!state) return read(owner, repo, heads);
     const repository = `${owner}/${repo}`;
-    const finished = state.finishedPullRequests(repository);
-    if (!finished) {
+    if (!state.finishedPullRequests(repository)) {
       void state.refresh({ repository });
       throw new GitHubStateUnknownError(repository);
     }
     const key = repository.toLowerCase();
+    const due = headsDue(repository);
+    // `takeMerges` brings the kept heads up to date. Without an answer that is of use they are asked by name.
+    if (due) await batch.ask(repository, due, { fresh: true }).catch((error: unknown) => { if (isNoAnswer(error)) throw error; });
     const sha = state.defaultBranch(repository)?.value.sha ?? null;
     let known = keptHeads.get(key);
     if (!known) {
-      const saved = kept?.get(`heads:${key}`, 'heads')?.value as SavedHeads | undefined;
+      const saved = savedHeads(repository);
       const not = saved && sha !== null && saved.sha === sha ? saved.not : [];
       keptHeads.set(key, known = new Map([...not.map((head) => [head, false] as const), ...(saved?.merged ?? []).map((head) => [head, true] as const)]));
     }
-    for (const pr of finished.value) {
-      if (pr.state === 'merged' && !pr.fromFork && pr.headBranch !== null) known.set(pr.headBranch, true);
-    }
+    for (const head of mergedLately(state, repository)) known.set(head, true);
     const asked = known;
     const missing = heads.filter((head) => !asked.has(head));
     if (missing.length > 0) {
+      const at = Date.now();
       const merged = new Set(await read(owner, repo, missing));
       for (const head of missing) if (asked.get(head) !== true) asked.set(head, merged.has(head));
       const all = [...asked];
-      kept?.set(`heads:${key}`, 'heads', { sha, merged: all.filter(([, is]) => is).map(([head]) => head), not: all.filter(([, is]) => !is).map(([head]) => head) } satisfies SavedHeads);
+      saveHeads(repository, { sha, at, merged: all.filter(([, is]) => is).map(([head]) => head), not: all.filter(([, is]) => !is).map(([head]) => head) });
     }
     return heads.filter((head) => asked.get(head) === true);
   };

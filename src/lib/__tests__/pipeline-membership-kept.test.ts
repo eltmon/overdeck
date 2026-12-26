@@ -9,7 +9,9 @@ vi.mock('../github-quota/graphql-partial.js', () => ({ githubGraphqlPartial: moc
 
 import { setGitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import { KeptAnswers } from '../kept-answers.js';
+import { setKnownClosedStore } from '../known-closed-issues.js';
 import { isProvenComplete, setOpenIssueListStore } from '../open-issue-list.js';
+import { enableIssueStateCache, listIssueStatesCached } from '../pipeline-membership-gather.js';
 import { issueStatesPerChange, keepMembershipAnswers, membershipIssues, mergedHeadsPerChange, resetMembershipLocalForTests, UNKNOWN_CHANGE_MS, type MembershipRepository } from '../pipeline-membership-local.js';
 
 let dir: string;
@@ -60,17 +62,79 @@ describe('after a restart', () => {
     expect(read).toHaveBeenLastCalledWith('O', 'R', [1, 2]);
   });
 
-  it('a merged branch stays merged; one that was not is asked about again once the default branch moved', async () => {
+  it('a merged branch stays merged, and nothing is asked while the default branch is where it was', async () => {
     const read = vi.fn(async (_o: string, _r: string, heads: string[]) => heads.filter((head) => head === 'done'));
     const heads = mergedHeadsPerChange(read);
     expect(await heads('O', 'R', ['done', 'open'])).toEqual(['done']);
     await restart();
     expect(await heads('O', 'R', ['done', 'open'])).toEqual(['done']);
     expect(read).toHaveBeenCalledTimes(1);
-    await restart();
-    sha = 's2';
-    expect(await heads('O', 'R', ['done', 'open'])).toEqual(['done']);
-    expect(read).toHaveBeenLastCalledWith('O', 'R', ['open']);
+    expect(mocks.graphql).not.toHaveBeenCalled();
+  });
+
+  describe('when the default branch moved while Overdeck was down', () => {
+    const MINUTE = 60_000;
+    const read = vi.fn(async (_o: string, _r: string, heads: string[]) => heads.filter((head) => head === 'done'));
+    const heads = mergedHeadsPerChange(read);
+    /** The newest merges, `[branch, ms]`, and whether there are more. */
+    let merges: Array<[string, number]>;
+    let more: boolean;
+    const down = async () => {
+      expect(await heads('O', 'R', ['done', 'open', 'later'])).toEqual(['done']);
+      await restart();
+      sha = 's2';
+      now += 8 * 60 * MINUTE;
+      vi.setSystemTime(now);
+      read.mockClear();
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ now });
+      read.mockClear();
+      merges = [];
+      more = false;
+      mocks.graphql.mockReset().mockImplementation(async () => ({ errors: [], data: { r0: {
+        newest: { nodes: [] }, count: { totalCount: 0 }, issues: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+        merged: { pageInfo: { hasNextPage: more }, nodes: merges.map(([headRefName, at]) => ({ headRefName, updatedAt: new Date(at).toISOString(), isCrossRepository: false })) },
+      } } }));
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it.each([['all there are', false], ['the 100 newest, back to before the last read', true]])('unmerged branches survive it when the newest merges are %s', async (_what, others) => {
+      const readAt = now;
+      await down();
+      more = others;
+      merges = [['later', now - MINUTE], ['elsewhere', readAt - 5 * MINUTE]];
+      expect(await heads('O', 'R', ['done', 'open', 'later'])).toEqual(['done', 'later']);
+      expect(read).not.toHaveBeenCalled();
+      expect(mocks.graphql).toHaveBeenCalledTimes(1);
+      await restart();
+      // Kept as of that answer: the same default branch asks nothing.
+      expect(await heads('O', 'R', ['done', 'open', 'later'])).toEqual(['done', 'later']);
+      expect(mocks.graphql).toHaveBeenCalledTimes(1);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('they are asked for by name when the newest merges do not reach back that far', async () => {
+      const readAt = now;
+      await down();
+      more = true;
+      merges = [['later', now - MINUTE], ['elsewhere', readAt - 5 * MINUTE + 1]];
+      expect(await heads('O', 'R', ['done', 'open', 'later'])).toEqual(['done', 'later']);
+      expect(read.mock.calls.map(([, , names]) => names)).toEqual([['open']]);
+    });
+
+    it('and when the question fails, or the record is from before the update', async () => {
+      await down();
+      mocks.graphql.mockRejectedValueOnce(new Error('HTTP 502'));
+      expect(await heads('O', 'R', ['done', 'open'])).toEqual(['done']);
+      expect(read.mock.calls.map(([, , names]) => names)).toEqual([['open']]);
+      kept.set('heads:o/r', 'heads', { sha: 's1', merged: ['done'], not: ['open'] });
+      await restart();
+      mocks.graphql.mockClear();
+      expect(await heads('O', 'R', ['done', 'open'])).toEqual(['done']);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(mocks.graphql).not.toHaveBeenCalled();
+    });
   });
 
 });
@@ -144,6 +208,23 @@ describe('the issue lists', () => {
     await list('c');
     expect(await list('b')).toEqual({ open: [2], phase: [2, 1], proven: true });
     expect(requests.slice(1).map((names) => names.sort())).toEqual([['O/b', 'O/c']]);
+  });
+
+  it('name the issues that closed, so an issue that closed is not asked for by number', async () => {
+    const stop = enableIssueStateCache();
+    const closed = new Map<string, unknown>();
+    setKnownClosedStore({ getStale: (_tracker, key) => (closed.has(key) ? { data: closed.get(key) } : null), set: (_tracker, key, data) => void closed.set(key, data) });
+    try {
+      await list('a');
+      github.set('O/a', { changedAt: '2026-12-26T20:01:00Z', issues: [{ number: 1, state: 'CLOSED', labels: [] }, { number: 2, state: 'OPEN', labels: [] }] });
+      const { open } = await membershipIssues('O', 'a');
+      const byNumber = vi.fn(async () => []);
+      expect(await listIssueStatesCached('O', 'a', [1], byNumber, undefined, { numbers: open.map(({ number }) => number), provenComplete: isProvenComplete(open) })).toEqual([{ number: 1, state: 'closed' }]);
+      expect(byNumber).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      setKnownClosedStore(null);
+    }
   });
 
   it('are not known while the state does not know the repository, and nothing is asked', async () => {
