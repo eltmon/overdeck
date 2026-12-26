@@ -5,10 +5,19 @@ import { getOverdeckHome } from './paths.js';
 
 export const BRIEFING_UPDATE_TAG = 'overdeck-briefing-update';
 
+/** The live briefing's section and heading (`briefing-assembler.ts`) whose lines are news. */
+const WORKSPACE_SECTION = '## Current Workspace';
+const STATUSES_HEADING = 'Recent workspace statuses:';
+const MAX_REMEMBERED_LINES = 200;
+
+/** What one session has already received (PAN-7461). */
 interface BriefingSessionMarker {
   sessionId: string;
   sessionStartedAtMs: number;
-  lastInjectedBriefingMtimeMs: number | null;
+  /** The knowledge index was sent, or there was none to send. */
+  knowledgeSent: boolean;
+  /** Briefing lines the session has, from its launch prompt or from a later message. */
+  briefingLines: string[];
   updatedAt: string;
 }
 
@@ -20,13 +29,20 @@ export interface RecordBriefingSessionStartInput {
 export interface AppendFreshBriefingUpdateInput {
   sessionId: string;
   context: string;
-  now?: Date;
+  /** The returned context is at most this long, as far as this function adds to it. */
+  maxChars: number;
 }
 
 export interface AppendFreshBriefingUpdateResult {
   context: string;
   injected: boolean;
-  briefingMtimeMs: number | null;
+  /** Lines to pass to `recordSessionDelivery` once the answer has left. */
+  briefingLines: string[];
+}
+
+export interface SessionDelivery {
+  knowledge?: boolean;
+  briefingLines?: string[];
 }
 
 export function resolveSessionContextBriefingPath(): string {
@@ -45,51 +61,76 @@ export async function ensureSessionContextBriefingFile(): Promise<string> {
   return path;
 }
 
+/** The launch prompt carried the briefing as it is now, so its lines count as sent. */
 export async function recordBriefingSessionStart(input: RecordBriefingSessionStartInput): Promise<void> {
   const now = input.now ?? new Date();
+  const [marker, briefing] = await Promise.all([readMarker(input.sessionId), readBriefing()]);
   await writeMarker({
     sessionId: input.sessionId,
     sessionStartedAtMs: now.getTime(),
-    lastInjectedBriefingMtimeMs: null,
+    knowledgeSent: marker?.knowledgeSent ?? false,
+    briefingLines: briefing ? briefingNewsLines(briefing.content) : [],
     updatedAt: now.toISOString(),
   });
 }
 
+export async function readSessionDelivery(sessionId: string): Promise<{ knowledgeSent: boolean }> {
+  return { knowledgeSent: (await readMarker(sessionId))?.knowledgeSent ?? false };
+}
+
+/** Record what an answer carried. Call it only when the answer left in time. */
+export async function recordSessionDelivery(sessionId: string, delivery: SessionDelivery): Promise<void> {
+  const now = new Date();
+  const marker = await readMarker(sessionId);
+  await writeMarker({
+    sessionId,
+    sessionStartedAtMs: marker?.sessionStartedAtMs ?? now.getTime(),
+    knowledgeSent: delivery.knowledge || (marker?.knowledgeSent ?? false),
+    briefingLines: [...new Set([...marker?.briefingLines ?? [], ...delivery.briefingLines ?? []])].slice(-MAX_REMEMBERED_LINES),
+    updatedAt: now.toISOString(),
+  });
+}
+
+/**
+ * Add the briefing lines this session does not have yet, as many as fit. Records nothing: the caller
+ * passes `briefingLines` to `recordSessionDelivery`, and a line that did not fit comes later.
+ */
 export async function appendFreshBriefingUpdate(
   input: AppendFreshBriefingUpdateInput,
 ): Promise<AppendFreshBriefingUpdateResult> {
-  const now = input.now ?? new Date();
-  const marker = await readMarker(input.sessionId) ?? {
-    sessionId: input.sessionId,
-    sessionStartedAtMs: now.getTime(),
-    lastInjectedBriefingMtimeMs: null,
-    updatedAt: now.toISOString(),
-  };
+  const unchanged = { context: input.context, injected: false, briefingLines: [] };
   const briefing = await readBriefing();
-  if (!briefing || briefing.content.trim().length === 0) {
-    await writeMarker(marker);
-    return { context: input.context, injected: false, briefingMtimeMs: briefing?.mtimeMs ?? null };
+  if (!briefing) return unchanged;
+  const current = briefingNewsLines(briefing.content);
+  const marker = await readMarker(input.sessionId);
+  // No SessionStart came (Codex, Pi): the launch prompt carried these lines.
+  if (!marker) return { ...unchanged, briefingLines: current };
+
+  const known = new Set(marker.briefingLines);
+  const sent: string[] = [];
+  let context = input.context;
+  for (const line of current) {
+    if (known.has(line)) continue;
+    const next = [input.context, buildBriefingUpdateBlock([...sent, line].join('\n'), briefing.mtimeMs)].filter(Boolean).join('\n');
+    if (next.length > input.maxChars) continue;
+    sent.push(line);
+    context = next;
   }
+  return { context, injected: sent.length > 0, briefingLines: sent };
+}
 
-  const freshnessFloor = Math.max(marker.sessionStartedAtMs, marker.lastInjectedBriefingMtimeMs ?? 0);
-  if (briefing.mtimeMs <= freshnessFloor) {
-    await writeMarker(marker);
-    return { context: input.context, injected: false, briefingMtimeMs: briefing.mtimeMs };
-  }
-
-  const nextMarker: BriefingSessionMarker = {
-    ...marker,
-    lastInjectedBriefingMtimeMs: briefing.mtimeMs,
-    updatedAt: now.toISOString(),
-  };
-  await writeMarker(nextMarker);
-
-  const block = buildBriefingUpdateBlock(briefing.content, briefing.mtimeMs);
-  return {
-    context: [input.context, block].filter(Boolean).join('\n'),
-    injected: true,
-    briefingMtimeMs: briefing.mtimeMs,
-  };
+/**
+ * The workspace status lines. The counts above them change all the time and say nothing. A briefing
+ * without the section has no lines to tell apart, so all of them count.
+ */
+function briefingNewsLines(content: string): string[] {
+  const lines = content.split('\n').map((line) => line.trim()).filter(Boolean);
+  const section = lines.indexOf(WORKSPACE_SECTION);
+  if (section < 0) return [...new Set(lines)];
+  const end = lines.findIndex((line, index) => index > section && line.startsWith('## '));
+  const body = lines.slice(section + 1, end < 0 ? undefined : end);
+  const heading = body.indexOf(STATUSES_HEADING);
+  return heading < 0 ? [] : [...new Set(body.slice(heading + 1))];
 }
 
 function buildBriefingUpdateBlock(content: string, mtimeMs: number): string {
@@ -124,13 +165,13 @@ async function readMarker(sessionId: string): Promise<BriefingSessionMarker | nu
     return {
       sessionId,
       sessionStartedAtMs: parsed.sessionStartedAtMs,
-      lastInjectedBriefingMtimeMs: typeof parsed.lastInjectedBriefingMtimeMs === 'number'
-        ? parsed.lastInjectedBriefingMtimeMs
-        : null,
+      knowledgeSent: parsed.knowledgeSent === true,
+      briefingLines: Array.isArray(parsed.briefingLines) ? parsed.briefingLines : [],
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date(parsed.sessionStartedAtMs).toISOString(),
     };
   } catch (error) {
-    if (isNotFound(error)) return null;
+    // A crash can leave an empty file; a session must not lose its memory over that.
+    if (isNotFound(error) || error instanceof SyntaxError) return null;
     throw error;
   }
 }

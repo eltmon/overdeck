@@ -38,14 +38,15 @@ import { settlePermissionOnHook } from '../../../lib/overdeck/conversation-permi
 import { permissionToolInputPreview } from '../../../lib/agents/permission-prompt-start.js';
 import type { EmitPermissionAnswer } from '../../../lib/permission-answer-record.js';
 import { subagentsDirFor } from '../../../lib/transcript-landing.js';
-import { appendFreshBriefingUpdate, recordBriefingSessionStart } from '../../../lib/briefing-freshness.js';
+import { appendFreshBriefingUpdate, readSessionDelivery, recordBriefingSessionStart, recordSessionDelivery } from '../../../lib/briefing-freshness.js';
 import {
   claimSessionBriefing,
   composeSessionStartBriefing,
   recordSessionBriefingSize,
 } from '../../../lib/memory/session-briefing.js';
 import { resolveComplianceAdvisoryWarning } from '../../../lib/compliance/advisory-warning.js';
-import { injectPromptTimeMemory } from '../../../lib/memory/injection.js';
+import { injectPromptTimeMemory, loadSessionKnowledge } from '../../../lib/memory/injection.js';
+import { composePromptAnswer } from '../../../lib/memory/prompt-answer.js';
 import type { ExtractFromTranscriptDeltaInput } from '../../../lib/memory/pipeline.js';
 import { registerTranscriptForPolling } from '../../../lib/memory/poller.js';
 import { areMemoryObservationsEnabled } from '../../../lib/memory/settings.js';
@@ -327,6 +328,7 @@ async function composeBriefingForSessionStart(
 export interface HandleMemoryInjectBodyOptions {
   injectMemory?: typeof injectPromptTimeMemory;
   injectBriefing?: typeof appendFreshBriefingUpdate;
+  loadKnowledge?: typeof loadSessionKnowledge;
   resolveComplianceWarning?: typeof resolveComplianceAdvisoryWarning;
   resolveAgentIdBySessionId?: (sessionId: string) => Promise<string | null>;
   docsConfig?: Pick<NormalizedDocsConfig, 'enabled' | 'promptInjectionEnabled' | 'trigger' | 'budget'>;
@@ -369,28 +371,44 @@ export async function handleMemoryInjectBody(
     return { error: 'memory identity could not be resolved', status: 202 } as const;
   }
 
-  const [memoryResult, complianceWarning] = await Promise.all([
+  const [memoryResult, warning, delivered] = await Promise.all([
     (options.injectMemory ?? injectPromptTimeMemory)({ prompt, identity }),
     (options.resolveComplianceWarning ?? resolveComplianceAdvisoryWarning)({ identity }).catch(() => null),
+    readSessionDelivery(sessionId),
   ]);
-  const briefing = await (options.injectBriefing ?? appendFreshBriefingUpdate)(
-    options.now ? { sessionId, context: memoryResult.context, now: options.now } : { sessionId, context: memoryResult.context },
-  );
-  const docsResult = options.docsConfig || options.docsPaths || options.buildDocsInjectionContext
-    ? await (options.buildDocsInjectionContext ?? buildDocsInjectionContext)({
+  // PAN-7461: the knowledge index comes once per session, and a spawn prompt already carries it.
+  const hasKnowledge = delivered.knowledgeSent || prompt.includes(`"knowledge:${identity.projectId}"`);
+  const sendKnowledge = !hasKnowledge && memoryResult.status !== 'skipped';
+  const buildDocs = options.docsConfig || options.docsPaths || options.buildDocsInjectionContext
+    ? async (maxChars: number) => (await (options.buildDocsInjectionContext ?? buildDocsInjectionContext)({
       prompt,
       sessionId,
       config: options.docsConfig,
       paths: options.docsPaths,
       now: options.now,
       signal: options.docsAbortSignal,
-    })
-    : { context: null };
+      maxChars,
+    })).context
+    : null;
+  let briefingLines: string[] = [];
+  const context = await composePromptAnswer({
+    memory: memoryResult.context,
+    warning,
+    appendBriefing: async (text, maxChars) => {
+      const briefing = await (options.injectBriefing ?? appendFreshBriefingUpdate)({ sessionId, context: text, maxChars });
+      briefingLines = briefing.briefingLines;
+      return briefing.context;
+    },
+    loadKnowledge: sendKnowledge ? (maxChars) => (options.loadKnowledge ?? loadSessionKnowledge)(identity, maxChars) : null,
+    buildDocs,
+  });
 
-  return {
-    ...memoryResult,
-    context: [complianceWarning, briefing.context, docsResult.context].filter((part): part is string => !!part).join('\n\n'),
-  };
+  // An answer that ran out of time was never delivered, so nothing in it counts as sent.
+  if (options.docsAbortSignal?.aborted !== true) {
+    await recordSessionDelivery(sessionId, { knowledge: hasKnowledge || sendKnowledge, briefingLines })
+      .catch((error) => console.error('[memory] could not record what the session received:', error));
+  }
+  return { ...memoryResult, context };
 }
 
 export async function handleMemoryInjectFastPathBody(
@@ -403,6 +421,7 @@ export async function handleMemoryInjectFastPathBody(
     resolveComplianceWarning: options.resolveComplianceWarning,
     injectMemory: options.injectMemory,
     injectBriefing: options.injectBriefing,
+    loadKnowledge: options.loadKnowledge,
     docsConfig: options.docsConfig,
     docsPaths: options.docsPaths,
     buildDocsInjectionContext: options.buildDocsInjectionContext,

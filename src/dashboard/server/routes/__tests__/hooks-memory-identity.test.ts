@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import type { WorkspaceRow } from '../../../../lib/workspaces/types.js';
 
@@ -95,6 +98,16 @@ function workspace(overrides: Partial<WorkspaceRow> = {}): WorkspaceRow {
   } as WorkspaceRow;
 }
 
+// The route writes a marker per session under OVERDECK_HOME.
+const originalHome = process.env.OVERDECK_HOME;
+const home = mkdtempSync(join(tmpdir(), 'pan-hooks-memory-identity-'));
+beforeAll(() => { process.env.OVERDECK_HOME = home; });
+afterAll(() => {
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
 describe('memory identity resolution for conversations (PAN-5359)', () => {
   it('resolves a project-root Claude conversation through the main workspace row', async () => {
     mocks.getAgentState.mockReturnValue(null);
@@ -109,7 +122,7 @@ describe('memory identity resolution for conversations (PAN-5359)', () => {
       { prompt: 'how does delivery work', sessionId: 'claude-sess-1' },
       {
         injectMemory,
-        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
         resolveComplianceWarning: async () => null,
         resolveAgentIdBySessionId: async () => null,
       },
@@ -145,7 +158,7 @@ describe('memory identity resolution for conversations (PAN-5359)', () => {
       { prompt: 'how does delivery work', sessionId: '01a1-thread', agentId: 'conv-c1', conversation: 'conv-c1' },
       {
         injectMemory,
-        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
         resolveComplianceWarning: async () => null,
         resolveAgentIdBySessionId: async () => null,
       },
@@ -174,7 +187,7 @@ describe('memory identity resolution for conversations (PAN-5359)', () => {
       { prompt: 'how does delivery work', sessionId: 'unresolvable-session' },
       {
         injectMemory,
-        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingMtimeMs: null }),
+        injectBriefing: async (input) => ({ context: input.context, injected: false, briefingLines: [] }),
         resolveComplianceWarning: async () => null,
         resolveAgentIdBySessionId: async () => null,
       },
