@@ -4,17 +4,17 @@
     "created": "2026-12-26T19:35:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7320: Agent rows never show what an agent cost: the per-issue cost answer has no sessions",
-    "updated": "2026-12-26T19:39:43.123Z"
+    "updated": "2026-12-26T19:40:00.601Z"
   },
   "plan": {
     "id": "pan-7320",
     "title": "Agent rows never show what an agent cost: the per-issue cost answer has no sessions",
-    "status": "proposed",
+    "status": "running",
     "uid": "bbff8eb7-f5e0-40fc-981c-bd3b7145a387",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T19:35:56Z",
-    "updated": "2026-12-26T19:39:43.123Z",
+    "updated": "2026-12-26T19:40:00.601Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7320",
@@ -236,5 +236,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
