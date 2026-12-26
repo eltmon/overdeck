@@ -4,17 +4,17 @@
     "created": "2026-12-26T21:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7441: Nothing asks GitHub before the first pulse, and the close-out no longer searches at every start",
-    "updated": "2026-12-26T21:46:06.957Z"
+    "updated": "2026-12-26T21:46:30.883Z"
   },
   "plan": {
     "id": "pan-7441",
     "title": "Nothing asks GitHub before the first pulse, and the close-out no longer searches at every start",
-    "status": "proposed",
+    "status": "running",
     "uid": "e04efb15-0ead-4824-b724-063ca7d77101",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-26T21:45:00Z",
-    "updated": "2026-12-26T21:46:06.957Z",
+    "updated": "2026-12-26T21:46:30.883Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7441",
@@ -491,5 +491,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
