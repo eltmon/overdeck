@@ -1,5 +1,6 @@
 /**
- * Cmd+K command palette for Overdeck.
+ * Cmd+K command palette for Overdeck: the results, chips and footer. The window,
+ * input and query live in the eager `CommandPaletteHost.tsx` (PAN-7374).
  *
  * Opens on Cmd+K (macOS) / Ctrl+K (Linux/Windows).
  * Also opened from the desktop app via overdeckBridge.onMenuAction.
@@ -24,7 +25,6 @@ import {
   FileText,
   FolderOpen,
   User,
-  Zap,
   Bot,
   RefreshCw,
   ChevronRight,
@@ -105,8 +105,11 @@ export interface PaletteAction {
   alsoScopes?: Array<Exclude<PaletteScope, 'all'>>;
 }
 
-interface CommandPaletteProps {
+export interface CommandPaletteProps {
   isOpen: boolean;
+  query: string;
+  onQueryChange: (query: string) => void;
+  onSearchingChange: (searching: boolean) => void;
   onClose: () => void;
   onNavigate: (tab: string, issueId?: string) => void;
   onOpenConversationHit?: (hit: ConversationPaletteOpenRequest) => void | Promise<void>;
@@ -390,8 +393,7 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversationHit, initialScope = 'all', onSelectWorkspace, onNewWorkspace }: CommandPaletteProps) {
-  const [query, setQuery] = useState('');
+export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange, onClose, onNavigate, onOpenConversationHit, initialScope = 'all', onSelectWorkspace, onNewWorkspace }: CommandPaletteProps) {
   const debouncedQuery = useDebouncedValue(query, 120);
   const agents = useDashboardStore((state) => isOpen ? selectAgents(state) : EMPTY_AGENTS) as unknown as Agent[];
   const issues = useDashboardStore((state) => isOpen ? selectIssues(state) : EMPTY_ISSUES) as Issue[];
@@ -422,13 +424,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
   };
 
-  // Reset query when opened. Workspaces are re-fetched every open — most-
-  // recent-first ordering depends on lastAccessedAt, which changes often.
+  // Workspaces are re-fetched every open — most-recent-first ordering depends
+  // on lastAccessedAt, which changes often.
   useEffect(() => {
     if (!isOpen) return;
-    setQuery('');
-    setSearchResults(EMPTY_SEARCH);
-    setSearchError(null);
     setScope(initialScope);
     void fetchWorkspaceRegistry().then(setWorkspaceRows);
   }, [isOpen, initialScope]);
@@ -437,6 +436,8 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     if (!isOpen || panCommands.length > 0) return;
     void fetchPanCommands().then(setPanCommands);
   }, [isOpen, panCommands.length]);
+
+  useEffect(() => onSearchingChange(isSearchLoading), [isSearchLoading, onSearchingChange]);
 
   // Fan out to the unified search endpoint as the user types.
   useEffect(() => {
@@ -471,19 +472,6 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       });
     return () => controller.abort();
   }, [isOpen, debouncedQuery, conversationsNewestFirst, conversationsOrigin]);
-
-  // Keyboard: Escape to close
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [isOpen, onClose]);
 
   const handleSelect = useCallback((action: PaletteAction) => {
     // keepOpen actions re-list the palette instead of navigating, so closing
@@ -853,11 +841,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
-    ...issueActions, gatherPrsAction(query, issues, setQuery), ...agentActions,
+    ...issueActions, gatherPrsAction(query, issues, onQueryChange), ...agentActions,
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions, query, issues]);
+  ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions, query, onQueryChange, issues]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();
@@ -934,191 +922,158 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4"
-      onClick={onClose}
-    >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-
-      {/* Palette */}
-      <div
-        className="relative w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Command shouldFilter={false} className="[&_[cmdk-input-wrapper]]:border-b [&_[cmdk-input-wrapper]]:border-border">
-          {/* Search input */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-            <Zap className="w-4 h-4 text-primary shrink-0" />
-            <Command.Input
-              value={query}
-              onValueChange={setQuery}
-              placeholder="Search commands, issues, conversations, memory…"
-              className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
-              autoFocus
-            />
-            {isSearchLoading && (
-              <span className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                searching…
-              </span>
-            )}
-            <kbd className="text-[10px] text-muted-foreground bg-card px-1.5 py-0.5 rounded border border-border">ESC</kbd>
-          </div>
-
-          {/* Scope filter chips — only when there's more than one result type */}
-          {availableScopes.length > 0 && (
-            <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border overflow-x-auto">
-              {availableScopes.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setScope(s)}
-                  // cmdk's Command root swallows Enter (to select the highlighted
-                  // result row) before the browser's default button-activation
-                  // fires, so a focused chip needs its own stop to be keyboard-activatable.
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
-                  className={`text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-                    scope === s
-                      ? 'bg-primary/15 border-primary/40 text-primary font-medium'
-                      : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
-                  }`}
-                >
-                  {SCOPE_LABEL[s]}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Results */}
-          <Command.List className="max-h-[480px] overflow-y-auto py-2">
-            {isSearchLoading && query.trim().length >= 2 && (
-              <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
-              </div>
-            )}
-            {!isSearchLoading && searchTimedOut && (
-              <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
-                Search timed out after 10 s. Try again.
-              </div>
-            )}
-            {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
-              && semanticNoticeText(searchResults.conversationSemantic) && (
-              <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
-                {semanticNoticeText(searchResults.conversationSemantic)}
-              </div>
-            )}
-            {visibleGroups.length === 0 ? (
-              (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
-                <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-                  {query.trim().length === 0
-                    ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
-                    : searchError && query.trim().length >= 2
-                      ? `Search unavailable (${searchError}): sign in again / try again`
-                      : `No results for "${query}"`}
-                </Command.Empty>
-              )
-            ) : (
-              visibleGroups.map((group) => (
-                <Command.Group
-                  key={group}
-                  heading={group}
-                  className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
-                >
-                  {filtered
-                    .filter((a) => a.group === group && inScope(a))
-                    .sort(group === 'Conversations' && conversationsNewestFirst
-                      ? compareConversationActionsNewestFirst
-                      : (a, b) => (a.rank ?? 0) - (b.rank ?? 0))
-                    .map((action) => {
-                      const accent = accentForGroup(action.group);
-                      return (
-                      <Command.Item
-                        key={action.id}
-                        value={action.id}
-                        onSelect={() => handleSelect(action)}
-                        className="flex items-start gap-3 px-3 py-2.5 mx-1 rounded-lg cursor-pointer data-[selected=true]:bg-popover transition-colors group"
-                      >
-                        <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                          action.destructive ? 'bg-destructive/10 text-destructive' : `${accent.box} ${accent.icon}`
-                        }`}>
-                          <action.icon className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-sm font-medium truncate ${
-                            action.destructive ? 'text-destructive' : 'text-foreground'
-                          }`}>
-                            <Highlighted text={action.label} terms={highlightTerms} />
-                          </p>
-                          {action.meta && action.meta.length > 0 ? (
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              {action.meta.map((m, i) => (
-                                <span
-                                  key={i}
-                                  className={`inline-flex items-center gap-1 text-[11px] ${
-                                    m.pill
-                                      ? 'px-1.5 py-0.5 rounded-md bg-muted text-foreground/75 font-medium'
-                                      : 'text-muted-foreground'
-                                  }`}
-                                >
-                                  {m.icon && <m.icon className="w-3 h-3 opacity-60" />}
-                                  {m.text}
-                                </span>
-                              ))}
-                            </div>
-                          ) : action.description ? (
-                            <p className="text-xs text-muted-foreground truncate">
-                              <Highlighted text={action.description} terms={highlightTerms} />
-                            </p>
-                          ) : null}
-                          {action.excerptSegments && action.excerptSegments.length > 0 && (
-                            <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug">
-                              {action.excerptSegments.map((seg, i) =>
-                                seg.kind === 'match' ? (
-                                  <span key={i} className={HIGHLIGHT_CLASS}>{seg.value}</span>
-                                ) : (
-                                  <span key={i}>{seg.value}</span>
-                                ),
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      </Command.Item>
-                      );
-                    })}
-                </Command.Group>
-              ))
-            )}
-          </Command.List>
-
-          {/* Footer */}
-          <div className="flex items-center gap-4 px-4 py-2 border-t border-border bg-card">
-            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-              <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↑↓</kbd>
-              navigate
-            </span>
-            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-              <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↵</kbd>
-              select
-            </span>
-            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 bg-card border border-border rounded text-[9px]">Esc</kbd>
-              close
-            </span>
-            <div role="group" aria-label="Who started the conversation" className="ml-auto flex items-center gap-1">
-              {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
-                <button key={filter} type="button" aria-label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`} aria-pressed={conversationsOrigin === filter} onClick={() => chooseConversationsOrigin(filter)} className={footerToggleClass(conversationsOrigin === filter)}>
-                  {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
-                </button>
-              ))}
-            </div>
-            <button type="button" aria-pressed={conversationsNewestFirst} onClick={toggleConversationsNewestFirst} className={footerToggleClass(conversationsNewestFirst)}>
-              Newest first
+    <>
+      {/* Scope filter chips — only when there's more than one result type */}
+      {availableScopes.length > 0 && (
+        <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border overflow-x-auto">
+          {availableScopes.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setScope(s)}
+              // cmdk's Command root swallows Enter (to select the highlighted
+              // result row) before the browser's default button-activation
+              // fires, so a focused chip needs its own stop to be keyboard-activatable.
+              onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
+              className={`text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
+                scope === s
+                  ? 'bg-primary/15 border-primary/40 text-primary font-medium'
+                  : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
+              }`}
+            >
+              {SCOPE_LABEL[s]}
             </button>
+          ))}
+        </div>
+      )}
+
+      {/* Results */}
+      <Command.List className="max-h-[480px] overflow-y-auto py-2">
+        {isSearchLoading && query.trim().length >= 2 && (
+          <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
           </div>
-        </Command>
+        )}
+        {!isSearchLoading && searchTimedOut && (
+          <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
+            Search timed out after 10 s. Try again.
+          </div>
+        )}
+        {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
+          && semanticNoticeText(searchResults.conversationSemantic) && (
+          <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
+            {semanticNoticeText(searchResults.conversationSemantic)}
+          </div>
+        )}
+        {visibleGroups.length === 0 ? (
+          (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
+            <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
+              {query.trim().length === 0
+                ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
+                : searchError && query.trim().length >= 2
+                  ? `Search unavailable (${searchError}): sign in again / try again`
+                  : `No results for "${query}"`}
+            </Command.Empty>
+          )
+        ) : (
+          visibleGroups.map((group) => (
+            <Command.Group
+              key={group}
+              heading={group}
+              className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+            >
+              {filtered
+                .filter((a) => a.group === group && inScope(a))
+                .sort(group === 'Conversations' && conversationsNewestFirst
+                  ? compareConversationActionsNewestFirst
+                  : (a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+                .map((action) => {
+                  const accent = accentForGroup(action.group);
+                  return (
+                  <Command.Item
+                    key={action.id}
+                    value={action.id}
+                    onSelect={() => handleSelect(action)}
+                    className="flex items-start gap-3 px-3 py-2.5 mx-1 rounded-lg cursor-pointer data-[selected=true]:bg-popover transition-colors group"
+                  >
+                    <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                      action.destructive ? 'bg-destructive/10 text-destructive' : `${accent.box} ${accent.icon}`
+                    }`}>
+                      <action.icon className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-sm font-medium truncate ${
+                        action.destructive ? 'text-destructive' : 'text-foreground'
+                      }`}>
+                        <Highlighted text={action.label} terms={highlightTerms} />
+                      </p>
+                      {action.meta && action.meta.length > 0 ? (
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                          {action.meta.map((m, i) => (
+                            <span
+                              key={i}
+                              className={`inline-flex items-center gap-1 text-[11px] ${
+                                m.pill
+                                  ? 'px-1.5 py-0.5 rounded-md bg-muted text-foreground/75 font-medium'
+                                  : 'text-muted-foreground'
+                              }`}
+                            >
+                              {m.icon && <m.icon className="w-3 h-3 opacity-60" />}
+                              {m.text}
+                            </span>
+                          ))}
+                        </div>
+                      ) : action.description ? (
+                        <p className="text-xs text-muted-foreground truncate">
+                          <Highlighted text={action.description} terms={highlightTerms} />
+                        </p>
+                      ) : null}
+                      {action.excerptSegments && action.excerptSegments.length > 0 && (
+                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug">
+                          {action.excerptSegments.map((seg, i) =>
+                            seg.kind === 'match' ? (
+                              <span key={i} className={HIGHLIGHT_CLASS}>{seg.value}</span>
+                            ) : (
+                              <span key={i}>{seg.value}</span>
+                            ),
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  </Command.Item>
+                  );
+                })}
+            </Command.Group>
+          ))
+        )}
+      </Command.List>
+
+      {/* Footer */}
+      <div className="flex items-center gap-4 px-4 py-2 border-t border-border bg-card">
+        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+          <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↑↓</kbd>
+          navigate
+        </span>
+        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+          <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↵</kbd>
+          select
+        </span>
+        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+          <kbd className="px-1.5 py-0.5 bg-card border border-border rounded text-[9px]">Esc</kbd>
+          close
+        </span>
+        <div role="group" aria-label="Who started the conversation" className="ml-auto flex items-center gap-1">
+          {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
+            <button key={filter} type="button" aria-label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`} aria-pressed={conversationsOrigin === filter} onClick={() => chooseConversationsOrigin(filter)} className={footerToggleClass(conversationsOrigin === filter)}>
+              {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-pressed={conversationsNewestFirst} onClick={toggleConversationsNewestFirst} className={footerToggleClass(conversationsNewestFirst)}>
+          Newest first
+        </button>
       </div>
-    </div>
+    </>
   );
 }
