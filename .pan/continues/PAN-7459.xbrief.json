@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7459",
   "created": "2026-12-26T23:28:15.357Z",
-  "updated": "2026-12-26T23:28:15.357Z",
+  "updated": "2026-12-26T23:34:38.550Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "record-advisor-and-cache-duration": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7459",
-      "claimedAt": "2026-12-26T23:28:15.357Z"
+      "claimedAt": "2026-12-26T23:28:15.357Z",
+      "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "record-advisor-and-cache-duration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "record-advisor-and-cache-duration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "record-advisor-and-cache-duration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "record-advisor-and-cache-duration.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:34:38.550Z"
+    },
+    "record-advisor-and-cache-duration.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:34:38.550Z"
     }
   }
 }
