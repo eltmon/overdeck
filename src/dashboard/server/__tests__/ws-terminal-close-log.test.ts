@@ -15,6 +15,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { broadcastServerRestarting, setupTerminalWebSocket } from '../ws-terminal.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({
   target: vi.fn<() => Promise<unknown>>(),
@@ -107,7 +108,7 @@ describe('terminal close log (PAN-7454)', () => {
   it('logs the end of a Herdr terminal once', async () => {
     mocks.target.mockResolvedValue({ kind: 'herdr', terminalId: 'term_1' });
     const { closed } = open('agent-pan-1');
-    await vi.waitFor(() => expect(mocks.exit).not.toBeNull());
+    await eventually(() => expect(mocks.exit).not.toBeNull());
     mocks.exit!(0);
     mocks.exit!(0);
     await expect(closed).resolves.toEqual({ code: 1000, reason: 'Session ended (0)' });
@@ -119,7 +120,7 @@ describe('terminal close log (PAN-7454)', () => {
     mocks.target.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     const { client, closed } = open('agent-pan-1');
     await new Promise((resolve) => client.once('open', resolve));
-    await vi.waitFor(() => expect(broadcastServerRestarting()).toBe(1));
+    await eventually(() => expect(broadcastServerRestarting()).toBe(1));
     await expect(closed).resolves.toMatchObject({ code: 4503 });
     release({ kind: 'missing' });
     await new Promise((resolve) => setImmediate(resolve));
