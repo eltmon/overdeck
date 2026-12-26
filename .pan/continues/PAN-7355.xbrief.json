@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7355",
   "created": "2026-12-24T16:27:07.760Z",
-  "updated": "2026-12-26T17:50:15.742Z",
+  "updated": "2026-12-26T18:10:39.604Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
       "reason": "resume",
       "agentModel": "claude-opus-5-6",
       "timestamp": "2026-12-26T17:50:15.742Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-26T18:10Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-26T18:10:39.603Z"
     }
   ],
   "items": {
@@ -189,6 +194,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-24T19:11:28Z",
       "markdownBody": "# CI Failure Feedback for PAN-7355\n\nPull request: https://github.com/eltmon/overdeck/pull/7394 (head `48933034`)\n\nSource: check_run:lint-group (effect)\n\n## Failing checks (1)\n\n### lint-group (effect)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/159650570438/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51648827043/job/159650570438  \n```\nde_modules/typescript/lib/_tsc.js is already patched with version 0.84.2, skipped.\n[19:05:51.919] INFO (#1): If your project uses incremental builds, delete the .tsbuildinfo files and perform a full build.\n✖ stale baseline: 217 findings but baselined at 219 — run: bash scripts/lint-effect-diagnostics.sh --update\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f7b7f6dc-39e9-4ee4-a48e-cff44f0df442' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-26T18:10:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7355\n\nPull request: https://github.com/eltmon/overdeck/pull/7394 (head `1aa40d7e`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/160734954056/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/51986305557/job/160734954056  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/delivery-metrics-route.test.ts\u001b[2m > \u001b[22mGET /api/projects/:projectKey/delivery-metrics (PAN-6519)\u001b[2m > \u001b[22mreads no journal, transcript, gate log or GitHub, and spawns only git, in the GET and in its refresh (PAN-7371)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/delivery-metrics-route.test.ts\u001b[2m > \u001b[22mGET /api/projects/:projectKey/delivery-metrics (PAN-6519)\u001b[2m > \u001b[22mreads no journal, transcript, gate log or GitHub, and spawns only git, in the GET and in its refresh (PAN-7371)\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { status: 200, json: { …(14) } } to match object { status: 200, json: { …(6) } }\n(21 matching properties omitted from actual)\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -4,11 +4,11 @@\u001b[39m\n\u001b[2m        {\u001b[22m\n\u001b[2m          \"cost\": {\u001b[22m\n\u001b[2m            \"cashUsd\": 1.5,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"issueId\": \"PAN-1\",\u001b[22m\n\u001b[32m-         \"mergedAt\": 1797120000000,\u001b[39m\n\u001b[31m+         \"mergedAt\": null,\u001b[39m\n\u001b[2m          \"timelines\": [\u001b[22m\n\u001b[2m            {\u001b[22m\n\u001b[2m              \"gateMs\": 0,\u001b[22m\n\u001b[2m              \"mergedAt\": 1797120000000,\u001b[22m\n\u001b[2m              \"openedAt\": 1797119995000,\u001b[22m\n\u001b[33m@@ -34,9 +34,11 @@\u001b[39m\n\u001b[2m      ],\u001b[22m\n\u001b[2m      \"refreshFailed\": false,\u001b[22m\n\u001b[2m      \"refreshing\": false,\u001b[22m\n\u001b[2m      \"status\": \"ready\",\u001b[22m\n\u001b[2m      \"timelinesPending\": 2,\u001b[22m\n\u001b[32m-     \"unavailableSources\": [],\u001b[39m\n\u001b[31m+     \"unavailableSources\": [\u001b[39m\n\u001b[31m+       \"merges\",\u001b[39m\n\u001b[31m+     ],\u001b[39m\n\u001b[2m    },\u001b[22m\n\u001b[2m    \"status\": 200,\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/delivery-metrics-route.test.ts:\u001b[2m177:79\u001b[22m\u001b[39m\n    \u001b[90m175|\u001b[39m       expect(await read(await handleDeliveryMetricsRead('proj', '30', …\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1134 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1136)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ],
   "agentModel": "claude-opus-5-6"
