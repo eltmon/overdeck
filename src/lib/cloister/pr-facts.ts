@@ -540,6 +540,7 @@ export function resetPrFactsCache(): void {
 
 /** Drop one issue's cached facts: for a fresh read, and after a change of its PR by the server itself (PAN-7389). */
 export function forgetPrFacts(issueId: string): void {
+  bumpIssuePrTabCacheGeneration(issueId); // The read below the facts has a 60 s cache of its own.
   for (const tier of ['waiting', 'essential', 'deferrable']) prFactsCache.invalidate(`${tier}:${issueId.toUpperCase()}`, { includeInFlight: true });
 }
 

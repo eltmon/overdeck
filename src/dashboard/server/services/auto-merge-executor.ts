@@ -341,7 +341,7 @@ function windowRestart(entry: PendingAutoMerge, facts: GateFacts, now: Date): st
  * failed read changes nothing before the row is due. A merge set is left to
  * the due tick: its gate reads every member and git, and its window starts at green.
  */
-async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly PendingAutoMerge[], nowDate: Date): Promise<void> {
+async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly PendingAutoMerge[], now: () => Date): Promise<void> {
   const log = deps.log ?? console.log;
   for (const entry of entries) {
     try {
@@ -351,7 +351,7 @@ async function endBrokenWindows(deps: AutoMergeExecutorDeps, entries: readonly P
       const gateFacts: GateFacts = facts;
       const refused = !ready && !gateFacts.error && (gateFacts.approvedAtHead === false || gateFacts.changesRequested || gateFacts.draft
         || gateFacts.checks === 'red' || gateFacts.mergeable === false);
-      const ended = windowRestart(entry, gateFacts, nowDate) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
+      const ended = windowRestart(entry, gateFacts, now()) ?? (refused ? `${entry.issueId} is not ready to merge: ${reason ?? 'the merge gate refused it'}` : null);
       if (ended) (deps.markBlocked ?? markBlocked)(entry.id, ended);
     } catch (error) {
       log(`[auto-merge] could not check ${entry.issueId} inside its window: ${error instanceof Error ? error.message : String(error)}`);
@@ -364,7 +364,7 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
   const nowDate = now();
   const injected = deps.listEntries?.();
   await endBrokenWindows(deps, (injected ?? listActiveAutoMerges())
-    .filter((entry) => entry.status === 'pending' && entry.headSha && Date.parse(entry.scheduledMergeAt) > nowDate.getTime()), nowDate);
+    .filter((entry) => entry.status === 'pending' && entry.headSha && Date.parse(entry.scheduledMergeAt) > nowDate.getTime()), now);
   const entries = injected
     ? injected
       .filter((entry) => entry.status === 'pending' && Date.parse(entry.scheduledMergeAt) <= nowDate.getTime())
@@ -430,7 +430,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // scheduling and the cooldown expiring must stop the merge.
     const gate = await askGate(deps, entry, options);
     const gateFacts: GateFacts = gate.facts;
-    const restart = windowRestart(entry, gateFacts, nowDate);
+    // The current time: an earlier merge of this tick can take minutes, and an approval given meanwhile is not in the future.
+    const restart = windowRestart(entry, gateFacts, now());
     let waitedOut = false;
     if (!gate.ready && !restart && gateFacts.approvedAtHead !== false && forgeUnfinished(gateFacts)) {
       const wait = checkWaits.get(entry.id);

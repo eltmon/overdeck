@@ -794,10 +794,10 @@ runs, so an approved PR usually merges at the first tick after its last check.
   withdrawn and given again. The reviews say since when the head is approved
   without a gap (`approvedAt`); a row older
   than that is blocked, and the scheduler arms a new one. A second approval
-  changes nothing; one after a dismissal or a change request does. GitHub keeps
-  no time for a dismissal, a marker comment carries none, and a time that is
-  still in the future is ignored, so there only the
-  look on every tick applies.
+  changes nothing; one after a dismissal or a change request does.
+- **Without a usable approval time** only the look on every tick applies. GitHub
+  keeps no time for a dismissal, and a marker comment carries none. A time that
+  is still in the future is ignored (PAN-7389).
 - **Rows inside their window are checked on every executor tick** too: a new
   head, a missing approval, red checks, a draft or a conflict ends the row at
   once. A failed read changes nothing before the row is due. Another head than
