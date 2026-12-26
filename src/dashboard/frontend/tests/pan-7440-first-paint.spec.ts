@@ -12,8 +12,8 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 
-/** The number CI prints, plus 2. 45 until it has printed one. */
-const MOST_REQUESTS = 45;
+/** CI printed 37, and runs on a loaded machine gave up to 42, by what falls into the window. So 42 plus 2. */
+const MOST_REQUESTS = 44;
 const WINDOW_MS = 5_000;
 
 /**
