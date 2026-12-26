@@ -1,8 +1,9 @@
-/** PAN-7177: an open row without containers reads its workspace every 5 minutes, and every 30 s once a stack runs. */
+/** PAN-7177: an open row without containers reads its workspace every 5 minutes, and every 30 s once a stack runs, unless the server announces its changes (PAN-7355). */
 import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../../lib/queryClientOptions';
+import { usePageStatusPush } from '../../../lib/pageStatusPush';
 import { DialogProvider } from '../../DialogProvider';
 import { FeatureItem } from './FeatureItem';
 import type { ProjectFeature } from './ProjectNode';
@@ -33,7 +34,7 @@ async function readsIn(ms: number): Promise<number> {
 
 describe('FeatureItem workspace reads (PAN-7177)', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('fetch', fetchMock); localStorage.clear(); pendingOperation = null; });
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  afterEach(() => { cleanup(); usePageStatusPush.setState({ pushed: new Set() }); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   function open(containers: number) {
     const client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
@@ -52,9 +53,19 @@ describe('FeatureItem workspace reads (PAN-7177)', () => {
     expect(await readsIn(60_000)).toBe(2);
   });
 
-  it('keeps reading while a stack operation runs', async () => {
+  it('rests with containers while the server announces the health of their stack', async () => {
+    usePageStatusPush.setState({ pushed: new Set(['workspaceStacks']) });
+    open(2);
+    await wait(100);
+    expect(await readsIn(120_000)).toBe(0);
+    act(() => usePageStatusPush.setState({ pushed: new Set() }));
+    expect(await readsIn(60_000)).toBe(2);
+  });
+
+  it.each([[0, false], [2, true]])('keeps reading while a stack operation runs (containers: %i, pushed: %s)', async (containers, pushed) => {
     pendingOperation = { type: 'start', status: 'running' };
-    open(0);
+    usePageStatusPush.setState({ pushed: new Set(pushed ? ['workspaceStacks'] : []) });
+    open(containers);
     await wait(100);
     expect(await readsIn(60_000)).toBe(2);
   });

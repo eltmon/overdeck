@@ -281,7 +281,7 @@ export function useDecisions(): Decision[] {
   const { data: githubApp } = useQuery({
     queryKey: GITHUB_APP_QUERY_KEY,
     queryFn: ({ signal }) => loadGitHubApp(signal),
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('githubApp', 60_000),
     retry: false,
   });
 

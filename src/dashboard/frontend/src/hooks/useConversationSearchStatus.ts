@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { EmbeddingKeySource } from '@overdeck/contracts';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 
 export interface ConversationSearchWatcherHealthState {
   /** `failed`: restarts stopped after repeated failures (circuit breaker). */
@@ -46,7 +47,7 @@ export function useConversationSearchStatus() {
   return useQuery<ConversationSearchStatus>({
     queryKey: ['conversation-search-status'],
     queryFn: fetchConversationSearchStatus,
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('conversationSearch', 60_000),
     staleTime: 30_000,
   });
 }

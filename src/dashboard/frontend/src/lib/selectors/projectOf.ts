@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState'
 import { fetchConversations } from '../conversationListFetch'
+import { usePageStatusPolling } from '../pageStatusPush'
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData'
 
 /** A registered project with its issue prefix (GET /api/registered-projects sends `linearTeam`). */
@@ -59,7 +60,7 @@ export function useProjectResolver(): ProjectResolver {
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   })
   return useMemo(
     () =>

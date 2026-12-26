@@ -1,6 +1,8 @@
 /**
  * watched-reads (PAN-7177) — a set of named answers that the server checks once
- * for all pages, with one event when any of them changes.
+ * for all pages, with one event when any of them changes. The event names what
+ * changed, unless an answer came or went: then a page must read the whole set to
+ * learn which feeds it has to poll itself (PAN-7355).
  *
  * `needs-you-state.ts` and `page-status.ts` each hold one set. While at least one
  * page watches (`retain`), every source is read again after its own `everyMs`.
@@ -23,6 +25,8 @@ export interface WatchedSource {
   everyMs?: number;
   /** What counts as a change, for an answer with parts that always move. Absent: the whole answer. */
   changeKey?: (data: never) => unknown;
+  /** Read it again this many ms after an answer, while a page watches: for one that is moving just now. Null: at its own pace. */
+  againMs?: (data: never) => number | null;
   /** The answer is large: leave it out of `feeds`, and give only the time since it changed, in `ages`. */
   large?: boolean;
 }
@@ -55,12 +59,15 @@ interface Slot {
   running?: Promise<void>;
   /** The read that starts when `running` ends: its callers asked after `running` began. */
   next?: Promise<void>;
+  /** The read that `againMs` asked for. */
+  againTimer?: ReturnType<typeof setTimeout>;
 }
 
 export function createWatchedReads<Name extends string>(
   label: string,
   sources: Record<Name, WatchedSource>,
-  emit: (revision: number) => void,
+  /** `changed` is absent when a page must read the whole set: an answer came or went, or what is sent `alongside` changed. */
+  emit: (revision: number, changed?: readonly Name[]) => void,
   /** Sent beside the answers by the caller. It is compared at every check, so it must be cheap; `{}` when there is nothing. */
   alongside: () => object = () => ({}),
 ) {
@@ -77,11 +84,20 @@ export function createWatchedReads<Name extends string>(
   const woken = new Set<Name>();
   let alongsideKey = '{}';
 
-  const changed = (): void => {
+  /** What changed since the last event. */
+  const changedNames = new Set<Name>();
+  let changedUnnamed = false;
+
+  const changed = (name?: Name): void => {
     revision += 1;
+    if (name === undefined) changedUnnamed = true;
+    else changedNames.add(name);
     emitTimer ??= setTimeout(() => {
       emitTimer = null;
-      emit(revision);
+      const named = changedUnnamed ? undefined : [...changedNames];
+      changedNames.clear();
+      changedUnnamed = false;
+      emit(revision, named);
     }, EMIT_DELAY_MS);
   };
 
@@ -93,11 +109,13 @@ export function createWatchedReads<Name extends string>(
         SOURCE_LIMIT_MS,
         () => new Error(`no answer within ${SOURCE_LIMIT_MS / 1000} s`),
       );
-      const { changeKey, large } = sources[name];
+      const { changeKey, large, againMs } = sources[name];
       const key = JSON.stringify(changeKey ? changeKey(data as never) : data) ?? '';
       const before = slots[name].answer;
       slots[name].answer = { data: large ? undefined : data, key, readAt, changedAt: before?.key === key ? before.changedAt : Date.now() };
-      if (before?.key !== key) changed();
+      if (before?.key !== key) changed(before && name);
+      const again = watchers > 0 ? againMs?.(data as never) ?? null : null;
+      if (again !== null) slots[name].againTimer = setTimeout(() => { void refresh(name); }, again);
     } catch (error) {
       console.warn(`[${label}] ${name} could not be read; pages poll it themselves:`, error instanceof Error ? error.message : error);
       if (!slots[name].answer) return;
@@ -113,6 +131,7 @@ export function createWatchedReads<Name extends string>(
       slot.next ??= slot.running.then(() => { slot.next = undefined; return refresh(name); });
       return slot.next;
     }
+    clearTimeout(slot.againTimer);
     slot.readAt = Date.now();
     slot.touched = false;
     const running = load(name).then(() => { if (slot.running === running) slot.running = undefined; });
@@ -177,6 +196,7 @@ export function createWatchedReads<Name extends string>(
         if (watchers > 0 || !checkTimer) return;
         clearInterval(checkTimer);
         checkTimer = null;
+        for (const name of names) clearTimeout(slots[name].againTimer);
       };
     },
     /** Something that this feed shows changed: read it at the next check, but at most every `TOUCHED_EVERY_MS`. */
@@ -184,7 +204,7 @@ export function createWatchedReads<Name extends string>(
       slots[name].touched = true;
     },
     /** Something that the caller sends beside the answers changed. */
-    bump: changed,
+    bump: (): void => changed(),
     /** The number of the last change. */
     revision: (): number => revision,
     /** This feed may have changed: check it soon, when a page is watching. The regular check finds a change without it. */
