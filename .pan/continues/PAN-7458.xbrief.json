@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7458",
+  "created": "2026-12-26T23:46:28.236Z",
+  "updated": "2026-12-26T23:46:28.237Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "anthropic-default-window": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7458",
+      "claimedAt": "2026-12-26T23:46:28.236Z"
+    }
+  }
+}
