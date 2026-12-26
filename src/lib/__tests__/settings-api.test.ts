@@ -316,7 +316,7 @@ describe('loadSettingsApi', () => {
     expect(settings.models.provider_default_harnesses).toEqual({
       anthropic: 'claude-code',
       openai: 'codex',
-      google: 'pi',
+      google: 'antigravity',
       minimax: 'pi',
       zai: 'pi',
       kimi: 'kimi-code', // PAN-1837 wi7b: native Kimi Code CLI harness, proven end-to-end (wi14-e2e)

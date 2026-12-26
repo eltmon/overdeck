@@ -35,7 +35,7 @@ import { DESIGN_LANGUAGE_RULE, editedSecretMaskErrors, isDesignLanguage, isEdite
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
-import { PROVIDERS, getKimiAnthropicBaseUrl } from '../../../lib/providers.js';
+import { PROVIDERS, getKimiAnthropicBaseUrl, getProviderForModel } from '../../../lib/providers.js';
 import { getDashScopeUpstreamBaseUrl } from '../../../lib/openai-compatible-proxy.js';
 import { OpenRouterService, includeOpenRouterFavorites } from '../services/openrouter-service.js';
 import { httpHandler } from './http-handler.js';
@@ -966,7 +966,8 @@ const postProviderEnvConflictsRoute = HttpRouter.add(
         return jsonResponse({ error: 'Valid model parameter is required' }, { status: 400 });
       }
       try {
-        const providerEnv = await getProviderEnvForModel(model);
+        // PAN-7431: Gemini runs only on Antigravity, which needs no provider env.
+        const providerEnv = await getProviderEnvForModel(model, getProviderForModel(model).name === 'google' ? 'antigravity' : undefined);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
         // PAN-5695: the values are provider keys and tokens; report them masked.
         return jsonResponse({ conflicts: conflicts.map((c) => ({ ...c, userValue: maskSecret(c.userValue), proposedValue: maskSecret(c.proposedValue) })) });

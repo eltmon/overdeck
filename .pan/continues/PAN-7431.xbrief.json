@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-7431",
+  "created": "2026-12-26T21:29:29.479Z",
+  "updated": "2026-12-26T21:56:45.295Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "policy-and-launch-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:29:29.479Z",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "start-doors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:37:27.096Z",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "policy-and-launch-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "policy-and-launch-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:37:36.933Z"
+    },
+    "start-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "start-doors.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:44:04.326Z"
+    },
+    "credential-order": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:44:04.750Z",
+      "doneAt": "2026-12-26T21:45:19.001Z"
+    },
+    "credential-order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:19.001Z"
+    },
+    "credential-order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:19.001Z"
+    },
+    "credential-order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:19.001Z"
+    },
+    "credential-order.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:45:19.001Z"
+    },
+    "session-pickers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:45:19.394Z",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "session-pickers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "session-pickers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "session-pickers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "session-pickers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "session-pickers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:48:29.841Z"
+    },
+    "settings-pickers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:48:30.258Z",
+      "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "settings-pickers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "settings-pickers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "settings-pickers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "settings-pickers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:50:50.837Z"
+    },
+    "docs-and-pictures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7431",
+      "claimedAt": "2026-12-26T21:50:51.216Z",
+      "doneAt": "2026-12-26T21:56:45.294Z"
+    },
+    "docs-and-pictures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:56:45.294Z"
+    },
+    "docs-and-pictures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:56:45.294Z"
+    },
+    "docs-and-pictures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:56:45.294Z"
+    },
+    "docs-and-pictures.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:56:45.294Z"
+    }
+  }
+}

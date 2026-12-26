@@ -353,8 +353,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     const known = mark ? deps.kept?.get(`wait:${issueId}`, mark.updatedAt) : null;
     if (mark && known && 'wait' in known.value && now - known.at < KEPT_WAIT_MAX_MS) {
       // After a start only the newest finished pull requests are known, so only a new one or a new state is a change.
+      // The open ones are all known: one that is gone has merged or closed.
       const { wait, pullRequests } = known.value;
-      if (mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
+      const openLeft = pullRequests.some((entry) => /^#\d+ open /.test(entry) && !mark.pullRequests.includes(entry));
+      if (!openLeft && mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
         logWait(issueId, wait);
         continue;
       }

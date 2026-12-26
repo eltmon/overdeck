@@ -21,6 +21,7 @@ const binaryMocks = vi.hoisted(() => ({
 vi.mock('../harness-policy.js', () => ({
   canUseHarness: policyMocks.canUseHarness,
   canUseModelWithAuth: policyMocks.canUseModelWithAuth,
+  googleHarnessRefusal: () => null,
 }));
 vi.mock('../codex/policy-context.js', () => ({
   resolveCodexPolicyContext: codexPolicyMocks.resolveCodexPolicyContext,

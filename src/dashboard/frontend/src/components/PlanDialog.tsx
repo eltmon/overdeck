@@ -101,8 +101,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   const [workspaceLocation, setWorkspaceLocation] = useState<'local' | 'remote'>(getDefaultWorkspaceLocation);
   const [shadowMode, setShadowMode] = useState(false);
   const [modelOverride, setModelOverride] = useState<string>(''); // '' = use settings default
-  const [harnessOverride, setHarnessOverride] = useState<Harness>('claude-code');
-  const harnessOverrideTouched = useRef(false);
+  // The picked model row, or null before a pick; its harness (if any) is sent with it (PAN-7431).
+  const [pickedRow, setPickedRow] = useState<{ harness?: Harness } | null>(null);
   const [effort, setEffort] = useState<EffortLevel>(DEFAULT_EFFORT);
   const [watchPlanning, setWatchPlanning] = useState(true);
   // Ref so async SSE callbacks always read the live checkbox value, not a stale closure copy
@@ -134,16 +134,13 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     settingsQuery.data?.roles?.plan?.model,
     settingsQuery.data?.workhorses,
   );
-  // PAN-1055: Honor the role-level harness override so PlanDialog opens with
-  // the harness configured for the plan role under Settings → Roles.
-  const defaultPlanningHarness = settingsQuery.data?.roles?.plan?.harness;
-
-  useEffect(() => {
-    if (harnessOverrideTouched.current) return;
-    if (defaultPlanningHarness && KNOWN_HARNESSES.has(defaultPlanningHarness)) {
-      setHarnessOverride(defaultPlanningHarness);
-    }
-  }, [defaultPlanningHarness]);
+  // PAN-1055: without a pick, honor the harness configured for the plan role
+  // under Settings → Roles. With neither, the request names no harness and the
+  // server applies the provider default (PAN-7431).
+  const rolePlanningHarness = settingsQuery.data?.roles?.plan?.harness;
+  const planningHarness = pickedRow
+    ? pickedRow.harness
+    : rolePlanningHarness && KNOWN_HARNESSES.has(rolePlanningHarness) ? rolePlanningHarness : undefined;
 
   // Fetch available models from all configured providers
   const availableModelsQuery = useQuery({
@@ -151,7 +148,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     queryFn: async () => {
       const res = await fetch('/api/settings/available-models');
       if (!res.ok) throw new Error('Failed to load available models');
-      return res.json() as Promise<Record<string, Array<{ id: string; name: string; costPer1MTokens: number }>>>;
+      return res.json() as Promise<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: Harness }>>>;
     },
     staleTime: 60000,
   });
@@ -181,6 +178,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
           label: model.name,
           provider,
           costPer1MTokens: model.costPer1MTokens,
+          ...(model.harness ? { harness: model.harness } : {}),
         })),
       }))
     : [];
@@ -199,12 +197,9 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   });
 
   const effectivePlanningModel = modelOverride || defaultPlanningModel || '';
-  const planningHarnessDecision = canUsePickerHarness(
-    harnessOverride,
-    effectivePlanningModel,
-    planningPolicyQuery.data,
-  );
-  const effectivePlanningHarness = planningHarnessDecision.allowed ? harnessOverride : 'claude-code';
+  const planningHarnessDecision = planningHarness
+    ? canUsePickerHarness(planningHarness, effectivePlanningModel, planningPolicyQuery.data)
+    : { allowed: true };
 
   // Start planning via SSE stream — replaces the old fire-and-forget mutation.
   // Uses fetch with streaming body parsing since EventSource only supports GET.
@@ -218,7 +213,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       const res = await fetch(`/api/issues/${issue.identifier}/start-planning`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ startDocker, workspaceLocation, shadowMode, model: modelOverride || undefined, harness: effectivePlanningHarness, effort, auto, autoStart: startAfterPlanning }),
+        body: JSON.stringify({ startDocker, workspaceLocation, shadowMode, model: modelOverride || undefined, harness: planningHarness, effort, auto, autoStart: startAfterPlanning }),
       });
 
       if (!res.ok) {
@@ -319,7 +314,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       setError(err.message || 'Connection failed');
       setStep('error');
     }
-  }, [issue.identifier, startDocker, workspaceLocation, shadowMode, modelOverride, effectivePlanningHarness, effort, startAfterPlanning, queryClient, onClose]);
+  }, [issue.identifier, startDocker, workspaceLocation, shadowMode, modelOverride, planningHarness, effort, startAfterPlanning, queryClient, onClose]);
 
   // Legacy mutation wrapper — keeps the same handleStartPlanning interface
   const startPlanningMutation = {
@@ -845,14 +840,12 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
 
                         <ModelHarnessPicker
                           model={effectivePlanningModel}
-                          harness={effectivePlanningHarness}
-                          onModelChange={(model) => setModelOverride(model === defaultPlanningModel ? '' : model)}
-                          onHarnessChange={(harness) => {
-                            harnessOverrideTouched.current = true;
-                            setHarnessOverride(harness);
+                          harness={planningHarness}
+                          onModelChange={(model, row) => {
+                            setModelOverride(model === defaultPlanningModel ? '' : model);
+                            setPickedRow({ harness: row?.harness });
                           }}
                           groups={planningModelGroups}
-                          harnessPolicy={planningPolicyQuery.data}
                           modelLabel="Model"
                         />
                         {/* PAN-1048: surface that no per-spawn override is set so

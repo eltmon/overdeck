@@ -21,8 +21,8 @@ const SAVE_DELAY_MS = 5_000;
 
 interface Entry<T> { mark: string; value: T; at: number }
 
-/** The deacon writes the two of the close-out; the dashboard the others. */
-export type KeptName = 'close-out' | 'close-out-searches' | 'membership' | 'ci';
+/** The deacon writes the two of the close-out and its own of the pull requests; the dashboard the others. */
+export type KeptName = 'close-out' | 'close-out-searches' | 'pull-requests' | 'pull-requests-deacon' | 'membership' | 'ci';
 
 /** Those with answers that are not on disk yet. */
 const unsaved = new Set<{ flush: () => Promise<void> }>();

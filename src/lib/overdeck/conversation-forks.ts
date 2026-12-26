@@ -68,6 +68,7 @@ import { HandoffAuthorModelError, resolveHandoffAuthorModel } from '../conversat
 import { discardFailedHandoff } from './handoff-discard.js';
 import { UnknownModelError } from '../providers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
+import { HarnessResolutionError } from '../harness-resolve.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { ConversationStartOrigin } from './conversation-started-by.js';
@@ -992,6 +993,7 @@ export async function handleConversationSummaryFork(
     if (error instanceof HandoffAuthorModelError) return jsonResponse({ error: `${error.message} No conversation was created.`, code: 'handoff-author-unavailable' }, { status: 400 });
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create summary fork failed:', msg);
-    return jsonResponse({ error: error instanceof UnknownModelError ? msg : 'Internal server error' }, { status: error instanceof UnknownModelError ? 400 : 500 });
+    const refused = error instanceof UnknownModelError || error instanceof HarnessResolutionError; // PAN-7431: a refused pair names its reason
+    return jsonResponse({ error: refused ? msg : 'Internal server error' }, { status: refused ? 400 : 500 });
   }
 }

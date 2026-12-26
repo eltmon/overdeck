@@ -1,7 +1,7 @@
 /**
  * Save the Antigravity auth setting (PAN-6434 D13): `models.providers.google.antigravity_auth`
  * in `${OVERDECK_HOME}/config.yaml`, one of `google-sign-in | api-key | agent-platform`, or
- * removed for `auto` (automatic order: sign-in, then key, then Agent Platform).
+ * removed for `auto` (automatic order: sign-in, then Agent Platform).
  *
  * The write runs in the settings write queue and re-reads config.yaml inside it, so it never
  * interleaves with a Settings save. A scalar `google: true|false` becomes `{ enabled: <bool> }`

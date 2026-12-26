@@ -1,0 +1,135 @@
+{
+  "version": "1",
+  "issueId": "PAN-7442",
+  "created": "2026-12-26T21:55:30.306Z",
+  "updated": "2026-12-26T22:12:55.918Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "membership-question": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T21:55:30.306Z",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "membership-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T21:59:18.840Z"
+    },
+    "kept-issue-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T21:59:23.232Z",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "kept-issue-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "kept-issue-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "kept-issue-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "kept-issue-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "kept-issue-list.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:06:26.315Z"
+    },
+    "states-and-heads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T22:06:26.983Z",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "states-and-heads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "states-and-heads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "states-and-heads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "states-and-heads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "states-and-heads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:08:58.991Z"
+    },
+    "warm-up": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T22:08:59.840Z",
+      "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "warm-up.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "warm-up.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "warm-up.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "warm-up.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:10:12.976Z"
+    },
+    "second-start-count": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7442",
+      "claimedAt": "2026-12-26T22:10:13.692Z",
+      "doneAt": "2026-12-26T22:12:55.918Z"
+    },
+    "second-start-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:12:55.918Z"
+    },
+    "second-start-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:12:55.918Z"
+    },
+    "second-start-count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:12:55.918Z"
+    },
+    "second-start-count.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T22:12:55.918Z"
+    }
+  }
+}

@@ -52,7 +52,7 @@ async function requireBook(panDir: string, bookId: string): Promise<OrderBook> {
   return book;
 }
 
-function normalizeLaneOrder(items: readonly OrderBookItem[]): OrderBookItem[] {
+export function normalizeLaneOrder(items: readonly OrderBookItem[]): OrderBookItem[] {
   const laneA = items.filter((item) => item.lane === 'A').sort((a, b) => a.order - b.order);
   const laneB = items.filter((item) => item.lane === 'B').sort((a, b) => a.order - b.order);
   return [...laneA.map((item, index) => ({ ...item, order: index + 1 })), ...laneB.map((item, index) => ({ ...item, order: index + 1 }))];
