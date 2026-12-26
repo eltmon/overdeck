@@ -1,0 +1,359 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:46:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7437: The state of the tests on main is not asked for every project at every start",
+    "updated": "2026-12-26T21:54:16.662Z"
+  },
+  "plan": {
+    "id": "pan-7437",
+    "title": "The state of the tests on main is not asked for every project at every start",
+    "status": "proposed",
+    "uid": "338366e0-1937-4dac-b847-b0500866a623",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-26T21:46:35Z",
+    "updated": "2026-12-26T21:54:16.662Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7437",
+        "label": "PAN-7437",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7421",
+        "label": "PAN-7419",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "performance",
+      "github",
+      "ci",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "After a restart, unchanged projects are still asked for their CI, and since PR #7421 their CI record stays empty until the next push.",
+      "Proposal": "Keep each finished CI answer under the commit and check state that the pulse reports, bring it back once the pulse confirms both, and build no Analytics history during a start.",
+      "NonGoals": "- No kept answer decides a merge: redMainHold, redMainProjectHold and checkAgain keep their live reads\n- No green from a kept answer unless the pulse reports success for that same commit, or no checks at all for a commit without suites\n- No new store, timer, setting, feature flag or poll\n- No change to the pulse, its reader, local-state.ts or kept-answers.ts (other parts of #7436 change them)\n- No change to the waits in github-wait/ci-reader.ts, to the check_suite webhook path or to project-pipelines.ts\n- No change to the budget at the network door or its enforcement (#7438, #7439)\n- Not repaired here: a project whose configured branch is not the repository's default branch; the pulse does not name the branch it reports, and no registered project is set up that way"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The lost CI record after a restart is repaired here, not in an issue of its own",
+        "rationale": "PRD C-1 and D-2: the same entry and the same code cause the lost record and the extra reads."
+      },
+      {
+        "summary": "The CI record is not seeded at boot",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "A kept answer needs the pulse to name the same commit and to agree with the result",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "A finished red is kept for one UTC day; one that holds merges is read after every start",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "First timeline build 10 minutes after the start, then one every 5 minutes, also for merges during the start",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "A project whose CI head is behind its branch head (usual for overdeck) is read after every start, 2 reads",
+        "rationale": "PRD D-1: the pulse says nothing about that commit, so a rerun that failed meanwhile would stay hidden behind a kept green."
+      }
+    ],
+    "items": [
+      {
+        "id": "record-after-restart",
+        "title": "The CI record comes back after a restart without a read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T21:46:35Z",
+        "metadata": {
+          "issueLabel": "pan-7437",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "look-after-restart"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/ci/project-ci-github.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/lib/github-state/__tests__/main-ci-restart.test.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "tests/unit/lib/ci/project-ci-head.test.ts",
+            "packages/contracts/src/events.ts",
+            "docs/GITHUB-STATE.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-7437.md",
+            "docs/EXTERNAL-EVENT-STREAM.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/main-ci-restart.test.ts src/lib/overdeck/__tests__/project-ci-fill.test.ts tests/unit/lib/ci/project-ci-head.test.ts tests/unit/lib/ci/project-ci-github-quota.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "main-ci-restart.test.ts, project-ci-fill.test.ts, project-ci-head.test.ts and project-ci-github-quota.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Shares no file with analytics-after-start, the only other item in its wave.",
+          "acJustification": "Six criteria: the last one covers documents that this item makes wrong, which review could not see otherwise."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7437.md: keep the observation of a finished CI under the pulse's commit and checks, append it again after a restart, and remember a missing ci.yml for one commit."
+        },
+        "items": [
+          {
+            "id": "record-after-restart.ac1",
+            "title": "Given 11 unchanged projects whose CI head is the branch head, 6 of them without ci.yml (five with checks none, one with success, all without runs) and one with a finished red, when the dashboard starts a second and a third time, then a test with the real event reducer shows a CI record for all 11 and 0 reads by the fill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-after-restart.ac2",
+            "title": "Given a push while Overdeck was down, or a push whose webhook was lost, when the next fill runs, then a test shows that only this project is read and its record names the new commit and result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-after-restart.ac3",
+            "title": "Given a green observation, when the pulse now names another commit, or says failure or pending for the same commit, or does not answer at all, then a test shows that the kept green is not appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-after-restart.ac4",
+            "title": "Given a ci.yml read that ends in HTTP 404, when the same commit is looked at again after a restart, then no ci.yml read is sent; after a new commit it is sent once. Given HTTP 403, a quota refusal or a lost connection, then a test shows that nothing is remembered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-after-restart.ac5",
+            "title": "Given a local state, when the pulse mark or the CI record changes while a fill reads, then a test shows that nothing is appended and nothing is kept; without a local state (github_reader.mode off) the fill still looks up the CI head a second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-after-restart.ac6",
+            "title": "docs/GITHUB-STATE.md shows when a finished red is kept and for how long, and no document says any more that the CI record is rebuilt from REST at every boot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "look-after-restart",
+        "title": "The red-main patrol keeps its settled answer over a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:46:35Z",
+        "metadata": {
+          "issueLabel": "pan-7437",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/lib/ci/red-main.ts",
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/github-state/__tests__/main-ci-restart.test.ts",
+            "src/dashboard/server/services/__tests__/red-main-watch.test.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/GITHUB-STATE.md",
+            "src/lib/github-state/__tests__/second-start.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/main-ci-restart.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts src/dashboard/server/services/__tests__/red-main.test.ts src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts src/lib/ci/__tests__/red-main.test.ts src/lib/github-state/__tests__/second-start.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Starts after record-after-restart, the only item it shares files with.",
+          "acJustification": "Six criteria: the last one covers the rule for merges in the documentation of the merge hold."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7437.md: separate the record from the mark of a kept answer, keep a quiet red and answers with recovered runs, and hand the CI head to the fill."
+        },
+        "items": [
+          {
+            "id": "look-after-restart.ac1",
+            "title": "Given the same 11 unchanged projects, the red one being quiet, when the dashboard runs for 20 minutes after a second and a third start, then a test shows 0 CI reads by the patrol and the fill together",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-after-restart.ac2",
+            "title": "Given a rerun on the same commit, when the pulse says pending and then a result, then a test shows that the patrol reads the project again after each of the two changes and answers with the new verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-after-restart.ac3",
+            "title": "Given a kept quiet red or a kept green, when a merge asks after a restart, then heldRedCi returns null and a test shows that redMainHold reads GitHub; a red that holds merges is read by the patrol after every start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-after-restart.ac4",
+            "title": "Given a flaky run that was written down before the restart, when the patrol looks again, then a test shows that its job logs are not loaded and no issue is written; a run that was not written down is handled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-after-restart.ac5",
+            "title": "Given one project with ci.yml and a push while Overdeck was down, when look and fill have both run after the start, then a test shows 2 reads: the list of runs and the suites of the CI head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "look-after-restart.ac6",
+            "title": "docs/MERGE-WORKFLOW.md, section on a red main, shows what the patrol keeps over a restart and that a merge never uses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "analytics-after-start",
+        "title": "Delivery timelines are not built during a start",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:46:35Z",
+        "metadata": {
+          "issueLabel": "pan-7437",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-timeline-recorder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "delivery-timeline-recorder.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7437.md: start the first build 10 minutes after the start and space the past merges 5 minutes apart."
+        },
+        "items": [
+          {
+            "id": "analytics-after-start.ac1",
+            "title": "Given three past merges and one merge that arrives in minute 3, when the dashboard starts, then a fake-timer test shows no build in the first 10 minutes, then one build every 5 minutes, newest merge first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-after-start.ac2",
+            "title": "Given the first 10 minutes have passed, when a merge completes, then a test shows that its build starts at once, before the past ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-after-start.ac3",
+            "title": "Given the quiet time, when Analytics asks which timelines are pending, then pendingDeliveryTimelineIssues returns every queued merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-after-start.ac4",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md, paragraph Recorder, shows the 10 minute wait and the 5 minute spacing instead of 20 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "record-after-restart",
+        "to": "look-after-restart",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The lint counts folders. The change is about 300 lines in 8 source files of one mechanism, the kept CI answers. The other files are its tests, five documents that would become wrong, a comment and the changelog entry. The fill and the patrol share one kept file and one record, so neither can ship with the full effect alone.",
+      "canonicalFilename": "2026-12-26-PAN-7437-the-state-of-the-tests-on-main-is-not-asked-for-every-project-at-every-start.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
