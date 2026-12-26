@@ -7,6 +7,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 // ── Module-level mocks (hoisted before imports) ────────────────────────────
 
@@ -49,6 +52,7 @@ const mockProvisionClaudeHooks = vi.fn().mockResolvedValue({
 const mockExecSync = vi.fn();
 const mockSpinnerSucceed = vi.fn();
 const mockSpinnerWarn = vi.fn();
+const mockRunGh = vi.fn().mockResolvedValue({ stdout: 'OPEN\n' });
 
 vi.mock('../../../src/lib/sync.js', () => ({
   planSync: mockPlanSync,
@@ -87,7 +91,12 @@ vi.mock('../../../src/lib/config-yaml.js', () => ({
 
 vi.mock('../../../src/lib/projects.js', () => ({
   listProjectsSync: mockListProjects,
+  // PAN-7445: PAN-<n> resolves to a GitHub repository, so a per-workspace lookup would reach runGh.
+  loadProjectsConfigSync: () => ({ projects: { overdeck: { github_repo: 'eltmon/overdeck', issue_prefix: 'PAN' } } }),
+  getIssuePrefix: (project: { issue_prefix?: string }) => project.issue_prefix,
 }));
+
+vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mockRunGh }));
 
 vi.mock('../../../src/lib/config-migration.js', () => ({
   cleanupLegacyRuntimeSymlinks: mockCleanupLegacyRuntimeSymlinks,
@@ -391,5 +400,32 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     mockEnsureAgentIsolationEnabledExplicit.mockClear();
     await syncCommand({ dryRun: true });
     expect(mockEnsureAgentIsolationEnabledExplicit).not.toHaveBeenCalled();
+  });
+
+  it('PAN-7445: a sync with 30 workspaces starts no gh', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pan-sync-workspaces-'));
+    for (let n = 1; n <= 30; n++) {
+      mkdirSync(join(root, 'workspaces', `feature-pan-${n}`), { recursive: true });
+    }
+    mockListProjects.mockReturnValue([{ key: 'overdeck', config: { name: 'overdeck', path: root } }]);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+      await syncCommand({});
+
+      expect(mockRunGh).not.toHaveBeenCalled();
+      expect(mockExecSync.mock.calls.map(([command]) => command)).not.toContain('which gh');
+      const output = [logSpy, warnSpy, mockSpinnerSucceed, mockSpinnerWarn]
+        .flatMap((spy) => spy.mock.calls.flat())
+        .join('\n');
+      expect(output).not.toContain('xBRIEF');
+      expect(output).not.toContain('pan scope approve');
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
