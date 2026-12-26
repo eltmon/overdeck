@@ -1,6 +1,6 @@
 /**
  * PAN-6698 WI-2: RAW_GITHUB_SELECTORS in .eslintrc.cjs rejects a GitHub call
- * that bypasses the metered doors, and exempts the door files themselves.
+ * or glab call that bypasses the metered doors, and exempts the door files themselves.
  */
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
@@ -17,11 +17,11 @@ describe('RAW_GITHUB_SELECTORS (PAN-6698)', () => {
     await eslint.lintText('export {};\n', { filePath: resolve(repoRoot, 'src/lib/example.ts') });
   }, 60_000);
 
-  /** The PAN-6698 messages ESLint reports for `code` as if it were the file at `filePath`. */
+  /** The raw-call messages ESLint reports for `code` as if it were the file at `filePath`. */
   async function rawGitHubMessages(code: string, filePath = 'src/lib/example.ts'): Promise<string[]> {
     const [result] = await eslint.lintText(code, { filePath: resolve(repoRoot, filePath) });
     return (result?.messages ?? [])
-      .filter((message) => message.ruleId === 'no-restricted-syntax' && message.message.includes('PAN-6698'))
+      .filter((message) => message.ruleId === 'no-restricted-syntax' && /PAN-(6698|7396)\)/.test(message.message))
       .map((message) => message.message);
   }
 
@@ -43,10 +43,24 @@ describe('RAW_GITHUB_SELECTORS (PAN-6698)', () => {
   it.each([
     ['a fetch of api.github.com', `await fetch('https://api.github.com/repos/o/r/issues/5');`],
     ['a fetch of an api.github.com template', 'await fetch(`https://api.github.com/repos/${repo}/issues/${number}`);'],
+    ['an injected fetch', 'await deps.fetchImpl(`https://api.github.com/repos/${repo}`);'],
+    ['an address kept in a constant', `const url = 'https://api.github.com/graphql'; await deps.fetchImpl(url);`],
   ])('reports %s', async (_name, code) => {
     const messages = await rawGitHubMessages(`async function f(number: number, repo: string) { ${code} }\n`);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('metered door');
+  });
+
+  it.each([
+    ['execFile on glab', `await execFileAsync('glab', ['api', 'x']);`],
+    ['spawn on glab', `spawn('glab', ['ci', 'view']);`],
+    ['exec of a glab command line', `await execAsync('glab mr list');`],
+    ['exec of a glab template', 'await execAsync(`glab mr view ${number}`);'],
+  ])('reports %s, but not inside gitLabCall (PAN-7396)', async (_name, code) => {
+    const messages = await rawGitHubMessages(`async function f(number: number) { ${code} }\n`);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('gitLabCall');
+    expect(await rawGitHubMessages(`async function f(number: number) { await gitLabCall({ op: 'x' }, async () => { ${code} }); }\n`)).toEqual([]);
   });
 
   it('reports new Octokit', async () => {
@@ -79,6 +93,8 @@ describe('RAW_GITHUB_SELECTORS (PAN-6698)', () => {
     'src/lib/github-quota/run-gh.ts',
     'src/lib/github-quota/rest-meter.ts',
     'src/lib/github-quota/octokit-meter.ts',
+    'src/lib/github-quota/gh-api-fetch.ts',
+    'src/lib/github-quota/graphql-partial.ts',
     'src/lib/github-app.ts',
     'src/dashboard/server/services/github-client.ts',
   ])('allows the raw call inside the door file %s', async (filePath) => {
