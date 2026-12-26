@@ -1,0 +1,23 @@
+{
+  "version": "1",
+  "issueId": "PAN-7374",
+  "created": "2026-12-25T13:45:14.059Z",
+  "updated": "2026-12-26T17:51:18.918Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-25T13:45:14.059Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-26T17:51:18.918Z"
+    }
+  ],
+  "agentModel": "claude-sonnet-5-6"
+}
