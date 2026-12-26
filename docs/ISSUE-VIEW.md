@@ -80,7 +80,7 @@ An agent's row under an issue has two lines: the name, marks and cost, then what
 | approved / changes requested | an idle Review whose pull request has this verdict |
 | idle | it is open and does nothing |
 
-The server counts the running commands from the transcript (`runningBackgroundTaskCount`), only for an idle live agent whose harness records them. In `IssueSessionList`, a row the activity route does not know keeps "open" or "ended".
+The server counts the running commands from the transcript (`runningBackgroundTaskCount`), only for an idle live agent whose harness records them. In `IssueSessionList`, a row the activity route does not know keeps "open" or "ended". The status in the header of the open session (`DrawerAgentSession`) uses the same words, also when an agent is shown through its conversation row.
 
 ### Header title
 

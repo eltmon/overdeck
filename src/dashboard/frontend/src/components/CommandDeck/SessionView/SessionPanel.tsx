@@ -9,6 +9,7 @@ import type { RoundMarker } from '../../chat/MessagesTimeline';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import { XTerminal } from '../../XTerminal';
 import { OpenConversationButton } from '../../XTerminalStatusBanner';
+import { useKeptTerminal } from '../../../lib/useKeptTerminal';
 import { readView, writeView, type PanelView } from '../../../lib/sessionPanelView';
 import { AwaitingInputIndicator } from '../../AwaitingInputIndicator';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
@@ -289,7 +290,7 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
   // either the explicit tmuxSession field or the sessionId (which is the
   // canonical tmux name for reviewer/specialist sessions).
   const tmuxName = session.tmuxSession || (session.presence === 'active' ? session.sessionId : undefined);
-  const hasTerminal = !!tmuxName && session.presence !== 'ended';
+  const terminalName = useKeptTerminal(session.sessionId, view === 'terminal', session.presence !== 'ended' ? tmuxName ?? null : null);
   const isEnded = session.presence === 'ended';
   const outcome = useSessionNodeOutcome(session, issueId);
   const roundData = useMemo(() => deriveRoundData(session.roundMetadata), [session.roundMetadata]);
@@ -500,9 +501,9 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
                 Open Conversation
               </button>
             </div>
-          ) : hasTerminal && tmuxName ? (
+          ) : terminalName ? (
             <XTerminal
-              sessionName={tmuxName}
+              sessionName={terminalName}
               wayOut={
                 <>
                   {hasJsonl && <OpenConversationButton onClick={() => handleSetView('conversation')} />}

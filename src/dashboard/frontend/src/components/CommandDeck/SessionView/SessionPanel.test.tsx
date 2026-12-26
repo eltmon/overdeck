@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
+import { useState } from 'react';
+import { render as rtlRender, screen, fireEvent, within, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
@@ -201,6 +202,19 @@ describe('SessionPanel', () => {
     fireEvent.click(screen.getByText('Terminal'));
     expect(within(screen.getByTestId('x-terminal')).queryByRole('button')).toBeNull();
     expect(screen.queryByTestId('session-resume-button')).toBeNull();
+  });
+
+  it('PAN-7454: keeps an open terminal when the session list reports the end first', () => {
+    let end!: () => void;
+    function Host() {
+      const [ended, setEnded] = useState(false);
+      end = () => setEnded(true);
+      return <SessionPanel issueId="PAN-1" session={makeSession({ hasJsonl: true, ...(ended ? { presence: 'ended' as const, tmuxSession: undefined } : {}) })} />;
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByText('Terminal'));
+    act(() => end());
+    expect(within(screen.getByTestId('x-terminal')).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
   });
 
   it('persists view toggle to localStorage per session', () => {

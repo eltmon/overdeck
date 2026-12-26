@@ -7,7 +7,7 @@
 import { agentDisplayName, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
-import type { SessionActivityTone, SessionActivityWords } from '../../lib/sessionActivityWords';
+import { SESSION_TONE_TEXT, type SessionActivityTone, type SessionActivityWords } from '../../lib/sessionActivityWords';
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
@@ -37,12 +37,6 @@ const DOT_CLASS: Record<SessionActivityTone, string> = {
   waiting: 'bg-warning',
   attention: 'bg-destructive',
 };
-const TEXT_CLASS: Record<SessionActivityTone, string> = {
-  quiet: 'text-muted-foreground',
-  live: 'text-info-foreground',
-  waiting: 'text-warning-foreground',
-  attention: 'text-destructive-foreground',
-};
 
 interface RowProps { row: Row; selected: boolean; now: Date; onSelect: (id: string) => void }
 
@@ -59,7 +53,7 @@ function SessionRow({ row, words, selected, now, onSelect }: RowProps & { words:
         <span aria-hidden data-tone={words.tone} className={cn('h-[6px] w-[6px] shrink-0 rounded-full', DOT_CLASS[words.tone])} />
         <span className="max-w-[45%] shrink-0 truncate font-medium text-foreground">{row.name}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground" title={row.detail}>{row.detail}</span>
-        <span className="shrink-0 text-muted-foreground"><span className={TEXT_CLASS[words.tone]}>{words.text}</span>{row.startedAt ? ` · started ${formatRelativeTime(row.startedAt, now)}` : ''}</span>
+        <span className="shrink-0 text-muted-foreground"><span className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>{row.startedAt ? ` · started ${formatRelativeTime(row.startedAt, now)}` : ''}</span>
       </button>
     </li>
   );

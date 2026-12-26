@@ -9,6 +9,14 @@ import type { SessionOutcome } from './sessionOutcome';
 /** `live`: the machine works. `waiting`: a person is asked. `attention`: something went wrong. */
 export type SessionActivityTone = 'quiet' | 'live' | 'waiting' | 'attention';
 
+/** Text colour of a tone, for surfaces styled with utility classes. */
+export const SESSION_TONE_TEXT: Record<SessionActivityTone, string> = {
+  quiet: 'text-muted-foreground',
+  live: 'text-info-foreground',
+  waiting: 'text-warning-foreground',
+  attention: 'text-destructive-foreground',
+};
+
 export interface SessionActivityWords {
   text: string;
   tone: SessionActivityTone;

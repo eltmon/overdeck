@@ -271,6 +271,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       onSelectAgent={setSelectedAgentId}
       onChangeView={onChangeView}
       issueId={issueId}
+      sections={activity.data?.sections}
       {...(drawerLayout ? { layout: 'conversation-header' as const, belowHeader: reviewersRow } : {})}
     /></div></div>
   );
