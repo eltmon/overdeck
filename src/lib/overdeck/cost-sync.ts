@@ -51,33 +51,38 @@ export function queryMemoryExtractionCostUsd(opts: {
  * connection from openOverdeckDatabaseForInsert in insert-only-db.ts (PAN-5879).
  */
 export function insertCostEvent(event: CostEvent, db: SqliteDatabase = getOverdeckDatabase()): boolean {
-  const tsMillis = new Date(event.ts).getTime();
-  const result = db
-    .prepare(
-      `INSERT OR IGNORE INTO cost_events
-        (ts, issue_id, agent_id, session_id, session_type, provider, model,
-         input, output, cache_read, cache_write, cost, request_id, source_file, effort, account_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      tsMillis,
-      event.issueId ?? null,
-      event.agentId ?? null,
-      event.sessionId ?? null,
-      event.sessionType ?? null,
-      event.provider ?? null,
-      event.model ?? null,
-      event.input,
-      event.output,
-      event.cacheRead,
-      event.cacheWrite,
-      event.cost,
-      event.requestId ?? null,
-      event.source ?? null,
-      event.effort ?? null,
-      event.accountKey ?? null,
-    );
-  return result.changes > 0;
+  const row: Record<string, string | number | null> = {
+    ts: new Date(event.ts).getTime(),
+    issue_id: event.issueId ?? null,
+    agent_id: event.agentId ?? null,
+    session_id: event.sessionId ?? null,
+    session_type: event.sessionType ?? null,
+    provider: event.provider ?? null,
+    model: event.model ?? null,
+    input: event.input,
+    output: event.output,
+    cache_read: event.cacheRead,
+    cache_write: event.cacheWrite,
+    cost: event.cost,
+    request_id: event.requestId ?? null,
+    source_file: event.source ?? null,
+    effort: event.effort ?? null,
+    account_key: event.accountKey ?? null,
+  };
+  const insert = (values: Record<string, string | number | null>): boolean => {
+    const columns = Object.keys(values);
+    return db
+      .prepare(`INSERT OR IGNORE INTO cost_events (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
+      .run(...Object.values(values)).changes > 0;
+  };
+  try {
+    return insert({ ...row, cache_write_1h: event.cacheWrite1h ?? null, context_tokens: event.contextTokens ?? null });
+  } catch (error) {
+    // PAN-7459: the hook never changes the schema, so after an update it can run
+    // before the dashboard has added these two columns.
+    if (!(error instanceof Error) || !error.message.includes('has no column named')) throw error;
+    return insert(row);
+  }
 }
 
 // ── Records-layer helpers ─────────────────────────────────────────────────────

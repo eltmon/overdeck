@@ -10,6 +10,7 @@ import { CostArchive, EventBus, closeOverdeckDatabase, getOverdeckDatabase } fro
 import { CostResolver, CostResolverLive, CostWriter, CostWriterLive, type CostEvent } from '../cost.js';
 import { insertCostEvent } from '../cost-sync.js';
 import { toOverdeckCostEvent } from '../../costs/sync-wal.js';
+import { toOverdeckCostEvent as reconcilerEvent } from '../../costs/reconciler.js';
 
 function makeWriterLayer(odb: OverdeckTestDb) {
   const busLayer = Layer.succeed(
@@ -115,5 +116,49 @@ describe('sync-wal toOverdeckCostEvent (PAN-6056)', () => {
       '/wal.jsonl',
     );
     expect(mapped.accountKey).toBe('claude:pool');
+  });
+});
+
+describe('cost_events.cache_write_1h and context_tokens (PAN-7459)', () => {
+  let odb: OverdeckTestDb;
+
+  beforeEach(() => {
+    odb = setupOverdeckTestDb();
+  });
+
+  afterEach(() => {
+    teardownOverdeckTestDb(odb);
+  });
+
+  it('are added to a database created before the columns existed', () => {
+    for (const column of ['cache_write_1h', 'context_tokens']) getOverdeckDatabase().exec(`ALTER TABLE cost_events DROP COLUMN ${column}`);
+    expect(columnNames()).not.toContain('context_tokens');
+    closeOverdeckDatabase();
+    expect(columnNames()).toEqual(expect.arrayContaining(['cache_write_1h', 'context_tokens']));
+  });
+
+  it('are stored by record() and recordAll(), and recent() reads them back', async () => {
+    await Effect.runPromise(
+      CostWriter.use((w) => Effect.gen(function* () {
+        yield* w.record(writerEvent({ requestId: 'one', cacheWrite1h: 0, contextTokens: 12 }));
+        yield* w.recordAll([writerEvent({ requestId: 'two', cacheWrite1h: 7, contextTokens: 34 }), writerEvent({ requestId: 'three' })]);
+      })).pipe(Effect.provide(makeWriterLayer(odb))),
+    );
+    const recent = await Effect.runPromise(
+      CostResolver.use((r) => r.recent(10)).pipe(Effect.provide(CostResolverLive.pipe(Layer.provide(odb.dbLayer)))),
+    );
+    expect(Object.fromEntries(recent.map((row) => [row.requestId, [row.cacheWrite1h, row.contextTokens]]))).toEqual({
+      one: [0, 12], two: [7, 34], three: [null, null],
+    });
+  });
+
+  it('pass through the WAL and reconciler mappers with the correction fields', () => {
+    const event = {
+      ts: '2026-12-26T10:00:00.000Z', type: 'cost' as const, agentId: 'a', issueId: 'PAN-1', sessionType: 'work', provider: 'anthropic', model: 'claude-opus-5-6',
+      input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0.5, cacheWrite1h: 100, contextTokens: 5, correction: 'cache-ttl' as const, cacheWriteKnown: 120,
+    };
+    const fields = { cacheWrite1h: 100, contextTokens: 5, correction: 'cache-ttl', cacheWriteKnown: 120 };
+    expect(toOverdeckCostEvent(event, '/wal.jsonl')).toMatchObject(fields);
+    expect(reconcilerEvent(event, 'reconciler:x')).toMatchObject(fields);
   });
 });
