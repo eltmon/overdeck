@@ -47,14 +47,14 @@ export function buildBranchQuery(count: number): string {
     { length: count },
     (_, i) => `    b${i}: pullRequests(headRefName: $b${i}, first: 5, states: [OPEN, MERGED, CLOSED]) { nodes { ...TicketPr } }`,
   ).join('\n');
-  return `${TICKET_PR_FRAGMENT}
-
-query($owner: String!, $name: String!, ${vars}) {
+  return `query($owner: String!, $name: String!, ${vars}) {
   rateLimit { cost remaining resetAt limit }
   repository(owner: $owner, name: $name) {
 ${fields}
   }
-}`;
+}
+
+${TICKET_PR_FRAGMENT}`;
 }
 
 const GH_STATE: Record<string, 'open' | 'merged' | 'closed'> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };

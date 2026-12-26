@@ -12,6 +12,10 @@
  * shown as unknown, never as zero, and a coverage line names what is missing.
  * States: loading, empty, denied (401/403), error, unavailable (polyrepo).
  *
+ * PAN-7371: the server answers from the last numbers it kept. While it works
+ * out newer ones (`refreshing`), or the first ones (`building`), the panel asks
+ * again every 1.5 seconds, and a line above the numbers says how old they are.
+ *
  * "Export aggregates" downloads `delivery-metrics-<days>d.json`, built in the
  * browser by `anonymizeDeliveryAggregates` (D-13): counts, rates and USD
  * totals only, with project keys, custom workflow ids and environments
@@ -61,6 +65,14 @@ const DIMENSION_LABELS: Record<DeliveryDimension, string> = {
 };
 
 const HOUR_MS = 3_600_000;
+/** How soon to ask again while the server works out newer numbers. */
+const ASK_AGAIN_MS = 1_500;
+
+/** True while the server works on numbers newer than this answer. */
+const isUpdating = (answer: DeliveryMetricsResponse | undefined): boolean =>
+  answer?.status === 'building' || (answer?.status === 'ready' && answer.refreshing === true);
+
+const countOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function formatDuration(ms: number | null): string {
   if (ms === null) return 'Unknown';
@@ -179,6 +191,17 @@ function Totals({ totals }: { totals: DeliveryAggregate }) {
   );
 }
 
+/** How old the numbers are, only while they are being updated or could not be. */
+function Freshness({ updating, stale, fromMs }: { updating: boolean; stale: boolean; fromMs: number }) {
+  if (!updating && !stale) return null;
+  const from = new Date(fromMs).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return updating ? (
+    <p data-testid="delivery-metrics-refreshing" role="status" className="text-[12px] text-muted-foreground">{`Updating. These numbers are from ${from}.`}</p>
+  ) : (
+    <p data-testid="delivery-metrics-stale" className="text-[12px] text-muted-foreground">{`Could not be updated. These numbers are from ${from}.`}</p>
+  );
+}
+
 function CostBlock({ totals }: { totals: DeliveryAggregate }) {
   const { cost } = totals;
   return (
@@ -288,6 +311,8 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
       queryFn: () => fetchDeliveryMetrics(key, days),
       staleTime: 30_000,
       retry: false,
+      refetchInterval: ({ state }: { state: { data?: DeliveryMetricsResponse; status: string } }) =>
+        (state.status !== 'error' && isUpdating(state.data) ? ASK_AGAIN_MS : false),
     })),
   });
 
@@ -311,12 +336,16 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   const pending = (!project && projectsQuery.isPending) || results.some((result) => result.isPending);
   const isDenied = (error: unknown) => [401, 403].includes(statusOf(error) ?? 0);
   const denied = results.some((result) => isDenied(result.error)) || (registryError && isDenied(projectsQuery.error));
-  const failedCount = results.filter((result) => result.isError).length;
+  // Numbers already here outlive a failed request for newer ones; the panel then says that they are old.
+  const failedCount = results.filter((result) => result.isError && result.data?.status !== 'ready').length;
+  const buildingCount = results.filter((result) => !result.isError && result.data?.status === 'building').length;
+  const updating = results.some((result) => !result.isError && result.data?.status === 'ready' && result.data.refreshing);
+  const stale = results.some((result) => result.data?.status === 'ready' && (result.isError || result.data.refreshFailed));
   const unavailableCount = results.filter((result) => result.data?.status === 'unavailable').length;
   // Every project failed (or the registry did): nothing to show. Some failed: show the rest and say so.
   const failed = registryError || (results.length > 0 && failedCount === results.length);
   const unavailable = results.length > 0 && unavailableCount === results.length;
-  const complete = !pending && !denied && failedCount === 0 && !registryError;
+  const complete = !pending && !denied && failedCount === 0 && buildingCount === 0 && !registryError;
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
@@ -369,22 +398,29 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
     body = <p data-testid="delivery-metrics-error" className="text-muted-foreground">Delivery metrics could not be read. Try again later.</p>;
   } else if (unavailable) {
     body = <p data-testid="delivery-metrics-unavailable" className="text-muted-foreground">Delivery metrics need a single-repository project.</p>;
-  } else if (!metrics || metrics.totals.attempts === 0) {
+  } else if (buildingCount > 0 && (!metrics || metrics.totals.attempts === 0)) {
+    body = <p data-testid="delivery-metrics-building" role="status" className="text-muted-foreground">Working out the delivery metrics for the first time.</p>;
+  } else if (!metrics || !foldWindow || metrics.totals.attempts === 0) {
     const left = [
       failedCount > 0 ? `${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be read` : null,
       unavailableCount > 0 ? `${unavailableCount} ${unavailableCount === 1 ? 'project needs' : 'projects need'} a single-repository layout` : null,
     ].filter(Boolean).join(' · ');
     body = (
-      <p data-testid="delivery-metrics-empty" className="text-muted-foreground">
-        {`No delivery activity in the last ${days} days${left ? ` in the projects read (${left})` : ''}.`}
-      </p>
+      <>
+        {foldWindow ? <Freshness updating={updating} stale={stale} fromMs={foldWindow.nowMs} /> : null}
+        <p data-testid="delivery-metrics-empty" className="text-muted-foreground">
+          {`No delivery activity in the last ${days} days${left ? ` in the projects read (${left})` : ''}.`}
+        </p>
+      </>
     );
   } else {
     const { totals } = metrics;
     const captureStarts = ready.map((response) => response.captureStartedAt).filter((at): at is number => at !== null);
     const unavailableSources = [...new Set(ready.flatMap((response) => response.unavailableSources))];
     const sourceNames = { merges: 'merge history', tracker: 'tracker', release: 'release records' } as const;
+    const timelinesPending = ready.reduce((sum, response) => sum + (response.timelinesPending ?? 0), 0);
     const coverage = [
+      buildingCount > 0 ? countOf(buildingCount, 'project is still being worked out', 'projects are still being worked out') : null,
       failedCount > 0 ? `${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be read` : null,
       unavailableCount > 0 ? `${unavailableCount} ${unavailableCount === 1 ? 'project needs' : 'projects need'} a single-repository layout` : null,
       unavailableSources.length > 0 ? `${unavailableSources.map((source) => sourceNames[source]).join(', ')} unavailable` : null,
@@ -399,6 +435,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
     ].filter(Boolean).join(' · ');
     body = (
       <div className="flex flex-col gap-3">
+        <Freshness updating={updating} stale={stale} fromMs={foldWindow.nowMs} />
         <Totals totals={totals} />
         <CostBlock totals={totals} />
         <p data-testid="delivery-metrics-coverage" className="text-[12px] text-muted-foreground">{coverage}</p>
@@ -424,7 +461,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
             </tbody>
           </table>
         </div>
-        <DeliverySteps attempts={attempts} />
+        <DeliverySteps attempts={attempts} pending={timelinesPending} />
       </div>
     );
   }

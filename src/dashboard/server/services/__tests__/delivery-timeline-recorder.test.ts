@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   _resetDeliveryTimelineRecorderForTests,
+  pendingDeliveryTimelineIssues,
   queueDeliveryTimeline,
   startDeliveryTimelineRecorder,
   type BuildOutcome,
@@ -65,6 +66,23 @@ describe('the delivery timeline recorder', () => {
     await vi.advanceTimersByTimeAsync(5 * MIN);
     expect(started.map((start) => start.afterMs)).toEqual([0, 5_000, 20_000]);
     expect(started[1]!.issueId).toBe('PAN-9');
+  });
+
+  it('lists the merges that are queued, running or waiting for a retry (PAN-7371)', async () => {
+    expect(pendingDeliveryTimelineIssues()).toEqual([]);
+    const finish: Array<(outcome: BuildOutcome) => void> = [];
+    const build = builder(() => new Promise((resolve) => { finish.push(resolve); }));
+    startDeliveryTimelineRecorder({ build, pastMerges: () => [ref('PAN-1', DAY), ref('PAN-2', 2 * DAY)] });
+    queueDeliveryTimeline(completed('PAN-1'));
+    expect(pendingDeliveryTimelineIssues().sort()).toEqual(['PAN-1', 'PAN-1', 'PAN-2']);
+    finish[0]!('recorded');
+    await vi.advanceTimersByTimeAsync(0);
+    finish[1]!('retry');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pendingDeliveryTimelineIssues().sort()).toEqual(['PAN-1', 'PAN-2']);
+    finish[2]!('skipped');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pendingDeliveryTimelineIssues()).toEqual(['PAN-1']);
   });
 
   it('retries after 30 minutes until the merge is 7 days old', async () => {

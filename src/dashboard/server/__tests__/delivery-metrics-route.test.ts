@@ -4,8 +4,18 @@ import { HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryMetricsResponse } from '@overdeck/contracts';
 
-// PAN-7338: a read of any of these during the GET fails the case below.
-const forbidden = vi.hoisted(() => (name: string) => () => { throw new Error(`the GET route called ${name}`); });
+// PAN-7338, PAN-7371: a call of any of these during the GET or its refresh is recorded, because the
+// builder turns some thrown errors into an unknown field.
+const { calls, forbidden, forbidAll } = vi.hoisted(() => {
+  const calls: string[] = [];
+  const forbidden = (name: string) => () => {
+    calls.push(name);
+    throw new Error(`the GET route called ${name}`);
+  };
+  const forbidAll = (module: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(module).map(([name, value]) => [name, typeof value === 'function' ? forbidden(name) : value]));
+  return { calls, forbidden, forbidAll };
+});
 vi.mock('../../../lib/cloister/transcript-activity.js', () => ({
   hasTranscriptReader: forbidden('hasTranscriptReader'), readTranscriptActivity: forbidden('readTranscriptActivity'),
 }));
@@ -16,12 +26,27 @@ vi.mock('../../../lib/cloister/gate-admission-log.js', () => ({
   appendGateLog: forbidden('appendGateLog'), gateLogEntry: forbidden('gateLogEntry'),
   pruneGateLog: forbidden('pruneGateLog'), readGateLog: forbidden('readGateLog'),
 }));
+vi.mock('../../../lib/cloister/pipeline-journal.js', async (original) => forbidAll(await original()));
+vi.mock('../event-store.js', async (original) => ({ ...await original<object>(), getEventStore: forbidden('getEventStore') }));
+vi.mock('node:child_process', async (original) => {
+  const actual = await original<Record<string, unknown>>();
+  const starters = ['execFile', 'exec', 'spawn', 'fork', 'execFileSync', 'execSync', 'spawnSync'];
+  const recorded = Object.fromEntries(starters.map((name) => [name, (command: string, ...rest: unknown[]) => {
+    const args = Array.isArray(rest[0]) ? rest[0] : [];
+    calls.push(`process: ${[command, ...args].join(' ')}`);
+    return (actual[name] as (...all: unknown[]) => unknown)(command, ...rest);
+  }]));
+  return { ...actual, ...recorded, default: { ...actual, ...recorded } };
+});
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { recordDeliveryFact } from '../../../lib/cloister/delivery-facts.js';
-import { listDeliveryTimelines, recordDeliveryTimeline } from '../../../lib/cloister/delivery-timelines.js';
+import { recordDeliveryTimeline } from '../../../lib/cloister/delivery-timelines.js';
 import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
-import { DELIVERY_TIMELINES_DDL } from '../../../lib/overdeck/delivery-timelines-schema.js';
 import { ensureDeliveryFactsTableSync } from '../../../lib/overdeck/infra.js';
 import { requiredScopeFor } from '../route-scopes.js';
 import {
@@ -35,7 +60,16 @@ import {
   type DeliveryMetricsRouteDeps,
   type ReviewActivityRouteDeps,
 } from '../routes/delivery-metrics.js';
+import { insertCostEvent } from '../../../lib/overdeck/cost-sync.js';
+import type { ProjectConfig } from '../../../lib/projects.js';
 import { buildDeliveryAttempts } from '../services/delivery-attempts.js';
+import { createDeliveryMetricsStore } from '../services/delivery-metrics-store.js';
+import { setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import {
+  _resetDeliveryTimelineRecorderForTests,
+  pendingDeliveryTimelineIssues,
+  startDeliveryTimelineRecorder,
+} from '../services/delivery-timeline-recorder.js';
 
 const READY: DeliveryMetricsResponse = {
   status: 'ready', projectKey: 'proj', days: 30, startMs: 0, endMs: 1, nowMs: 1,
@@ -49,7 +83,7 @@ async function read(response: HttpServerResponse.HttpServerResponse): Promise<{ 
 function readDeps(overrides: Partial<DeliveryMetricsRouteDeps> = {}) {
   return {
     authorize: vi.fn(() => null),
-    build: vi.fn(async (projectKey: string) => (projectKey === 'proj' ? READY : null)),
+    read: vi.fn(async (projectKey: string) => (projectKey === 'proj' ? READY : null)),
     ...overrides,
   };
 }
@@ -81,74 +115,109 @@ describe('GET /api/projects/:projectKey/delivery-metrics (PAN-6519)', () => {
     expect(requiredScopeFor('GET', '/api/projects/proj/delivery-metrics')).toBe('read:costs');
   });
 
-  it('answers the builder response for a known project', async () => {
+  it('answers the kept response for a known project', async () => {
     const deps = readDeps();
     expect(await read(await handleDeliveryMetricsRead('proj', '30', deps))).toEqual({ status: 200, json: READY });
-    expect(deps.build).toHaveBeenCalledWith('proj', 30);
+    expect(deps.read).toHaveBeenCalledWith('proj', 30);
   });
 
-  it('answers stored timelines without reading a transcript, GitHub or the gate log (PAN-7338)', async () => {
+  it('reads no journal, transcript, gate log or GitHub, and spawns only git, in the GET and in its refresh (PAN-7371)', async () => {
     const now = Date.parse('2026-12-14T00:00:00.000Z');
-    const db = openDatabase(':memory:');
+    const mergedAt = now - 86_400_000;
+    const odb = setupOverdeckTestDb();
     try {
-      for (const ddl of DELIVERY_TIMELINES_DDL) db.exec(ddl);
+      const repo = join(odb.home, 'repo');
+      const specs = join(repo, '.pan', 'specs');
+      mkdirSync(specs, { recursive: true });
+      const git = (...args: string[]) => execFileSync('git', args, {
+        cwd: repo,
+        env: {
+          ...process.env, HOME: odb.home, GIT_CONFIG_NOSYSTEM: '1',
+          GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_AUTHOR_DATE: `@${mergedAt / 1000} +0000`,
+          GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com', GIT_COMMITTER_DATE: `@${mergedAt / 1000} +0000`,
+        },
+      });
+      git('init', '-q', '-b', 'main');
+      git('commit', '--allow-empty', '--no-verify', '-q', '-m', 'PAN-1: one (#10)');
+      writeFileSync(join(specs, '2026-12-01-PAN-1-one.xbrief.json'), JSON.stringify({
+        xBRIEFInfo: { version: '0.8' }, plan: { id: 'pan-1', title: 'One', status: 'completed', items: [] },
+      }));
+      insertCostEvent({
+        ts: new Date(mergedAt).toISOString(), issueId: 'PAN-1', accountKey: 'api', cost: 1.5, requestId: 'r-1',
+        input: 1, output: 1, cacheRead: 0, cacheWrite: 0,
+      } as Parameters<typeof insertCostEvent>[0]);
       const timeline = {
-        prNumber: 10, way: 'pipeline' as const, startedAt: now - 9_000, workStartedAt: null, openedAt: now - 5_000, mergedAt: now - 1_000, gateMs: 0,
+        prNumber: 10, way: 'pipeline' as const, startedAt: mergedAt - 9_000, workStartedAt: null, openedAt: mergedAt - 5_000, mergedAt, gateMs: 0,
         steps: { reviewer: 1, model: 2, tool: 3, gateRunning: 0, gateWaiting: 0, ciRunning: 4, runnerWait: 5, reviewWait: 6, still: 7 },
       };
-      recordDeliveryTimeline({ ...timeline, issueId: 'PAN-1', projectKey: 'proj', repository: 'o/r', journaledAt: now }, db);
-      const deps = readDeps({
+      recordDeliveryTimeline({ ...timeline, issueId: 'PAN-1', projectKey: 'proj', repository: 'o/r', journaledAt: now }, odb.raw());
+      // Two merges of this project and one of another still wait for their timeline.
+      startDeliveryTimelineRecorder({
+        build: () => new Promise(() => {}),
+        pastMerges: () => ['PAN-2', 'PAN-3', 'MIN-4'].map((issueId, index) => ({ issueId, at: now - index, branch: null })),
+      });
+
+      const project = { name: 'P', path: repo, issue_prefix: 'PAN' } as ProjectConfig;
+      const projectOfIssue = (issueId: string) => (issueId.startsWith('PAN-') ? 'proj' : 'other');
+      const store = createDeliveryMetricsStore({
+        directory: join(odb.home, 'delivery-metrics'),
+        now: () => now,
+        getProject: (key) => (key === 'proj' ? project : null),
+        timelinesPending: (key) => pendingDeliveryTimelineIssues().filter((issueId) => projectOfIssue(issueId) === key).length,
+        // Every other source is the real one: git, specs, the cost job and the tables.
         build: (projectKey, days) => Effect.runPromise(buildDeliveryAttempts(projectKey, days, {
-          now: () => now,
-          getProject: () => ({ name: 'P', path: '/repo', issue_prefix: 'PAN' }),
-          projectOfIssue: () => 'proj',
-          listMergeCommits: async () => [],
-          listCostRows: async () => [{ issueId: 'PAN-1', accountKey: 'api', cost: 1, unpriced: 0, firstTs: now - 1, lastTs: now - 1 }],
-          listReviewActivity: async () => [],
-          listReviewRecords: async () => [],
-          listFacts: async () => [],
-          captureStartedAt: async () => null,
-          listTimelines: async (query) => listDeliveryTimelines(query, db),
-          releaseEnabled: () => false,
-          mergesAsSet: () => false,
-          trackerRows: async () => [],
-          listSpecFiles: async () => [],
+          now: () => now, getProject: () => project, projectOfIssue, trackerRows: async () => [],
         })),
       });
-      expect(await read(await handleDeliveryMetricsRead('proj', '30', deps)))
-        .toMatchObject({ status: 200, json: { attempts: [{ issueId: 'PAN-1', timelines: [timeline] }] } });
+      const deps = { authorize: () => null, read: store.read };
+
+      calls.length = 0;
+      expect(await read(await handleDeliveryMetricsRead('proj', '30', deps))).toEqual({ status: 200, json: { status: 'building', projectKey: 'proj' } });
+      await store.settled();
+      expect(await read(await handleDeliveryMetricsRead('proj', '30', deps))).toMatchObject({
+        status: 200,
+        json: {
+          status: 'ready', refreshing: false, refreshFailed: false, timelinesPending: 2, unavailableSources: [],
+          attempts: [{ issueId: 'PAN-1', workflow: 'unpinned', mergedAt, cost: { cashUsd: 1.5 }, timelines: [timeline] }],
+        },
+      });
+      const processes = calls.filter((call) => call.startsWith('process: '));
+      expect(calls).toEqual(processes);
+      expect(processes.length).toBeGreaterThan(0);
+      expect(processes.filter((call) => !call.startsWith('process: git ') || /\bfetch\b/.test(call))).toEqual([]);
     } finally {
-      db.close();
+      _resetDeliveryTimelineRecorderForTests();
+      teardownOverdeckTestDb(odb);
     }
-  });
+  }, 30_000); // builds the template database, 5 s on a busy disk
 
   it('refuses an invalid window and an unknown project', async () => {
     const deps = readDeps();
     expect(await read(await handleDeliveryMetricsRead('proj', '14', deps))).toEqual({ status: 400, json: { error: 'invalid-days' } });
     expect(await read(await handleDeliveryMetricsRead('proj', '30.0', deps))).toEqual({ status: 400, json: { error: 'invalid-days' } });
-    expect(deps.build).not.toHaveBeenCalled();
+    expect(deps.read).not.toHaveBeenCalled();
     expect(await read(await handleDeliveryMetricsRead('nope', '7', deps))).toEqual({ status: 404, json: { error: 'unknown-project' } });
-    expect(deps.build).toHaveBeenCalledWith('nope', 7);
+    expect(deps.read).toHaveBeenCalledWith('nope', 7);
   });
 
   it('accepts any key the registry holds, such as _internal', async () => {
-    const deps = readDeps({ build: vi.fn(async (projectKey: string) => (projectKey === '_internal' ? { ...READY, projectKey } : null)) });
+    const deps = readDeps({ read: vi.fn(async (projectKey: string) => (projectKey === '_internal' ? { ...READY, projectKey } : null)) });
     expect((await handleDeliveryMetricsRead('_internal', '30', deps)).status).toBe(200);
   });
 
   it('answers 500 without logging the cause', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const deps = readDeps({ build: vi.fn(async () => { throw new Error('SECRET cause body'); }) });
+    const deps = readDeps({ read: vi.fn(async () => { throw new Error('SECRET cause body'); }) });
     expect(await read(await handleDeliveryMetricsRead('proj', '90', deps))).toEqual({ status: 500, json: { error: 'delivery-metrics-unavailable' } });
     expect(error.mock.calls).toEqual([['[delivery-metrics] read failed for proj']]);
   });
 
-  it('refuses an unauthorized request before the builder runs', async () => {
+  it('refuses an unauthorized request before the store is read', async () => {
     await withInternalToken(async () => {
       const deps = readDeps({ authorize: () => rejectUnauthorizedDashboardRequest(request('GET', '/api/projects/proj/delivery-metrics')) });
       const response = await handleDeliveryMetricsRead('proj', '30', deps);
       expect([401, 403]).toContain(response.status);
-      expect(deps.build).not.toHaveBeenCalled();
+      expect(deps.read).not.toHaveBeenCalled();
     });
   });
 });

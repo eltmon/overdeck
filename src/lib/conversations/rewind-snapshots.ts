@@ -15,7 +15,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 
-import { Duration, Effect } from 'effect';
+import { Cause, Duration, Effect } from 'effect';
 
 import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
 import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
@@ -113,6 +113,12 @@ async function headPrefix(cwd: string): Promise<string> {
   }
 }
 
+/** Why a snapshot was skipped, for the log. The error of `Effect.timeout` has no message. */
+export function snapshotSkipReason(error: unknown, budgetMs: number): string {
+  if (Cause.isTimeoutError(error)) return `it took longer than ${budgetMs} ms`;
+  return error instanceof Error ? error.message : String(error);
+}
+
 function rand4(): string {
   return randomBytes(4).toString('hex').slice(0, 4);
 }
@@ -137,7 +143,7 @@ export async function captureRewindSnapshot(
     if (isCheckpointTargetDisabled(conv.cwd)) return null;
     return id;
   } catch (error) {
-    console.warn(`[rewind-snapshots] Snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`[rewind-snapshots] Snapshot of ${conv.cwd} for ${conv.tmuxSession} skipped: ${snapshotSkipReason(error, REWIND_CAPTURE_BUDGET_MS)}`);
     return null;
   }
 }

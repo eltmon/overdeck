@@ -34,13 +34,14 @@ const MAX_MERGE_AGE_MS = 7 * 24 * 60 * 60_000;
 
 /** Null until the recorder starts, and on a peer dashboard. */
 let enqueue: ((merge: MergeRef) => void) | null = null;
+let listPending: (() => string[]) | null = null;
 
 export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps): void {
   const now = deps.now ?? Date.now;
   const fresh: MergeRef[] = [];
   let past: MergeRef[] = [];
-  /** Merges that are queued, running or waiting for a retry. */
-  const known = new Set<string>();
+  /** The issue of each merge that is queued, running or waiting for a retry. */
+  const known = new Map<string, string>();
   let running = false;
   let lastPastStart = -Infinity;
   let spacingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,10 +97,11 @@ export function startDeliveryTimelineRecorder(deps: DeliveryTimelineRecorderDeps
 
   const accept = (merge: MergeRef): boolean => {
     const isNew = !known.has(keyOf(merge));
-    known.add(keyOf(merge));
+    known.set(keyOf(merge), merge.issueId);
     return isNew;
   };
 
+  listPending = () => [...known.values()];
   enqueue = (merge) => {
     if (!accept(merge)) return;
     fresh.push(merge);
@@ -120,6 +122,11 @@ export function queueDeliveryTimeline(entry: { type: string; issueId: string; at
   if (merge) enqueue(merge);
 }
 
+/** PAN-7371: the issue of each merge whose timeline is still to be built, once per merge; empty before the start. */
+export function pendingDeliveryTimelineIssues(): string[] {
+  return listPending?.() ?? [];
+}
+
 /** The merge a `merge.completed` entry reports; null when it has no issue or no valid time. */
 export function mergeRefOf(entry: { issueId: string; at?: string; data?: Record<string, unknown> }): MergeRef | null {
   const at = Date.parse(entry.at ?? '');
@@ -130,4 +137,5 @@ export function mergeRefOf(entry: { issueId: string; at?: string; data?: Record<
 
 export function _resetDeliveryTimelineRecorderForTests(): void {
   enqueue = null;
+  listPending = null;
 }

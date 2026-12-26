@@ -7,8 +7,7 @@
  * internal failure returns an empty array and logs a non-fatal warning.
  */
 
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { execFileRead } from '../spawn-helper/client.js';
 import {
   STUB_UI_PATTERNS,
   isStubUiFileInScope,
@@ -20,7 +19,6 @@ export type { StubUiFinding };
 // PAN-5706: argv-only git. The diff base and the changed file names (which a
 // branch under review controls) used to sit inside shell strings, so a file
 // named like `a$(cmd).tsx` ran a command whenever a review started.
-const execFileAsync = promisify(execFile);
 
 /** A diff base must name a revision, never an option. */
 function revisionRange(diffBase: string): string {
@@ -35,7 +33,7 @@ interface ChangedFileEntry {
 
 async function listChangedFiles(workspace: string, diffBase: string, env: NodeJS.ProcessEnv | undefined): Promise<ChangedFileEntry[]> {
   // -z: NUL-separated and unquoted, so names with tabs, quotes or non-ASCII bytes are scanned as-is.
-  const { stdout } = await execFileAsync(
+  const { stdout } = await execFileRead(
     'git', ['diff', '--name-status', '-z', '--end-of-options', revisionRange(diffBase)],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) },
   );
@@ -75,7 +73,7 @@ async function* addedLinesForFile(
   filePath: string,
   env: NodeJS.ProcessEnv | undefined,
 ): AsyncGenerator<{ lineNumber: number; content: string }> {
-  const { stdout } = await execFileAsync(
+  const { stdout } = await execFileRead(
     // --literal-pathspecs: a name such as `[x]*.tsx` is a file, never a glob.
     'git', ['--literal-pathspecs', 'diff', '-U0', '--end-of-options', revisionRange(diffBase), '--', filePath],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) },
