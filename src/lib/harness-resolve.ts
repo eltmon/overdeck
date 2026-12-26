@@ -1,5 +1,5 @@
 import { resolveCodexPolicyContext } from './codex/policy-context.js';
-import { canUseHarness, canUseModelWithAuth } from './harness-policy.js';
+import { canUseHarness, canUseModelWithAuth, googleHarnessRefusal } from './harness-policy.js';
 import {
   configuredHarnessBinaryPath,
   harnessBinaryName,
@@ -25,7 +25,7 @@ export type ResolveHarnessInput = {
   model: string;
 };
 
-class HarnessResolutionError extends Error {
+export class HarnessResolutionError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'HarnessResolutionError';
@@ -91,6 +91,15 @@ export async function resolveHarness(input: ResolveHarnessInput): Promise<Runtim
   const explicit = input.explicit;
 
   const winner = explicit ?? providerHarness ?? builtInHarness ?? 'claude-code';
+
+  // PAN-7431: Gemini runs only on Antigravity; the reason already says what to select.
+  const googleRefusal = googleHarnessRefusal(winner, input.model);
+  if (googleRefusal) {
+    const savedElsewhere = !explicit && providerHarness && providerHarness !== 'antigravity';
+    throw new HarnessResolutionError(savedElsewhere
+      ? `${googleRefusal} Settings → Providers → Google still selects ${providerHarness}: choose Default (Antigravity) there.`
+      : googleRefusal);
+  }
 
   if (!providerHarness && !explicit) {
     logBuiltInDefaultNotice(provider, winner);
