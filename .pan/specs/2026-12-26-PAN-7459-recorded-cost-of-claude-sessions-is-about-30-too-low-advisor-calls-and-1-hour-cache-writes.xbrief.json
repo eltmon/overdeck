@@ -1,0 +1,535 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T23:27:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7459: Recorded cost of Claude sessions is about 30 % too low: advisor calls and 1-hour cache writes",
+    "updated": "2026-12-26T23:27:49.927Z"
+  },
+  "plan": {
+    "id": "pan-7459",
+    "title": "Recorded cost of Claude sessions is about 30 % too low: advisor calls and 1-hour cache writes",
+    "status": "proposed",
+    "uid": "570b6d3a-b105-4656-a59e-4881137c8a77",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-26T23:27:38Z",
+    "updated": "2026-12-26T23:27:49.927Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7459",
+        "label": "PAN-7459",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "costs",
+      "usage",
+      "analytics",
+      "claude-code"
+    ],
+    "metadata": {
+      "sizeJustification": "One recorded fact (who was called, and how long a cache write lives) has to pass every writer and reader of one cost event. Most of the files are one-line field mappings or the tests of the file next to them. Split into sibling issues, the live record would ship without the correction that depends on its columns, and the Usage page would count correction lines as requests until the next issue landed.",
+      "canonicalFilename": "2026-12-26-PAN-7459-recorded-cost-of-claude-sessions-is-about-30-too-low-advisor-calls-and-1-hour-cache-writes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck does not record advisor calls and prices every cache write as a 5-minute write, so the recorded cost of Claude sessions is about 30 % too low.",
+      "Proposal": "Record each advisor call as its own cost event, price cache writes by the duration in the transcript, correct past days by adding events from the transcripts that still exist, and show context per role in Analytics.",
+      "NonGoals": "- No rewriting, deleting or re-pricing of recorded cost events or archive lines; corrections are only added\n- No import of sessions Overdeck never recorded, including the history before the rename\n- No change to the context meter or to `latestAssistantUsage`, which read too high right after an advisor call (a separate bug found while planning)\n- No change to what agents spend: advisor use, cache duration, compaction limits and prompt size belong to PAN-7457, PAN-7458 and PAN-7461\n- No recorded cache duration for Pi, Codex, background AI and memory-extraction calls\n- No separate 1-hour price field in the Model prices dialog or in `usage.model_prices`\n- No LiteLLM 1-hour cache price\n- No correction of cost imported from other developers through `pan sync-costs`\n- No feature flag, setting or command to turn the correction on; `pan cost backfill` keeps its behaviour\n- No alert or notification when the context of a role rises"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Correct past cost with added events instead of rewriting rows or the archive",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Two nullable columns, where NULL means the duration is unknown, instead of a separate marker",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "An advisor call is an event with session type `advisor`",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The correction also adds the last reply of a recorded session, which the hook misses",
+        "rationale": "PRD D-5; the issue asks that a real session equals the count by script."
+      },
+      {
+        "summary": "The correction runs by itself in the dashboard, without a command",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "The role trend is a five-week table in Analytics",
+        "rationale": "PRD D-8; the issue names no place, and Analytics holds the other trends."
+      },
+      {
+        "summary": "One issue with five items instead of sibling issues",
+        "rationale": "plan.metadata.sizeJustification."
+      }
+    ],
+    "items": [
+      {
+        "id": "record-advisor-and-cache-duration",
+        "title": "Record advisor calls and the real cache-write duration",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:27:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7459",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/costs/claude-usage.ts",
+            "src/lib/cost.ts",
+            "src/lib/costs/claude-cost-lines.ts",
+            "src/lib/costs/claude-transcript-file.ts",
+            "src/lib/costs/events.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/sync-wal.ts",
+            "src/lib/overdeck/cost-columns.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/overdeck/cost-sync.ts",
+            "src/lib/overdeck/cost-archive-event.ts",
+            "sync-sources/hooks/record-cost-event.ts",
+            "src/lib/costs/__tests__/claude-usage.test.ts",
+            "src/lib/costs/__tests__/claude-cost-lines.test.ts",
+            "src/lib/costs/__tests__/cost-calculation.test.ts",
+            "src/lib/costs/__tests__/record-cost-event-hook.test.ts",
+            "src/lib/costs/__tests__/record-cost-event-subagents.test.ts",
+            "src/lib/costs/__tests__/fixtures/claude/advisor-session.jsonl",
+            "tests/unit/hooks/record-cost-event-bundle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-usage.test.ts src/lib/costs/__tests__/claude-cost-lines.test.ts src/lib/costs/__tests__/cost-calculation.test.ts src/lib/costs/__tests__/record-cost-event-hook.test.ts src/lib/costs/__tests__/record-cost-event-subagents.test.ts tests/unit/hooks/record-cost-event-bundle.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All six test files pass, including the fixture sum of $2.806103 counted a second way",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "usage-and-issue-views",
+            "transcript-read-costs",
+            "role-context-trend",
+            "correct-past-days"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7459.md: add the shared usage parser and the fixture, price the 1-hour part, add the two columns, and record advisor calls from the hook and the transcript reader."
+        },
+        "items": [
+          {
+            "id": "record-advisor-and-cache-duration.ac1",
+            "title": "Given the reduced real session in advisor-session.jsonl, when its lines go through `extractCostEventsFromLine` with repeated request ids dropped, then it returns 7 request events and 1 advisor event that sum to $2.806103, and a separate loop in the test over the raw JSON returns the same sum.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-advisor-and-cache-duration.ac2",
+            "title": "Given transcript lines with several iterations, with an advisor call, with 5-minute and 1-hour cache writes in different iterations, with `iterations: []` and without `iterations`, then `claudeUsageParts` returns the 1-hour tokens summed over the `message` entries, falls back to the top-level split when there are none, and returns `null` when the line has no split at all.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-advisor-and-cache-duration.ac3",
+            "title": "Given a request with an advisor call in a main or a subagent transcript, when the cost hook runs twice, then the archive and `cost_events` each contain one request row and one row with session type `advisor`, the advisor model and the request id `<requestId>#advisor-1`, and the token total of the request row is unchanged by the advisor call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-advisor-and-cache-duration.ac4",
+            "title": "Given an `overdeck.db` without the two new columns, when the built hook bundle runs, then it still stores the row; and given a request id that `cost_events` already holds, then the hook appends no second archive line for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-advisor-and-cache-duration.ac5",
+            "title": "Given a main-transcript request with an advisor call between two `message` entries, then the stored `context_tokens` contains only the input, cache-read and cache-write tokens of the last `message` entry, and rows from subagent transcripts and advisor calls store NULL there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-and-issue-views",
+        "title": "Show advisor calls, cache durations and the low-estimate mark in Usage and issue cost",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:27:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7459",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/dashboard/server/services/usage-fleet.ts",
+            "src/lib/costs/read-pricing.ts",
+            "src/lib/costs/usage-rollup-totals.ts",
+            "src/lib/costs/usage-rollup-breakdowns.ts",
+            "src/lib/overdeck/cost-sync.ts",
+            "src/dashboard/frontend/src/components/usage/usageTypes.ts",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/Breakdown.tsx",
+            "src/dashboard/frontend/src/components/CostBreakdownModal.tsx",
+            "src/dashboard/server/services/__tests__/usage-ledger.test.ts",
+            "src/dashboard/server/services/__tests__/usage-fleet.test.ts",
+            "src/lib/costs/__tests__/read-pricing.test.ts",
+            "src/lib/costs/__tests__/usage-rollup-totals.test.ts",
+            "src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts",
+            "src/dashboard/frontend/src/components/usage/__tests__/spendFixture.ts",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/Breakdown.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/SpendView.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/CostBreakdownModal.test.tsx",
+            "features/usage.mdx",
+            "features/costs.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-ledger.test.ts src/dashboard/server/services/__tests__/usage-fleet.test.ts src/lib/costs/__tests__/read-pricing.test.ts src/lib/costs/__tests__/usage-rollup-totals.test.ts src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/usage/spend/__tests__/Breakdown.test.tsx src/components/usage/spend/__tests__/SpendView.test.tsx src/components/__tests__/CostBreakdownModal.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five server and library test files pass",
+            "The three frontend test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7459.md: carry advisor, 1-hour and unknown-duration figures through the usage ledger, rollups and fleet merge, and show them on the Usage page and in the issue cost dialog."
+        },
+        "items": [
+          {
+            "id": "usage-and-issue-views.ac1",
+            "title": "Given requests and advisor calls on the same model, when the Usage page shows the Model breakdown, then it renders two rows for that model, one marked `advisor`, whose costs add up to the model total, also after merging a linked machine whose answer has no `advisor` field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-and-issue-views.ac2",
+            "title": "Given an issue with an advisor call, when the issue cost dialog opens, then \"By Stage\" shows a line labelled \"Advisor\" with its own calls, tokens and cost, and not \"Other\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-and-issue-views.ac3",
+            "title": "Given archive lines with 1-hour cache writes, then \"Cost by type\" shows their full cost under Cache write and none under Other, and a `map_to` price applies the mapped model's 1-hour rate to them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-and-issue-views.ac4",
+            "title": "Given Claude lines with cache writes and no recorded duration, then the Cost view shows the sentence \"At least this much: …\" with their token count, the day row of that day shows `≥`, and the issue dialog shows the same sentence; given a correction line that covers all of them, then all three marks are gone and the request count stays the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-and-issue-views.ac5",
+            "title": "Given a `usage-ledger.json` kept by the version before this change, when the dashboard starts, then the ledger rejects it and builds the rows again; and features/usage.mdx and features/costs.mdx contain the advisor row, the `≥` mark and how both cache durations are priced.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-read-costs",
+        "title": "Costs read straight from a transcript follow the same rules",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:27:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7459",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cost-parsers/jsonl-parser.ts",
+            "src/dashboard/server/services/conversation/parser.ts",
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/lib/cost-parsers/__tests__/jsonl-parser-advisor.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/claude-transcript-reader.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cost-parsers/__tests__/jsonl-parser-advisor.test.ts src/dashboard/server/services/conversation/__tests__/claude-transcript-reader.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass with the fixture sum of $2.8061"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7459.md: make `parseClaudeSession` and the conversation parser price each request and its advisor calls through `claudeUsageParts`."
+        },
+        "items": [
+          {
+            "id": "transcript-read-costs.ac1",
+            "title": "Given the advisor-session fixture, when `parseClaudeSession` reads it, then `cost_v2` returns $2.8061 and `modelBreakdown` contains the request model and `claude-fable-5-2` as separate entries, while `usage` and `messageCount` stay those of the 7 requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-read-costs.ac2",
+            "title": "Given the same fixture, when the conversation parser reads it, then `totalCost` returns $2.8061, and `latestAssistantUsage` returns the same values as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "role-context-trend",
+        "title": "Analytics shows first-request size and average context per role over five weeks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:27:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7459",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/role-context.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/routes/metrics.ts",
+            "src/dashboard/frontend/src/components/RoleContextPanel.tsx",
+            "src/dashboard/frontend/src/components/MetricsPage.tsx",
+            "src/lib/overdeck/__tests__/role-context.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/RoleContextPanel.test.tsx",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/role-context.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/RoleContextPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "role-context.test.ts and no-loss-matrix.test.ts pass",
+            "RoleContextPanel.test.tsx passes",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7459.md: read the five weekly windows in the database worker, serve them at GET /api/metrics/role-context, and show them in a new Analytics panel."
+        },
+        "items": [
+          {
+            "id": "role-context-trend.ac1",
+            "title": "Given sessions of several roles over five weeks, when GET /api/metrics/role-context is read, then it returns per role and week the session count, the median context of the first request and the average context, and a session that began before the window or has an earlier row without a stored context is left out of the median.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-context-trend.ac2",
+            "title": "Given a request with an advisor call, then the average context counts it once with the context of its last `message` entry, and advisor, background and memory-extraction rows change no role's numbers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-context-trend.ac3",
+            "title": "Given that answer, when Work → Analytics opens, then it renders the tables \"First request (median)\" and \"Context (average)\" with five weekly columns and a Change column, shows a rise of 10 % or more in the warning text colour, and shows \"—\" for a week without data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-context-trend.ac4",
+            "title": "Given advisor calls this week, then the same panel shows one line with their number, tokens and cost.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "role-context-trend.ac5",
+            "title": "The query plan of both reads uses `cost_ts_idx`, the route runs them through the database worker, and features/dashboard-views.mdx contains a section that explains both tables.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "correct-past-days",
+        "title": "Correct past days from the transcripts that still exist",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-26T23:27:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7459",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/claude-cost-correction.ts",
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/lib/costs/__tests__/claude-cost-correction.test.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "features/costs.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "changelog.d/pan-7459.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-cost-correction.test.ts src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files pass, including the two stop-and-run-again cases",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7459.md: add the resumable correction sweep, run it from the cost reconcile service in the database worker, and document it with the changelog entry."
+        },
+        "items": [
+          {
+            "id": "correct-past-days.ac1",
+            "title": "Given the fixture session with its first six requests recorded the old way, when the sweep runs, then `cost_events` and the usage ledger both return $2.806103 for the session, the old rows keep their stored `cost`, and a second run adds no line to the archive and no row to the database.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "correct-past-days.ac2",
+            "title": "Given a stop after the events are written but before the columns are filled, or half way through filling them, when the sweep runs again, then both stores return the same $2.806103.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "correct-past-days.ac3",
+            "title": "Given a transcript of a session without any row in `cost_events`, or with only memory-extraction rows, then the sweep adds nothing; given a request whose transcript is gone, then its row keeps its cost and its NULL `cache_write_1h`, which is what the mark reads.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "correct-past-days.ac4",
+            "title": "Given more transcripts than fit in `maxMs`, then the sweep returns `remaining` above 0 and the service runs it again in the next tick inside the database worker; when nothing remains, it runs only with a full sweep; when it throws, then the other sweeps of that tick still finish.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "correct-past-days.ac5",
+            "title": "features/costs.mdx contains how past days are corrected and what stays marked, changelog.d/pan-7459.md contains the entry, and the token-spend-report skill states that a line with `correction` counts as cost but not as a call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "record-advisor-and-cache-duration",
+        "to": "usage-and-issue-views",
+        "type": "blocks"
+      },
+      {
+        "from": "record-advisor-and-cache-duration",
+        "to": "transcript-read-costs",
+        "type": "blocks"
+      },
+      {
+        "from": "record-advisor-and-cache-duration",
+        "to": "role-context-trend",
+        "type": "blocks"
+      },
+      {
+        "from": "record-advisor-and-cache-duration",
+        "to": "correct-past-days",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-and-issue-views",
+        "to": "correct-past-days",
+        "type": "blocks"
+      },
+      {
+        "from": "role-context-trend",
+        "to": "correct-past-days",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
