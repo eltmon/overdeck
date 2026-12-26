@@ -72,6 +72,8 @@ describe('uncommittedWorkPaths', () => {
       '?? .pan/test/run-1/result.json',
       ' M .pan/specs/2026-12-03-PAN-1.xbrief.json',
       '?? .overdeck/pipeline.jsonl',
+      '?? .overdeck/passed-checks.json',
+      '?? .overdeck/passed-checks.json.4242.tmp',
       '?? .overdeck/feedback/001-review-pass.md',
       '?? .overdeck/verification/2026-12-03T12-00-00-000Z-abcd1234.json',
       '?? .overdeck/context/codebase/new.md',

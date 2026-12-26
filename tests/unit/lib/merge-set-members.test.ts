@@ -51,7 +51,7 @@ const {
   upsertMergeSet,
 } = await import('../../../src/lib/merge-set.js');
 const { issueMembersPath, IncompleteMembershipError } = await import('../../../src/lib/workspace-manager/issue-members.js');
-const { rebaseAndPushRepos } = await import('../../../src/lib/rebase-helper.js');
+const { updateBranches } = await import('../../../src/lib/rebase-helper.js');
 const { createReviewArtifactsForIssue } = await import('../../../src/lib/review-artifacts.js');
 const { pushLocalReviewBranches } = await import('../../../src/lib/cloister/review-branch-push.js');
 
@@ -232,18 +232,18 @@ describe('requiresMergeSet (ac3)', () => {
   });
 });
 
-describe('member roots at the rebase, review-artifact and push sites', () => {
+describe('member roots at the update, review-artifact and push sites', () => {
   beforeEach(() => writeMembers('SVC-42', 'service', ['service', 'deploy']));
 
-  it('rebase resolves each member by exact key and fails on a missing worktree', async () => {
+  it('the update resolves each member by exact key and fails on a missing worktree', async () => {
     const set = ensureMergeSetForIssue('SVC-42')!;
     const resolveGitDir = vi.fn(async (dir: string) => { throw new Error(`no git dir for ${dir}`); });
-    const result = await rebaseAndPushRepos(homeWs, { ...set, repos: [set.repos[1]!] }, { resolveGitDir });
+    const result = await updateBranches(homeWs, { ...set, repos: [set.repos[1]!] }, { resolveGitDir });
     expect(result.success).toBe(false);
     expect(result.firstFailure?.outcome).toBe('error');
     expect(resolveGitDir).toHaveBeenCalledWith(memberRoot('deploy').dir, join(root, 'deploy'));
 
-    const unknown = await rebaseAndPushRepos(homeWs, { ...set, repos: [row('billing')] }, { resolveGitDir });
+    const unknown = await updateBranches(homeWs, { ...set, repos: [row('billing')] }, { resolveGitDir });
     expect(unknown.firstFailure?.message).toMatch(/billing is not a member project/);
   });
 

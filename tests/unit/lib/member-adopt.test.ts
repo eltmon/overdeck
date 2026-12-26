@@ -67,7 +67,7 @@ const { readIssueMembersSync, adoptedBranchWorkRefusal, isAdoptedBranch } = awai
 const { resolveProjectReposForIssue, resolveWorkspaceRepoRoots } = await import('../../../src/lib/project-repos.js');
 const { getMergeSet } = await import('../../../src/lib/merge-set.js');
 const { spanningMemberRepos } = await import('../../../src/lib/overdeck/spanning-issues.js');
-const { rebaseAndPushRepos } = await import('../../../src/lib/rebase-helper.js');
+const { pushBranches, updateBranches } = await import('../../../src/lib/rebase-helper.js');
 const { issueMembersView } = await import('../../../src/dashboard/server/routes/issue-members.js');
 const { loadMemberMergeAggregate } = await import('../../../src/lib/overdeck/derived-member-state.js');
 const { cleanupClosedIssueWorkspaces } = await import('../../../src/lib/workspaces/closed-issue-workspaces.js');
@@ -200,13 +200,17 @@ describe('adoptIssueMemberPrs (PAN-6983)', () => {
     ]);
     expect(spanningMemberRepos('SVC-42').map((repo) => repo.issueBranch.branch)).toEqual(branches);
 
-    // No work agent, no rebase, no branch deletion on adopted branches.
+    // No work agent, no update, no push, no branch deletion on adopted branches.
     expect(adoptedBranchWorkRefusal('SVC-42')).toBe('SVC-42 tracks adopted PRs on their own branches; Overdeck agents do not work on them.');
-    const rebase = await rebaseAndPushRepos(homeWs(), mergeSet);
-    expect(rebase.results.map((entry) => [entry.repoKey, entry.outcome, entry.message])).toEqual([
-      ['service', 'blocked', 'adopted PR: Overdeck does not rebase it'],
-      ['deploy', 'blocked', 'adopted PR: Overdeck does not rebase it'],
-    ]);
+    const update = await updateBranches(homeWs(), mergeSet);
+    const push = await pushBranches(homeWs(), mergeSet, update.results);
+    for (const { success, results } of [update, push]) {
+      expect(success).toBe(true);
+      expect(results.map((entry) => [entry.repoKey, entry.outcome, entry.message])).toEqual([
+        ['service', 'blocked', 'adopted PR: Overdeck does not rebase it'],
+        ['deploy', 'blocked', 'adopted PR: Overdeck does not rebase it'],
+      ]);
+    }
     expect(isAdoptedBranch('SVC-42', 'feature/SVC-42-deploy-login')).toBe(true);
     expect(isAdoptedBranch('SVC-42', 'feature/svc-42')).toBe(false);
   });
