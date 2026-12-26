@@ -12,7 +12,7 @@ import { gitHubLocalState } from '../github-state/local-state.js';
 import { runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { noAnswerBackoffMs } from '../tracker/missing-answer.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
-import type { AutoCloseOutCandidate } from './auto-close-out-patrol.js';
+import type { AutoCloseOutCandidate } from './closed-by-reference.js';
 
 export const UNANNOUNCED_LISTING_MS = 15 * 60_000;
 const REPOSITORIES_PER_REQUEST = 50;

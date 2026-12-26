@@ -58,7 +58,7 @@ import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { CloseOutHold } from '../lifecycle/close-out-holds.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
-import { hasWorkOfItsOwn } from './closed-by-reference.js';
+import { hasWorkOfItsOwn, type AutoCloseOutCandidate } from './closed-by-reference.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
@@ -74,11 +74,6 @@ export interface AutoCloseOutSettings {
    * patrol validates it, so a hand-edited `false` or `""` is not coerced to 0.
    */
   delayMinutes: unknown;
-}
-
-export interface AutoCloseOutCandidate {
-  issueId: string;
-  labels: string[];
 }
 
 export interface AutoCloseOutMerge {

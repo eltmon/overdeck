@@ -24,7 +24,11 @@ import { branchNamesIssue } from '../issue-pr-reference.js';
 import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
-import type { AutoCloseOutCandidate } from './auto-close-out-patrol.js';
+
+export interface AutoCloseOutCandidate {
+  issueId: string;
+  labels: string[];
+}
 
 /** These issues wait at least the close-out delay anyway, so they are listed less often than the labelled ones. */
 export const CLOSED_BY_REFERENCE_SCAN_MS = 30 * 60_000;
