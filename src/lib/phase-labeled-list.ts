@@ -53,20 +53,26 @@ export async function listPhaseLabeledKept(owner: string, repo: string, deps: Ph
 }
 
 type ListChanged = PhaseLabeledListDeps['listChanged'];
-/** How long after its start a read of changes also answers the other list of the same gather. */
-const SHARED_MS = 10_000;
 
-/** The open list and this one ask the same question at the same moment; one request answers both. */
-export function shareChanges(read: ListChanged, now: () => number = Date.now): ListChanged {
-  const recent = new Map<string, { since: number; at: number; answer: ReturnType<ListChanged> }>();
+/**
+ * The open list and this one ask the same question in the same gather; one
+ * request answers both. Only while it is on its way, and only for the same
+ * `mark` of the repository's issues: an answer from before a change must not
+ * be kept as the state after it. Without a mark nothing is shared.
+ */
+export function shareChanges(read: ListChanged, mark: (owner: string, repo: string) => string | undefined): ListChanged {
+  const underWay = new Map<string, { since: number; mark: string; answer: ReturnType<ListChanged> }>();
   return (owner, repo, since) => {
     const key = `${owner}/${repo}`.toLowerCase();
-    const last = recent.get(key);
+    const now = mark(owner, repo);
+    if (now === undefined) return read(owner, repo, since);
+    const other = underWay.get(key);
     // An answer from an earlier moment on contains this one.
-    if (last && last.since <= Date.parse(since) && now() - last.at < SHARED_MS) return last.answer;
-    const entry = { since: Date.parse(since), at: now(), answer: read(owner, repo, since) };
-    recent.set(key, entry);
-    entry.answer.catch(() => { if (recent.get(key) === entry) recent.delete(key); });
+    if (other && other.mark === now && other.since <= Date.parse(since)) return other.answer;
+    const entry = { since: Date.parse(since), mark: now, answer: read(owner, repo, since) };
+    underWay.set(key, entry);
+    const done = (): void => { if (underWay.get(key) === entry) underWay.delete(key); };
+    entry.answer.then(done, done);
     return entry.answer;
   };
 }

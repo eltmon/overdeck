@@ -29,7 +29,7 @@ interface ProjectCiFillState {
   /** PAN-7396: what each project's local state said before its last fill. */
   filled: Map<string, Filled>;
   /** PAN-7419: settled fills survive a restart, under what the local state said of the branch. */
-  kept?: Pick<KeptAnswers<unknown>, 'get' | 'set'>;
+  kept?: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'>;
 }
 
 interface KeptFill { record: string | null; fingerprint: string }
@@ -189,6 +189,7 @@ export async function fillAllProjectCi(
     const green = Object.values(observation.suites).every((suite) => suite.status === 'completed' && ['success', 'skipped', 'neutral'].includes(suite.conclusion ?? ''));
     const keep = (): void => {
       if (green && due.branch !== '') state.kept?.set(`fill:${project.key}`, due.branch, { record: due.record, fingerprint } satisfies KeptFill);
+      else state.kept?.delete(`fill:${project.key}`);
     };
     if (state.fingerprints.get(project.key) === fingerprint) {
       keep();

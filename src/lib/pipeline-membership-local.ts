@@ -75,6 +75,15 @@ function issuesStamp(owner: string, repo: string): string | undefined {
   return `none since ${Math.floor(Date.now() / UNKNOWN_CHANGE_MS)}`;
 }
 
+/** The stamp for a reader that must not fail while nothing is known: undefined then. */
+export function knownIssuesStamp(owner: string, repo: string): string | undefined {
+  try {
+    return issuesStamp(owner, repo);
+  } catch {
+    return undefined;
+  }
+}
+
 interface Kept { stamp: string; value: unknown }
 /** For an answer that says more than its data, such as a list that was proven complete. */
 interface Shape<T> { pack: (value: T) => unknown; unpack: (data: unknown) => T }
@@ -122,7 +131,8 @@ export function issueStatesPerChange(
     if (missing.length > 0) {
       const answered = new Map((await read(owner, repo, missing)).map((entry) => [entry.number, entry.state]));
       for (const number of missing) states.set(number, answered.get(number) ?? null);
-      kept?.set(`states:${key}`, stamp, [...states]);
+      // An issue GitHub did not name is asked about again after a restart.
+      kept?.set(`states:${key}`, stamp, [...states].filter(([, state]) => state !== null));
     }
     return numbers.flatMap((number) => {
       const state = states.get(number);

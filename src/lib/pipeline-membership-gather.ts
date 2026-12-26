@@ -27,7 +27,7 @@ import { withGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
 import { withNetworkLane } from './network/network-call.js';
-import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, type PullRequestRow } from './pipeline-membership-local.js';
+import { GitHubStateUnknownError, issueStatesPerChange, knownIssuesStamp, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
@@ -470,7 +470,7 @@ const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
 const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
   (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
 
-const listChangedOnce = shareChanges(appFallbackListers.listChangedIssues);
+const listChangedOnce = shareChanges(appFallbackListers.listChangedIssues, knownIssuesStamp);
 
 const defaultDeps: PipelineMembershipGatherDeps = {
   listOpenIssues: perIssueChange<OpenIssue[]>('open', (owner, repo) => listOpenIssuesKept(owner, repo, {

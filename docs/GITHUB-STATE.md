@@ -119,6 +119,8 @@ What was known before the stop is still true until the pulse says that something
 
 - A kept answer may make Overdeck wait or show something. Whatever closes, merges or deletes asks GitHub right before.
 - A red, an unfinished or a failed answer is never kept, and neither is a reason that could not be read.
+- Only what GitHub answered is kept, never an absence nobody asked for: no issue it did not name, no "no merged pull request" from a read that failed. A pull request that is not known after a start is no change either, because only the newest finished ones are known then.
+- One read of changes answers both issue lists of a gather, only while it is on its way and only for the same state of the issues. An answer from before a change is never kept as the state after it.
 - While the pulse has not said yet what changed, the close-out waits, for at most 15 minutes. Then it asks as if nothing had been kept.
 - A deleted branch does not move the mark of a held issue. Its close-out can follow up to 6 hours later.
 

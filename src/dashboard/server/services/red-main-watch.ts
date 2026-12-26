@@ -33,7 +33,7 @@ interface Seen extends CiAnswer { key: string; at: number }
 const seen = new Map<string, Seen>();
 /** `missing`: GitHub said that there is no such workflow. */
 interface KeptCi { state: MainCiState; missing?: true }
-let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+let kept: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'delete'> | null = null;
 
 /** Only the primary dashboard calls this. */
 export function keepWatchedCi(next: typeof kept): void {
@@ -41,8 +41,11 @@ export function keepWatchedCi(next: typeof kept): void {
 }
 
 function keep(projectKey: string, { key, state, error }: Seen): void {
-  if (state.verdict.kind === 'red' || state.unfinished || state.recovered.length > 0) return;
-  if (error !== undefined && !isAnswer(error)) return;
+  if (state.verdict.kind === 'red' || state.unfinished || state.recovered.length > 0 || (error !== undefined && !isAnswer(error))) {
+    // An older green answer must not come back for the same key.
+    kept?.delete(`watch:${projectKey}`);
+    return;
+  }
   kept?.set(`watch:${projectKey}`, key, { state, ...(error !== undefined ? { missing: true as const } : {}) } satisfies KeptCi);
 }
 const repairs = new Map<string, { key: string; branches: string[] }>();

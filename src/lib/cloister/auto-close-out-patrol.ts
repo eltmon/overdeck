@@ -105,7 +105,14 @@ export interface AutoCloseOutWait {
 }
 
 /** What is kept of an issue: its merge, or the log line that says why it waits. */
-export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string };
+export type KeptCloseOut = { merge: AutoCloseOutMerge } | { wait: string; pullRequests: string[] };
+
+/** What of an issue can change while it waits. */
+export interface CloseOutChangeMark {
+  updatedAt: string;
+  /** The pull requests that name it, with their state. Those that are known: one that is absent says nothing. */
+  pullRequests: string[];
+}
 
 export interface AutoCloseOutDeps {
   readSettings(): Promise<AutoCloseOutSettings>;
@@ -115,10 +122,10 @@ export interface AutoCloseOutDeps {
    */
   listCandidates(): Promise<AutoCloseOutCandidate[]>;
   /**
-   * PAN-7419: moves when the issue or a pull request that names it changes. Null while that is not known yet;
+   * PAN-7419: the issue's last change and the pull requests that name it. Null while they are not known yet;
    * undefined when nobody will know, and then every look reads GitHub.
    */
-  changeMark?(candidate: AutoCloseOutCandidate): string | null | undefined;
+  changeMark?(candidate: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined;
   /** Survives a restart of the deacon. */
   kept?: Pick<KeptAnswers<KeptCloseOut>, 'get' | 'set' | 'delete'>;
   /** `getIssuePause(issueId).status`. */
@@ -343,14 +350,18 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
       lastScanAt = now - AUTO_CLOSE_OUT_SCAN_INTERVAL_MS + UNKNOWN_CHANGES_SCAN_MS;
       continue;
     }
-    const known = mark ? deps.kept?.get(`wait:${issueId}`, mark) : null;
-    if (known && 'wait' in known.value && now - known.at < KEPT_WAIT_MAX_MS) {
-      logWait(issueId, known.value.wait);
-      continue;
+    const known = mark ? deps.kept?.get(`wait:${issueId}`, mark.updatedAt) : null;
+    if (mark && known && 'wait' in known.value && now - known.at < KEPT_WAIT_MAX_MS) {
+      // After a start only the newest finished pull requests are known, so only a new one or a new state is a change.
+      const { wait, pullRequests } = known.value;
+      if (mark.pullRequests.every((entry) => pullRequests.includes(entry))) {
+        logWait(issueId, wait);
+        continue;
+      }
     }
     const keepWait = (line: string): void => {
       logWait(issueId, line);
-      if (mark) deps.kept?.set(`wait:${issueId}`, mark, { wait: line });
+      if (mark) deps.kept?.set(`wait:${issueId}`, mark.updatedAt, { wait: line, pullRequests: mark.pullRequests });
     };
 
     try {

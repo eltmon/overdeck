@@ -24,6 +24,14 @@ interface Entry<T> { mark: string; value: T; at: number }
 /** The deacon writes the two of the close-out; the dashboard the others. */
 export type KeptName = 'close-out' | 'close-out-searches' | 'membership' | 'ci';
 
+/** Those with answers that are not on disk yet. */
+const unsaved = new Set<{ flush: () => Promise<void> }>();
+
+/** For a process that stops: write what the last seconds brought. Never rejects. */
+export async function flushKeptAnswers(): Promise<void> {
+  await Promise.all([...unsaved].map((kept) => kept.flush()));
+}
+
 export class KeptAnswers<T> {
   #entries: Map<string, Entry<T>> | null = null;
   #changed = false;
@@ -90,6 +98,7 @@ export class KeptAnswers<T> {
 
   #schedule(): void {
     this.#changed = true;
+    unsaved.add(this);
     if (this.#timer) return;
     this.#timer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
     this.#timer.unref?.();
@@ -105,6 +114,7 @@ export class KeptAnswers<T> {
       await writeFile(temporary, JSON.stringify({ format: FORMAT, entries: Object.fromEntries(this.#entries) }), { mode: 0o600 });
       await rename(temporary, path);
       this.#failed = false;
+      if (!this.#changed) unsaved.delete(this);
     } catch (error) {
       this.#changed = true;
       await rm(temporary, { force: true }).catch(() => undefined);

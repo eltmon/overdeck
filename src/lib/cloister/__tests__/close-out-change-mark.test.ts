@@ -37,20 +37,20 @@ describe('closeOutChangeMark', () => {
     const before = mark();
     open = [pr(9, 'feature/web-70', 'WEB-70: another')];
     finished = [...finished!, pr(8, 'feature/web-17', 'WEB-17: another')];
-    expect(mark()).toBe(before);
+    expect(mark()).toEqual(before);
   });
 
   it('moves with the issue, and with a pull request that names it by branch or title', () => {
     const before = mark();
-    expect(mark('u2')).not.toBe(before);
+    expect(mark('u2')).toEqual({ ...before, updatedAt: 'u2' });
     open = [pr(9, 'fix/web-7-again', 'more', 'open')];
     const second = mark();
-    expect(second).not.toBe(before);
+    expect(second!.pullRequests).toEqual(['#9 open 2026-12-26T10:00:00Z', ...before!.pullRequests]);
     open = [pr(9, 'cleanup', 'WEB-7: the rest', 'open')];
-    expect(mark()).toBe(second);
+    expect(mark()).toEqual(second);
     finished = [...finished!, pr(9, 'cleanup', 'WEB-7: the rest')];
     open = [];
-    expect(mark()).not.toBe(second);
+    expect(mark()!.pullRequests).toContain('#9 merged 2026-12-26T10:00:00Z');
   });
 
   it('is null while the repository is not known, and asks for it', () => {

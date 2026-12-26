@@ -38,7 +38,7 @@ describe('watchCi after a restart (PAN-7419)', () => {
   const entries = new Map<string, { mark: string; value: unknown; at: number }>();
   beforeEach(() => {
     entries.clear();
-    keepWatchedCi({ get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: Date.now() }) });
+    keepWatchedCi({ get: (key, mark) => (entries.get(key)?.mark === mark ? entries.get(key)! : null), set: (key, mark, value) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: Date.now() }), delete: (key) => void entries.delete(key) });
   });
   afterEach(() => keepWatchedCi(null));
   /** How often a dashboard that starts after `first` was read asks GitHub in its first hour. */
@@ -68,6 +68,17 @@ describe('watchCi after a restart (PAN-7419)', () => {
     ['refused', { state: { ...green, verdict: { kind: 'unknown' as const } }, error: new NetworkPausedError('api.github.com', 'offline', 0) }],
   ])('reads one that was %s', async (_, first) => {
     expect(await readsAfterRestart(first)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not bring an older green back for a main that turned red under the same key', async () => {
+    world.branch = { sha: 'a', checks: 'failure' };
+    const record = (id: number) => ({ headSha: 'a', suites: { [id]: { status: 'completed', conclusion: 'success' } } }) as unknown as Parameters<typeof watchCi>[1];
+    await watchCi(project, null, async () => ({ state: green }));
+    await watchCi(project, record(1), async () => ({ state: red }));
+    resetRedMainWatchForTests();
+    const read = vi.fn(async () => ({ state: red }));
+    expect((await watchCi(project, null, read)).verdict.kind).toBe('red');
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('never holds a merge, nor lets one through, by what was kept', async () => {

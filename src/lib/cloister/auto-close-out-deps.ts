@@ -23,7 +23,7 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
-import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, KeptCloseOut } from './auto-close-out-patrol.js';
+import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, CloseOutChangeMark, KeptCloseOut } from './auto-close-out-patrol.js';
 import type { AutoCloseOutCandidate } from './closed-by-reference.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
@@ -42,7 +42,7 @@ const kept = new KeptAnswers<KeptCloseOut>('close-out');
  * repository: that one moves with every label and every merge, so nothing would ever count as unchanged.
  * Undefined for an issue that spans projects: its pull requests are in other repositories.
  */
-export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): string | null | undefined {
+export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): CloseOutChangeMark | null | undefined {
   const local = gitHubLocalState();
   const repo = local && resolveGitHubPullRequestRepo(issueId);
   if (!local || !repo || !updatedAt || hasRegisteredMembers(issueId)) return undefined;
@@ -57,7 +57,7 @@ export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate
   const branch = reviewBranchFor(issueId);
   const naming = [...open.value, ...finished.value].filter(({ key, headBranch, title }) => key.number === adopted
     || headBranch === branch || branchNamesIssue(headBranch ?? '', issueId) || branchNamesIssue(title ?? '', issueId));
-  return JSON.stringify([updatedAt, naming.map((pr) => [pr.key.number, pr.state, pr.updatedAt]).sort((a, b) => Number(a[0]) - Number(b[0]))]);
+  return { updatedAt, pullRequests: naming.map((pr) => `#${pr.key.number} ${pr.state} ${pr.updatedAt ?? ''}`) };
 }
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */

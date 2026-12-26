@@ -309,6 +309,7 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
     const kept = {
       get: (key: string, mark: string) => (entries.get(key)?.mark === mark ? entries.get(key)! : null),
       set: (key: string, mark: string, value: unknown) => void entries.set(key, { mark, value: JSON.parse(JSON.stringify(value)), at: 0 }),
+      delete: (key: string) => void entries.delete(key),
     };
     beforeEach(() => entries.clear());
     async function callsAfterRestart(runs: Parameters<typeof run>[1], options: { stored?: boolean; meanwhile?: () => void } = {}): Promise<number> {

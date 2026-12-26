@@ -27,8 +27,8 @@ import { listClosedByReferenceIssues, resetClosedByReferenceForTests, type AutoC
 import { listVerifyingOnMainIssues, resetVerifyingListingForTests } from '../../cloister/verifying-on-main-listing.js';
 import { KeptAnswers, type KeptName } from '../../kept-answers.js';
 import { createProjectCiFillState, fillAllProjectCi } from '../../overdeck/project-ci-fill.js';
-import { listPhaseLabeledKept } from '../../phase-labeled-list.js';
-import { issueStatesPerChange, keepMembershipAnswers, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, resetMembershipLocalForTests } from '../../pipeline-membership-local.js';
+import { listPhaseLabeledKept, shareChanges } from '../../phase-labeled-list.js';
+import { issueStatesPerChange, keepMembershipAnswers, knownIssuesStamp, mergedHeadsPerChange, perIssueChange, phaseLabeledStore, resetMembershipLocalForTests } from '../../pipeline-membership-local.js';
 import { startLocalReader } from './local-reader-world.js';
 import { SimulatedGitHub } from './simulated-github.js';
 
@@ -101,7 +101,7 @@ async function live(minutes: number): Promise<string[]> {
     workspacePath: () => null, announce: async () => 'posted',
   } as unknown as AutoCloseOutDeps;
 
-  const listChanged = async (owner: string, repo: string) => count('changes', `${owner}/${repo}`, { issues: [], complete: true });
+  const listChanged = shareChanges(async (owner, repo) => count('changes', `${owner}/${repo}`, { issues: [], complete: true }), knownIssuesStamp);
   const open = perIssueChange('open', async (owner, repo) => count('open', `${owner}/${repo}`, [{ number: 1, labels: [] }]));
   const labelled = perIssueChange('labelled', (owner, repo) => listPhaseLabeledKept(owner, repo, { listAll: async () => count('labels', `${owner}/${repo}`, []), listChanged, ...phaseLabeledStore }));
   const states = issueStatesPerChange(async (owner, repo, numbers) => count('states', `${owner}/${repo}`, numbers.map((number) => ({ number, state: 'closed' as const }))));
@@ -148,6 +148,16 @@ describe('a second start', () => {
     await vi.advanceTimersByTimeAsync(3 * 60 * MINUTE);
     const second = await live(5);
     expect(second.length, second.join(', ')).toBeLessThanOrEqual(5);
+  });
+
+  it('asks nothing more when the pull requests that name the held issues are no longer among the newest 30', async () => {
+    const { prs } = github.repositories.get('acme/r1')!;
+    prs.push(...waiting.map(({ number }) => ({ number, state: 'merged' as const, branch: `feature/r1-${number}`, updatedAt: '2026-12-26T11:00:00Z' })));
+    await live(20);
+    prs.push(...Array.from({ length: 40 }, (_, i) => ({ number: 600 + i, state: 'merged' as const, branch: `feature/r1-${2000 + i}`, updatedAt: '2026-12-26T14:00:00Z' })));
+    await vi.advanceTimersByTimeAsync(3 * 60 * MINUTE);
+    const second = await live(5);
+    expect(second.filter((read) => /^(merge|holds) /.test(read))).toEqual([]);
   });
 
   it('asks only about the repository, and the issue, that changed', async () => {

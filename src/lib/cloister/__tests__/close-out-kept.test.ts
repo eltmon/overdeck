@@ -28,6 +28,8 @@ let now: number;
 let updatedAt: Map<string, string>;
 /** `undefined`: no local GitHub state. `null`: it does not know the repository yet. */
 let marks: 'known' | null | undefined;
+/** The pull requests that name an issue, as far as they are known now. */
+let naming: Map<string, string[]>;
 let holdsOf: (issueId: string) => CloseOutHold[];
 
 function makeDeps() {
@@ -35,7 +37,7 @@ function makeDeps() {
     readSettings: async () => ({ auto: true, delayMinutes: 60 }),
     listCandidates: async () => [...held, ...fresh].map((issueId) => ({ issueId, labels: ['verifying-on-main'], updatedAt: updatedAt.get(issueId) ?? 'u1' })),
     issuePause: () => 'unpaused' as const,
-    changeMark: vi.fn((candidate: { issueId: string; updatedAt?: string }) => (marks === 'known' ? `${candidate.updatedAt}` : marks)),
+    changeMark: vi.fn((candidate: { issueId: string; updatedAt?: string }) => (marks === 'known' ? { updatedAt: candidate.updatedAt!, pullRequests: naming.get(candidate.issueId) ?? [] } : marks)),
     kept: new KeptAnswers<KeptCloseOut>('close-out', { path: join(dir, 'kept.json'), now: () => now }),
     readMerge: vi.fn(async (issueId: string) => ({ mergedAt: new Date(held.includes(issueId) ? START - 90 * MINUTE : START - MINUTE).toISOString(), closedBy: 1 })),
     resolveContext: (issueId: string) => ({ issueId, projectPath: '/repo', github: { owner: 'o', repo: 'r', number: 1 } }),
@@ -66,6 +68,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'close-out-kept-'));
   now = START;
   updatedAt = new Map();
+  naming = new Map(held.map((issueId) => [issueId, ['#1 merged u1']]));
   marks = 'known';
   holdsOf = (issueId) => (held.includes(issueId) ? HELD : []);
   __resetAutoCloseOutPatrolForTests();
@@ -91,6 +94,33 @@ describe('the close-out after a restart', () => {
     const deps = makeDeps();
     await run(deps);
     expect(readIssues(deps)).toEqual(['PAN-103']);
+  });
+
+  it('does not take a pull request that is not known after the start for a change', async () => {
+    await firstLife();
+    naming.clear();
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+  });
+
+  it.each([['a new pull request', ['#1 merged u1', '#8 open u1']], ['a new state of one', ['#1 merged u2']]])('reads an issue again after %s', async (_, now_) => {
+    await firstLife();
+    naming.set('PAN-104', now_);
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toEqual(['PAN-104']);
+  });
+
+  it('does not keep that no merged pull request was found when the read failed', async () => {
+    const failing = makeDeps();
+    failing.readMerge.mockImplementation(async () => ({ waitingOn: 'the pull request could not be read: offline', unread: true }) as never);
+    await run(failing);
+    await failing.kept.flush();
+    __resetAutoCloseOutPatrolForTests();
+    const deps = makeDeps();
+    await run(deps);
+    expect(readIssues(deps)).toHaveLength(22);
   });
 
   it('reads a held issue again after 6 hours, because not every reason leaves a mark', async () => {

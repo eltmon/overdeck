@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { KEPT_MAX_AGE_MS, KeptAnswers } from '../kept-answers.js';
+import { flushKeptAnswers, KEPT_MAX_AGE_MS, KeptAnswers } from '../kept-answers.js';
 
 let dir: string;
 let path: string;
@@ -38,6 +38,12 @@ describe('KeptAnswers', () => {
     await first.flush();
     expect(open().get('gone', 'a')).toBeNull();
     expect(open(NOW + KEPT_MAX_AGE_MS + 1).get('old', 'a')).toBeNull();
+  });
+
+  it('writes everything that waits when the process stops', async () => {
+    open().set('PAN-1', 'a', { n: 1 });
+    await flushKeptAnswers();
+    expect(open().get('PAN-1', 'a')?.value).toEqual({ n: 1 });
   });
 
   it.each([
