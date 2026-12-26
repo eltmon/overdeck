@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-7388",
   "created": "2026-12-24T18:55:12.401Z",
-  "updated": "2026-12-24T19:09:55.364Z",
+  "updated": "2026-12-26T17:51:18.817Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-25T13:43:02.817Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-26T17:51:18.817Z"
+    }
+  ],
   "items": {
     "branch-hold": {
       "status": "completed",
@@ -87,5 +98,6 @@
       "status": "completed",
       "doneAt": "2026-12-24T19:09:55.364Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5-6"
 }
