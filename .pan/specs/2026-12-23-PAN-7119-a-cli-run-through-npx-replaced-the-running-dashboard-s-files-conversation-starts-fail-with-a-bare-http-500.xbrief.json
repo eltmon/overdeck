@@ -1,0 +1,1550 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T20:36:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7119: A CLI run through npx replaced the running dashboard's files; conversation starts fail with a bare HTTP 500",
+    "updated": "2026-12-23T20:46:47.989Z"
+  },
+  "plan": {
+    "id": "pan-7119",
+    "title": "A CLI run through npx replaced the running dashboard's files; conversation starts fail with a bare HTTP 500",
+    "status": "running",
+    "uid": "2caf2ddf-9f64-4a71-96e5-60b870902651",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T20:36:00Z",
+    "updated": "2026-12-23T20:46:47.989Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7119",
+        "label": "PAN-7119",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7141",
+        "label": "PAN-7141",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "npx",
+      "deployment",
+      "cli",
+      "updates"
+    ],
+    "metadata": {
+      "sizeJustification": "One guarantee needs all of it. The copy alone breaks updates (the dashboard would restart its own old copy) and the supervisor (it would stop the new version as foreign), so the copy, the identity, the supervisor move and the update path must land together. The typed error is three small files the operator asked for in the same release. About half of the listed files are tests and docs, and most source files change by a few lines.",
+      "canonicalFilename": "2026-12-23-PAN-7119-a-cli-run-through-npx-replaced-the-running-dashboard-s-files-conversation-starts-fail-with-a-bare-http-500.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "npx @overdeck/core runs the dashboard from the npx cache folder. A later npx run, npm install or in-place update replaces those files, so the running server can no longer load its lazy chunks. Conversation starts then fail with a bare HTTP 500 that names neither the cause nor the fix.",
+      "Proposal": "Commands that start the dashboard from an npm-managed folder first make a versioned, hard-linked copy under OVERDECK_HOME/dashboard-copies and run from it. Copies share one identity, the supervisor moves to the new copy before the dashboard, updates run the updated CLI, and the dashboard removes copies nothing uses. A global middleware turns failed API requests on an incoherent server into a typed error that names the cause and the fix. A CI smoke test replaces a real npx-style folder under a running dashboard.",
+      "NonGoals": "- No change to @overdeck/desktop started through npx or a global install (PAN-7141).\n- No copy for pnpm, yarn, bun or project-local installs; they start in place.\n- No change to pan reload generations or source checkouts.\n- No flag, setting or environment variable that turns the copy, the check or the error off.\n- No version line on verbs other than up and serve.\n- No new frontend banner and no change to WebSocket RPC errors.\n- No automatic restart or update of a running dashboard."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Update, global and connect-runtime installs are covered, not only npx",
+        "rationale": "The Flywheel's guarantee names npx, npm and CLI runs, and npm install --global and the connect runtime replace files in place the same way."
+      },
+      {
+        "summary": "The copy uses hard links with a file-copy fallback instead of npm install --prefix",
+        "rationale": "Tested with real npx: npm replaces files by unlinking, so links survive. Linking the 1.4 GB tree took 2.8 s, needs no network and keeps the exact version."
+      },
+      {
+        "summary": "A copy that cannot be made is a warning, and the dashboard starts in place",
+        "rationale": "A dashboard that does not start is worse than one without the guarantee; the typed error still covers it."
+      },
+      {
+        "summary": "up and serve from another version print one line and exit 0",
+        "rationale": "The Flywheel decided that a CLI of another version never changes or restarts the running dashboard; restart is the named update path."
+      },
+      {
+        "summary": "The typed error keeps HTTP status 500",
+        "rationale": "Several clients treat 503 as a restart in progress; the code field and the text carry the meaning."
+      },
+      {
+        "summary": "The npm-launched desktop app is PAN-7141",
+        "rationale": "It has its own launcher and npm package and a lazily downloaded Electron binary. The installed app is safe, and the typed error covers the npm one here."
+      },
+      {
+        "summary": "The scope stays one issue although it passes the size limits",
+        "rationale": "The Flywheel's decision comment lists the cause, the update path and the clear error as one deliverable for the next release; see sizeJustification."
+      }
+    ],
+    "items": [
+      {
+        "id": "copy-module",
+        "title": "Add dashboard-copy.ts: detect the install kind and make a versioned copy",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/deploy/dashboard-copy.ts",
+            "tests/unit/lib/deploy/dashboard-copy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/dashboard-copy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-copy.test.ts reports every test green, including the replaced-folder regression test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "launch-reexec",
+            "stable-identity",
+            "move-supervisor",
+            "copy-cleanup",
+            "update-roots",
+            "connect-copy"
+          ],
+          "parallelSafeReason": "It creates two new files and has no predecessors; update-roots edits them only after it completes."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-1. Create src/lib/deploy/dashboard-copy.ts with installKindOf, readDashboardCopy, dashboardCopiesDir, dashboardCopyWorkingDirectory and ensureDashboardCopy exactly as specified: fingerprint, hard links with a FICLONE copy fallback and free-space check, temp folder, verification, atomic rename. Tests use a small fixture package in an npx-style temp folder and really spawn its server."
+        },
+        "items": [
+          {
+            "id": "copy-module.ac1",
+            "title": "Given an npx cache, connect runtime, npm global, source checkout, generation or copy root, installKindOf returns npx, runtime, npm-global, null, null and null respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-module.ac2",
+            "title": "Given a fixture server running from its copy, when the source folder is replaced by version 2, a first-time lazy import still returns the version 1 chunk, while the same server started in place answers 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-module.ac3",
+            "title": "When a finished copy already exists, ensureDashboardCopy returns created false and preserves every file's inode and mtime",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-module.ac4",
+            "title": "When the first hard link fails with EXDEV, ensureDashboardCopy falls back to copying files, and throws the free-space error without leaving a folder when space is under twice the size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-module.ac5",
+            "title": "When the source package changes during the walk, ensureDashboardCopy throws the run-again error and deletes its temporary folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-reexec",
+        "title": "Run dashboard launch commands from the copy",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/dashboard-copy-reexec.ts",
+            "src/cli/cli-preflight.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/dashboard-copy-reexec.test.ts",
+            "tests/unit/cli/cli-preflight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/dashboard-copy-reexec.test.ts tests/unit/cli/cli-preflight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files report every test green",
+            "lint:changed exits 0 and reports no file-size growth for src/cli/index.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "After copy-module it touches only CLI entry files that no other ready item edits; other-version-line waits for it."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-2 steps 1 to 3. Add dashboardLaunchVerb and runEarlyCliSteps to cli-preflight.ts, swap the one call in index.ts without adding a line, and create dashboard-copy-reexec.ts, which makes the copy and spawns the copy's CLI with the same arguments, stdio, signals and exit code."
+        },
+        "items": [
+          {
+            "id": "launch-reexec.ac1",
+            "title": "dashboardLaunchVerb returns the verb for serve, up, restart, connect and join, and returns null for restart --cliproxy, restart --traefik, restart approve, hold and release, any --help, and project list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-reexec.ac2",
+            "title": "Given an npm-managed root, runFromDashboardCopy spawns the copy's dist/cli/index.js with the original arguments and exits with the child's code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-reexec.ac3",
+            "title": "When SIGTERM reaches the parent, it is forwarded, and the parent exits with 128 plus the signal number after the child dies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-reexec.ac4",
+            "title": "When ensureDashboardCopy throws, the command prints one warning to stderr that names the reason and falls back to running in place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-reexec.ac5",
+            "title": "Given an npx root and the connect verb, no copy is made and the function returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "other-version-line",
+        "title": "up and serve leave a dashboard of another version alone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/dashboard-copy-reexec.ts",
+            "tests/unit/cli/dashboard-copy-reexec.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/dashboard-copy-reexec.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-copy-reexec.test.ts reports the version-check cases green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-2 step 4 and D-11. Before any copy is made for up or serve, read /api/health with a 2 second limit; when a primary dashboard of another or unknown version answers, print the one stderr line and exit 0. Applies only to npm-managed roots and copies."
+        },
+        "items": [
+          {
+            "id": "other-version-line.ac1",
+            "title": "Given a running primary dashboard of another version, up and serve print one stderr line that names both versions and the restart command, then exit 0 without spawning or copying",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-version-line.ac2",
+            "title": "Given a running dashboard whose health has no version field, the line says an older version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-version-line.ac3",
+            "title": "When nothing answers, a non-Overdeck body answers or the version is the same, the command continues and spawns as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-version-line.ac4",
+            "title": "Given a source checkout root, up makes no health request and routes to the existing code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-version",
+        "title": "Report the version in /api/health",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/health-response.ts",
+            "tests/unit/dashboard/health-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/health-identity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "health-identity.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-3 step 1. Add a version field to DashboardHealthBody, filled from getOverdeckVersion() with an injectable dependency, in the ok answer and in both incoherent answers."
+        },
+        "items": [
+          {
+            "id": "health-version.ac1",
+            "title": "GET /api/health returns version in the ok answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-version.ac2",
+            "title": "GET /api/health returns version in both incoherent answers and still answers 503",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stable-identity",
+        "title": "Give every dashboard copy one identity",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/cli/commands/restart.ts",
+            "src/cli/commands/serve.ts",
+            "src/lib/supervisor.ts",
+            "tests/unit/cli/copy-dashboard-identity.test.ts",
+            "tests/unit/cli/serve.test.ts",
+            "tests/unit/lib/supervisor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/copy-dashboard-identity.test.ts tests/unit/cli/serve.test.ts tests/unit/lib/supervisor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files report every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "foundationFor": [
+            "move-supervisor",
+            "connect-copy"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-3 steps 2 to 4 and D-5. resolvePrimaryDashboardIdentity, resolveSupervisorPrimaryRepoRoot and the serve spawn use dashboardCopyWorkingDirectory(), the real path of OVERDECK_HOME, when the code runs from a copy. The active-bundle marker keeps priority."
+        },
+        "items": [
+          {
+            "id": "stable-identity.ac1",
+            "title": "Given copies of two versions, resolvePrimaryDashboardIdentity and resolveSupervisorPrimaryRepoRoot both return the real path of OVERDECK_HOME",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stable-identity.ac2",
+            "title": "Given a source checkout or an active reload generation, both functions return the same repoRoot as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stable-identity.ac3",
+            "title": "When serve runs from a copy, it spawns the server with OVERDECK_HOME as its working directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retarget-working-directory",
+        "title": "Rewrite the supervisor's working directory when it is retargeted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/systemd.ts",
+            "src/lib/launchd.ts",
+            "src/lib/deploy/supervisor-redeploy.ts",
+            "src/lib/__tests__/systemd.test.ts",
+            "src/lib/__tests__/launchd.test.ts",
+            "tests/unit/lib/deploy/supervisor-redeploy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/systemd.test.ts src/lib/__tests__/launchd.test.ts tests/unit/lib/deploy/supervisor-redeploy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files report every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-4 step 1 and the workingDirectory dependency of step 2. retargetSupervisorUnit and retargetSupervisorAgent take an optional working directory and rewrite only that line or string besides the bundle; redeploySupervisor passes it on."
+        },
+        "items": [
+          {
+            "id": "retarget-working-directory.ac1",
+            "title": "Given a working directory, retargetSupervisorUnit updates WorkingDirectory= and the ExecStart= bundle and preserves every other line, including OVERDECK_TRUSTED_ORIGINS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retarget-working-directory.ac2",
+            "title": "Given a working directory, retargetSupervisorAgent updates the plist's WorkingDirectory string and the bundle string only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retarget-working-directory.ac3",
+            "title": "When no working directory is given, both functions produce the same file as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "move-supervisor",
+        "title": "Move the supervisor to the copy before the dashboard starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/deploy/copy-supervisor.ts",
+            "src/cli/commands/restart.ts",
+            "src/cli/up-sidecars.ts",
+            "tests/unit/lib/deploy/copy-supervisor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/copy-supervisor.test.ts src/cli/commands/__tests__/restart-spawn-env.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files report every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "parallelSafeReason": "Its shared file restart.ts is also edited by stable-identity, which completes first through an edge."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-4 steps 2 to 4 and D-6. Create moveSupervisorToCopy, which compares the supervisor's /health buildCommit and calls redeploySupervisor for another build. Call it in runRestart for the dashboard and full scopes after the gate, the lock and the stopping status, before the old dashboard stops, and in startSupervisorSidecar after the start."
+        },
+        "items": [
+          {
+            "id": "move-supervisor.ac1",
+            "title": "Given a copy and a supervisor that reports another build, moveSupervisorToCopy sends the copy's supervisor bundle and working directory to redeploySupervisor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-supervisor.ac2",
+            "title": "When the supervisor already reports this build, or the CLI does not run from a copy, nothing is restarted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-supervisor.ac3",
+            "title": "Given pan restart from a copy, the supervisor call resolves before the old dashboard is stopped and only after the approval gate and the lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-supervisor.ac4",
+            "title": "When the supervisor move fails, pan restart prints a warning that names the error and still restarts the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "copy-cleanup",
+        "title": "Remove dashboard copies nothing uses",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/deploy/dashboard-copy-cleanup.ts",
+            "tests/unit/lib/deploy/dashboard-copy-cleanup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/dashboard-copy-cleanup.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-copy-cleanup.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "cleanup-service"
+          ],
+          "parallelSafeReason": "It creates two new files and only reads the copy-module API."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-5 step 1. Create removeUnusedDashboardCopies with the keep rules, the per-platform process list, rename-then-remove deletion, and removal of temporary folders older than one hour."
+        },
+        "items": [
+          {
+            "id": "copy-cleanup.ac1",
+            "title": "Given a copy older than one hour that no process and no Overdeck file names, removeUnusedDashboardCopies deletes it and returns its path in removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-cleanup.ac2",
+            "title": "A copy survives when it is this process's own, is under one hour old, appears in a running command line, or appears in the pan shim, the systemd unit or the launch agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-cleanup.ac3",
+            "title": "When the process list cannot be read, is empty, or the platform is neither Linux nor macOS, nothing is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "copy-cleanup.ac4",
+            "title": "Given .tmp- and .trash- folders older than one hour, both are deleted and newer ones survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cleanup-service",
+        "title": "Run the cleanup and refresh the pan shim from the dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-copy-service.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/dashboard/dashboard-copy-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/dashboard-copy-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-copy-service.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-5 steps 2 and 3. Create startDashboardCopyService and call it in httpListeningLayer after markDashboardListening(). It writes the pan shims once and schedules the cleanup with unref'ed timers."
+        },
+        "items": [
+          {
+            "id": "cleanup-service.ac1",
+            "title": "Given a primary dashboard that runs from a copy on the configured API port, the service writes the pan shims once at start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-service.ac2",
+            "title": "Given fake timers, the cleanup runs 60 seconds after start and then every 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-service.ac3",
+            "title": "When the dashboard is not a copy, is a peer, or listens on another port, the service writes nothing and schedules nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cleanup-service.ac4",
+            "title": "When the cleanup rejects, the service logs the error and the dashboard survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "update-roots",
+        "title": "Resolve where an update of a copy installs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/deploy/dashboard-copy.ts",
+            "src/cli/commands/update.ts",
+            "tests/unit/lib/deploy/dashboard-copy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/dashboard-copy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "dashboard-copy.test.ts reports the update-root cases green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-6 steps 1 and 5, D-12. Add updateRuntimeHome and updatedPackageRoot to dashboard-copy.ts and use them in pan update, including the last printed line when the CLI runs from a copy."
+        },
+        "items": [
+          {
+            "id": "update-roots.ac1",
+            "title": "Given an npx or runtime copy, updateRuntimeHome returns OVERDECK_HOME and updatedPackageRoot returns the connect runtime's package root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-roots.ac2",
+            "title": "Given an npm-global copy, updateRuntimeHome returns null and updatedPackageRoot returns the recorded source root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-roots.ac3",
+            "title": "Given a root that is not a copy, updatedPackageRoot returns that root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-roots.ac4",
+            "title": "When pan update runs from a copy, it prints a restart command that names the updated package root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "update-restart",
+        "title": "Sync and restart with the updated CLI after an update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/update-manager.ts",
+            "src/dashboard/server/routes/misc/updates.ts",
+            "src/dashboard/server/services/dashboard-restart.ts",
+            "tests/unit/lib/update-manager.test.ts",
+            "src/dashboard/server/routes/__tests__/update-runtime-home.test.ts",
+            "src/dashboard/server/services/__tests__/dashboard-restart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/update-manager.test.ts src/dashboard/server/routes/__tests__/update-runtime-home.test.ts src/dashboard/server/services/__tests__/dashboard-restart.test.ts src/dashboard/server/services/__tests__/fleet-update-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four test files report every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-6 steps 2 to 4. UpdateManager takes updatedRoot, runs pan sync from it and exposes installedRoot(); restartDashboardDetached starts the CLI of installedRoot() when an update is ready. If the import creates a cycle, pass the root as an argument from meta.ts and fleet-update-service.ts."
+        },
+        "items": [
+          {
+            "id": "update-restart.ac1",
+            "title": "After an install from a copy, UpdateManager spawns pan sync from the updated package root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-restart.ac2",
+            "title": "When an update is ready, restartDashboardDetached spawns the updated package root's CLI; before that it spawns its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-restart.ac3",
+            "title": "Given an npx copy, the update routes install into the connect runtime and never pass --global to npm",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-restart.ac4",
+            "title": "Given a global install that is not a copy, sync and restart resolve to the same CLI as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-copy",
+        "title": "pan connect replaces a copy of another version",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/connect.ts",
+            "src/cli/commands/__tests__/connect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/connect.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "connect.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-7. Add runningBuildMatches to ConnectDeps, require it before leaving a dashboard alone, move the supervisor in the default restartDashboard dependency, and keep the reported runtime path on the connect runtime."
+        },
+        "items": [
+          {
+            "id": "connect-copy.ac1",
+            "title": "Given a dashboard with the same identity and build, pan connect restarts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-copy.ac2",
+            "title": "Given a dashboard with the same identity and another build, pan connect restarts it from the new copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-copy.ac3",
+            "title": "After a re-run from the runtime, pan connect --json returns a runtime field that contains the connect runtime path, and the last line it prints contains the same path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "coherence-lib",
+        "title": "Add the typed files-changed error helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/deploy/deployment-coherence.ts",
+            "tests/unit/lib/deploy/deployment-coherence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/deploy/deployment-coherence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "deployment-coherence.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "foundationFor": [
+            "coherence-layer",
+            "background-failures"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-8 step 1. Create deployment-coherence.ts with the error code, the cause-and-fix message for the normal and desktop modes, isMissingOwnChunk and startFailureMessage. It imports only Node built-ins and paths.js."
+        },
+        "items": [
+          {
+            "id": "coherence-lib.ac1",
+            "title": "dashboardFilesChangedMessage returns text that contains the cause, pan restart, the npx form and the approval note, and with OVERDECK_MODE=desktop contains quit and reopen instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "coherence-lib.ac2",
+            "title": "isMissingOwnChunk returns true for a real failed import of a missing file under the package's dist folder, directly or as a nested cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "coherence-lib.ac3",
+            "title": "isMissingOwnChunk returns false for a missing npm dependency and for an ordinary error, and startFailureMessage returns the original text for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "coherence-layer",
+        "title": "Answer failed API requests with the typed error while incoherent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/deployment-coherence-layer.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/__tests__/deployment-coherence-layer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/deployment-coherence-layer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "deployment-coherence-layer.test.ts reports every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "parallelSafeReason": "Its shared file server.ts is also edited by cleanup-service, which completes first through an edge."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-8 steps 2 and 3, D-10. Create the global middleware with static imports only and make it the first entry of makeRoutesLayer. It rewrites a status-500 answer or a non-HTTP defect on /api/ paths only while deploymentCoherent is false."
+        },
+        "items": [
+          {
+            "id": "coherence-layer.ac1",
+            "title": "Given an incoherent server, a route that answers 500 with a body and a route whose import rejects both return status 500 with error, code dashboard-files-changed and detail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "coherence-layer.ac2",
+            "title": "Given a coherent server, both routes return exactly the answer they return without the middleware",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "coherence-layer.ac3",
+            "title": "Given an incoherent server, answers with status 404, 409 and 503, and GET /api/health, preserve their status and body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "coherence-layer.ac4",
+            "title": "When the original error text is longer than 500 characters, detail contains its first 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "error-surfaces",
+        "title": "Prove the CLI and MCP tools print the typed error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/cli/fork-client.test.ts",
+            "tests/unit/lib/mcp/tool-route-error.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/fork-client.test.ts tests/unit/lib/mcp/tool-route-error.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files report every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-8 tests. Feed the typed body to forkConversationViaServer and to routeErrorResult and assert the printed text. No production change is expected, because both already print body.error."
+        },
+        "items": [
+          {
+            "id": "error-surfaces.ac1",
+            "title": "Given the typed 500 body, forkConversationViaServer rejects with text that contains the cause and pan restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "error-surfaces.ac2",
+            "title": "Given the typed 500 body, routeErrorResult returns an MCP error whose text contains the cause and pan restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "background-failures",
+        "title": "Store the clear error for background fork and start failures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-start-failure-message.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-start-failure-message.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-start-failure-message.test.ts reports every test green",
+            "lint:changed exits 0 with no file-size growth for conversation-runtime.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-9. Use startFailureMessage in handleForkPipelineFailure and in the catch of startConversationRuntime. conversation-runtime.ts must not gain a line."
+        },
+        "items": [
+          {
+            "id": "background-failures.ac1",
+            "title": "Given a missing own chunk, handleForkPipelineFailure stores the clear message in the fork status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-failures.ac2",
+            "title": "Given a missing own chunk, startConversationRuntime stores the clear message as the spawn error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-failures.ac3",
+            "title": "Given any other error, both paths store the error's own message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-script",
+        "title": "Smoke test: replace the npx folder under a running dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npx-replace-smoke.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/npx-replace-smoke.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "a local run against a packed tarball on a machine with ports 3010 to 3012 free prints one line per check and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ],
+          "parallelSafeReason": "It creates one new script and waits for every behavior it checks."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-10 steps 1 to 6. Write the script that derives version B from the tarball, starts version A through the CLI, replaces the folder with npm, starts and forks a conversation, tries serve and restart from version B, and runs the in-place control."
+        },
+        "items": [
+          {
+            "id": "smoke-script.ac1",
+            "title": "When version B replaces the folder of a running version A dashboard, the script records the same pid, an ok health answer, and conversation create and fork answers below 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-script.ac2",
+            "title": "When version B runs serve, the script records exit 0 and an unchanged pid; when it runs restart --now, health returns version B from another copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-script.ac3",
+            "title": "Given the in-place control, at least one request returns 500 and every 500 contains the code dashboard-files-changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-script.ac4",
+            "title": "When a dashboard port is in use or the work directory is not empty, the script exits 2 and starts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-ci",
+        "title": "Run the npx replace smoke in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "node -e \"const y=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); if(!y.includes('npx-replace-linux:')) process.exit(1)\""
+          ],
+          "expected_outputs": [
+            "the job name is found in ci.yml",
+            "the npx-replace-linux job is green on the PR head"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-10. Add the job npx-replace-linux beside bare-host-linux: needs build, downloads the bare-host-subject artifact, 15 minute limit, no if and no continue-on-error."
+        },
+        "items": [
+          {
+            "id": "smoke-ci.ac1",
+            "title": "Given a pull request, the npx-replace-linux job runs the smoke against the packed tarball and fails the check when the script exits non-zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-ci.ac2",
+            "title": "When the job ends, it saves the dashboard logs as an artifact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Document copies, updates and the files-changed error for users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/troubleshooting.mdx",
+            "cli/core-commands.mdx",
+            "cli/machines.mdx",
+            "changelog.d/pan-7119.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-11 user pages. Write the troubleshooting section, the pan up, pan restart and pan update changes, the pan connect step and the changelog entry under Fixed."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "reference/troubleshooting.mdx contains a section that shows the files-changed error text, its cause, pan restart and the npx form, and where copies live and when they are removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "cli/core-commands.mdx shows the line pan up prints for another version and says that npx --yes @overdeck/core@latest restart updates the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "cli/machines.mdx says that pan connect runs the dashboard from ~/.overdeck/dashboard-copies, and changelog.d/pan-7119.md contains one Fixed entry that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Document the copy design for developers and agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T20:36:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7119",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "sync-sources/skills/pan-diagnose/SKILL.md",
+            "sync-sources/skills/pan-install/SKILL.md",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "all three lint commands exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-7119.md, WI-11 developer pages and skills. Add the Dashboard copies section, correct the Anywhere D-5 bullet, tell agents in both skills that npx commands are safe beside a running dashboard, and update the codebase map without changing the last-verified dates."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a Dashboard copies section that covers which roots are copied, the stable identity, the supervisor order, the keep rules and the error code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "The docs/ANYWHERE-ARCHITECTURE.md D-5 bullet contains the statement that the unit's bundle path points into the dashboard copy, and records OVERDECK_HOME as the identity and working directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac3",
+            "title": "Each of the two skill files contains the statement that npx @overdeck/core commands leave a running dashboard alone, and shows pan restart as the fix for the files-changed error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac4",
+            "title": "The codebase map contains the new deploy modules and the two concerns, and its last-verified lines are unchanged when compared with main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "copy-module",
+        "to": "launch-reexec",
+        "type": "blocks"
+      },
+      {
+        "from": "copy-module",
+        "to": "stable-identity",
+        "type": "blocks"
+      },
+      {
+        "from": "copy-module",
+        "to": "copy-cleanup",
+        "type": "blocks"
+      },
+      {
+        "from": "copy-module",
+        "to": "update-roots",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-reexec",
+        "to": "other-version-line",
+        "type": "blocks"
+      },
+      {
+        "from": "health-version",
+        "to": "other-version-line",
+        "type": "blocks"
+      },
+      {
+        "from": "stable-identity",
+        "to": "move-supervisor",
+        "type": "blocks"
+      },
+      {
+        "from": "retarget-working-directory",
+        "to": "move-supervisor",
+        "type": "blocks"
+      },
+      {
+        "from": "copy-cleanup",
+        "to": "cleanup-service",
+        "type": "blocks"
+      },
+      {
+        "from": "update-roots",
+        "to": "update-restart",
+        "type": "blocks"
+      },
+      {
+        "from": "stable-identity",
+        "to": "connect-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "move-supervisor",
+        "to": "connect-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-lib",
+        "to": "coherence-layer",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-lib",
+        "to": "error-surfaces",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-lib",
+        "to": "background-failures",
+        "type": "blocks"
+      },
+      {
+        "from": "cleanup-service",
+        "to": "coherence-layer",
+        "type": "blocks"
+      },
+      {
+        "from": "other-version-line",
+        "to": "smoke-script",
+        "type": "blocks"
+      },
+      {
+        "from": "move-supervisor",
+        "to": "smoke-script",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-layer",
+        "to": "smoke-script",
+        "type": "blocks"
+      },
+      {
+        "from": "background-failures",
+        "to": "smoke-script",
+        "type": "blocks"
+      },
+      {
+        "from": "smoke-script",
+        "to": "smoke-ci",
+        "type": "blocks"
+      },
+      {
+        "from": "other-version-line",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "update-restart",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-lib",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "cleanup-service",
+        "to": "docs-dev",
+        "type": "blocks"
+      },
+      {
+        "from": "move-supervisor",
+        "to": "docs-dev",
+        "type": "blocks"
+      },
+      {
+        "from": "coherence-layer",
+        "to": "docs-dev",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

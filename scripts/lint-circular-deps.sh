@@ -34,14 +34,14 @@ elif [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 BASELINE="scripts/circular-deps-baseline.txt"
-MADGE="node_modules/.bin/madge"
+LIST="scripts/list-circular-deps.mjs"
 CANON="scripts/canonicalize-circular-deps.js"
 
-if [[ ! -x "$MADGE" ]]; then
-  echo "✖ madge not found at $MADGE — run: bun install" >&2
+if [[ ! -d node_modules/madge ]]; then
+  echo "✖ madge not found in node_modules — run: bun install" >&2
   exit 1
 fi
 
@@ -51,12 +51,10 @@ if [[ ! -f "$CANON" ]]; then
 fi
 
 # Current cycles, one canonical line per cycle.
-# Exclude test files, __tests__ directories, and .d.ts declarations — we only ratchet production source cycles.
+# Test files, __tests__ directories, and .d.ts declarations are left out — we only ratchet production source cycles.
 current_raw=$(mktemp)
 current=$(mktemp)
-"$MADGE" --circular --json --extensions ts,tsx \
-  --exclude '\/(__tests__|__mocks__)\/|\.(test|spec)\.(ts|tsx)$|\.d\.ts$' \
-  src/ 2>/dev/null > "$current_raw" || true
+node "$LIST" > "$current_raw"
 node "$CANON" < "$current_raw" | LC_ALL=C sort -u > "$current"
 rm -f "$current_raw"
 

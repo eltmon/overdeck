@@ -41,7 +41,7 @@ function Glyph({ view }: { view: TtsControlView }): ReactNode {
   }
 }
 
-const BUTTON_BASE = 'transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+const BUTTON_BASE = 'chrome-control transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 const SINGLE_BUTTON_CLASS = `rounded-md p-1.5 ${BUTTON_BASE} [@media(pointer:coarse)]:p-3.5`;
 // Under a coarse pointer both halves are 44 px tall; the split is 40 + 24 px wide so the top bar
 // still fits a 390 px phone (a 44 + 28 px split overflowed it by 2 px).
@@ -64,8 +64,8 @@ function daemonDetails(daemon: TtsControlSnapshot['daemon']): string {
 }
 
 export function TtsControl() {
-  const { snapshot, hidden, view, draftVolume, setMuted, setVolume } = useTtsControl();
   const [open, setOpen] = useState(false);
+  const { snapshot, hidden, view, draftVolume, setMuted, setVolume } = useTtsControl(open);
   const groupRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);

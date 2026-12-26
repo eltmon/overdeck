@@ -68,10 +68,11 @@ version's block already exists (a retag).
    launch command with an empty cache and an empty global prefix, so a global
    install on this machine can't hide a broken package:
    ```bash
-   T=$(mktemp -d); cd "$T"
-   npm_config_prefix="$T/prefix" npx --yes --cache "$T/cache" @overdeck/core@X.Y.Z --version
+   node scripts/verify-clean-install.mjs X.Y.Z
    ```
-   It must print `X.Y.Z`. If npm fails (for example `reading 'edgesOut'` or
+   It must print `✓ a clean install of @overdeck/core@X.Y.Z starts`. The script
+   removes its 2.2 GB folder when it ends; never repeat the check by hand with
+   `mktemp -d`, which leaves that folder on the disk. If npm fails (for example `reading 'edgesOut'` or
    `EUNSUPPORTEDPROTOCOL`), the release is broken for every new user: fix it and
    ship a patch release the same day.
 

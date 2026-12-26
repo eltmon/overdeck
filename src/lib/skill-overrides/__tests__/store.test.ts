@@ -57,6 +57,7 @@ vi.mock('../../overdeck/plan-artifact-commit.js', async importOriginal => ({
   pushPlanArtifacts: vi.fn(async () => ({ pushed: false, skipped: true, reason: 'main has no upstream' })),
 }));
 
+import { pushPlanArtifacts } from '../../overdeck/plan-artifact-commit.js';
 import { invalidateProjectsConfigCache } from '../../projects.js';
 import { SAGEOX_DISCLOSURE } from '../../sageox/disclosure.js';
 import { listPackCatalog, listSkillCatalog } from '../catalog.js';
@@ -71,6 +72,7 @@ import {
   readGlobalSkillOverrides,
   readProjectPackOverrides,
   readProjectSkillOverrides,
+  setIssuePipeline,
   setSkillOverride,
   SkillOverrideError,
 } from '../store.js';
@@ -170,7 +172,12 @@ describe('issue overrides', () => {
   it('writes the YAML file and commits it with the expected subject', async () => {
     const result = await setSkillOverride({ level: 'issue', issueId: 'tst-1', skill: 'grilling', enabled: false });
 
-    expect(result).toMatchObject({ committed: true, pushed: false, reason: 'main has no upstream' });
+    expect(result).toMatchObject({
+      committed: true,
+      pushed: false,
+      reason: 'main has no upstream',
+      sha: git('rev-parse', 'HEAD').trim(),
+    });
     expect(readFileSync(issuePath(), 'utf8')).toContain('issue: TST-1');
     expect(git('log', '-1', '--format=%s')).toBe('chore(workspace): skill overrides for TST-1\n');
     expect(git('show', '--name-only', '--format=', 'HEAD')).toContain('.pan/skill-overrides/TST-1.yaml');
@@ -200,8 +207,30 @@ describe('issue overrides', () => {
     expect(existsSync(issuePath())).toBe(false);
   });
 
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last skill override is kept local', async () => {
+    await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: false });
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: null });
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
+  });
+
   it('rejects an issue no project owns', async () => {
     await expectCode(setSkillOverride({ level: 'issue', issueId: 'ZZZ-1', skill: 'grilling', enabled: false }), 'unknown-issue');
+  });
+
+  it('PAN-6961: returns the pushed SHA, not the local commit SHA, when the push lands', async () => {
+    vi.mocked(pushPlanArtifacts).mockResolvedValueOnce({ pushed: true, sha: 'b'.repeat(40), rebased: true });
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: false });
+
+    expect(result).toMatchObject({ committed: true, pushed: true, sha: 'b'.repeat(40) });
   });
 
   it('PAN-6945: commit_project_artifacts: false keeps the write local', async () => {
@@ -215,6 +244,80 @@ describe('issue overrides', () => {
     expect(result.reason).toContain('commit_project_artifacts is false');
     expect(readFileSync(issuePath(), 'utf8')).toContain('issue: TST-1');
     expect(git('log', '--format=%H')).toBe(before);
+  });
+
+  /** A project `app` whose plan home is the sub-repo `infra`, with the two commit settings given. */
+  function nestedProjectFixture(appCommit: boolean, infraCommit: boolean): { app: string; infra: string } {
+    const app = mkdtempSync(join(tmpdir(), 'skill-store-app-'));
+    const infra = join(app, 'infra');
+    mkdirSync(infra, { recursive: true });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: infra });
+    execFileSync('git', ['config', 'user.email', 'test@overdeck.local'], { cwd: infra });
+    execFileSync('git', ['config', 'user.name', 'Overdeck Test'], { cwd: infra });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: infra });
+    writeFileSync(join(infra, 'README.md'), 'seed\n');
+    execFileSync('git', ['add', '-A'], { cwd: infra });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: seed'], { cwd: infra });
+    writeFileSync(projectsPath, [
+      'projects:',
+      '  app:',
+      '    name: App',
+      `    path: ${app}`,
+      '    issue_prefix: APP',
+      `    commit_project_artifacts: ${appCommit}`,
+      '    pan_records:',
+      '      repo: infra',
+      '    workspace:',
+      '      type: polyrepo',
+      '      repos:',
+      '        - name: infra',
+      '          path: infra',
+      '  infra:',
+      '    name: Infra',
+      `    path: ${infra}`,
+      '    issue_prefix: INF',
+      `    commit_project_artifacts: ${infraCommit}`,
+      '',
+    ].join('\n'));
+    invalidateProjectsConfigCache();
+    return { app, infra };
+  }
+
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last pipeline key is kept local', async () => {
+    await setIssuePipeline('TST-1', 'deft');
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setIssuePipeline('TST-1', 'overdeck');
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
+  });
+
+  it('PAN-6961: follows the issue owner project\'s setting, not the plan home project\'s', async () => {
+    const { infra } = nestedProjectFixture(false, true);
+    const infraLog = () => execFileSync('git', ['log', '--format=%H'], { cwd: infra, encoding: 'utf8' });
+    const before = infraLog();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'APP-1', skill: 'grilling', enabled: false });
+
+    expect(result.committed).toBe(false);
+    expect(result.reason).toContain('commit_project_artifacts is false for project app');
+    expect(infraLog()).toBe(before);
+  });
+
+  it('PAN-6961: commits when the issue owner project is true even though its plan home project is false', async () => {
+    const { infra } = nestedProjectFixture(true, false);
+    const infraLog = () => execFileSync('git', ['log', '--format=%H'], { cwd: infra, encoding: 'utf8' });
+    const before = infraLog();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'APP-1', skill: 'grilling', enabled: false });
+
+    expect(result.committed).toBe(true);
+    expect(infraLog()).not.toBe(before);
   });
 });
 
@@ -438,6 +541,20 @@ describe('pack writes (PAN-4334)', () => {
 
   it('rejects an unregistered pack', async () => {
     await expectCode(setSkillOverride({ level: 'global', pack: 'nope', enabled: true }), 'unknown-pack');
+  });
+
+  it('PAN-6961: reports the deletion, not "saved in", when clearing the last pack override is kept local', async () => {
+    await setSkillOverride({ level: 'issue', issueId: 'TST-1', pack: 'mattpocock', enabled: true });
+    const before = git('log', '--format=%H');
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', pack: 'mattpocock', enabled: null });
+
+    expect(existsSync(issuePath())).toBe(false);
+    expect(result.reason).toContain('deletion not committed');
+    expect(result.reason).not.toContain('saved in');
+    expect(git('log', '--format=%H')).toBe(before);
   });
 
   it('stores a global pack skill value only when it deviates from the pack toggle', async () => {

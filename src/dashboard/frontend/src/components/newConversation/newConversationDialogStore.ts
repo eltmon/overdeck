@@ -5,21 +5,31 @@
  */
 import { create } from 'zustand';
 
+/** What the dialog opens with. Every field stays editable. */
+export interface NewConversationPreset {
+  /** A yaml key or a display name (resolved by the dialog, D7). */
+  projectKey?: string;
+  /** The working directory; the project's folder without it. */
+  cwd?: string;
+  issueId?: string;
+  /** The first message. */
+  message?: string;
+}
+
 interface NewConversationDialogState {
   open: boolean;
-  /** Preset project: a yaml key or a display name (resolved by the dialog, D7). */
-  projectKey?: string;
-  openDialog: (opts?: { projectKey?: string }) => void;
+  preset: NewConversationPreset;
+  openDialog: (preset?: NewConversationPreset) => void;
   close: () => void;
 }
 
 export const useNewConversationDialogStore = create<NewConversationDialogState>((set) => ({
   open: false,
-  projectKey: undefined,
-  openDialog: (opts) => set({ open: true, projectKey: opts?.projectKey }),
-  close: () => set({ open: false, projectKey: undefined }),
+  preset: {},
+  openDialog: (preset) => set({ open: true, preset: preset ?? {} }),
+  close: () => set({ open: false, preset: {} }),
 }));
 
-export function openNewConversationDialog(opts?: { projectKey?: string }): void {
-  useNewConversationDialogStore.getState().openDialog(opts);
+export function openNewConversationDialog(preset?: NewConversationPreset): void {
+  useNewConversationDialogStore.getState().openDialog(preset);
 }

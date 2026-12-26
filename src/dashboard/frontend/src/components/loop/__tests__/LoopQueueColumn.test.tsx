@@ -76,6 +76,14 @@ afterEach(() => {
 });
 
 describe('LoopQueueColumn', () => {
+  it('never says that nothing waits while a project is missing, and names it (PAN-7255)', () => {
+    renderColumn({ gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [] } });
+    expect(screen.getByTestId('loop-queue-gap')).toHaveTextContent('Not complete: still reading Alpha.');
+    expect(screen.getByText('Nothing known is waiting on you')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing is waiting on you')).toBeNull();
+    expect(screen.getByRole('heading', { name: /Queue/ })).toHaveTextContent('0+');
+  });
+
   it('renders a question with its options and answer form', () => {
     renderColumn({ items: [questionItem()] });
 

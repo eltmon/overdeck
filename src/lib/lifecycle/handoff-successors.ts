@@ -11,6 +11,10 @@
  * Only Claude Code transcripts prove a turn ended (an end_turn tail with no
  * pending tool): the Codex and Kimi parsers mark completion on any trailing
  * agent message, so successors on other harnesses are kept.
+ * An ended turn is not a finished conversation: one that waits for a background
+ * command, has unsaved work or an open pull request, or works on another open
+ * issue is kept (PAN-7259, conversation-open-work.ts). The conversation that
+ * started an archived one gets one line saying so.
  * Operator-rooted successors, the Flywheel itself and the conversation running
  * close-out are kept. Every outcome is a `stepOk` or `stepSkipped`, so this
  * never fails close-out.
@@ -23,7 +27,7 @@ import { Effect } from 'effect';
 import { getAgentRuntimeState, type AgentRuntimeState } from '../agents/runtime-state.js';
 import { scanPendingInputs } from '../agent-enrichment.js';
 import { currentTmuxSession } from '../conversations/current.js';
-import { isFlywheelConversationName } from '../flywheel/constants.js';
+import { FLYWHEEL_CONVERSATION_SESSION, isFlywheelConversationName } from '../flywheel/constants.js';
 import { archiveConversationByName, type ConversationArchiveResult } from '../overdeck/conversation-archive.js';
 import { invalidateConversationFavoritesCache, invalidateConversationListEnrichmentCache } from '../overdeck/conversation-list.js';
 import { resolveSessionFile } from '../overdeck/conversation-reads.js';
@@ -32,6 +36,7 @@ import { getConversationById, getConversationByName, type LegacyConversation } f
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { cleanupConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
 import { summarizeConversationActivity } from '../../dashboard/server/services/conversation/activity-summary.js';
+import { conversationOpenWork } from './conversation-open-work.js';
 import { stepOk, stepSkipped, type StepResult } from './types.js';
 
 const LIST_STEP = 'close-out:handoff-successors';
@@ -55,6 +60,10 @@ export interface HandoffSuccessorDeps {
   transcriptTurnEnded?: (file: string, harness: string | null) => Promise<boolean>;
   /** A pending AskUserQuestion or plan approval in the transcript. */
   transcriptWaiting?: (file: string) => Promise<boolean>;
+  /** What an ended turn leaves open (PAN-7259), or null. */
+  openWork?: (conv: LegacyConversation, file: string, issueId: string) => Promise<string | null>;
+  /** One line to the conversation that started an archived one; false when it was not delivered. */
+  notifyStarter?: (starter: LegacyConversation, text: string, dedupKey: string) => Promise<boolean>;
   currentSession?: () => Promise<string | null>;
   archive?: (name: string) => Promise<ConversationArchiveResult>;
   invalidateList?: () => void;
@@ -128,6 +137,12 @@ const defaultDeps: Required<HandoffSuccessorDeps> = {
   sessionFile: (conv) => resolveSessionFile(conv),
   transcriptTurnEnded: defaultTranscriptTurnEnded,
   transcriptWaiting: defaultTranscriptWaiting,
+  openWork: conversationOpenWork,
+  notifyStarter: async (starter, text, dedupKey) => {
+    const { messageAgent } = await import('../agents.js');
+    const outcome = await messageAgent(starter.tmuxSession, text, 'close-out', { dedupKey });
+    return outcome.delivered || outcome.queuedToMail;
+  },
   currentSession: currentTmuxSession,
   archive: (name) => archiveConversationByName(name, {
     stopConversationRuntime,
@@ -163,8 +178,35 @@ function rootName(conv: LegacyConversation, { getById, getStarter }: Pick<Requir
   return null;
 }
 
-/** Why an unarchived Flywheel successor must be kept, or null when its last turn ended. */
-async function keepReason(conv: LegacyConversation, deps: Required<HandoffSuccessorDeps>): Promise<string | null> {
+/** Why close-out never archives this conversation, whatever it does, or null. */
+function exemptReason(conv: LegacyConversation, self: string | null, deps: Required<HandoffSuccessorDeps>): string | null {
+  const root = rootName(conv, deps);
+  if (root === null || !isFlywheelConversationName(root)) return `not a Flywheel handoff (root ${root ?? 'unknown'})`;
+  if (isFlywheelConversationName(conv.name)) return 'the Flywheel itself';
+  if (self !== null && conv.tmuxSession === self) return 'this is the conversation running close-out';
+  return null;
+}
+
+/** The conversation that started `conv` or handed off to it, or null. */
+function starterOf(conv: LegacyConversation, deps: Required<HandoffSuccessorDeps>): LegacyConversation | null {
+  const parentId = conv.parentConversationId ?? conv.originalParentConversationId ?? null;
+  const starter = parentId !== null ? deps.getById(parentId) : deps.getStarter(conv);
+  // A retired Flywheel run reads no messages; the current one carries its work on.
+  return starter && isFlywheelConversationName(starter.name) ? deps.getByName(FLYWHEEL_CONVERSATION_SESSION) ?? starter : starter;
+}
+
+/** Tell the conversation that started an archived one. Returns what to add to the step, never throws. */
+async function tellStarter(conv: LegacyConversation, issue: string, self: string | null, deps: Required<HandoffSuccessorDeps>): Promise<string[]> {
+  const starter = starterOf(conv, deps);
+  // The conversation running close-out reads this step itself.
+  if (!starter || starter.archivedAt || starter.status === 'ended' || starter.tmuxSession === self) return [];
+  const text = `[Overdeck] The close-out of ${issue} archived the conversation ${conv.name} "${conv.title ?? ''}" that you started: its last turn had ended and nothing of it was open. \`pan conversations unarchive ${conv.name}\` brings it back.`;
+  const told = await deps.notifyStarter(starter, text, `close-out-archived:${issue}:${conv.name}`).catch(() => false);
+  return [told ? `Told ${starter.name}` : `Could not tell ${starter.name}`];
+}
+
+/** Why an unarchived Flywheel successor must be kept, or null when it is finished. */
+async function keepReason(conv: LegacyConversation, issueId: string, deps: Required<HandoffSuccessorDeps>): Promise<string | null> {
   const harness = conv.harness ?? 'claude-code';
   if (!TURN_END_PROVABLE_HARNESSES.has(harness)) return `turn end not provable from ${harness} transcripts; archive it by hand`;
   const mirror = await deps.runtimeState(conv.tmuxSession).catch(() => null);
@@ -175,7 +217,7 @@ async function keepReason(conv: LegacyConversation, deps: Required<HandoffSucces
     if (!file) return 'activity unknown';
     if (await deps.transcriptWaiting(file)) return 'waiting for an operator answer';
     if (!(await deps.transcriptTurnEnded(file, conv.harness))) return 'turn not finished';
-    return null;
+    return await deps.openWork(conv, file, issueId);
   } catch {
     return 'activity unknown';
   }
@@ -189,7 +231,7 @@ function archiveError(result: ConversationArchiveResult): string | null {
   return typeof error === 'string' ? error : `status ${status}`;
 }
 
-/** Archive the issue's Flywheel handoff successors whose last turn ended (PAN-5853 FR-5..FR-7). */
+/** Archive the issue's finished Flywheel handoff successors (PAN-5853 FR-5..FR-7, PAN-7259). */
 export async function archiveIssueHandoffSuccessors(issueId: string, overrides: HandoffSuccessorDeps = {}): Promise<HandoffSuccessorResult> {
   const deps: Required<HandoffSuccessorDeps> = { ...defaultDeps, ...overrides };
   const issue = issueId.toUpperCase();
@@ -207,17 +249,9 @@ export async function archiveIssueHandoffSuccessors(issueId: string, overrides: 
   for (const name of names) {
     const conv = deps.getByName(name);
     if (!conv) continue;
-    const root = rootName(conv, deps);
-    if (root === null || !isFlywheelConversationName(root)) {
-      kept(conv.name, `not a Flywheel handoff (root ${root ?? 'unknown'})`);
-      continue;
-    }
-    if (isFlywheelConversationName(conv.name)) {
-      kept(conv.name, 'the Flywheel itself');
-      continue;
-    }
-    if (self !== null && conv.tmuxSession === self) {
-      kept(conv.name, 'this is the conversation running close-out');
+    const exempt = exemptReason(conv, self, deps);
+    if (exempt !== null) {
+      kept(conv.name, exempt);
       continue;
     }
     if (conv.archivedAt) {
@@ -225,14 +259,17 @@ export async function archiveIssueHandoffSuccessors(issueId: string, overrides: 
       archived.push(conv);
       continue;
     }
-    const reason = await keepReason(conv, deps);
+    const reason = await keepReason(conv, issue, deps);
     if (reason !== null) {
       kept(conv.name, reason);
       continue;
     }
     let failure: string | null;
+    let byThisRun = false;
     try {
-      failure = archiveError(await deps.archive(conv.name));
+      const outcome = await deps.archive(conv.name);
+      failure = archiveError(outcome);
+      byThisRun = (outcome.status ?? 200) === 200;
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     }
@@ -240,11 +277,26 @@ export async function archiveIssueHandoffSuccessors(issueId: string, overrides: 
       kept(conv.name, `archive failed: ${failure}`);
       continue;
     }
-    steps.push(stepOk(ARCHIVE_STEP, [`Archived ${conv.name} "${conv.title ?? ''}"`]));
+    steps.push(stepOk(ARCHIVE_STEP, [`Archived ${conv.name} "${conv.title ?? ''}"`, ...(byThisRun ? await tellStarter(conv, issue, self, deps) : [])]));
     archived.push(conv);
     archivedNow += 1;
   }
 
   if (archivedNow > 0) deps.invalidateList();
   return { steps, archived };
+}
+
+/** The issue's handoff successors that are not finished, each with the reason: what `pan close` warns about. */
+export async function unfinishedHandoffSuccessors(issueId: string, overrides: HandoffSuccessorDeps = {}): Promise<Array<{ name: string; reason: string }>> {
+  const deps: Required<HandoffSuccessorDeps> = { ...defaultDeps, ...overrides };
+  const issue = issueId.toUpperCase();
+  const self = await deps.currentSession().catch(() => null);
+  const unfinished: Array<{ name: string; reason: string }> = [];
+  for (const name of deps.listCandidateNames(issue)) {
+    const conv = deps.getByName(name);
+    if (!conv || conv.archivedAt || exemptReason(conv, self, deps) !== null) continue;
+    const reason = await keepReason(conv, issue, deps);
+    if (reason !== null) unfinished.push({ name: conv.name, reason });
+  }
+  return unfinished;
 }

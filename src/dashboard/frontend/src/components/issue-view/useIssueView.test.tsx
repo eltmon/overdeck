@@ -244,6 +244,27 @@ describe('buildIssueViewModel', () => {
     expect(model.header.phase).toBe('merged');
   });
 
+  // PAN-7108 (WI-14, issue-page-both-facts): a kept, merged ticket's now/next text.
+  it('names the ticket and says nothing more is needed once Overdeck closed it out', () => {
+    const model = buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined,
+      makeDerived('merged', { pr: GREEN_PR, ticket: { tracker: 'jira', status: 'QA', closedOut: true } }),
+      undefined, undefined, undefined, {},
+    );
+    expect(model.narrative.now).toBe('Merged and closed out. Ticket: QA in Jira');
+    expect(model.narrative.nextAction).toBe('nothing — the tracker closes the ticket');
+  });
+
+  it('renders the same now/next text as before when there is no ticket field', () => {
+    const model = buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined,
+      makeDerived('merged', { pr: GREEN_PR }),
+      undefined, undefined, undefined, {},
+    );
+    expect(model.narrative.now).toBe('Merged — ready to close out');
+    expect(model.narrative.nextAction).toBe('merged — close out');
+  });
+
   // PAN-3420: `pan close` closes the tracker issue, and `closed` outranks
   // `merged`, so a closed-out issue must still render as shipped with its history.
   it('renders a closed-out issue with a merged PR as shipped, not pending or stopped', () => {
@@ -267,6 +288,17 @@ describe('buildIssueViewModel', () => {
     expect(model.narrative.now).toBe('Merged and closed out');
     expect(model.agents.map((agent) => agent.label)).toEqual(['Plan', 'Work', 'Review']);
     expect(model.operator.needsYouItems).toEqual([]);
+  });
+
+  it('asks to recover a stopped work agent, but not before the state is known, and never for a lint run (PAN-7324)', () => {
+    const kinds = (type: 'work' | 'lint', derived: DerivedIssueState | undefined) => buildIssueViewModel(
+      'PAN-2499', undefined, undefined, undefined, derived, undefined, undefined,
+      makeActivity([makeSession({ type, sessionId: type === 'work' ? 'agent-pan-2499' : 'lint-pan-2499', status: 'stopped', presence: 'ended' })]), {},
+    ).operator.needsYouItems.map((item) => item.kind);
+    expect(kinds('work', makeDerived('working'))).toEqual(['stopped']);
+    expect(kinds('work', undefined)).toEqual([]);
+    // An issue that a conversation built has a lint run and no work agent.
+    expect(kinds('lint', makeDerived('in-review'))).toEqual([]);
   });
 
   // PAN-5310: a closed issue with no PR at all gets its own `closed` ship
@@ -524,6 +556,28 @@ describe('useIssueView hook', () => {
     expect(useActivityQuery).toHaveBeenCalledWith('PAN-2499');
     expect(result.current.header.issueId).toBe('PAN-2499');
     expect(result.current.header.phase).toBe('working');
+  });
+
+  it('sums the cost and tokens of every session an agent owns (PAN-7320)', () => {
+    const activity = makeActivity([makeSession({ type: 'work', sessionId: 'agent-pan-2499' })]);
+    const costs = {
+      issueId: 'PAN-2499',
+      totalCost: 1.5,
+      sessions: [
+        { sessionId: '0f4c1a52-1d7e-4a52-9a1c-6f2b7d9e0a11', agentId: 'agent-pan-2499', cost: 1, tokenCount: 400_000 },
+        { sessionId: '7b9d2c30-5e6f-4b0a-8c3d-2a1f9e8d7c22', agentId: 'agent-pan-2499', cost: 0.5, tokenCount: 200_000 },
+      ],
+    };
+    vi.mocked(useDerivedIssueState).mockReturnValue(makeDerived('working'));
+    vi.mocked(useBackendPanes).mockReturnValue([]);
+    vi.mocked(useIssueCostsQuery).mockReturnValue({ data: costs } as unknown as ReturnType<typeof useIssueCostsQuery>);
+    vi.mocked(useWorkspaceQuery).mockReturnValue({ data: undefined } as ReturnType<typeof useWorkspaceQuery>);
+    vi.mocked(useActivityQuery).mockReturnValue({ data: activity } as ReturnType<typeof useActivityQuery>);
+    vi.mocked(useDashboardStore).mockImplementation((selector) => selector({ agentsById: {} } as never));
+
+    const { result } = renderHook(() => useIssueView('PAN-2499'), { wrapper: wrapper(queryClient) });
+
+    expect(result.current.agents[0]!.cost).toBe('$1.50 · 600k tok');
   });
 
   it('passes store agents into the model', () => {

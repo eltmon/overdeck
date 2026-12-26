@@ -11,10 +11,12 @@
  * later fetch succeeds, the peer answers 404 (it predates the route), or the
  * link is pruned, so `GET /api/fleet/needs-you` can show "Can't reach" rows.
  */
+import { linkedConversationName } from '@overdeck/contracts';
+
 import { linkFetch } from '../../../lib/anywhere/link-client.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
 import type { HeartbeatPayload } from './link-heartbeat.js';
-import type { NeedsYouAgent } from './needs-you-feed.js';
+import type { NeedsYouAgent } from './agent-snapshots-access.js';
 
 export const MACHINE_NEEDS_YOU_PATH = '/api/machines/needs-you';
 
@@ -57,7 +59,7 @@ function decode(json: unknown): LinkedNeedsYou | null {
       !!row && typeof row === 'object' && typeof (row as { name?: unknown }).name === 'string' && OWNER_NAME.test((row as { name: string }).name)),
     agents: body.agents.filter((agent): agent is NeedsYouAgent =>
       !!agent && typeof agent.id === 'string' && Array.isArray(agent.pendingInputKinds))
-      .map((agent) => ({ id: agent.id, issueId: typeof agent.issueId === 'string' ? agent.issueId : null, pendingInputKinds: agent.pendingInputKinds.filter((kind) => typeof kind === 'string') })),
+      .map((agent) => ({ id: agent.id, issueId: typeof agent.issueId === 'string' ? agent.issueId : null, pendingInputKinds: agent.pendingInputKinds.filter((kind) => typeof kind === 'string'), ...(typeof agent.approvalWaitingSince === 'string' ? { approvalWaitingSince: agent.approvalWaitingSince } : {}) })),
   };
 }
 
@@ -151,4 +153,19 @@ export function currentLinkedNeedsYou(): LinkedNeedsYouSync | null {
 
 export function setLinkedNeedsYouSync(sync: LinkedNeedsYouSync | null): void {
   current = sync;
+}
+
+/**
+ * PAN-7057: linked conversations that wait for approval, by their name here
+ * (`@<environment-id>/<name>`), from each link's cached Needs-You feed.
+ */
+export function linkedApprovalWaits(environmentIds: Iterable<string>, sync: LinkedNeedsYouSync | null = currentLinkedNeedsYou()): ReadonlyMap<string, string> {
+  const waits = new Map<string, string>();
+  for (const environmentId of environmentIds) {
+    for (const row of sync?.feedFor(environmentId)?.conversations ?? []) {
+      const since = (row['pendingPermission'] as { since?: unknown } | undefined)?.since;
+      if (typeof since === 'string') waits.set(linkedConversationName(environmentId, String(row['name'])), since);
+    }
+  }
+  return waits;
 }

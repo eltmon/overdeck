@@ -46,6 +46,7 @@ import { promisify } from 'util';
 import { mergeInPrivateWorktree, mergeTreeEnv, moveWorkspace, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -145,12 +146,19 @@ export type PrHeadSync =
 /** Runs git with argv in `cwd`; resolves trimmed stdout; rejects on a non-zero exit. */
 export type PrHeadGit = (cwd: string, args: string[]) => Promise<string>;
 
-const defaultGit: PrHeadGit = async (cwd, args) =>
-  (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 60_000 })).stdout.trim();
+const PR_HEAD_READS = new Set(['ls-remote', 'merge-base', 'rev-list', 'rev-parse', 'status']);
+
+/** A read starts in the spawn helper; a fetch, a merge or a reset must not run twice, so it never does (PAN-7253). */
+async function runPrHeadGit(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+  const reads = PR_HEAD_READS.has(args[0]!) || args.join(' ') === 'branch --show-current';
+  return (await (reads ? execFileRead : execFileAsync)('git', args, { cwd, encoding: 'utf-8', timeout: 60_000, ...(env ? { env } : {}) })).stdout;
+}
+
+const defaultGit: PrHeadGit = async (cwd, args) => (await runPrHeadGit(cwd, args)).trim();
 
 /** PAN-6772: `PrHeadGit` through a root's trusted git environment. */
 export function prHeadGitWithEnv(env: NodeJS.ProcessEnv): PrHeadGit {
-  return async (cwd, args) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 60_000, env })).stdout.trim();
+  return async (cwd, args) => (await runPrHeadGit(cwd, args, env)).trim();
 }
 
 /** The trusted git environment of one workspace root; throws when it is refused. */
@@ -168,7 +176,7 @@ function errorMessage(err: unknown): string {
  * `hasChangesBeyondContinueFile`, which sees index and worktree changes alike.
  */
 async function onlyContinueFileDirty(dir: string, issueId: string, env: NodeJS.ProcessEnv | undefined): Promise<boolean> {
-  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: dir, encoding: 'utf-8', timeout: 60_000, ...(env ? { env } : {}) });
+  const stdout = await runPrHeadGit(dir, ['status', '--porcelain', '--untracked-files=no'], env);
   return stdout.trim().length > 0 && !hasChangesBeyondContinueFile(stdout, issueId);
 }
 

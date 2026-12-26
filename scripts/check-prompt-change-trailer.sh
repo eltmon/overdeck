@@ -14,12 +14,12 @@ fail() {
   echo "prompt-trailer: $1" >&2
 }
 
-# Determine the merge base against the configured base ref. If the base ref is
-# unavailable (e.g., shallow clone without fetch-depth: 0), skip gracefully.
+# Determine the merge base against the configured base ref. Without that ref
+# (e.g., a shallow clone) nothing can be compared, and that is no pass.
 resolve_merge_base() {
   if ! git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
-    log "base ref $BASE_REF not found; skipping"
-    exit 0
+    fail "base ref $BASE_REF not found, so the prompt files cannot be compared; fetch it, or run with --fetch"
+    exit 1
   fi
   git merge-base "$BASE_REF" HEAD
 }

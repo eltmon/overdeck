@@ -15,6 +15,7 @@ export const RESOURCE_ACTION_IDS = [
   'reclaim-docker-images',
   'reclaim-docker-build-cache',
   'reclaim-venv',
+  'remove-kept-volume',
   'reclaim-cache-npm',
   'reclaim-cache-bun',
   'reclaim-cache-uv',
@@ -25,7 +26,7 @@ export interface ResourceActionCatalogEntry {
   readonly id: ResourceActionId;
   /** The `pan` verb, without the leading `pan`. */
   readonly panVerb: string;
-  /** True when the action takes one target (a pane id, agent id or conversation name; for `reclaim-venv` a breakdown entry id, issue id or path). */
+  /** True when the action takes one target (a pane id, agent id or conversation name; for `reclaim-venv` a breakdown entry id, issue id or path; for `remove-kept-volume` an entry id or volume name). */
   readonly takesTarget: boolean;
 }
 
@@ -37,6 +38,7 @@ export const RESOURCE_ACTION_CATALOG: Readonly<Record<ResourceActionId, Resource
   'reclaim-docker-images': { id: 'reclaim-docker-images', panVerb: 'resources prune-images', takesTarget: false },
   'reclaim-docker-build-cache': { id: 'reclaim-docker-build-cache', panVerb: 'resources prune-build-cache', takesTarget: false },
   'reclaim-venv': { id: 'reclaim-venv', panVerb: 'resources delete-venv', takesTarget: true },
+  'remove-kept-volume': { id: 'remove-kept-volume', panVerb: 'resources remove-kept-volume', takesTarget: true },
   'reclaim-cache-npm': { id: 'reclaim-cache-npm', panVerb: 'resources clean-npm-cache', takesTarget: false },
   'reclaim-cache-bun': { id: 'reclaim-cache-bun', panVerb: 'resources clean-bun-cache', takesTarget: false },
   'reclaim-cache-uv': { id: 'reclaim-cache-uv', panVerb: 'resources clean-uv-cache', takesTarget: false },

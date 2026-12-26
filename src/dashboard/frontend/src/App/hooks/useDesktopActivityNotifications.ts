@@ -28,8 +28,10 @@ export function useDesktopActivityNotifications(): void {
     if (!primedRef.current) {
       // First render: swallow the snapshot backlog so a reload doesn't replay
       // old warnings as fresh desktop notifications.
+      // PAN-7055: only ids that already asked for one. A governor row keeps its
+      // id when a hold becomes critical, and that later update must notify.
       for (const entry of recentActivity) {
-        if (entry?.id) announcedRef.current.add(entry.id);
+        if (entry?.id && entry.desktop) announcedRef.current.add(entry.id);
       }
       primedRef.current = true;
       return;

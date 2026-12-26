@@ -1,9 +1,12 @@
 /** Heavy polling reads run only inside the dashboard database worker. */
 import { attachComputeCost, computeCostByBucket, readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
+import { getAgentCostsByIssue } from '../../../lib/overdeck/cost-agent-stats.js';
 import { getCostsByIssue } from '../../../lib/overdeck/cost-sync.js';
 
 export function getCostsByIssueSnapshot() {
   const dbIssues = getCostsByIssue();
+  // PAN-7320: the sidebar's per-agent numbers. Inside each row, because the page's delta reader keeps only rows.
+  const agentCostsByIssue = getAgentCostsByIssue();
 
   const issues = Object.entries(dbIssues).map(([issueId, d]) => {
     return {
@@ -23,6 +26,7 @@ export function getCostsByIssueSnapshot() {
       ),
       budgetWarning: d.budgetWarning,
       lastUpdated: d.lastUpdated,
+      agentCosts: agentCostsByIssue[issueId],
     };
   });
 
@@ -33,6 +37,7 @@ export function getCostsByIssueSnapshot() {
   const emptyRow = (issueId: string): IssueRow => ({
     issueId, totalCost: 0, tokenCount: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
     models: {}, byModel: {}, byStage: {}, budgetWarning: false, lastUpdated: new Date(0).toISOString(),
+    agentCosts: agentCostsByIssue[issueId],
   });
   let withCompute: Array<IssueRow & { computeCost: number }>;
   try {

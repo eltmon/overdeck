@@ -9,6 +9,7 @@
  * a tool that can only ever answer 403. PAN-6363 adds the `bot` audience and
  * the caller's `isBot` flag: the bot task inbox tools are listed only to a bot.
  */
+import { LATE_PERMISSION_ANSWER_CODE } from '@overdeck/contracts';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
 import type { AccessTokenScope } from '../access-tokens.js';
@@ -91,7 +92,9 @@ export function routeErrorResult(response: DashboardApiResponse): CallToolResult
   const body = response.json && typeof response.json === 'object' ? (response.json as Record<string, unknown>) : {};
   const error = typeof body['error'] === 'string' ? body['error'] : 'request failed';
   const missingScope = typeof body['missingScope'] === 'string' ? ` (missingScope: ${body['missingScope']})` : '';
-  return errorResult(`HTTP ${response.status}: ${error}${missingScope}`);
+  // PAN-7057: the confirmation of a late approval repeats the refusal's `since`.
+  const confirm = body['code'] === LATE_PERMISSION_ANSWER_CODE ? ` To allow it anyway, call again with confirmedSince: "${String(body['since'])}".` : '';
+  return errorResult(`HTTP ${response.status}: ${error}${missingScope}${confirm}`);
 }
 
 /** The route's JSON on 2xx, else the route error. */

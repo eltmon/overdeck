@@ -249,7 +249,10 @@ conversations**. Available since v0.65.0.
 Each save also takes an encrypted snapshot of the code the conversation was working on:
 every tracked and untracked file in the working tree plus any local commits you have not
 pushed. Files matched by `.gitignore` and git repositories nested in the checkout are left
-out, and everything arrives unstaged. The
+out, and everything arrives unstaged. Edits to
+files you marked assume-unchanged or skip-worktree are included, as are new and edited files
+outside a sparse checkout. A marked file then shows as changed on the other machine, and a
+credential in it blocks the snapshot like any other until you allow the line (see below). The
 snapshot is stored in your vault like the conversation, end-to-end encrypted, and is
 **never pushed to your git host**, so it works even when the first machine is switched off.
 

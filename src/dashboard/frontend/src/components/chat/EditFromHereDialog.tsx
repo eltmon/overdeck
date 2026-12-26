@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Modal } from '../shared/Modal';
+import { cancelUploadWait } from './uploadsBeforeSend';
 import formStyles from '../shared/ModalForm.module.css';
 import styles from './EditFromHereDialog.module.css';
 import {
@@ -87,6 +88,8 @@ export function EditFromHereDialog({ conversationName, messageId, onClose }: Edi
     if (!options || actionsDisabled || (restoreFiles && !filesAvailable)) return;
     setPending(restoreFiles ? 'files' : 'keep');
     setError(null);
+    // The rewound prompt comes back to be edited: a send that waits for an upload must not take it.
+    cancelUploadWait(conversationName);
     // No try/finally: React Compiler does not compile a component with a finally clause.
     const outcome = await postRewind(conversationName, { messageId, expectedLastRowId: options.lastRowId, restoreFiles })
       .then((result) => ({ ok: true as const, result }), (caught: unknown) => ({ ok: false as const, caught }));

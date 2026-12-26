@@ -90,7 +90,7 @@ test.describe('Hide tool calls toggle', () => {
     await page.route('**/api/registered-projects', async (route) => {
       await route.fulfill({ json: [] });
     });
-    await page.route('**/api/issues/resource-allocated', async (route) => {
+    await page.route('**/api/issues/resource-allocated*', async (route) => {
       await route.fulfill({ json: [] });
     });
     await page.route('**/api/costs/by-issue', async (route) => {

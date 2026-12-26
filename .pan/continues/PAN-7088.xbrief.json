@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-7088",
+  "created": "2026-12-23T16:59:22.979Z",
+  "updated": "2026-12-23T17:10:29.340Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "user-doc-email-retention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7088",
+      "claimedAt": "2026-12-23T16:59:22.979Z",
+      "doneAt": "2026-12-23T17:02:49.389Z"
+    },
+    "user-doc-email-retention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:02:49.389Z"
+    },
+    "user-doc-email-retention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:02:49.389Z"
+    },
+    "user-doc-email-retention.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:02:49.389Z"
+    },
+    "user-doc-email-retention.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:02:49.389Z"
+    },
+    "policy-email-retention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7088",
+      "claimedAt": "2026-12-23T17:02:56.990Z",
+      "doneAt": "2026-12-23T17:07:52.834Z"
+    },
+    "policy-email-retention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:07:52.834Z"
+    },
+    "policy-email-retention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:07:52.834Z"
+    },
+    "policy-email-retention.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:07:52.834Z"
+    },
+    "policy-email-retention.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:07:52.834Z"
+    },
+    "service-doc-restore-history": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7088",
+      "claimedAt": "2026-12-23T17:07:57.438Z",
+      "doneAt": "2026-12-23T17:10:29.340Z"
+    },
+    "service-doc-restore-history.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:10:29.340Z"
+    },
+    "service-doc-restore-history.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T17:10:29.340Z"
+    }
+  }
+}

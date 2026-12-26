@@ -21,6 +21,7 @@ import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
 import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
 import { formatClock } from '../../plan-usage/usageFormat';
 import type { SettingsConfig } from '../../Settings/types';
+import { rememberFirstMessage } from '../../../lib/firstMessage';
 
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -85,5 +86,8 @@ export async function postNewConversation(queryClient: QueryClient, request: New
     const err = await res.json().catch(() => ({ error: 'Request failed' }));
     throw new Error((err as { error?: string }).error || 'Failed to create conversation');
   }
-  return await res.json() as Conversation;
+  const conv = await res.json() as Conversation & { attachments?: string[] };
+  // PAN-7143: keep the first message in the browser until the transcript has it.
+  rememberFirstMessage(conv, { text: request.message, attachments: request.extras?.attachments });
+  return conv;
 }

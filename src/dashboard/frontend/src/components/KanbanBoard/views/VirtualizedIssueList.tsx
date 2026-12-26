@@ -77,7 +77,7 @@ export function VirtualizedIssueList({
   }
 
   return (
-    <div ref={scrollRef} data-component="virtualized-issue-list" className="max-h-[calc(100vh-220px)] overflow-y-auto pb-4">
+    <div ref={scrollRef} data-component="virtualized-issue-list" className="@container max-h-[calc(100vh-220px)] overflow-y-auto pb-4">
       <div className="relative w-full" style={{ height: list.totalSize }}>
         {list.virtualItems.map((item) => {
           const row = rows[item.index]!;

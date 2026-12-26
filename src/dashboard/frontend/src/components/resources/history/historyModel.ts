@@ -12,13 +12,13 @@ import type {
   ResourceHistoryRange,
 } from '../../../types';
 
-export type SeriesId = 'cpu' | 'mem' | 'swap' | 'disk' | 'agents' | 'containers' | 'cost';
-export type SeriesPanel = 'pct' | 'cnt' | 'usd';
+export type SeriesId = 'cpu' | 'mem' | 'swap' | 'disk' | 'memAvailable' | 'swapUsed' | 'agents' | 'containers' | 'cost';
+export type SeriesPanel = 'pct' | 'gib' | 'cnt' | 'usd';
 
 export interface SeriesDef {
   id: SeriesId;
   label: string;
-  unit: '%' | '' | '$/h';
+  unit: '%' | 'GiB' | '' | '$/h';
   panel: SeriesPanel;
   /** CSS custom property name, e.g. `--info`. */
   color: string;
@@ -31,6 +31,8 @@ export const SERIES: readonly SeriesDef[] = [
   { id: 'mem', label: 'Memory used', unit: '%', panel: 'pct', color: '--foreground', dash: '' },
   { id: 'swap', label: 'Swap used', unit: '%', panel: 'pct', color: '--body-foreground', dash: '6 4' },
   { id: 'disk', label: 'Disk used', unit: '%', panel: 'pct', color: '--muted-foreground', dash: '1.5 3.5' },
+  { id: 'memAvailable', label: 'Memory available', unit: 'GiB', panel: 'gib', color: '--foreground', dash: '' },
+  { id: 'swapUsed', label: 'Swap used', unit: 'GiB', panel: 'gib', color: '--body-foreground', dash: '6 4' },
   { id: 'agents', label: 'Running agents', unit: '', panel: 'cnt', color: '--foreground', dash: '' },
   { id: 'containers', label: 'Docker containers', unit: '', panel: 'cnt', color: '--muted-foreground', dash: '6 4' },
   { id: 'cost', label: 'Cost', unit: '$/h', panel: 'usd', color: '--signal-cost', dash: '' },
@@ -45,13 +47,15 @@ export const RANGES = {
 } as const;
 
 export const HISTORY_METRICS: readonly ResourceHistoryMetric[] = [
-  'cpu', 'mem', 'swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost',
+  'cpu', 'mem', 'swap', 'disk', 'agents', 'containers', 'cpuPsi', 'cost', 'memAvailable', 'swapUsed',
 ];
 
 export interface HistoryPoint {
   ts: string;
   value: number;
   max: number;
+  /** Smallest sample in the slot; only on `memAvailable` points. */
+  min?: number;
 }
 
 export interface HistoryAnnotation extends ResourceHistoryAnnotation {
@@ -93,9 +97,14 @@ function toPoints(value: unknown): HistoryPoint[] {
   for (const entry of value) {
     const record = asRecord(entry);
     if (!record) continue;
-    const { ts, value: v, max } = record;
+    const { ts, value: v, max, min } = record;
     if (typeof ts !== 'string' || typeof v !== 'number' || !Number.isFinite(v)) continue;
-    points.push({ ts, value: v, max: typeof max === 'number' && Number.isFinite(max) ? max : v });
+    points.push({
+      ts,
+      value: v,
+      max: typeof max === 'number' && Number.isFinite(max) ? max : v,
+      ...(typeof min === 'number' && Number.isFinite(min) ? { min } : {}),
+    });
   }
   return points;
 }
@@ -320,11 +329,12 @@ export function nearestPoint(points: readonly HistoryPoint[], t: number, resolut
   return best && bestDistance <= 2 * resolutionMs ? best : null;
 }
 
-/** `12.5%`, `7`, `$1.23/h`, or `no data`. */
+/** `12.5%`, `3.2 GiB`, `7`, `$1.23/h`, or `no data`. */
 export function formatValue(series: SeriesDef | SeriesId, v: number | null, display?: DisplayCurrency): string {
   if (v === null || !Number.isFinite(v)) return 'no data';
   const def = typeof series === 'string' ? SERIES.find((s) => s.id === series) : series;
   if (def?.unit === '%') return `${v.toFixed(1)}%`;
+  if (def?.unit === 'GiB') return `${v.toFixed(1)} GiB`;
   if (def?.unit === '$/h') return `${formatCost(v, undefined, display)}/h`;
   return String(Math.round(v));
 }

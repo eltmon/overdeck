@@ -13,7 +13,12 @@ import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, type EditorId, WS
 import { toast } from 'sonner';
 
 import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenuFallback';
-import { getMarkdownOpenTarget, getPreferredEditor, setMarkdownOpenTarget, setPreferredEditor } from '../../editorPreferences';
+import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
+import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
+import { readFileAtPath } from '../../lib/fileAtPath';
+import { isPicturePath, openImagePath } from '../../lib/openImagePath';
+import { openInPreferredEditor } from '../../lib/openInEditor';
+import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
 import { ensureSyntaxTheme, highlight, syntaxThemeName } from '../../lib/syntaxTheme';
@@ -152,20 +157,6 @@ function displayLabel({ displayPath, line, column }: MarkdownFileLinkMeta): stri
   return lineLabel ? `${pathLabel} · ${lineLabel}` : pathLabel;
 }
 
-async function resolvePreferredEditor(): Promise<EditorId> {
-  const result = await getTransport().request((client) =>
-    (client as PanRpcProtocolClient)[WS_METHODS.getAvailableEditors](),
-  );
-  const availableEditors = (result as { editors: readonly EditorId[] }).editors;
-  const preferred = getPreferredEditor();
-  const editor = preferred && availableEditors.includes(preferred)
-    ? preferred
-    : EDITORS.find((entry) => availableEditors.includes(entry.id))?.id;
-  if (!editor) throw new Error('No available editors found.');
-  setPreferredEditor(editor);
-  return editor;
-}
-
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -253,21 +244,19 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     return diff ? { stage, rootPath, diff, list } : { stage, rootPath, list };
   }, [stage, changes, filePath]);
 
-  const handleOpen = useCallback(() => {
-    void resolvePreferredEditor()
-      .then((editor) => getTransport().request((client) =>
-        (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
-          cwd: targetPath,
-          editor,
-        }),
-      ))
-      .then(() => {
-        toast.success('Opened in editor');
-      })
-      .catch((error) => {
-        toast.error(`Failed to open file: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, [targetPath]);
+  const handleOpen = useCallback(() => openInPreferredEditor(targetPath), [targetPath]);
+
+  // PAN-7058: an xBRIEF plan opens in the plan viewer, beside the chat when the
+  // file is in the conversation's root and over the window otherwise.
+  const isPlan = isXbriefName(filePath);
+  const openPlan = (json: boolean) => {
+    if (stageTarget) stageTarget.stage.openBeside(stageTarget.rootPath, undefined, json ? 'edit' : 'preview');
+    else useXbriefFileStore.getState().open({ path: filePath, json });
+  };
+  // The server answers a .json file by path only when its content is a plan.
+  const openJson = () => {
+    readFileAtPath(filePath).then(() => openPlan(false), handleOpen);
+  };
 
   // PAN-3260 — launches a *specific* external editor (the persisted markdown
   // open target), unlike handleOpen which resolves the general last-used
@@ -354,6 +343,25 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       { label: 'Reveal in files', onClick: () => actions.reveal(rootPath) },
     ];
   }, [stageTarget, line]);
+
+  const openFile = () => {
+    // D2-9: inside a Stage a changed file opens its dock diff, any other
+    // non-Markdown file opens beside the chat; Markdown keeps its target.
+    // A plan opens as a plan even when it changed; Open diff stays in the menu.
+    if (isPlan && (line === undefined || !stageTarget)) {
+      openPlan(false);
+    } else if (stageTarget?.diff && !isPlan) {
+      stageTarget.stage.openDiff(stageTarget.diff, stageTarget.list);
+    } else if (stageTarget && !isMarkdown) {
+      stageTarget.stage.openBeside(stageTarget.rootPath, line);
+    } else if (isMarkdown) {
+      handleMarkdownClick();
+    } else if (extensionOfPath(filePath) === 'json') {
+      openJson();
+    } else {
+      handleOpen();
+    }
+  };
 
   const closeQuickview = useCallback(() => {
     requestIdRef.current++;
@@ -497,16 +505,12 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // D2-9: inside a Stage a changed file opens its dock diff, any other
-          // non-Markdown file opens beside the chat; Markdown keeps its target.
-          if (stageTarget?.diff) {
-            stageTarget.stage.openDiff(stageTarget.diff, stageTarget.list);
-          } else if (stageTarget && !isMarkdown) {
-            stageTarget.stage.openBeside(stageTarget.rootPath, line);
-          } else if (isMarkdown) {
-            handleMarkdownClick();
+          // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+          // Open diff and Open beside stay in the menu.
+          if (isPicturePath(filePath)) {
+            void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
           } else {
-            handleOpen();
+            openFile();
           }
         }}
         onContextMenu={(event) => {
@@ -521,6 +525,12 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             x,
             y,
             items: [
+              ...(isPlan
+                ? [
+                    { label: 'Open in plan viewer', onClick: () => openPlan(false) },
+                    { label: 'Open as JSON', onClick: () => openPlan(true) },
+                  ]
+                : []),
               ...stageMenuItems(),
               { label: 'Open in editor', onClick: handleOpen },
               ...browserMenuItems(availableBrowsers),

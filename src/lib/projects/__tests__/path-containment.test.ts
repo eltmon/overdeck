@@ -195,4 +195,33 @@ describe('canonical project root memo (PAN-5812)', () => {
     expect(findContainingProject(projects, join(roots[0]!, 'src'))?.[0]).toBe('linked');
     expect(findContainingProject(projects, join(link, 'src'))?.[0]).toBe('linked');
   });
+
+  it('reads every project once per projects object, not once per lookup (PAN-7159)', () => {
+    let reads = 0;
+    const projects: Projects = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`p${i}`, {
+      get path() { reads += 1; return i < 3 ? roots[i] : join(root, `missing-${i}`); },
+    }]));
+    findContainingProject(projects, join(roots[0]!, 'src'));
+    const forIndex = reads;
+    for (let i = 0; i < 100; i += 1) {
+      expect(findContainingProject(projects, join(roots[i % 3]!, 'src'))?.[0]).toBe(`p${i % 3}`);
+    }
+    expect(findContainingProject(projects, root)).toBeNull();
+    expect(reads).toBe(forIndex);
+
+    // Another object, as after a change of projects.yaml, is read again at once.
+    expect(findContainingProject({ other: { path: roots[0] } }, join(roots[0]!, 'src'))?.[0]).toBe('other');
+  });
+
+  it('finds the same project as a comparison with every root', async () => {
+    const nested = join(roots[0]!, 'src', 'nested');
+    mkdirSync(join(nested, 'deep'), { recursive: true });
+    const projects: Projects = {
+      ...table(), nested: { path: nested }, sameRoot: { path: roots[1] }, everything: { path: root }, pathless: {},
+    };
+    const paths = [root, ...roots, nested, join(nested, 'deep'), join(roots[0]!, 'src'), join(roots[0]!, 'src', 'nested-2'), join(roots[1]!, 'gone', 'x'), `${roots[2]}-suffix`, tmpdir(), '/'];
+    for (const path of paths) {
+      expect(findContainingProject(projects, path)?.[0], path).toBe((await findContainingProjectAsync(projects, path))?.[0]);
+    }
+  });
 });

@@ -146,9 +146,9 @@ Measured values from the first live runs are listed below; replace the estimates
 
 ### CI prompt gate
 
-A PR that diffs `roles/*.md` or `sync-sources/skills/pan-flywheel/SKILL.md` must include a `Prompt-Change:` trailer in at least one commit. The gate is enforced by [`scripts/check-prompt-change-trailer.sh`](../scripts/check-prompt-change-trailer.sh), which runs in CI via the `prompt-gate` job and is also wired into `npm run lint` as `lint:prompt-trailer`.
+A PR that diffs `roles/*.md` or `sync-sources/skills/pan-flywheel/SKILL.md` must include a `Prompt-Change:` trailer in at least one commit. The gate is enforced by [`scripts/check-prompt-change-trailer.sh`](../scripts/check-prompt-change-trailer.sh), which `npm run lint` runs as `lint:prompt-trailer`, in CI in the `lint-group (core)` job.
 
-In CI the job checks out one commit and runs the script with `--fetch`, which fetches only `main` and `HEAD`, with no blobs and no tags, and fails if the clone is still shallow or `origin/main` is missing. A full checkout (`fetch-depth: 0`) also fetched every other branch, including the ~195k-commit archived `overdeck-state` branch, and timed the job out (PAN-4917). Locally, `npm run lint:prompt-trailer` runs without `--fetch` and reads the clone's existing history.
+It reads the clone's existing history: `lint-group (core)` checks out the whole history, which its ratchet audit needs too, and without `origin/main` the check fails. A shallow clone can run the script with `--fetch`, which fetches only `main` and `HEAD`, with no blobs and no tags. Until PAN-7336 a job of its own did the same check a second time.
 
 ## Model-placement suites
 

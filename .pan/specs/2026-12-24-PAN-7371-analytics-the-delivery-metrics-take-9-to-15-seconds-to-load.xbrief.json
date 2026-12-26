@@ -1,0 +1,481 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T17:19:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7371: Analytics: the delivery metrics take 9 to 15 seconds to load",
+    "updated": "2026-12-24T17:20:30.377Z"
+  },
+  "plan": {
+    "id": "pan-7371",
+    "title": "Analytics: the delivery metrics take 9 to 15 seconds to load",
+    "status": "running",
+    "uid": "401ed40a-c6e2-47c8-98a3-5ccac71c58cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-24T17:19:00.000Z",
+    "updated": "2026-12-24T17:20:30.377Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7371",
+        "label": "PAN-7371",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "analytics",
+      "performance",
+      "delivery-metrics"
+    ],
+    "narratives": {
+      "Problem": "Work, Analytics waits 2 to 15 seconds because every open groups hundreds of thousands of cost rows, reads the git log twice and parses hundreds of spec files.",
+      "Proposal": "The GET answers at once from the last finished answer, kept in memory and in a file; a refresh behind it reads only what is new, and the page says how old the numbers are and what is still being worked out.",
+      "NonGoals": "- No recompute, update or delete of rows already in delivery_timelines, also not for the build rule\n- No change to any number, outcome rule, window or cap of the delivery metrics, apart from builds in new timelines\n- No setting, feature flag, new route or button for refreshing\n- No first fill of the day rollup when overdeck.db is opened, on the main thread, in a pan command or in a hook\n- No line added to src/lib/overdeck/infra.ts, and no raised file-size cap\n- No partly filled answer: a source that has not been read yet is never shown as zero or as in flight\n- No refresh by timer or at dashboard start; only opening the page starts one\n- No change to the other cost pages, the usage ledger or the older cost rollups\n- npm run build does not enter the admission queue"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the finished answer per project and window instead of storing merges and workflows as rows",
+        "rationale": "PRD D-1: a page without the merges yet would show wrong outcomes; a finished answer is only older."
+      },
+      {
+        "summary": "Keep it in a file under the Overdeck home, not in a database table",
+        "rationale": "PRD D-2: the same way as the usage ledger, asynchronous and safe to lose."
+      },
+      {
+        "summary": "Stored rows means the kept answer; a refresh may still run local git",
+        "rationale": "PRD D-7: the page never waits for git, and git is only asked for the tip when nothing changed."
+      },
+      {
+        "summary": "Cost comes from a new day rollup, not from the usage ledger",
+        "rationale": "PRD D-3: the ledger's figures differ from cost_events, and the page must stay equal to pan cost issue."
+      },
+      {
+        "summary": "npm run build counts as gate running and not as a queued gate",
+        "rationale": "PRD D-9: the issue decides that a build is a gate, and a build never enters the admission queue."
+      },
+      {
+        "summary": "Timelines recorded before this change keep counting a build as a tool",
+        "rationale": "PRD D-10: rows are inserted once and never updated, and the sources of older rows are partly gone."
+      },
+      {
+        "summary": "An answer counts as new for 30 seconds",
+        "rationale": "The page already treats its data as fresh for 30 seconds (staleTime)."
+      }
+    ],
+    "items": [
+      {
+        "id": "cost-day-rollup",
+        "title": "Store the cost per issue, account and day",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-issue-day-rollup.ts",
+            "tests/lib/overdeck/cost-issue-day-rollup.test.ts",
+            "src/dashboard/server/services/delivery-cost-rows-job.ts",
+            "src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "docs/overdeck-db-erd-notes.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-issue-day-rollup.test.ts src/dashboard/server/services/__tests__/delivery-cost-rows-job.test.ts"
+          ],
+          "expected_outputs": [
+            "cost-issue-day-rollup.test.ts and delivery-cost-rows-job.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Edits only the cost job, the worker operation and the default cost reader; kept-answer and build-gate touch none of these files."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7371.md: add the trigger-maintained table cost_issue_day_rollup, fill it once on the long lane, and read the window cost from it."
+        },
+        "items": [
+          {
+            "id": "cost-day-rollup.ac1",
+            "title": "Given the same cost_events and a window that starts inside a UTC day, listDeliveryCostRowsJob returns the same rows with the day rollup as without it: issue, account key (NULL included), cost, unpriced, first and last time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-day-rollup.ac2",
+            "title": "When a cost row is inserted, ignored as a duplicate by INSERT OR IGNORE, updated or deleted, cost_issue_day_rollup contains the same groups as a fresh grouping of cost_events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-day-rollup.ac3",
+            "title": "When rows are added between the snapshot and the write lock of the first fill, the rollup records each of them exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-day-rollup.ac4",
+            "title": "Opening overdeck.db with getOverdeckDatabase creates no cost_issue_day_rollup table; the operation ensureCostIssueDayRollup creates it, and workerLane returns long for that operation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-day-rollup.ac5",
+            "title": "When the first fill fails, the cost read falls back to the query over cost_events and the next refresh starts the fill again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-reuse",
+        "title": "Read git and spec files only when they changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delivery-source-reuse.ts",
+            "src/dashboard/server/services/__tests__/delivery-source-reuse.test.ts",
+            "src/dashboard/server/services/delivery-attempts.ts",
+            "src/dashboard/server/services/__tests__/delivery-attempts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-source-reuse.test.ts src/dashboard/server/services/__tests__/delivery-attempts.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-source-reuse.test.ts and delivery-attempts.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7371.md: keep the merge commits by branch tip and the workflow by spec file stamp, and do checkpoint CP-1."
+        },
+        "items": [
+          {
+            "id": "source-reuse.ac1",
+            "title": "Given an unchanged branch tip, a second merge read spawns no git log and returns the commits committed at or after the asked start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-reuse.ac2",
+            "title": "When the tip changed, or the asked start is earlier than the kept one, the merge read spawns git log again and returns its commits, also after the branch was rewritten",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-reuse.ac3",
+            "title": "Given 3 specs of which 1 got a new modification time or size, the second build opens only that spec and returns its new workflow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-reuse.ac4",
+            "title": "When a stamp or a tip cannot be read, the builder falls back to reading the source as before and returns the same answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-answer",
+        "title": "Answer the GET from the kept answer and refresh behind it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7371",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/delivery-metrics.ts",
+            "src/dashboard/server/services/delivery-metrics-store.ts",
+            "src/dashboard/server/services/__tests__/delivery-metrics-store.test.ts",
+            "src/dashboard/server/routes/delivery-metrics.ts",
+            "src/dashboard/server/__tests__/delivery-metrics-route.test.ts",
+            "src/dashboard/server/services/delivery-timeline-recorder.ts",
+            "src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delivery-metrics-store.test.ts src/dashboard/server/__tests__/delivery-metrics-route.test.ts src/dashboard/server/services/__tests__/delivery-timeline-recorder.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "delivery-metrics-store.test.ts, delivery-metrics-route.test.ts and delivery-timeline-recorder.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "panel-states"
+          ],
+          "parallelSafeReason": "Calls buildDeliveryAttempts through its present signature and edits none of the files of cost-day-rollup, source-reuse or build-gate."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7371.md: add the store with its file, let the route read from it, extend the contract, and prove what the GET does not read."
+        },
+        "items": [
+          {
+            "id": "kept-answer.ac1",
+            "title": "Given a kept answer older than 30 s and a build that never ends, the GET returns the kept attempts with refreshing true; a kept answer younger than 30 s is returned without starting a build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-answer.ac2",
+            "title": "Given no kept answer, the GET returns status building and starts exactly one build for that project and window; builds of several projects run one after another",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-answer.ac3",
+            "title": "A kept answer survives a restart: a new store on the same directory returns it before its first build ends, and a file with another version, project, window or broken JSON counts as no kept answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-answer.ac4",
+            "title": "When a build fails, the GET returns the kept answer with refreshFailed true, or 500 delivery-metrics-unavailable without one, logs only the project key, and starts no new build for 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-answer.ac5",
+            "title": "Given the real store and builder on a temporary repository, a GET and its refresh call no reader of the pipeline journal, transcripts, gate log or GitHub, and spawn only git, never gh or git fetch; the answer contains the number of merges of this project without a timeline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "build-gate",
+        "title": "Count a build as a local gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/transcript-activity.ts",
+            "src/lib/cloister/__tests__/transcript-activity.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/transcript-activity.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "transcript-activity.test.ts passes",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7371.md: add build to the package-manager part of GATE_COMMAND only, and correct the docs that call a build a tool."
+        },
+        "items": [
+          {
+            "id": "build-gate.ac1",
+            "title": "Given a transcript with npm run build or npm run build:dashboard, readTranscriptActivity returns its time under gateCommand, not under tool, with queuedGate false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-gate.ac2",
+            "title": "When the build ran in the background, the gate interval covers the time from the call to its task notification",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-gate.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and features/dashboard-views.mdx list a build under Gate running and no longer under Tool, and the known limits section shows that rows recorded before PAN-7371 count a build as a tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-states",
+        "title": "Show how old the numbers are and what is still being worked out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T17:19:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7371",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/delivery-steps.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7371.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "DeliveryMetricsPanel.test.tsx passes",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7371.md: show the building, updating and stale states, ask again until the numbers are new, and describe the kept answer in the docs."
+        },
+        "items": [
+          {
+            "id": "panel-states.ac1",
+            "title": "When the first answer is building and a later one is ready, the panel shows the building text and then the totals without a reload, and sends no more requests after an answer without refreshing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-states.ac2",
+            "title": "Given an answer with refreshing true, the panel shows its numbers together with the Updating line and the time of the numbers; with refreshFailed it shows the could-not-be-updated line instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-states.ac3",
+            "title": "Given one ready and one building project under All projects, the panel shows the ready numbers, the coverage line names the project still being worked out, and Export aggregates stays disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-states.ac4",
+            "title": "Given timelinesPending 3, Where the time goes shows that 3 merged pull requests are still being measured, also when none has been measured yet; an answer without the new fields renders as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-states.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the kept file, the 30 s limit, the building status and the day rollup, and features/dashboard-views.mdx contains what Updating and still being measured mean",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "cost-day-rollup",
+        "to": "source-reuse",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-answer",
+        "to": "panel-states",
+        "type": "blocks"
+      },
+      {
+        "from": "build-gate",
+        "to": "panel-states",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for four results of one page: an instant answer, a refresh that reads only what is new, the build rule and the test. The instant answer without the cheap refresh would start a cost scan of up to 12 seconds at every open, and the contract without the page would show nothing. Of the 28 files, 10 are tests and 5 are documentation or the changelog; 3 are new small modules, and most existing files get one to thirty lines.",
+      "canonicalFilename": "2026-12-24-PAN-7371-analytics-the-delivery-metrics-take-9-to-15-seconds-to-load.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

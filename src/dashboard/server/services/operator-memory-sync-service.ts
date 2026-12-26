@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OperatorMemorySyncOutcome } from '../../../lib/memory/facts/operator-sync.js';
 import { userMemoryDir } from '../../../lib/memory/facts/store.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
 
 export const OPERATOR_MEMORY_SYNC_BOOT_DELAY_MS = 60_000;
 export const OPERATOR_MEMORY_SYNC_INTERVAL_MS = 15 * 60_000;
@@ -60,7 +61,7 @@ export function runOperatorMemorySyncTick(): Promise<OperatorMemorySyncOutcome |
   if (inFlight) return Promise.resolve(null);
   const run = (async () => {
     try {
-      if (!deps.isSynced()) return null;
+      if (isLowData() || !deps.isSynced()) return null; // PAN-7396
       const outcome = await deps.sync();
       logOutcome(outcome);
       return outcome;

@@ -46,11 +46,13 @@ import { listSessionNames } from '../../../lib/tmux.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { ReadModelService } from '../read-model.js';
-import { compareIssueIds, indexPanesByAgentKey, type AgentSnapshot, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
+import { compareIssueIds, indexPanesByAgentKey, type AgentSnapshot, type ProjectSessionTree, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
+import { createLastGoodReader } from '../services/last-good-read.js';
+import { readAllSessionTrees, type SessionTreeReadContext } from '../services/session-trees-read.js';
 import { getShipLog } from '../../../lib/cloister/ship-log.js';
 import { deriveSessionPresence } from '../services/session-presence.js';
 import { getAgentRuntimeState, getAgentState } from '../../../lib/agents.js';
@@ -104,12 +106,6 @@ function sanitizeDisplayTitle(title: string): string {
     .replace(/<!--\s*overdeck:[\s\S]*?-->/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-interface ActivityContext {
-  tmuxSessionNames?: Set<string>;
-  issueTitles?: ReadonlyMap<string, string>;
-  agentSnapshotsById?: ReadonlyMap<string, AgentSnapshot>;
 }
 
 const LEGACY_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -480,6 +476,19 @@ async function resolveFeatureTitle(
 
 // ─── Route: GET /api/projects/:projectKey/session-tree ──────────────────────
 
+const readSessionTree = createLastGoodReader<ProjectSessionTree | null>('session tree');
+
+/** PAN-7164: one project's tree, or its last good one marked `stale`; never waits for a project that hangs. */
+export async function readProjectTree(
+  projectKey: string,
+  context: () => Promise<SessionTreeReadContext>,
+  load: typeof fetchProjectSessionTree = fetchProjectSessionTree,
+): Promise<ProjectSessionTree | null> {
+  const { value, stale } = await readSessionTree(projectKey, async () => load(projectKey, await context()));
+  if (!stale) return value ?? null;
+  return { projectKey, features: [], ...value, stale };
+}
+
 const getProjectSessionTreeRoute = HttpRouter.add(
   'GET',
   '/api/projects/:projectKey/session-tree',
@@ -490,10 +499,7 @@ const getProjectSessionTreeRoute = HttpRouter.add(
     const snapshot = yield* readModel.getSnapshot;
     const agentSnapshotsById = new Map(snapshot.agents.map((agent) => [agent.id, agent]));
 
-    const result = yield* Effect.tryPromise({
-      try: () => fetchProjectSessionTree(projectKey, { agentSnapshotsById }),
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
+    const result = yield* Effect.promise(() => readProjectTree(projectKey, async () => ({ agentSnapshotsById })));
 
     if (result === null) {
       return jsonResponse({ error: 'Project not found' }, { status: 404 });
@@ -532,8 +538,8 @@ async function buildIssueTitleMap(): Promise<ReadonlyMap<string, string>> {
 
 export async function fetchProjectSessionTree(
   projectKey: string,
-  sharedContext?: ActivityContext,
-): Promise<unknown | null> {
+  sharedContext?: SessionTreeReadContext,
+): Promise<ProjectSessionTree | null> {
   const projects = listProjectsSync();
   const project = projects.find(p =>
     p.key === projectKey || (p.config as { name?: string }).name === projectKey
@@ -631,6 +637,9 @@ export async function fetchProjectSessionTree(
 
 // ─── Route: GET /api/session-trees ────────────────────────────────────────────
 
+export const allSessionTrees = (projectKeys: readonly string[], agents: readonly AgentSnapshot[]): Promise<ProjectSessionTree[]> =>
+  readAllSessionTrees(projectKeys, agents, { readTree: readProjectTree, issueTitles: buildIssueTitleMap });
+
 const getAllSessionTreesRoute = HttpRouter.add(
   'GET',
   '/api/session-trees',
@@ -640,36 +649,8 @@ const getAllSessionTreesRoute = HttpRouter.add(
     const projectsParam = url.searchParams.get('projects') ?? '';
     const projectKeys = projectsParam.split(',').filter(Boolean);
     const readModel = yield* ReadModelService;
-    const snapshot = yield* readModel.getSnapshot;
-    const agentSnapshotsById = new Map(snapshot.agents.map((agent) => [agent.id, agent]));
-
-    if (projectKeys.length === 0) {
-      return jsonResponse({ trees: [] });
-    }
-
-    const results = yield* Effect.tryPromise({
-      try: async () => {
-        const allSessionsArr = await Effect.runPromise(listSessionNames()).catch(() => [] as string[]);
-        const sharedTmuxSessionNames = new Set(allSessionsArr.filter(s => s.trim()));
-
-        const issueTitles = await buildIssueTitleMap();
-        const sharedContext: ActivityContext = {
-          tmuxSessionNames: sharedTmuxSessionNames,
-          issueTitles,
-          agentSnapshotsById,
-        };
-
-        return Promise.all(
-          projectKeys.map(async (projectKey) => {
-            const tree = await fetchProjectSessionTree(projectKey, sharedContext);
-            return tree ?? { projectKey, features: [] };
-          }),
-        );
-      },
-      catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-    });
-
-    return jsonResponse({ trees: results });
+    const { agents } = yield* readModel.getSnapshot;
+    return jsonResponse({ trees: yield* Effect.promise(() => allSessionTrees(projectKeys, agents)) });
   })),
 );
 
@@ -693,7 +674,8 @@ const getProjectReleaseStatusRoute = HttpRouter.add(
     const result = yield* Effect.tryPromise({
       try: async () => {
         const { fetchProjectReleaseStatus } = await import('../../../lib/overdeck/project-pipelines.js');
-        return fetchProjectReleaseStatus(projectKey);
+        const { quietRedMain } = await import('../services/red-main.js');
+        return { ...await fetchProjectReleaseStatus(projectKey), quietRedMain: quietRedMain(projectKey) };
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });

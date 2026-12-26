@@ -18,28 +18,27 @@
  *
  * Async `execFile` with argument arrays only: the dashboard server calls this.
  */
-import { execFile } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { UncommittedFile } from '@overdeck/contracts';
 
+import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
-import { turnIdAt } from './conversation-change-commits.js';
 import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 import type { TurnEvidenceFile } from './conversation-turn-evidence.js';
+import { turnIdAt } from './conversation-turn-index.js';
+import { conversationWork } from '../conversation-work.js';
 
-const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
   const env = await gitEnvForFolder(repoRoot);
-  const { stdout } = await execFileAsync('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
+  const { stdout } = await backgroundExecFile('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
     ...(env ? { env } : {}),
-    encoding: 'utf8',
+    timeout: 60_000,
     maxBuffer: 64 * 1024 * 1024,
   });
   return stdout;
@@ -174,6 +173,17 @@ function newEditEvidence(): EditEvidence {
   };
 }
 
+function copyEditEvidence(evidence: EditEvidence): EditEvidence {
+  return {
+    ...evidence,
+    turnIds: new Set(evidence.turnIds),
+    writtenLines: new Set(evidence.writtenLines),
+    removedLines: new Set(evidence.removedLines),
+    ownPlus: new Set(evidence.ownPlus),
+    ownMinus: new Set(evidence.ownMinus),
+  };
+}
+
 function collectEdits(
   parsed: ConversationDiffParseResult,
   cwd: string,
@@ -224,17 +234,67 @@ function collectEdits(
   return files;
 }
 
+/**
+ * PAN-7159: the edits of a parse result, reused while that result is unchanged. A refresh needs them for
+ * the conversation itself and, for each changed file, for every other conversation in the repository.
+ */
+const editsByParse = new WeakMap<ConversationDiffParseResult, Map<string, Map<string, EditEvidence>>>();
+/** A parse result is read with few folders: its own and the repository root. */
+const EDITS_PER_PARSE_MAX = 4;
+
+/** {@link collectEdits}, collected once per parse result and folder mapping. Shared: do not change the result. */
+function editsOf(
+  parsed: ConversationDiffParseResult,
+  cwd: string,
+  roots: { repoRoot: string; realRoot: string },
+  realDirs: ReadonlyMap<string, string>,
+): Map<string, EditEvidence> {
+  // Links are resolved on every refresh, so a link that now points elsewhere gives another key.
+  const links = [...editDirs(parsed, cwd)].flatMap((dir) => {
+    const real = realDirs.get(dir);
+    return real === undefined || real === dir ? [] : [dir, real];
+  });
+  const key = [roots.repoRoot, roots.realRoot, cwd, ...links].join('\0');
+  let known = editsByParse.get(parsed);
+  if (!known) editsByParse.set(parsed, known = new Map());
+  let edits = known.get(key);
+  if (!edits) {
+    edits = conversationWork('collectEdits', parsed, () =>
+      collectEdits(parsed, cwd, repoRelativeMapper(roots.repoRoot, roots.realRoot, realDirs)));
+    if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
+    known.set(key, edits);
+  }
+  return edits;
+}
+
 /** Repo-relative path → the conversation's edit evidence (A-D4, A-D5). Paths are compared as written. */
 export function editedFiles(input: {
   repoRoot: string;
   cwd: string;
   parsed: ConversationDiffParseResult;
 }): Map<string, EditEvidence> {
-  return collectEdits(input.parsed, input.cwd, repoRelativeMapper(input.repoRoot, input.repoRoot, new Map()));
+  return editsOf(input.parsed, input.cwd, { repoRoot: input.repoRoot, realRoot: input.repoRoot }, new Map());
 }
 
-/** Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. */
-function editDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
+const editDirsByParse = new WeakMap<ConversationDiffParseResult, Map<string, ReadonlySet<string>>>();
+
+/**
+ * Every directory an edit of `parsed` touches, so realpaths can be resolved before mapping. Collected once
+ * per parse result and folder (PAN-7161): a refresh asks for each other conversation too, changed or not.
+ */
+function editDirs(parsed: ConversationDiffParseResult, cwd: string): ReadonlySet<string> {
+  let known = editDirsByParse.get(parsed);
+  if (!known) editDirsByParse.set(parsed, known = new Map());
+  let dirs = known.get(cwd);
+  if (!dirs) {
+    dirs = conversationWork('editDirs', parsed, () => collectEditDirs(parsed, cwd));
+    if (known.size >= EDITS_PER_PARSE_MAX) known.clear();
+    known.set(cwd, dirs);
+  }
+  return dirs;
+}
+
+function collectEditDirs(parsed: ConversationDiffParseResult, cwd: string): Set<string> {
   const dirs = new Set<string>();
   for (const edits of parsed.fileEditsByAssistantId?.values() ?? []) {
     for (const edit of edits) dirs.add(dirname(isAbsolute(edit.filePath) ? edit.filePath : resolve(cwd, edit.filePath)));
@@ -347,6 +407,12 @@ async function readUntracked(path: string): Promise<string | null> {
   }
 }
 
+interface OtherEdits {
+  name: string;
+  title: string;
+  edits: ReadonlyMap<string, EditEvidence>;
+}
+
 /** The conversation's edited files that are uncommitted in `repoRoot`, sorted by path. */
 export async function listUncommittedFiles(input: {
   repoRoot: string;
@@ -361,14 +427,12 @@ export async function listUncommittedFiles(input: {
   const realRoot = await realpath(repoRoot).catch(() => repoRoot);
   const realDirs = new Map<string, string>();
   await resolveDirs(editDirs(parsed, cwd), realDirs);
-  const toRelative = repoRelativeMapper(repoRoot, realRoot, realDirs);
-  const edited = collectEdits(parsed, cwd, toRelative);
+  const roots = { repoRoot, realRoot };
+  const edited = new Map(editsOf(parsed, cwd, roots, realDirs));
   for (const [path, turn] of input.turnEvidence ?? []) {
-    let evidence = edited.get(path);
-    if (!evidence) {
-      evidence = newEditEvidence();
-      edited.set(path, evidence);
-    }
+    // The collected edits are shared, so turn evidence is added to a copy.
+    const evidence = copyEditEvidence(edited.get(path) ?? newEditEvidence());
+    edited.set(path, evidence);
     for (const turnId of turn.turnIds) evidence.turnIds.add(turnId);
     for (const line of turn.writtenLines) {
       evidence.writtenLines.add(line);
@@ -401,7 +465,15 @@ export async function listUncommittedFiles(input: {
     ? changedLinesByPath(await git(repoRoot, ['diff', '--ignore-submodules=dirty', 'HEAD', '-U0', '--no-color', '--no-renames', '--', ...trackedText]))
     : new Map<string, { plus: string[]; minus: string[] }>();
 
-  let othersCache: Array<{ name: string; title: string; parsed: ConversationDiffParseResult }> | null = null;
+  let othersCache: OtherEdits[] | null = null;
+  const collectOthers = async (): Promise<OtherEdits[]> => {
+    const collected: OtherEdits[] = [];
+    for (const other of await input.others()) {
+      await resolveDirs(editDirs(other.parsed, repoRoot), realDirs);
+      collected.push({ name: other.name, title: other.title, edits: editsOf(other.parsed, repoRoot, roots, realDirs) });
+    }
+    return collected;
+  };
   const files: UncommittedFile[] = [];
   for (const record of records) {
     const evidence = edited.get(record.path)!;
@@ -447,11 +519,10 @@ export async function listUncommittedFiles(input: {
     if (lineAttribution) {
       file.otherLines = otherPlus.length;
       if (otherPlus.length > 0) {
-        othersCache ??= await input.others();
+        othersCache ??= await collectOthers();
         const named: Array<{ name: string; title: string }> = [];
         for (const other of othersCache) {
-          await resolveDirs(editDirs(other.parsed, repoRoot), realDirs);
-          const theirs = collectEdits(other.parsed, repoRoot, toRelative).get(record.path);
+          const theirs = other.edits.get(record.path);
           if (theirs && otherPlus.some((line) => theirs.writtenLines.has(line))) named.push({ name: other.name, title: other.title });
         }
         file.otherConversations = named;

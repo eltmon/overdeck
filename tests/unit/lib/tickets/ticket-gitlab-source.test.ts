@@ -65,11 +65,11 @@ describe('createGitLabTicketSource', () => {
     expect(get.mock.calls.some(([, apiPath]: [string, string]) => apiPath.includes('/commits'))).toBe(false);
   });
 
-  it('maps state and isCrossRepository', async () => {
+  it('maps state, isCrossRepository and author', async () => {
     const get = vi.fn(async (_repoPath: string, apiPath: string) => {
       if (apiPath.startsWith('merge_requests?search=')) {
         return [
-          mrRow({ iid: 1, state: 'opened', source_branch: 'ABC-123-a' }),
+          mrRow({ iid: 1, state: 'opened', source_branch: 'ABC-123-a', author: { username: 'ada' } }),
           mrRow({ iid: 2, state: 'merged', source_branch: 'ABC-123-b' }),
           mrRow({ iid: 3, state: 'closed', source_branch: 'ABC-123-c' }),
           mrRow({ iid: 4, state: 'locked', source_branch: 'ABC-123-d' }),
@@ -92,6 +92,7 @@ describe('createGitLabTicketSource', () => {
     expect(page.prs.find((p) => p.number === 4)!.state).toBe('closed');
     expect(page.prs.find((p) => p.number === 5)!.isCrossRepository).toBe(true);
     expect(page.prs.find((p) => p.number === 1)!.isCrossRepository).toBe(false);
+    expect(page.prs.map((p) => p.author)).toEqual(['ada', null, null, null, null]);
   });
 
   it('reads at most 10 commit pages for twelve matching rows and sets truncated; a 50-row search and a 100-row commit page also set truncated flags', async () => {
@@ -115,6 +116,20 @@ describe('createGitLabTicketSource', () => {
 
     expect(commitCalls).toBe(10);
     expect(page.truncated).toBe(true);
+  });
+
+  it('reads no commits with skipCommitReads, and does not call the unread ones truncated', async () => {
+    const get = vi.fn(async (_repoPath: string, _apiPath: string) =>
+      Array.from({ length: 12 }, (_, i) => mrRow({ iid: i + 1, source_branch: `other-${i}`, title: 'unrelated', description: 'unrelated' })));
+    const source = createGitLabTicketSource({ projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' }, { get });
+
+    const page = await source.candidatePullRequests('ABC-123', { timeoutMs: 5000, skipCommitReads: true });
+
+    expect(get.mock.calls.map(([, apiPath]) => apiPath)).toEqual(['merge_requests?search=ABC-123&state=all&per_page=50']);
+    expect(page.prs).toHaveLength(12);
+    expect(page.truncated).toBe(false);
+    expect(source.repoPath).toBe('/repo');
+    expect(source.joinedSearch).toBeUndefined();
   });
 
   it('sets truncated when the search returns 50 rows', async () => {

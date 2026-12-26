@@ -1,0 +1,121 @@
+{
+  "id": "2026-12-22-security-fixes-second-pass",
+  "name": "Security fixes (second pass)",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 1,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6255",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6256",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6257",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6258",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6282",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6283",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6284",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6285",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6286",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6287",
+      "lane": "A",
+      "order": 10,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6288",
+      "lane": "A",
+      "order": 11,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:21:30.017Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7018",
+      "lane": "A",
+      "order": 12,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-22T00:58:39.082Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-22T00:21:26.133Z",
+  "updatedAt": "2026-12-22T00:58:39.083Z"
+}

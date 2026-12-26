@@ -21,6 +21,7 @@ import {
 } from './subscription-store.js';
 import type { NeedsYouKind, NeedsYouNotification, ProviderSendOutcome, PushProvider } from './types.js';
 import { ensureVapidKeys } from './vapid-keys.js';
+import { networkFetch } from '../network/outbound.js';
 
 export const PUSH_REQUEST_TIMEOUT_MS = 5_000;
 export const PUSH_RETRY_DELAY_MS = 5_000;
@@ -70,7 +71,7 @@ export async function postWithTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PUSH_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(url, { ...init, signal: controller.signal });
+    const response = await networkFetch(url, { ...init, signal: controller.signal }, { fetchImpl });
     return { status: response.status };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };

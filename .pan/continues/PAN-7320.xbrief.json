@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-7320",
+  "created": "2026-12-26T19:40:10.917Z",
+  "updated": "2026-12-26T19:47:23.904Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "issue-cost-sessions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7320",
+      "claimedAt": "2026-12-26T19:40:10.917Z",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "issue-cost-sessions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "issue-cost-sessions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "issue-cost-sessions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "issue-cost-sessions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "issue-cost-sessions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:43:20.801Z"
+    },
+    "sidebar-agent-cost": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7320",
+      "claimedAt": "2026-12-26T19:43:24.482Z",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    },
+    "sidebar-agent-cost.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    },
+    "sidebar-agent-cost.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    },
+    "sidebar-agent-cost.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    },
+    "sidebar-agent-cost.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    },
+    "sidebar-agent-cost.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-26T19:47:23.904Z"
+    }
+  }
+}

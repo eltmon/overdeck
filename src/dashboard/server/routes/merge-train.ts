@@ -21,7 +21,9 @@ import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { resolve } from 'node:path';
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
-import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { autoMergeCanceller } from '../auto-merge-canceller.js';
+import { SENDER_HEADER } from '../linked-conversation-proxy.js';
+import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import {
   findProjectByPath,
   getProjectSync,
@@ -72,7 +74,7 @@ import {
   type ScheduleAutoMergeResult,
 } from '../../../lib/overdeck/merge-sync.js';
 import { removeQueuedMerge } from '../../../lib/overdeck/merge.js';
-import { clearManualQueueRun } from '../services/merge-queue-service.js';
+import { clearManualQueueRun, getMergeRun } from '../services/merge-queue-service.js';
 import {
   issueIdFromBranch,
   listReadyIssuesForProject,
@@ -80,9 +82,10 @@ import {
   loadIssueStatesForProject,
   type ReadyIssue,
 } from '../services/derived-issue-state.js';
+import { ReadySetUnavailableError } from '../../../lib/overdeck/ready-set.js';
 import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
-import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
+import { automaticMergeEligibility, automaticMergeGate, type AutomaticMergeOptions } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
 import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
@@ -236,6 +239,20 @@ export async function getMergeTrainGenerationsPayload(): Promise<MergeTrainGener
 }
 
 /**
+ * PAN-7177: which issue is in which batch, for the sidebar's train chips. They are read
+ * every minute, and the full answer was 550 KB.
+ */
+export function mergeTrainMembersView(entries: readonly MergeTrainGenerationsEntry[]) {
+  return entries.map(({ projectKey, generations }) => ({
+    projectKey,
+    generations: (generations as Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }>)
+      .map(({ name, status, members = [] }) => ({
+        name, status, members: members.map(({ issueId, mergeOrder }) => ({ issueId, mergeOrder })),
+      })),
+  }));
+}
+
+/**
  * PAN-1696 AC3: merge the first N issues of the named project's ready set,
  * one at a time, stopping at the first failure (the rest would need
  * re-rebasing). An unknown project key is a 4xx, never a silent empty merge.
@@ -255,9 +272,10 @@ async function defaultOrderedIssueIdsForProject(projectPath: string): Promise<st
   return queue.map((item) => item.issueId);
 }
 
-async function defaultMergeOne(issueId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function defaultMergeOne(issueId: string): Promise<{ ok: true; queued?: string } | { ok: false; reason: string }> {
   const { triggerMerge } = await import('./workspaces/merge-ops.js');
   const r = await triggerMerge(issueId);
+  if (r.success && r.outcome === 'queued') return { ok: true, queued: r.message ?? 'Queued for merge' };
   return r.success ? { ok: true } : { ok: false, reason: r.error ?? r.message ?? 'merge failed' };
 }
 
@@ -289,7 +307,13 @@ export async function postMergeTrainMergeNextPayload(
   }
   const requestedIssueId = typeof body.issueId === 'string' ? body.issueId.trim().toUpperCase() : null;
 
-  const ordered = await (deps.getOrderedIssueIds ?? defaultOrderedIssueIdsForProject)(resolve(config.path));
+  let ordered: string[];
+  try {
+    ordered = await (deps.getOrderedIssueIds ?? defaultOrderedIssueIdsForProject)(resolve(config.path));
+  } catch (err) {
+    if (!(err instanceof ReadySetUnavailableError)) throw err;
+    return { status: 503, body: { error: `Nothing was merged, because what is ready is not known: ${err.message}` } };
+  }
   let issueIds = ordered.slice(0, n);
   if (requestedIssueId !== null) {
     const match = ordered.find((id) => id.toUpperCase() === requestedIssueId);
@@ -398,7 +422,10 @@ const getMergeTrainGenerationsRoute = HttpRouter.add(
   'GET',
   '/api/merge-train/generations',
   httpHandler(Effect.gen(function* () {
-    return jsonResponse(yield* Effect.promise(() => getMergeTrainGenerationsPayload()));
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const entries = yield* Effect.promise(() => getMergeTrainGenerationsPayload());
+    const view = new URL(request.url, 'http://localhost').searchParams.get('view');
+    return jsonResponse(view === 'members' ? mergeTrainMembersView(entries) : entries);
   })),
 );
 
@@ -579,6 +606,9 @@ export async function postMergeTrainConfigPayload(payload: unknown): Promise<{ s
   return { status: 200, body: getMergeTrainConfigPayload() };
 }
 
+/** `checks` is absent for a merge set, which is judged only once every member is green. */
+type ScheduleGate = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha' | 'headBranch'> & Partial<Pick<PrFacts, 'checks'>> };
+
 export interface AutoMergeScheduleDeps {
   now?: () => Date;
   isRequireUatBeforeMerge?: () => boolean;
@@ -586,12 +616,12 @@ export interface AutoMergeScheduleDeps {
   isTrainOn?: (issueId: string) => boolean;
   /** PAN-4753: dropped from a batch for a failed combined CI. */
   droppedFromBatch?: (issueId: string) => boolean;
-  isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
+  isEligible?: (issueId: string, options?: AutomaticMergeOptions) => Promise<AutoMergeEligibility>;
   /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
-  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha' | 'headBranch'> }>;
+  mergeGate?: (issueId: string, options?: AutomaticMergeOptions) => Promise<ScheduleGate>;
   resolveProject?: (issueId: string) => ResolvedProject | null;
   schedule?: (input: ScheduleAutoMergeInput) => ScheduleAutoMergeResult;
-  announce?: (issueId: string, entry: PendingAutoMerge) => void;
+  announce?: (issueId: string, entry: PendingAutoMerge, checksRun?: boolean) => void;
   getProjectAutoMergeDefault?: (issueId: string) => ProjectAutoMergeDefault;
   /** The issue's tracker labels; defaults to the dashboard's cached tracker row. */
   getIssueLabels?: (issueId: string) => readonly string[];
@@ -611,11 +641,12 @@ export interface AutoMergeCancelDeps {
   removeQueued?: (issueId: string) => number;
 }
 
-function announceAutoMergeScheduled(issueId: string, entry: PendingAutoMerge): void {
+function announceAutoMergeScheduled(issueId: string, entry: PendingAutoMerge, checksRun = false): void {
+  const when = checksRun ? 'once its checks are green, in 5 minutes at the earliest' : 'in 5 minutes';
   emitActivityTts({
     utterance: entry.kind === 'strike'
-      ? `${issueId} strike approved; merging in 5 minutes ahead of the queue; pan merge cancel ${issueId} to abort`
-      : `${issueId} auto-merging in 5 minutes; pan merge cancel ${issueId} to abort`,
+      ? `${issueId} strike approved; merging ${when} ahead of the queue; pan merge cancel ${issueId} to abort`
+      : `${issueId} auto-merging ${when}; pan merge cancel ${issueId} to abort`,
     priority: 1,
     issueId,
     source: 'dashboard',
@@ -638,6 +669,8 @@ function announceAutoMergeCancelled(issueId: string): void {
  * (#4040): approved (a forge review or a trusted verdict marker), green checks,
  * and `mergeable` on the PR the gate links to the issue (FR-9). PAN-6070: for a
  * polyrepo issue it is the merge-set gate, and the row carries the merge-set head.
+ * PAN-7368: for one PR, checks that still run do not stand in the way; the
+ * executor merges only once the whole gate passes.
  */
 export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoMergeScheduleDeps = {}) {
   if (!isJsonObject(payload)) {
@@ -662,8 +695,11 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
   if (hold) return { status: 412, body: { error: hold } };
 
   // #3983: the automatic path needs an approval bound to the PR head.
-  const gate = await (deps.mergeGate ?? automaticMergeGate)(issueId, branchOptions);
-  if (!gate.ready) {
+  // PAN-7368: the window to cancel starts at the approval, while checks run. A PR without any check may never get one.
+  const options = { ...branchOptions, whileChecksRun: true };
+  const gate: ScheduleGate = await (deps.mergeGate ?? automaticMergeGate)(issueId, options);
+  const waiting = gate.waiting === true && gate.facts.checks !== 'none';
+  if (!gate.ready && !waiting) {
     return { status: 422, body: { error: `${issueId} is not ready to merge: ${gate.reason ?? 'the merge gate refused it'}` } };
   }
   // With no open strike PR the lookup falls back to the feature PR; never schedule that as a strike.
@@ -671,7 +707,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
     return { status: 422, body: { error: `${issueId} has no open strike PR: the open PR is on ${gate.facts.headBranch ?? 'no branch'}` } };
   }
 
-  const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(issueId, branchOptions);
+  const eligibility = await (deps.isEligible ?? automaticMergeEligibility)(issueId, options);
   if (!eligibility.eligible) {
     return { status: 422, body: { error: eligibility.reason } };
   }
@@ -701,7 +737,7 @@ export async function postAutoMergeSchedulePayload(payload: unknown, deps: AutoM
     ...(gate.facts.headSha ? { headSha: gate.facts.headSha } : {}),
     kind,
   });
-  if (result.created) (deps.announce ?? announceAutoMergeScheduled)(issueId, result.entry);
+  if (result.created) (deps.announce ?? announceAutoMergeScheduled)(issueId, result.entry, waiting);
   return { status: 200, body: result.entry };
 }
 
@@ -726,18 +762,29 @@ function removeQueuedMergeAndRun(issueId: string): number {
   return removed;
 }
 
-export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCancelDeps = {}) {
+/** `cancelledBy` is recorded on the row and shown on the merge train (PAN-7352). */
+export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCancelDeps = {}, cancelledBy = 'operator') {
   const issueId = issueIdParam.trim().toUpperCase();
   if (!issueId) return { status: 400, body: { error: 'issueId must be a non-empty string' } };
 
   const entry = (deps.getPending ?? getActionableAutoMerge)(issueId);
-  if (!entry) return { status: 404, body: { error: `No pending auto-merge for ${issueId}` } };
+  if (!entry) {
+    // PAN-7238: a manual merge has no auto-merge row. It waits only in the project merge queue.
+    if ((deps.removeQueued ?? removeQueuedMergeAndRun)(issueId) > 0) {
+      return { status: 200, body: { issueId, status: 'cancelled' as const, queued: true, remainingActionable: 0 } };
+    }
+    const phase = getMergeRun(issueId)?.phase;
+    if (phase === 'merging' || phase === 'verifying') {
+      return { status: 409, body: { error: `The merge of ${issueId} is in progress and cannot be cancelled` } };
+    }
+    return { status: 404, body: { error: `No pending auto-merge or waiting merge for ${issueId}` } };
+  }
   if (entry.status === 'merging') {
     return { status: 409, body: { error: `Auto-merge cooldown has expired for ${issueId}; merge is in progress` } };
   }
 
   const cancelledAt = (deps.now ?? (() => new Date()))().toISOString();
-  const cancelled = (deps.cancel ?? cancelPending)(entry.id, 'operator');
+  const cancelled = (deps.cancel ?? cancelPending)(entry.id, cancelledBy);
   if (!cancelled) {
     const raced = (deps.getPending ?? getActionableAutoMerge)(issueId);
     if (raced?.status === 'merging') {
@@ -760,7 +807,7 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
       ...entry,
       status: 'cancelled' as const,
       cancelledAt,
-      cancelledBy: 'operator',
+      cancelledBy,
       remainingActionable: (deps.countRemaining ?? countActionableAutoMerges)(issueId),
     },
   };
@@ -901,7 +948,8 @@ const deleteAutoMergeRoute = HttpRouter.add(
     const originError = requireTrustedOrigin(request);
     if (originError) return originError;
     const params = yield* HttpRouter.params;
-    const result = deleteAutoMergePayload(params['id'] ?? '');
+    const sender = (request.headers as Record<string, string | undefined>)[SENDER_HEADER];
+    const result = deleteAutoMergePayload(params['id'] ?? '', {}, autoMergeCanceller(resolveRequestCredential(request), sender));
     return jsonResponse(result.body, { status: result.status });
   })),
 );

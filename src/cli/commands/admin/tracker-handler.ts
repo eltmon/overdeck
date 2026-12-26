@@ -14,8 +14,8 @@ interface LinearState {
  * List all workflow states for a Linear team
  */
 async function listTeamStates(apiKey: string, teamKey: string): Promise<LinearState[]> {
-  const { LinearClient } = await import('@linear/sdk');
-  const client = new LinearClient({ apiKey });
+  const { createLinearClient } = await import('../../../lib/tracker/linear-client.js');
+  const client = createLinearClient(apiKey);
 
   // Find team by key
   const teams = await client.teams({ filter: { key: { eq: teamKey } } });
@@ -39,8 +39,8 @@ async function listTeamStates(apiKey: string, teamKey: string): Promise<LinearSt
  * Note: Linear doesn't allow deleting states that have issues, but we can archive them
  */
 async function archiveCustomState(apiKey: string, teamKey: string, stateName: string): Promise<boolean> {
-  const { LinearClient } = await import('@linear/sdk');
-  const client = new LinearClient({ apiKey });
+  const { createLinearClient } = await import('../../../lib/tracker/linear-client.js');
+  const client = createLinearClient(apiKey);
 
   // Find team by key
   const teams = await client.teams({ filter: { key: { eq: teamKey } } });

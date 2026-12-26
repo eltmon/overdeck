@@ -30,6 +30,7 @@ function view(alive: string[] = [], overrides: Partial<ConversationLivenessView>
     sampledAt: NOW,
     census: {} as ConversationLivenessView['census'],
     graceMs: 90_000,
+    liveSessions: live,
     sessionGone: (name) => !live.has(name),
     harnessGone: async () => false,
     harnessAlive: async (name) => live.has(name),

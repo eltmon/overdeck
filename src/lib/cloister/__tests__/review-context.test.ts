@@ -67,6 +67,7 @@ vi.mock('../../git/trusted-git-env.js', async () => {
       resolveWorkspaceRepoRoots(issueId, workspace).map((root) => ({ ...root, gitEnv: { ...process.env } })),
   };
 });
+vi.mock('../author-replies.js', () => ({ readAuthorReplies: async () => null, formatAuthorReplies: () => [] }));
 vi.mock('../coderabbit-ingestion.js', () => ({
   fetchCodeRabbitFindings: (...args: unknown[]) => mockFetchCodeRabbitFindings(...args),
 }));

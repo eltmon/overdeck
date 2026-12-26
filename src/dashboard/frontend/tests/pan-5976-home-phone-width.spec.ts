@@ -17,7 +17,9 @@
 
 import { test, expect, type Page, type Locator, type TestInfo } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
+import { boxesInOneFrame, type Box } from './fixtures/one-frame-boxes.js';
 
 test.setTimeout(120_000);
 
@@ -60,9 +62,10 @@ async function installFixtures(page: Page, mode: Mode): Promise<void> {
   await page.route('**/api/settings/available-models', (route) => route.fulfill({ json: { anthropic: [FABLE_MODEL] } }));
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registry/features', (route) => route.fulfill({ json: { entries: [] } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
@@ -87,28 +90,10 @@ async function assertPreconditions(card: Locator, viewportWidth: number): Promis
   }
   await expect(card.getByRole('img', { name: 'Expensive model' })).toBeVisible();
   await expect(card.getByTestId('home-composer-send-mode')).toBeVisible();
-  // FallbackModelNotice above the card decides whether to render only once
-  // /api/settings and the model catalog resolve; until then the card's own
-  // Y position on the page can still shift by that banner's height. Wait
-  // for the card's box to stop moving before any geometry read below.
-  await waitForStableLayout(card);
+  await expect(card.getByTestId('home-composer-project')).toHaveText(/^In /);
 }
 
-/** Polls a locator's bounding box until two reads 100ms apart agree. */
-async function waitForStableLayout(locator: Locator, attempts = 20): Promise<void> {
-  let prev = await locator.boundingBox();
-  for (let i = 0; i < attempts; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const next = await locator.boundingBox();
-    if (prev && next && Math.abs(prev.y - next.y) < 0.5 && Math.abs(prev.height - next.height) < 0.5) return;
-    prev = next;
-  }
-}
-
-async function centerY(locator: Locator): Promise<number> {
-  const box = (await locator.boundingBox())!;
-  return box.y + box.height / 2;
-}
+const centerY = (box: Box) => box.y + box.height / 2;
 
 async function box(locator: Locator) {
   const result = await locator.boundingBox();
@@ -194,10 +179,9 @@ test.describe('PAN-5976 Home phone-width layout', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
         // FR-3: the project chip sits on its own row under the text box.
-        const toolbarBox = await box(toolbar);
-        const projectBox = await box(projectSlot);
-        expect(projectBox.y).toBeGreaterThanOrEqual(textBoxBox.y + textBoxBox.height);
-        expect(projectBox.width).toBeGreaterThanOrEqual(toolbarBox.width - 32);
+        const rows = await boxesInOneFrame(page, { toolbar, projectSlot, textBox });
+        expect(rows.projectSlot.y).toBeGreaterThanOrEqual(rows.textBox.y + rows.textBox.height);
+        expect(rows.projectSlot.width).toBeGreaterThanOrEqual(rows.toolbar.width - 32);
 
         // FR-4: no toolbar text is clipped, and the compact words show in full.
         const clipped = await leafTruncationScan(toolbar);
@@ -214,22 +198,19 @@ test.describe('PAN-5976 Home phone-width layout', () => {
         // right-most.
         const send = card.getByRole('button', { name: 'Start a conversation' });
         const arrow = card.getByRole('button', { name: 'Other ways to send' });
-        const attachBox = await box(attach);
-        const attachCenterY = attachBox.y + attachBox.height / 2;
-        const projectCenterY = await centerY(projectSlot);
-        const pickersCenterY = await centerY(pickers);
-        expect(pickersCenterY - projectCenterY).toBeGreaterThan(10);
-        expect(attachCenterY - pickersCenterY).toBeGreaterThan(10);
-        expect(Math.abs((await centerY(send)) - attachCenterY)).toBeLessThanOrEqual(4);
-        expect(Math.abs((await centerY(arrow)) - attachCenterY)).toBeLessThanOrEqual(4);
+        const boxes = await boxesInOneFrame(page, { toolbar, projectSlot, pickers, attach, send, arrow });
+        const attachCenterY = centerY(boxes.attach);
+        expect(centerY(boxes.pickers) - centerY(boxes.projectSlot)).toBeGreaterThan(10);
+        expect(attachCenterY - centerY(boxes.pickers)).toBeGreaterThan(10);
+        expect(Math.abs(centerY(boxes.send) - attachCenterY)).toBeLessThanOrEqual(4);
+        expect(Math.abs(centerY(boxes.arrow) - attachCenterY)).toBeLessThanOrEqual(4);
 
-        const arrowBox = await box(arrow);
-        const arrowRight = arrowBox.x + arrowBox.width;
+        const arrowRight = boxes.arrow.x + boxes.arrow.width;
         for (const button of await toolbar.getByRole('button').all()) {
           const buttonBox = await box(button);
           expect(arrowRight).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width - 0.5);
         }
-        expect(arrowRight).toBeLessThanOrEqual(toolbarBox.x + toolbarBox.width);
+        expect(arrowRight).toBeLessThanOrEqual(boxes.toolbar.x + boxes.toolbar.width);
 
         await screenshot(test.info(), card, `${mode}-${width}`);
       } finally {
@@ -254,7 +235,6 @@ test.describe('PAN-5976 Home phone-width layout', () => {
       // exactly this layout). No second build needed — this mutates the DOM
       // directly rather than changing source.
       await pickers.evaluate((el) => el.classList.remove('max-sm:order-first', 'max-sm:basis-full'));
-      await waitForStableLayout(card);
 
       const clipped = await leafTruncationScan(toolbar);
       expect(clipped.length).toBeGreaterThan(0);

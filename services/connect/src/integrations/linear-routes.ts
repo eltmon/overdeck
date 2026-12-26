@@ -8,7 +8,8 @@
  * id and 32 hex of nonce. The account DO holds only the nonce's SHA-256, but the raw state also travels
  * to account.overdeck.ai. `/identify` and `/callback` need the owner cookie of the browser that passed
  * the owner check (without it the state is spent and no Linear code is exchanged); `/callback` clears
- * it on every page.
+ * it only once the state has accepted it, so an older link's callback never clears a newer install's
+ * cookie (PAN-6972).
  *
  * Pages are plain HTML with every interpolated value escaped and `default-src 'none'`. No response
  * body or log line carries a code, a nonce or a token (NFR-1).
@@ -165,10 +166,8 @@ export const linearIdentify: Handler = async (req, rc) => {
   return redirect(linearAuthorizeUrl(config, `${rc.config.publicBaseUrl}/i/linear/callback`, state.raw, true));
 };
 
-/** GET /i/linear/callback?code=…&state=…: exchange the app code, check the organization, install. Every page clears the owner cookie (D-9). */
-export const linearCallback: Handler = async (req, rc) => clearOwnerCookie(await callback(req, rc), 'linear');
-
-async function callback(req: Request, rc: RequestContext): Promise<Response> {
+/** GET /i/linear/callback?code=…&state=…: exchange the app code, check the organization, install. Clears the owner cookie only once the state has accepted it (D-9, PAN-6972). */
+export const linearCallback: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { api, url, state } = front;
@@ -179,12 +178,17 @@ async function callback(req: Request, rc: RequestContext): Promise<Response> {
     const spent = await integrationStateOp(state, 'linear', { op: 'consume', browserHash });
     if (spent.status === 403) return refused(403, 'linear-callback');
     logFrame('linear-callback', null, 'cancelled');
-    return cancelledPage();
+    return spent.status === 200 ? clearOwnerCookie(cancelledPage(), 'linear') : cancelledPage();
   }
   const code = url.searchParams.get('code');
   if (!code) return refused(404, 'linear-callback');
   const peeked = await integrationStateOp(state, 'linear', { op: 'peek', stage: 'identified', browserHash });
   if (peeked.status !== 200) return refused(peeked.status, 'linear-callback');
+  return clearOwnerCookie(await finish(rc, api, state, browserHash, code), 'linear');
+};
+
+/** The callback once the state has accepted this browser's cookie: exchange the app code, check the organization, install. */
+async function finish(rc: RequestContext, api: LinearApiContext, state: InstallState, browserHash: string, code: string): Promise<Response> {
   let tokens: LinearTokens;
   try {
     tokens = await exchangeCode(api, code, `${rc.config.publicBaseUrl}/i/linear/callback`);

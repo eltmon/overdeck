@@ -26,9 +26,9 @@ import {
 } from '@overdeck/contracts';
 import type { AgentSnapshot, AgentStatus, Role, AgentResolution, AgentRuntimeSnapshot, BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { AgentsResolver, type Agent as OverdeckAgent } from '../../lib/overdeck/agents.js';
-import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES } from './services/runtime-seed.js';
+import { foldRuntimeSeed, RUNTIME_SEED_EVENT_TYPES, RUNTIME_SEED_LAST_ONLY_TYPES } from './services/runtime-seed.js';
 import { projectIssueForList } from './services/issue-list-projection.js';
-import { setAgentSnapshotsSource } from './services/agent-snapshots-access.js';
+import { setAgentSnapshotsSource, setAgentWaitFactsSource } from './services/agent-snapshots-access.js';
 
 // ─── Exported async helpers (used by bootstrap Effect + tests) ───────────────
 
@@ -618,7 +618,7 @@ export const ReadModelServiceLive = Layer.effect(
 
         try {
           const seedT0 = performance.now();
-          const runtimeEvents = eventStore.queryRuntimeHistory(RUNTIME_SEED_EVENT_TYPES, Object.keys(agentsById));
+          const runtimeEvents = eventStore.queryRuntimeHistory(RUNTIME_SEED_EVENT_TYPES, Object.keys(agentsById), RUNTIME_SEED_LAST_ONLY_TYPES);
           agentRuntimeById = foldRuntimeSeed(runtimeEvents, agentsById);
           console.log(
             `[ReadModel] Seeded ${Object.keys(agentRuntimeById).length} runtime entries ` +
@@ -828,6 +828,7 @@ export const ReadModelServiceLive = Layer.effect(
     });
 
     setAgentSnapshotsSource(() => Effect.runPromise(getAgentSnapshots)); // PAN-4651 fleet Needs-You; PAN-6439 in-memory
+    setAgentWaitFactsSource(() => ({ agents: readServedAgents(), permissions: Object.values(state.channelPermissionRequestsById ?? {}) }));
     return {
       getSnapshot,
       getChannelPermissionRequest,

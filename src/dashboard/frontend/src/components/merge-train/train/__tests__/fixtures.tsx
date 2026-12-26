@@ -43,6 +43,7 @@ export function strike(over: Partial<TrainStrike> = {}): TrainStrike {
     route: 'auto-merge',
     reviewSummary: null,
     notes: null,
+    mergeAt: null,
     step: null,
     blockers: [],
     ...over,

@@ -47,7 +47,7 @@ directory is created `0700` and every file in it `0600`.
 | `services.json` | Dashboard and supervisor reachability (each probed with a 2s timeout). |
 | `config/config.yaml` | A copy of `<OVERDECK_HOME>/config.yaml`. |
 | `config/projects.yaml` | A copy of `<OVERDECK_HOME>/projects.yaml`. |
-| `logs/<file>` | A bounded tail (at most 48 KiB / 200 lines) of each core log that's present (`dashboard.log`, `supervisor.log`, `deacon.log`, `sync.log`, `hooks.log`, `smee.log`, `auto-approve.log`) plus the 3 most recently modified other `.log`/`.jsonl` files. |
+| `logs/<file>` | A bounded tail (at most 48 KiB / 200 lines) of each core log that's present (`dashboard.log`, `supervisor.log`, `deacon.log`, `sync.log`, `hooks.log`, `smee.log`, `auto-approve.log`) plus the 3 most recently modified other `.log`/`.jsonl` files. A log that was just rotated continues with the end of its `.1` copy. |
 | `TROUBLESHOOTING.md` | A copy of this project's `pan-diagnose` skill, so the harness has the same troubleshooting guide a human operator would use. |
 
 ## What's redacted

@@ -17,6 +17,7 @@ import {
   agentCostStatsSql,
   getAgentCostStats,
   getAgentCostStatsFullScan,
+  getAgentCostsByIssue,
 } from '../../../src/lib/overdeck/cost-agent-stats.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
 import { getOverdeckDatabasePath } from '../../../src/lib/overdeck/paths.js';
@@ -236,6 +237,20 @@ describe('cost_agent_rollup install (PAN-6484)', () => {
     }
   });
 
+  it('readCostAgentRollupSnapshot reads while another connection holds the writer (PAN-7044)', () => {
+    const db = getOverdeckDatabase();
+    insertRaw(db, 'agent-1', 0.25);
+    db.pragma('busy_timeout = 0');
+    const other = openDatabase(getOverdeckDatabasePath());
+    try {
+      other.exec('BEGIN IMMEDIATE');
+      expect(readCostAgentRollupSnapshot(db).folds.get('agent-1')?.calls).toBe(1);
+      other.exec('ROLLBACK');
+    } finally {
+      other.close();
+    }
+  });
+
   it('preserves the compensation term across a backfill boundary (PAN-6484 CodeRabbit)', () => {
     const db = getOverdeckDatabase();
     for (const name of ['cost_agent_rollup_ai_v1', 'cost_agent_rollup_au_v1', 'cost_agent_rollup_ad_v1']) {
@@ -308,5 +323,24 @@ describe('getAgentCostStats over cost_agent_rollup (PAN-6484)', () => {
     expect(prepareSpy).toHaveBeenCalledTimes(2);
     const dataReads = prepareSpy.mock.calls.filter(([sql]) => sql.includes('cost_agent_rollup') && sql.includes('FROM cost_events'));
     expect(dataReads).toHaveLength(1);
+  });
+});
+
+describe('getAgentCostsByIssue (PAN-7320)', () => {
+  it('groups agent, planning and strike ids by issue and leaves out other ids and zero costs', () => {
+    const db = getOverdeckDatabase();
+    insertRaw(db, 'agent-pan-1', 1);
+    insertRaw(db, 'agent-pan-1', 0.123456);
+    insertRaw(db, 'agent-pan-1-review-security', 0.5);
+    insertRaw(db, 'planning-pan-1', 0.25);
+    insertRaw(db, 'strike-min-888-slot-2', 2);
+    insertRaw(db, 'conv-20261226-abc', 3);
+    insertRaw(db, 'agent-pan-2', 0);
+    insertRaw(db, 'agent-pan-3', 4, 'subscription-covered');
+
+    expect(getAgentCostsByIssue()).toEqual({
+      'PAN-1': { 'agent-pan-1': 1.1235, 'agent-pan-1-review-security': 0.5, 'planning-pan-1': 0.25 },
+      'MIN-888': { 'strike-min-888-slot-2': 2 },
+    });
   });
 });

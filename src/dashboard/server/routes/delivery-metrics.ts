@@ -2,8 +2,10 @@
  * PAN-6519: the delivery metrics routes Work → Analytics reads.
  *
  * `GET /api/projects/:projectKey/delivery-metrics?days=7|30|90` (scope
- * `read:costs`, D-12) answers one project's delivery attempts, built by
- * `services/delivery-attempts.ts`. The dashboard folds them
+ * `read:costs`, D-12) answers one project's delivery attempts. It reads the
+ * answer kept by `services/delivery-metrics-store.ts`, which
+ * `services/delivery-attempts.ts` builds in the background, and says `building`
+ * until there is one (PAN-7371). The dashboard folds the attempts
  * (`deriveDeliveryMetrics` in `components/factory-metrics.tsx`); "All
  * projects" is one request per registered project, so a project's rows never
  * come from another project's request.
@@ -28,7 +30,7 @@ import { DELIVERY_WINDOW_DAYS, type DeliveryMetricsResponse, type DeliveryWindow
 
 import { recordDeliveryFact } from '../../../lib/cloister/delivery-facts.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { buildDeliveryAttempts } from '../services/delivery-attempts.js';
+import { getDeliveryMetricsStore } from '../services/delivery-metrics-store.js';
 import { jsonResponse } from '../http-helpers.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveDashboardCredential } from './dashboard-auth.js';
@@ -40,12 +42,13 @@ const ISSUE_ID_PATTERN = /^[A-Z][A-Z0-9]{0,31}-\d{1,9}$/;
 export interface DeliveryMetricsRouteDeps {
   /** The per-route dashboard guard, run before any read; the route passes the real one. */
   authorize(): HttpServerResponse.HttpServerResponse | null;
-  build(projectKey: string, days: DeliveryWindowDays): Promise<DeliveryMetricsResponse | null>;
+  /** Null for an unknown project; throws when there are no numbers and none are being worked out. */
+  read(projectKey: string, days: DeliveryWindowDays): Promise<DeliveryMetricsResponse | null>;
 }
 
 const defaultDeps: DeliveryMetricsRouteDeps = {
   authorize: () => null,
-  build: (projectKey, days) => Effect.runPromise(buildDeliveryAttempts(projectKey, days)),
+  read: (projectKey, days) => getDeliveryMetricsStore().read(projectKey, days),
 };
 
 /** `7`, `30` or `90`; anything else is null. A missing value means 30. */
@@ -66,11 +69,11 @@ export async function handleDeliveryMetricsRead(
   const days = parseDeliveryDays(daysParam);
   if (days === null) return jsonResponse({ error: 'invalid-days' }, { status: 400 });
   try {
-    const response = await deps.build(projectKey, days);
+    const response = await deps.read(projectKey, days);
     if (!response) return jsonResponse({ error: 'unknown-project' }, { status: 404 });
     return jsonResponse(response);
   } catch {
-    // The builder resolved this key in the registry, so it is a registered project key.
+    // The store resolved this key in the registry, so it is a registered project key.
     console.error(`[delivery-metrics] read failed for ${projectKey}`);
     return jsonResponse({ error: 'delivery-metrics-unavailable' }, { status: 500 });
   }

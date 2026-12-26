@@ -23,7 +23,7 @@
 #
 # Enforced in CI via PAN_OVERDECK_BOUNDARY_LINT=1.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 
 if [[ "${PAN_OVERDECK_BOUNDARY_LINT:-0}" != "1" ]]; then
   echo "✓ overdeck boundary gate: set PAN_OVERDECK_BOUNDARY_LINT=1 to enforce"

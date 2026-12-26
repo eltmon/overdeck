@@ -25,6 +25,7 @@ import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
+import { findProjectByPath } from '../../lib/projects.js';
 
 export async function backlogWriteSequenceCommand(file: string, opts: { projectRoot?: string }): Promise<void> {
   const projectRoot = opts.projectRoot ?? process.cwd();
@@ -58,7 +59,7 @@ export async function backlogWriteSequenceCommand(file: string, opts: { projectR
   // PAN-5357 D3: commit and push even when unchanged. An untouched file gives git
   // nothing to commit, and a write that failed to commit or push earlier still lands.
   const planHome = resolvePlanHome(projectRoot);
-  const decision = await decideProjectArtifactCommit(planHome);
+  const decision = await decideProjectArtifactCommit(planHome, { project: findProjectByPath(projectRoot) });
   if (!decision.commit) {
     if (written) console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));
     else console.log(chalk.green('✓ .pan/backlog/sequence.md unchanged (only generatedAt differs), not committed'));

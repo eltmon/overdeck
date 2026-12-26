@@ -5,6 +5,7 @@
  * heartbeats and CLEAN records.
  */
 import type { DeftExitField, DeftReviewCycle, DeftReviewVerdict } from '@overdeck/contracts';
+import { ForgeUnknownError } from '../../lib/forgeRead';
 import { CockpitCard, CockpitPill, type CockpitTone } from '../Stage/cockpit/CockpitCard';
 import { formatDeftTime } from './DeftDecisionsTab';
 import { formatAge } from './DeftSubagentRows';
@@ -103,8 +104,14 @@ function Body({ cycle }: { cycle: DeftReviewCycle }) {
 }
 
 export function DeftReviewCyclePanel({ issueId }: { issueId: string }) {
-  const { data: cycle } = useDeftReviewCycle(issueId);
-  if (!cycle) return null;
+  const { data: cycle, error } = useDeftReviewCycle(issueId);
+  if (!cycle) {
+    return error instanceof ForgeUnknownError ? (
+      <CockpitCard tone="muted" title="Deft review cycle">
+        <p className="text-[12px] text-muted-foreground">The review cycle could not be read, so its state is not known. ({error.message})</p>
+      </CockpitCard>
+    ) : null;
+  }
   return (
     <CockpitCard tone="muted" title="Deft review cycle">
       <div data-section="Deft review cycle">

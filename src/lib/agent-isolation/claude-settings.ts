@@ -8,7 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
 import { isolationOwnerDir, type AgentIsolationOwnerKind } from './paths.js';
@@ -38,6 +38,39 @@ function projectConfigRules(roots: readonly string[]): string[] {
   return roots.flatMap((root) => permissionRules('Edit', PROJECT_CONFIG_NAMES.map((name) => join(root, '**', name))));
 }
 
+/** The characters of a name in `~/.claude/projects`; rules match without regard to case. */
+const PROJECT_DIR_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz_.-';
+
+/** A gitignore class of every `PROJECT_DIR_CHARS` character not in `excluded` (`-` stays last, as a literal). */
+function classWithout(excluded: ReadonlySet<string>): string {
+  const ranges = ['0123456789', 'abcdefghijklmnopqrstuvwxyz'].flatMap((run) =>
+    run.split('').map((char) => (excluded.has(char) ? ' ' : char)).join('').split(' ').filter(Boolean)
+      .map((part) => (part.length > 2 ? `${part[0]}-${part.at(-1)}` : part)));
+  return `[${ranges.join('')}${['_', '.', '-'].filter((char) => !excluded.has(char)).join('')}]`;
+}
+
+/**
+ * PAN-7023: `Read` rules for everything in `root` except the directories `own`.
+ *
+ * Claude Code has no exception to a deny: an allow rule loses to it, a `!` rule does not work on an
+ * absolute path, and neither `[!x]` nor `[^x]` negates (P42). Denying `root` itself would also stop
+ * the agent from reading its own saved tool output. So the rules spell out the complement: for each
+ * proper prefix of an own name, the names that end there and the names that go on with another
+ * character. They hold for directories created later too, which a list of today's siblings would not.
+ */
+export function transcriptReadRules(root: string, own: readonly string[]): string[] {
+  const names = [...new Set(own.map((dir) => basename(dir).toLowerCase()))];
+  if (names.length === 0) return permissionRules('Read', [root]);
+  const prefixes = new Set(names.flatMap((name) => Array.from({ length: name.length + 1 }, (_, end) => name.slice(0, end))));
+  return [...prefixes].flatMap((prefix) => {
+    const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
+    return [
+      `Read(/${root}/${prefix}${classWithout(next)}*)`,
+      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${root}/${prefix})`]),
+    ];
+  });
+}
+
 export function renderIsolationClaudeSettings(
   policy: IsolationPolicy,
   guardHookPath: string,
@@ -61,7 +94,8 @@ export function renderIsolationClaudeSettings(
     },
     permissions: {
       deny: [
-        ...permissionRules('Read', policy.denyRead),
+        ...permissionRules('Read', policy.denyRead.filter((path) => path !== policy.claudeProjects.root)),
+        ...transcriptReadRules(policy.claudeProjects.root, policy.claudeProjects.own),
         ...permissionRules('Edit', policy.denyWrite),
         ...projectConfigRules(policy.allowWrite),
         ...overdeck.deny,
@@ -101,8 +135,13 @@ export async function writeAtomic(file: string, content: string): Promise<void> 
  * The `CLAUDE_ENV_FILE` script: Claude Code sources it before each Bash command, which runs in the
  * sandbox. Hooks and MCP servers, which run outside it, never see these variables (P29).
  */
-export function renderBashEnvFile(vars: Record<string, string>): string {
-  return `${Object.entries(vars).map(([key, value]) => `export ${key}=${shellQuote(value)}\n`).join('')}${renderSandboxGitConfig()}`;
+export function renderBashEnvFile(vars: Record<string, string>, defaults: Record<string, string> = {}): string {
+  return [
+    ...Object.entries(vars).map(([key, value]) => `export ${key}=${shellQuote(value)}\n`),
+    // As `pan` reads ~/.overdeck.env: a variable that is already set wins.
+    ...Object.entries(defaults).map(([key, value]) => `[ -n "\${${key}+x}" ] || export ${key}=${shellQuote(value)}\n`),
+    renderSandboxGitConfig(),
+  ].join('');
 }
 
 /** Git config the agent's sandboxed git always runs with: rerere off, so it never writes rr-cache. */
@@ -132,6 +171,8 @@ export async function writeIsolationFiles(
   policy: IsolationPolicy,
   bashEnv: Record<string, string> = {},
   overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
+  /** Set in sandboxed Bash only where the variable is not set already (`overdeckEnvSettings`). */
+  bashEnvDefaults: Record<string, string> = {},
 ): Promise<{ settingsFile: string; policyFile: string; bashEnvFile: string }> {
   if (!owner.id || owner.id === '.' || owner.id === '..' || /[/\\\0]/.test(owner.id)) {
     throw new Error(`agent isolation: invalid owner id ${JSON.stringify(owner.id)}`);
@@ -144,6 +185,6 @@ export async function writeIsolationFiles(
   const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, overdeck);
   await writeAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
   const bashEnvFile = join(dir, 'bash-env.sh');
-  await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv));
+  await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv, bashEnvDefaults));
   return { settingsFile, policyFile, bashEnvFile };
 }

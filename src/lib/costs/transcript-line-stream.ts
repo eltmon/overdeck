@@ -33,9 +33,27 @@ export interface StreamCompleteLinesOptions {
   maxLineBytes?: number;
 }
 
+/**
+ * Every line from `startOffset` to the end, the last one also without its newline (PAN-7161). For a
+ * one-time read of a transcript; an incremental reader wants `streamCompleteLines`.
+ */
+export async function streamAllLines(
+  path: string,
+  onLine: (line: string) => void | Promise<void>,
+  startOffset = 0,
+): Promise<void> {
+  const { endOffset, trailingBytes } = await streamCompleteLines(path, (line) => onLine(line), { startOffset });
+  if (trailingBytes === 0) return;
+  let tail = '';
+  for await (const chunk of createReadStream(path, { start: endOffset, end: endOffset + trailingBytes - 1, encoding: 'utf8' })) tail += chunk;
+  // A writer may have finished this line and started another in the meantime.
+  const line = tail.split('\n', 1)[0]!;
+  if (line.trim() !== '') await onLine(line);
+}
+
 export async function streamCompleteLines(
   path: string,
-  onLine: (line: string, endOffset: number) => void | Promise<void>,
+  onLine: (line: string, endOffset: number, startOffset: number) => void | Promise<void>,
   options: StreamCompleteLinesOptions = {},
 ): Promise<CompleteLineStreamResult> {
   const startOffset = options.startOffset ?? 0;
@@ -82,7 +100,7 @@ export async function streamCompleteLines(
         const line = lineBuffer.toString('utf8');
         if (line.trim() !== '') {
           lines++;
-          await onLine(line, absoluteEndOffset);
+          await onLine(line, absoluteEndOffset, absoluteEndOffset - 1 - totalBytes);
         }
       }
 

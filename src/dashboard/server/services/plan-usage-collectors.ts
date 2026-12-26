@@ -60,6 +60,7 @@ import {
   type AccountRecord,
   type UnitOutcome,
 } from './plan-usage-records.js';
+import { networkFetch } from '../../../lib/network/outbound.js';
 
 export const USAGE_ACCESS_OFF = 'Usage access is off';
 export const USAGE_ACCESS_ASK = "Allow usage access to show this agent's limits.";
@@ -124,7 +125,7 @@ async function resolveBinary(name: 'gh' | 'muse' | 'antigravity'): Promise<strin
 }
 
 export const defaultCollectorIo: CollectorIo = {
-  fetch: (input, init) => fetch(input, init),
+  fetch: (input, init) => networkFetch(String(input), init),
   readCredential: readUsageCredential,
   execFile: runFile,
   resolveBinary,

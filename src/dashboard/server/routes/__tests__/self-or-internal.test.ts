@@ -172,6 +172,15 @@ describe('complete-planning credential check (WI-14)', () => {
     expect(refusal(refuseCompletePlanning(request({ authorization: `Bearer ${token}` }), 'PAN-1', callerDeps))).toBe(403);
   });
 
+  it("accepts the issue's own work agent only while its inline plan is pending (PAN-7326)", async () => {
+    const work = request(await agentToken('agent-pan-1', 'work'));
+    expect(refuseCompletePlanning(work, 'PAN-1', callerDeps, { inlinePlanPending: true })).toBeNull();
+    expect(refusal(refuseCompletePlanning(work, 'PAN-1', callerDeps, { inlinePlanPending: false }))).toBe(403);
+    expect(refusal(refuseCompletePlanning(work, 'PAN-2', callerDeps, { inlinePlanPending: true }))).toBe(403);
+    const { token } = await createAccessToken({ name: 'connector', kind: 'token', scopes: ['operate', 'read:state'] });
+    expect(refusal(refuseCompletePlanning(request({ authorization: `Bearer ${token}` }), 'PAN-1', callerDeps, { inlinePlanPending: true }))).toBe(403);
+  });
+
   it('keeps the internal token and an uncredentialed (gate-trusted local) request', () => {
     expect(refuseCompletePlanning(request({ 'x-overdeck-internal-token': INTERNAL }), 'PAN-1', callerDeps)).toBeNull();
     expect(refuseCompletePlanning(request(), 'PAN-1', callerDeps)).toBeNull();

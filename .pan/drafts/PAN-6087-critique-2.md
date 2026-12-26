@@ -1,0 +1,7 @@
+plan-digest: ed8f2d19e04ae0267e820d516955cc7518e599355b3dfb5834089be9b171f451
+
+## sharpens-framing: Pane-choice success is root-token only
+
+FR-3 and `cli-route-tests.ac3` say both `pan answer` permission routes work with “the credential that `callDashboard` sends,” but `callDashboard` delegates to `dashboardFetch` (`src/cli/commands/dashboard-call.ts:18-25`). In an isolated agent, that client sends an agent Bearer token instead of the internal token (`src/lib/dashboard-client/agent-credential.ts:4-10,44-47`). The conversation pane-choice route requires `approve` (`src/dashboard/server/route-scopes.ts:140-143`), while work/worker/review/test agent tokens lack that scope (`src/lib/mcp/agent-token.ts:42-57`); the agent pane-choice route has no scope row, so `requiredScopeFor` defaults to `admin` (`src/dashboard/server/route-scopes.ts:728-735`). The proposed tests call route layers directly, bypassing the remote request gate that applies these scopes (`src/dashboard/server/remote-request-gate.ts:242-256`). Thus the origin fix proves the root internal-token CLI path, not every `callDashboard` credential.
+
+Smallest change: state in FR-3 and WI-2 that the success claim is for the local root-token CLI path, and say that agent-token callers retain their existing scope refusals. Keep the route-layer tests as origin regression tests, but do not present their 404 results as proof that every CLI credential can answer a permission prompt.

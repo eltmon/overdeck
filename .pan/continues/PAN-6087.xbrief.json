@@ -1,0 +1,140 @@
+{
+  "version": "1",
+  "issueId": "PAN-6087",
+  "created": "2026-12-24T04:15:44.645Z",
+  "updated": "2026-12-24T05:55:17.084Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-24T05:45:08.762Z"
+    }
+  ],
+  "items": {
+    "origin-internal-token": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T04:15:44.645Z",
+      "doneAt": "2026-12-24T04:23:37.010Z"
+    },
+    "origin-internal-token.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:37.010Z"
+    },
+    "origin-internal-token.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:37.010Z"
+    },
+    "origin-internal-token.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T04:23:37.010Z"
+    },
+    "cli-route-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T04:23:38.969Z",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "cli-route-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:46:25.033Z"
+    },
+    "refuse-duplicate-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:46:25.990Z",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "refuse-duplicate-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "refuse-duplicate-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "refuse-duplicate-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "refuse-duplicate-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "refuse-duplicate-handoff.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:51:15.097Z"
+    },
+    "print-conversation-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:51:15.821Z",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "print-conversation-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:17.589Z"
+    },
+    "docs-origin": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:52:18.557Z",
+      "doneAt": "2026-12-24T05:52:36.712Z"
+    },
+    "docs-origin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:36.712Z"
+    },
+    "docs-origin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:52:36.712Z"
+    },
+    "docs-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6087",
+      "claimedAt": "2026-12-24T05:52:37.839Z",
+      "doneAt": "2026-12-24T05:55:17.084Z"
+    },
+    "docs-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:55:17.084Z"
+    },
+    "docs-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:55:17.084Z"
+    },
+    "docs-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:55:17.084Z"
+    },
+    "docs-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-24T05:55:17.084Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5-6"
+}

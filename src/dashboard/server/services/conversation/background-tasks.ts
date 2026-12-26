@@ -86,7 +86,7 @@ interface ParsedNotification {
 
 /** Parses a `<task-notification>` record, copying the two record-shape checks from
  * `subagents.ts` `parseTaskNotification` (not modified there). */
-function parseBackgroundTaskNotification(line: string): ParsedNotification | null {
+export function parseBackgroundTaskNotification(line: string): ParsedNotification | null {
   if (!line.includes(TASK_NOTIFICATION_OPEN)) return null;
   let record: unknown;
   try {

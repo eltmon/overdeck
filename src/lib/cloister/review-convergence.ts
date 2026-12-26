@@ -1,12 +1,12 @@
 /**
- * Review convergence detection and cycle tracking.
- * Detects when a review loop is not making progress and should be gated.
+ * Reads the blockers of a review run from its report files. `review-rounds.ts`
+ * compares the rounds.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/types.js';
-import { countSynthesisBlockingFindings, findBlockingFindings } from '../review-findings.js';
+import { findBlockingFindings, parseBlockingFinding, synthesisBlockingHeadings, type BlockingFinding } from '../review-findings.js';
 
 export interface ReviewCycleEntry {
   cycle: number;
@@ -15,8 +15,6 @@ export interface ReviewCycleEntry {
   blockingCount: number;
   recordedAt: string;
 }
-
-export const REVIEW_CONVERGENCE_MIN_CYCLES = 3;
 
 /**
  * Find the latest review run directory in a workspace.
@@ -52,91 +50,29 @@ export function findLatestReviewRunDir(workspacePath: string): string | null {
 }
 
 /**
- * Count blocking findings for a specific review run.
- * First tries synthesis.md '## Blocking Findings' heading count,
- * falls back to summing findBlockingFindings across .md report files,
- * returns null if no artifacts exist.
+ * The blockers of one review run: from synthesis.md when it has the section, else from every report in
+ * the folder. Null when the run left no report.
  */
-export function countBlockingFindingsForRun(runDir: string): number | null {
+export function blockingFindingsForRun(runDir: string): BlockingFinding[] | null {
   const synthesisPath = join(runDir, 'synthesis.md');
-
-  // Try synthesis first
   if (existsSync(synthesisPath)) {
     try {
-      const synthBody = readFileSync(synthesisPath, 'utf8');
-      const count = countSynthesisBlockingFindings(synthBody);
-      if (count > 0 || synthBody.includes('## Blocking Findings')) {
-        return count;
-      }
+      const body = readFileSync(synthesisPath, 'utf8');
+      if (body.includes('## Blocking Findings')) return synthesisBlockingHeadings(body).map(parseBlockingFinding);
     } catch {
-      // Fall through to report sum
+      // Fall through to the reports.
     }
   }
 
-  // Fall back to report sum
   try {
-    const entries = readdirSync(runDir);
-    const reportFiles = entries.filter(name => name.endsWith('.md') && name !== 'synthesis.md');
-
-    if (reportFiles.length === 0) return null;
-
-    let totalCount = 0;
-    for (const file of reportFiles) {
-      const content = readFileSync(join(runDir, file), 'utf8');
-      // A self-review `review.md` is written in the synthesis layout
-      // (`## Blocking Findings` + one `###` per finding), not the per-lane
-      // report layout (`### !` markers). Parsing it with the lane parser read
-      // every real round as zero blockers, the series went flat, and the
-      // convergence gate withheld feedback from the work agent (PAN-3705).
-      totalCount += content.includes('## Blocking Findings')
-        ? countSynthesisBlockingFindings(content)
-        : findBlockingFindings(content).length;
-    }
-
-    return totalCount;
+    const reports = readdirSync(runDir).filter((name) => name.endsWith('.md') && name !== 'synthesis.md');
+    if (reports.length === 0) return null;
+    // A self-review `review.md` is written in the synthesis layout, not the per-lane report layout
+    // (`### !` markers). The lane parser read every such round as zero blockers (PAN-3705).
+    return reports.map((name) => readFileSync(join(runDir, name), 'utf8'))
+      .flatMap((body) => (body.includes('## Blocking Findings') ? synthesisBlockingHeadings(body) : findBlockingFindings(body)))
+      .map(parseBlockingFinding);
   } catch {
     return null;
   }
-}
-
-/**
- * Evaluate whether a review cycle series is converging.
- *
- * Only the current episode is judged: the rounds after the last 0-blocker
- * round. A 0-blocker round is an approved, converged loop, so blockers found
- * after it come from new code (a conflict repair, a main merge), not from a
- * reviewer flip-flopping on the same code. Judging the whole series read
- * `0 → 0 → 2 → 2` as a reversal and withheld the verdict from the work agent
- * (PAN-4993).
- *
- * Within the episode, returns 'not-converging' when:
- *   - the episode has >= 3 rounds AND shows a reversal (count[n-1] > count[n-2]), OR
- *   - the last two transitions are both non-decreases (a stall)
- * Otherwise returns 'converging'.
- */
-export function evaluateReviewConvergence(counts: number[]): 'converging' | 'not-converging' {
-  // An empty episode (the latest round has zero blockers) has nothing left to
-  // converge on, so a flat run of zeros (aborted or clean rounds) is never a stall.
-  const episode = counts.slice(counts.lastIndexOf(0) + 1);
-  if (episode.length < REVIEW_CONVERGENCE_MIN_CYCLES) {
-    return 'converging';
-  }
-
-  const n = episode.length;
-
-  // Check for reversal: the latest value > previous value (an increase after decreases)
-  const hasReversal = episode[n - 1] > episode[n - 2];
-  if (hasReversal) {
-    return 'not-converging';
-  }
-
-  // Check for two consecutive non-decreases (stall):
-  // episode[n-3] <= episode[n-2] AND episode[n-2] <= episode[n-1]
-  const isFirstNonDecreasing = episode[n - 2] >= episode[n - 3];
-  const isSecondNonDecreasing = episode[n - 1] >= episode[n - 2];
-  if (isFirstNonDecreasing && isSecondNonDecreasing) {
-    return 'not-converging';
-  }
-
-  return 'converging';
 }

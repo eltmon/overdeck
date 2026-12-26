@@ -28,11 +28,16 @@ import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
+import { commitsLostByBranchRemoval, reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
+import type { StopWorkspaceDockerOptions } from '../workspace-manager/docker.js';
+import type { DockerCleanupResult } from '../workspace-manager/types.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
@@ -163,15 +168,24 @@ async function killTmuxSessionsImpl(issueLower: string): Promise<StepResult> {
   return stepSkipped(step, ['No tmux sessions or Herdr panes found']);
 }
 
+/** PAN-7308: what `pan close` says about a database that outlives the workspace. */
+async function keptVolumeLines({ keptVolumes: kept, volumesUnread }: Pick<DockerCleanupResult, 'keptVolumes' | 'volumesUnread'>): Promise<string[]> {
+  if (volumesUnread) return [volumesUnread];
+  return kept?.length ? (await import('../workspace-manager/kept-volumes.js')).describeKeptVolumes(kept) : [];
+}
+
+type VolumeFate = Pick<StopWorkspaceDockerOptions, 'wipeVolumes' | 'closeOut'>;
+
 /**
  * Stop Docker containers for the workspace.
  */
 function stopDocker(
   workspacePath: string,
   issueLower: string,
+  volumes: VolumeFate,
 ): Effect.Effect<StepResult> {
   return Effect.tryPromise({
-    try: () => stopDockerImpl(workspacePath, issueLower),
+    try: () => stopDockerImpl(workspacePath, issueLower, volumes),
     catch: (err) => err,
   }).pipe(
     Effect.catch(() =>
@@ -183,13 +197,14 @@ function stopDocker(
 async function stopDockerImpl(
   workspacePath: string,
   issueLower: string,
+  volumes: VolumeFate,
 ): Promise<StepResult> {
   const step = 'teardown:docker';
   try {
     const { stopWorkspaceDocker } = await import('../workspace-manager.js');
-    // Only reached when the workspace is being deleted, so its volumes go too (PAN-5956).
-    await stopWorkspaceDocker(workspacePath, issueLower, { wipeVolumes: true });
-    return stepOk(step, ['Stopped Docker containers']);
+    // Only reached when the workspace is being deleted.
+    const result = await stopWorkspaceDocker(workspacePath, issueLower, volumes);
+    return stepOk(step, ['Stopped Docker containers', ...await keptVolumeLines(result)]);
   } catch {
     return stepSkipped(step, ['Docker cleanup skipped (not running or failed)']);
   }
@@ -199,13 +214,13 @@ async function stopDockerImpl(
  * Tear down an issue's Docker stack and networks by compose project name when
  * the workspace directory no longer exists (PAN-3900).
  */
-function teardownDockerByName(issueLower: string): Effect.Effect<StepResult> {
+function teardownDockerByName(issueLower: string, volumes: VolumeFate): Effect.Effect<StepResult> {
   return Effect.promise(async () => {
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      // Only reached when the workspace is being deleted, so its volumes go too (PAN-5959).
-      const result = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
-      return stepOk('teardown:docker', result.steps);
+      // Only reached when the workspace is being deleted.
+      const result = await teardownWorkspaceDockerByName(issueLower, volumes);
+      return stepOk('teardown:docker', [...result.steps, ...await keptVolumeLines({ keptVolumes: result.keptVolumes })]);
     } catch {
       return stepSkipped('teardown:docker', ['Docker teardown by name skipped (not running or failed)']);
     }
@@ -449,8 +464,10 @@ async function deleteBranchesImpl(
     else details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`);
   }
 
-  // Delete remote branch
-  if (!adopted) {
+  // Delete remote branch. PAN-7128: the operator owns an operator-push issue's remote branch.
+  const operatorPush = operatorPushRefusal(issueLower.toUpperCase()) !== null;
+  if (operatorPush && !adopted) details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+  if (!adopted && !operatorPush) {
     try {
       await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
       details.push(`Deleted remote branch ${branchName}`);
@@ -552,7 +569,9 @@ async function deleteStrikeBranchImpl(
       } catch {
         remoteMerged = false;
       }
-      if (remoteMerged) {
+      if (remoteMerged && operatorPushRefusal(issueLower.toUpperCase())) {
+        details.push(`Kept remote branch ${branchName}: push_policy is operator`);
+      } else if (remoteMerged) {
         await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
         details.push(`Deleted remote branch ${branchName}`);
       } else {
@@ -583,9 +602,10 @@ async function deleteStrikeBranchImpl(
 function removeStrikeWorktrees(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Effect.Effect<StepResult> {
   return Effect.tryPromise({
-    try: () => removeStrikeWorktreesImpl(projectPath, issueLower),
+    try: () => removeStrikeWorktreesImpl(projectPath, issueLower, discardWork),
     catch: (err) => err,
   }).pipe(
     Effect.catch((err) =>
@@ -597,6 +617,7 @@ function removeStrikeWorktrees(
 async function removeStrikeWorktreesImpl(
   projectPath: string,
   issueLower: string,
+  discardWork: boolean,
 ): Promise<StepResult> {
   const step = 'teardown:strike-worktree';
   const strikePaths = findAllWorkspacePaths(projectPath, issueLower).filter(p => p.endsWith('-strike'));
@@ -611,6 +632,11 @@ async function removeStrikeWorktreesImpl(
 
   const details: string[] = [];
   for (const p of strikePaths) {
+    const lost = discardWork ? null : await workLostByRemoval(p, issueLower.toUpperCase(), 'judged');
+    if (lost) {
+      details.push(`Kept ${p}: ${lost}`);
+      continue;
+    }
     const result = await removeWorktreeImpl(projectPath, p);
     details.push(...(result.details ?? [result.error ?? result.step]));
     if (!result.success && !result.skipped) {
@@ -741,6 +767,18 @@ function removeHumeEviConfig(
 }
 
 /**
+ * PAN-7130: archive the issue's registry row once its folder is gone.
+ */
+function retireWorkspaceRow(issueId: string): Effect.Effect<StepResult> {
+  return Effect.promise(async () => {
+    const name = await retireIssueWorkspaceRow(issueId);
+    return name
+      ? stepOk('teardown:workspace-row', [`Archived workspace row ${name}`])
+      : stepSkipped('teardown:workspace-row', ['No workspace row to archive']);
+  });
+}
+
+/**
  * Full workspace teardown.
  */
 export function teardownWorkspace(
@@ -752,6 +790,8 @@ export function teardownWorkspace(
     const workspacePath = findWorkspacePath(ctx.projectPath, issueLower);
     let shouldDeleteWorkspace = opts.deleteWorkspace !== false; // default true
     let membersKept = false;
+    // PAN-7308: a deep-wipe is asked for by name; anything else keeps a database for 7 days from now.
+    const volumes: VolumeFate = opts.discardWork ? { wipeVolumes: 'all' } : { wipeVolumes: 'caches', closeOut: true };
     const results: StepResult[] = [];
 
     // 1. Kill tmux sessions
@@ -779,9 +819,22 @@ export function teardownWorkspace(
         }
       }
 
+      // 4b. PAN-7304: a folder with unsaved work is never deleted by itself, whatever the ticket says.
+      if (shouldDeleteWorkspace && !opts.discardWork) {
+        for (const path of findAllWorkspacePaths(ctx.projectPath, issueLower)) {
+          const lost = yield* Effect.promise(() => workLostByRemoval(path, ctx.issueId.toUpperCase(), path.endsWith('-strike') ? 'judged' : { projectPath: ctx.projectPath }));
+          if (!lost) continue;
+          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, path, lost));
+          results.push(stepSkipped('teardown:work-kept', [`Kept ${path}: ${lost}`]));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+          break;
+        }
+      }
+
       // 5. Stop Docker containers (only if deleting workspace)
       if (shouldDeleteWorkspace && !opts.skipDocker) {
-        results.push(yield* stopDocker(workspacePath, issueLower));
+        results.push(yield* stopDocker(workspacePath, issueLower, volumes));
       }
 
       // 5b. Kill orphaned host processes (Vite, node) that survive Docker teardown
@@ -835,7 +888,7 @@ export function teardownWorkspace(
       // PAN-3900: the directory can be gone (removed out of band) while its
       // Docker stack and compose networks remain. Tear them down by name.
       if (shouldDeleteWorkspace && !opts.skipDocker) {
-        results.push(yield* teardownDockerByName(issueLower));
+        results.push(yield* teardownDockerByName(issueLower, volumes));
       }
     }
 
@@ -844,8 +897,12 @@ export function teardownWorkspace(
     // shouldDeleteWorkspace is true the loop above already removed them via
     // findAllWorkspacePaths.
     if (!shouldDeleteWorkspace) {
-      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower));
+      results.push(yield* removeStrikeWorktrees(ctx.projectPath, issueLower, opts.discardWork === true));
     }
+
+    // 9c. PAN-7130: archive the registry row once its folder is gone, whether
+    // that happened just above or earlier out of band.
+    results.push(yield* retireWorkspaceRow(ctx.issueId));
 
     // 10. Remove agent state
     results.push(yield* removeAgentState(issueLower));
@@ -855,7 +912,10 @@ export function teardownWorkspace(
     results.push(yield* deleteStrikeBranch(ctx.projectPath, issueLower));
     // PAN-6944: a kept spanning workspace keeps its branches too.
     if (opts.deleteBranches && !membersKept) {
-      results.push(yield* deleteBranches(ctx.projectPath, issueLower));
+      const lost = opts.discardWork ? null : yield* Effect.promise(() => commitsLostByBranchRemoval(ctx.issueId.toUpperCase(), ctx.projectPath));
+      results.push(lost
+        ? stepSkipped('teardown:branches', [`Kept the branches of ${ctx.issueId}: ${lost}`])
+        : yield* deleteBranches(ctx.projectPath, issueLower));
     }
 
     // 12. Prune checkpoint refs for this issue's agents.

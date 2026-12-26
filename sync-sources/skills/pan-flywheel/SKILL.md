@@ -150,7 +150,7 @@ exception: the active book's startable items start alongside draining (Phase 2).
 | PR conflicts with `main` | the row's `pr.mergeable` is `false` in `pan flywheel status --json` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
-| Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row) or on a non-GitHub issue. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
+| Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row, or why the issue is not finished) or on a non-GitHub issue. It closes an issue only after a pull request that says `Closes #n`, or the one Overdeck opened for the issue's plan; after "Part of #n" alone, or with another open pull request or unmerged pushed branch, the issue stays open work. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once they are finished: turn ended, no background command, no unsaved work, no open pull request and no other open issue (other harnesses are kept), and removes their clean, pushed worktrees. You get one message for each archived one. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
 | Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload --green` (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
@@ -370,6 +370,10 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
   link to it. Only `http` and `https` URLs work, and the URL must contain no
   spaces and no `;`. Adding or changing the URL does not make the item look
   newly raised.
+- A question for the operator is not free text: ask it with `pan ask --title`
+  (see "Ask the operator") and name its id in the item, for example
+  `needs-you=close epic PAN-5848? (q-1a2b3c4d)`. The page shows the question's
+  card with its choices in place of the item.
 
 The Flywheel page and `pan flywheel status` parse this line from the
 transcript; it is the only status this loop reports. Never `curl` or POST a
@@ -406,13 +410,44 @@ git push
 It is memory, not status: never write a pipeline state, a run id, or a
 counter into it.
 
+## Ask the operator
+
+Ask every question for the operator with `pan ask`. It returns an id at once
+and never stops the loop. The operator picks a choice on the card, and it
+arrives here as a message that starts `Operator answered your question (q-…)`.
+
+```bash
+pan ask --title "Close epic PAN-5848?" \
+  --context "All 10 of its items shipped. Nothing else is linked to it." \
+  --option "Close it :: I close the epic and take it off the order book." \
+  --option "Keep it open :: It stays in the list and I ask again when something changes." \
+  --recommend 1
+```
+
+- One decision per question. Write the title and the context for someone who
+  has not read this conversation, and name the issue in the title: the
+  question then also shows on that issue's page.
+- Say what happens for each choice.
+- Every question needs a recommendation (`--recommend <n>`). Leave it out only
+  when you truly have no view, and say why in the context.
+- Add `--careful` when the question is about deleting, publishing or money.
+  The operator then answers it on its own; the "Accept … recommendations"
+  button leaves it out.
+- `--link <url>` adds the page that helps to decide.
+- When the operator answers in the chat, or the question no longer matters, run
+  `pan ask resolve <id>` in the same tick.
+- `pan ask list` shows your open questions. Run it on the first tick of a
+  conversation and after a compaction, and do not ask one of them again.
+- Go on with everything that does not depend on the answer.
+
 ## Phase 5 — Park what you cannot decide
 
 Some calls are the operator's: ambiguous scope, a design tradeoff with no
 clear default, anything destructive, anything outside the issue's stated
 acceptance criteria. For those, write the issue to `.pan/parked.md` with a
 one-line reason and move to the next pickable item. Do not block the loop on
-an operator decision — park it and keep going.
+an operator decision — park it, ask about it with `pan ask` when a choice
+would release it, and keep going.
 
 ## Stop conditions
 

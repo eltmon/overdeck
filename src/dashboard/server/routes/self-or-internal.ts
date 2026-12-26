@@ -144,18 +144,22 @@ export function hasInternalOrAgentToken(request: HttpServerRequest.HttpServerReq
  * tokens through the gate (an isolated planner's stop hook), so the handler keeps everything else
  * from widening: an agent token passes only as the `plan` agent of that issue; any other credential
  * must hold `admin`; an uncredentialed request is one the gate already trusted as local, as today.
+ * PAN-7326: the issue's own work agent also passes while `inlinePlanPending`, which the route sets
+ * only for an inline request whose spec is still provisional, so it can finalize its plan once.
  * Returns a refusal response, or null to proceed.
  */
 export function refuseCompletePlanning(
   request: HttpServerRequest.HttpServerRequest,
   issueId: string,
   callerDeps?: SelfCallerDeps,
+  options: { inlinePlanPending?: boolean } = {},
 ): HttpServerResponse.HttpServerResponse | null {
   const credential = resolveRequestCredential(request);
   if (credential === null) return null;
   if (agentTokenIdentity(credential) !== null) {
     const caller = selfCallerFromCredential(credential, callerDeps);
-    if (caller.ok && caller.caller.role === 'plan' && caller.caller.issueId?.toLowerCase() === issueId.toLowerCase()) return null;
+    const roles = options.inlinePlanPending === true ? ['plan', 'work'] : ['plan'];
+    if (caller.ok && caller.caller.role !== null && roles.includes(caller.caller.role) && caller.caller.issueId?.toLowerCase() === issueId.toLowerCase()) return null;
     return jsonResponse({ error: 'only the issue\'s own planner may complete its planning', code: 'not-self' }, { status: 403 });
   }
   if (credentialScopes(credential).includes('admin')) return null;

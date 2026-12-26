@@ -30,6 +30,7 @@
  * `not-an-agent-token` and a token whose agent is gone gets 404 `agent-gone`.
  * The agent, its issue and the worker's parent come from the token only.
  */
+import { permissionWaitLabel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
@@ -44,6 +45,7 @@ import { waitForAnyWorker } from '../../../lib/agents/worker/wait-any.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { buildNeedsYou } from '../services/needs-you-feed.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { type FleetCaller, fleetCaller, handleFleetWorker, readFleetBody } from './fleet-work.js';
@@ -143,6 +145,7 @@ export interface SelfWorkerWaitDeps extends OwnedWorkerDeps {
   caller?: SelfCallerDeps;
   wait?: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   now?: () => number;
+  approvalWait?: (id: string) => Promise<string | null>;
 }
 
 const defaultWait = (id: string, options: WaitOptions): Promise<WaitOutcome> => waitForAnyWorker(id, options, waitForWorkerReport);
@@ -172,11 +175,13 @@ export async function handleSelfWorkerWait(
   switch (outcome.kind) {
     case 'report':
       return { status: 200, body: { status: 'done', workerId: id, report: outcome.report } };
-    case 'timeout':
+    case 'timeout': {
+      const approvalWait = owned.remote ? null : await (deps.approvalWait ?? workerApprovalWait)(id);
       return {
         status: 200,
-        body: { status: 'running', workerId: id, next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
+        body: { status: 'running', workerId: id, ...(approvalWait ? { approvalWait } : {}), next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
       };
+    }
     default:
       return {
         status: 200,
@@ -193,6 +198,8 @@ export interface SelfWorkerEntry {
   remote: { environmentId: string; label: string } | null;
   state: 'running' | 'exited' | 'stopped' | 'unknown';
   idleAgeMs: number | null;
+  /** PAN-7057: "Waiting for approval, 22 h" while a tool call of the worker waits for permission; the worker is mid-turn, not finished. */
+  approvalWait: string | null;
   latestReport: { seq: number; at: string; status: WorkerReportStatus } | null;
 }
 
@@ -203,6 +210,13 @@ export interface SelfWorkerReadDeps extends OwnedWorkerDeps {
   isAlive?: (id: string) => Promise<LivenessVerdict>;
   idleAgeMs?: (id: string) => number | null;
   latestReport?: (id: string) => Promise<WorkerReport | null>;
+  approvalWait?: (id: string) => Promise<string | null>;
+}
+
+/** From the shared Needs-You feed, the one place an agent's pending prompt is known. */
+async function workerApprovalWait(id: string): Promise<string | null> {
+  const agent = (await buildNeedsYou().catch(() => null))?.agents.find((row) => row.id === id);
+  return agent?.pendingInputKinds.includes('permissionRequest') ? permissionWaitLabel(agent.approvalWaitingSince, Date.now()) : null;
 }
 
 /** One worker's entry: a local worker's state from the liveness oracle, a stand-in's from `remote.json`. */
@@ -211,11 +225,12 @@ async function entryOf(owned: OwnedWorker, deps: SelfWorkerReadDeps): Promise<Se
   const latest = report ? { seq: report.seq, at: report.at, status: report.status } : null;
   const base = { id: owned.id, issueId: owned.issueId, name: owned.name, startedAt: owned.launchedAt, latestReport: latest };
   if (owned.remote) {
-    return { ...base, remote: { environmentId: owned.remote.environmentId, label: owned.remote.label }, state: owned.remote.state, idleAgeMs: owned.remote.idleAgeMs };
+    return { ...base, approvalWait: null, remote: { environmentId: owned.remote.environmentId, label: owned.remote.label }, state: owned.remote.state, idleAgeMs: owned.remote.idleAgeMs };
   }
   const verdict = await (deps.isAlive ?? ((id: string) => isAlive(id)))(owned.id);
   const state = verdict.alive ? 'running' : isConfirmedDead(verdict) ? 'exited' : 'unknown';
-  return { ...base, remote: null, state, idleAgeMs: (deps.idleAgeMs ?? ((id: string) => idleAgeMs(id)))(owned.id) };
+  const approvalWait = verdict.alive ? await (deps.approvalWait ?? workerApprovalWait)(owned.id) : null;
+  return { ...base, approvalWait, remote: null, state, idleAgeMs: (deps.idleAgeMs ?? ((id: string) => idleAgeMs(id)))(owned.id) };
 }
 
 /** `GET /api/self/workers`. */

@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // the record plane W3/W5 are deleting. This suite drives the executor entirely
 // through injected deps, so the module graph is stubbed at those boundaries.
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
+  listActiveAutoMerges: vi.fn(() => []),
   listDuePendingAutoMerges: vi.fn(() => []),
   markBlocked: vi.fn(() => true),
   markFailed: vi.fn(() => true),
   markMerged: vi.fn(() => true),
   markMergeRefused: vi.fn(() => true),
   markMergeRetriesExhausted: vi.fn(() => true),
+  requeueAtHead: vi.fn(() => true),
   requeueToPending: vi.fn(() => true),
   transitionToMerging: vi.fn(() => true),
 }));
@@ -23,6 +25,7 @@ vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() 
 vi.mock('../../../../lib/cloister/factory-release-store.js', () => ({ releaseAutoMergeHold: vi.fn(async () => null) }));
 // #3983: the executor reads the tracker live before it merges.
 const tracker = vi.hoisted(() => ({ open: true as boolean | null }));
+vi.mock('../red-main.js', () => ({ redMainHold: vi.fn(async () => null), redMainRepairUnknown: vi.fn(() => false) }));
 vi.mock('../derived-issue-state.js', () => ({
   readIssueFromTracker: vi.fn(async () => (tracker.open === null ? null : { open: tracker.open, labels: [] })),
 }));
@@ -39,6 +42,7 @@ vi.mock('../merge-set-gate.js', async () => {
   const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
   const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
   return {
+    routesToMergeSet: vi.fn(() => false),
     automaticMergeGate: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? evaluateIssueMergeGate(id, {}, options) : evaluateIssueMergeGate(id))),
     automaticMergeEligibility: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? isAutoMergeEligible(id, {}, options) : isAutoMergeEligible(id))),
   };
@@ -61,6 +65,10 @@ import {
   tickAutoMergeExecutor,
 } from '../auto-merge-executor.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
+import { resetDecisionReadsForTests } from '../../../../lib/github-state/decision-read.js';
+import { noteAnswered, noteUnreachable, resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { currentNetworkLane } from '../../../../lib/network/network-call.js';
+import { BATCH_ROUTE_REASON } from '../../../../lib/cloister/merge-route.js';
 import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { MergeGateResult } from '../../../../lib/cloister/merge-gate.js';
 
@@ -577,13 +585,13 @@ describe('auto-merge executor', () => {
       isEligible: async () => ({ eligible: true }),
       // A push landed between scheduling and the cooldown expiring, so checks
       // went back to pending — the forge, not a stored row, decides.
-      mergeGate: async () => gate(false, { checks: 'pending' }, 'CI checks still pending on PR HEAD abc123'),
+      mergeGate: async () => gate(false, { checks: 'red' }, 'CI checks failing on PR HEAD abc123'),
       markBlocked,
       transition,
       mergeIssue,
     });
 
-    expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 is not ready to merge: CI checks still pending on PR HEAD abc123');
+    expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 is not ready to merge: CI checks failing on PR HEAD abc123');
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
   });
@@ -591,7 +599,8 @@ describe('auto-merge executor', () => {
   it('defaults to the automatic-merge dispatchers and blocks a merge-set head that moved (PAN-6070)', async () => {
     const { automaticMergeEligibility, automaticMergeGate } = await import('../merge-set-gate.js');
     vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
-    vi.mocked(automaticMergeGate).mockResolvedValueOnce({ ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' }, members: [] });
+    const moved = { ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' as const }, members: [] };
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce(moved).mockResolvedValueOnce(moved);
     const markBlocked = vi.fn(() => true);
     const transition = vi.fn(() => true);
     const mergeIssue = vi.fn();
@@ -605,8 +614,8 @@ describe('auto-merge executor', () => {
       mergeIssue,
     });
 
-    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1');
-    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1');
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1', { whileChecksRun: true });
+    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1', { whileChecksRun: true });
     expect(markBlocked).toHaveBeenCalledWith(1, expect.stringContaining('PR head moved'));
     expect(transition).not.toHaveBeenCalled();
     expect(mergeIssue).not.toHaveBeenCalled();
@@ -801,6 +810,139 @@ describe('auto-merge executor', () => {
 // PAN-5771: a retryable stop leaves the merge run `queued`. However the row
 // later ends, the end-of-tick sweep ends that run, so the train board never
 // shows a merge in progress over a blocked or cancelled row.
+describe('auto-merge executor waits for the checks of a pushed head (PAN-7238)', () => {
+  beforeEach(() => _resetMergeRetryCountsForTests());
+  const pendingGate = async () => gate(false, { checks: 'pending', pendingChecks: 20 }, 'CI checks still pending');
+
+  it.each([['inside its window', '2026-05-25T10:00:30.000Z'], ['due', '2026-05-25T09:59:59.000Z']])('keeps a row %s whose pushed head the cached facts do not know yet (PAN-7368)', async (_name, scheduledMergeAt) => {
+    const markBlocked = vi.fn(() => true);
+    const mergeGate = vi.fn(async (_id: string, options?: { fresh?: boolean }) => (options?.fresh
+      ? gate(false, { headSha: 'b'.repeat(40), checks: 'pending' }, 'CI checks still pending') : gate()));
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry({ headSha: 'b'.repeat(40), scheduledMergeAt })], mergeGate, markBlocked, mergeIssue: vi.fn(), noteWait: vi.fn(),
+    });
+    expect(mergeGate).toHaveBeenLastCalledWith('PAN-1486', { whileChecksRun: true, fresh: true });
+    expect(markBlocked).not.toHaveBeenCalled();
+  });
+
+  it('asks about a due row in the foreground, which low-data mode lets through (PAN-7396)', async () => {
+    const lanes: Array<string | undefined> = [];
+    const note = <T>(answer: T) => async () => { lanes.push(currentNetworkLane()); return answer; };
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    await tickAutoMergeExecutor({ now: () => NOW, listEntries: () => [pendingEntry()], isEligible: note({ eligible: true as const }), mergeGate: note(gate()), mergeIssue });
+    expect(lanes).toEqual(['foreground', 'foreground']);
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['eligibility', 'gate'])('keeps a due row while GitHub does not answer the %s, and blocks it once it answers no (PAN-7396)', async (which) => {
+    const markBlocked = vi.fn(() => true);
+    const noteHold = vi.fn();
+    const silent = () => { if (offline) noteUnreachable('api.github.com'); };
+    let offline = true;
+    const tick = () => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], markBlocked, noteHold, mergeIssue: vi.fn(), latestEntry: () => pendingEntry(),
+      isEligible: async () => { if (which === 'gate') return { eligible: true as const }; silent(); return { eligible: false as const, reason: 'the checks could not be read' }; },
+      mergeGate: async () => { silent(); return gate(false, { checks: 'red' }, 'CI checks failing'); },
+    });
+    try {
+      await tick();
+      expect(markBlocked).not.toHaveBeenCalled();
+      expect(noteHold).toHaveBeenCalledWith('PAN-1486', 'waits because GitHub does not answer');
+      offline = false;
+      noteAnswered('api.github.com');
+      await tick();
+      expect(markBlocked).toHaveBeenCalledTimes(1);
+    } finally {
+      resetBreakersForTests();
+      resetDecisionReadsForTests();
+    }
+  });
+
+  it('gives a PR its own window when it was approved again during an earlier merge of the same tick (PAN-7389)', async () => {
+    let now = NOW;
+    const markBlocked = vi.fn(() => true);
+    const mergeIssue = vi.fn(async () => { now = new Date(NOW.getTime() + 5 * 60_000); return { success: true, outcome: 'merged' }; });
+    await tickAutoMergeExecutor({
+      now: () => now, listEntries: () => [pendingEntry(), pendingEntry({ id: 2, issueId: 'PAN-1487' })], markBlocked, mergeIssue,
+      mergeGate: async (issueId) => gate(true, issueId === 'PAN-1487' ? { approvedAt: new Date(NOW.getTime() + 4 * 60_000).toISOString() } : {}),
+    });
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+    expect(markBlocked).toHaveBeenCalledWith(2, expect.stringContaining('was approved again'));
+  });
+
+  it('leaves a merge set inside its window to the due tick (PAN-7368)', async () => {
+    const mergeGate = vi.fn(async () => gate());
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry({ scheduledMergeAt: '2026-05-25T10:03:00.000Z' })], mergeGate, isMergeSet: () => true,
+    });
+    expect(mergeGate).not.toHaveBeenCalled();
+  });
+
+  it('moves the row to the head the server pushed', async () => {
+    const requeueAtHead = vi.fn(() => true);
+    const requeueToPending = vi.fn(() => true);
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], mergeGate: async () => gate(), requeueAtHead, requeueToPending,
+      mergeIssue: async () => ({ success: false, deferred: true, error: 'waits for the checks of #1486', rebasedHead: 'b'.repeat(40) }),
+    });
+    expect(requeueAtHead).toHaveBeenCalledWith(1, '2026-05-25T10:01:00.000Z', 'b'.repeat(40));
+    expect(requeueToPending).not.toHaveBeenCalled();
+  });
+
+  it('keeps a row that waits for CI, says for what, and merges the next due row', async () => {
+    const markBlocked = vi.fn(() => true);
+    const noteWait = vi.fn();
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    await tickAutoMergeExecutor({
+      now: () => NOW, markBlocked, noteWait, mergeIssue,
+      listEntries: () => [pendingEntry(), pendingEntry({ id: 2, issueId: 'PAN-1487' })],
+      mergeGate: async (issueId) => (issueId === 'PAN-1486' ? pendingGate() : gate()),
+    });
+    expect(markBlocked).not.toHaveBeenCalled();
+    expect(noteWait).toHaveBeenCalledWith('PAN-1486', 'waits for 20 checks of #1486');
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+    expect(mergeIssue).toHaveBeenCalledWith('PAN-1487', 'aaaaaaaaaaaaaaaa', 'feature');
+  });
+
+  it('keeps a ready row while main is red, shows why, and merges the repair (PAN-7272)', async () => {
+    const mergeIssue = vi.fn(async () => ({ success: true, outcome: 'merged' }));
+    const markBlocked = vi.fn(() => true);
+    const noteHold = vi.fn();
+    await tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry(), pendingEntry({ id: 2, issueId: 'PAN-1487' })], mergeGate: async () => gate(), mergeIssue, markBlocked, noteHold,
+      latestEntry: () => pendingEntry(), redMainHold: async (issueId) => (issueId === 'PAN-1486' ? 'waits because main is red' : null),
+    });
+    expect(noteHold).toHaveBeenCalledWith('PAN-1486', 'waits because main is red');
+    expect(markBlocked).not.toHaveBeenCalled();
+    expect(mergeIssue).toHaveBeenCalledTimes(1);
+    expect(mergeIssue).toHaveBeenCalledWith('PAN-1487', expect.anything(), 'feature');
+  });
+
+  it('keeps a batch-routed row until the first look says whether it repairs a red main (PAN-7272)', async () => {
+    const markBlocked = vi.fn(() => true);
+    const tick = (unknown: boolean) => tickAutoMergeExecutor({
+      now: () => NOW, listEntries: () => [pendingEntry()], mergeGate: async () => gate(), mergeIssue: vi.fn(), markBlocked, latestEntry: () => pendingEntry(),
+      isEligible: async () => ({ eligible: false, reason: BATCH_ROUTE_REASON }), redMainRepairUnknown: () => unknown,
+    });
+    await tick(true);
+    expect(markBlocked).not.toHaveBeenCalled();
+    await tick(false);
+    expect(markBlocked).toHaveBeenCalledWith(1, BATCH_ROUTE_REASON);
+  });
+
+  it('blocks the row when its checks are still pending after 60 minutes', async () => {
+    const markBlocked = vi.fn(() => true);
+    const tick = (minutes: number) => tickAutoMergeExecutor({
+      now: () => new Date(NOW.getTime() + minutes * 60_000), listEntries: () => [pendingEntry()], mergeGate: pendingGate, markBlocked,
+    });
+    await tick(0);
+    await tick(59);
+    expect(markBlocked).not.toHaveBeenCalled();
+    await tick(60);
+    expect(markBlocked).toHaveBeenCalledWith(1, 'PAN-1486 waited 60 minutes for its checks: CI checks still pending');
+  });
+});
+
 describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => {
   const NEW_HEAD = 'cccccccccccccccc';
   let row: PendingAutoMerge;
@@ -1012,8 +1154,8 @@ describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
   it('reads, gates and judges a strike row on its strike branch', async () => {
     const d = deps({ listEntries: () => [strikeRow()], mergeIssue: vi.fn(async () => ({ success: true, outcome: 'merged' })) });
     await tickAutoMergeExecutor(d);
-    expect(d.isEligible).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2' });
-    expect(d.mergeGate).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2' });
+    expect(d.isEligible).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2', whileChecksRun: true });
+    expect(d.mergeGate).toHaveBeenCalledWith('PAN-2', { preferBranch: 'strike/pan-2', whileChecksRun: true });
   });
 
   it('merges a strike row through triggerMerge with a strike request pinned to the scheduled head', async () => {

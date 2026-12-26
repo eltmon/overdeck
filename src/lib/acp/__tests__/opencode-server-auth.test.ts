@@ -159,6 +159,9 @@ describe('OpenCode server password (PAN-6256)', () => {
         homeSecretPaths: [],
         overdeckSecretPaths: [],
         homeAllowReadPaths: [],
+        homeTranscriptPaths: [],
+        claudeProjectsDir: '/home/op/.claude/projects',
+        ownClaudeProjectDirs: ['/home/op/.claude/projects/-r-ws'],
         projectConfigPaths: [],
       });
       const path = openCodeServerPasswordPath(home, AGENT);

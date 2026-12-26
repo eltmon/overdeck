@@ -1,0 +1,286 @@
+{
+  "issue": "PAN-7110",
+  "recordedAt": "2026-12-23T16:14:47.932Z",
+  "commit": "9a56e9aa01ad64211fa9f106f9d763d3337f57a4",
+  "note": "Measured on the UI before the thread design (PAN-7110 WI-1). Widths are clientWidth in CSS px of the title element; titles are padded so they overflow.",
+  "widths": {
+    "look": "default (Broadsheet), light mode, All projects view",
+    "rowKinds": {
+      "plainRoot": "guide",
+      "favoriteRoot": "pol",
+      "projectMarkRoot": "ask",
+      "successorDepth1": "exp1",
+      "successorDepth2": "exp2"
+    },
+    "byColumnWidth": {
+      "240": {
+        "columnWidth": 240,
+        "plainRoot": 110,
+        "favoriteRoot": 76,
+        "projectMarkRoot": 80,
+        "successorDepth1": 173,
+        "successorDepth2": 155
+      },
+      "264": {
+        "columnWidth": 264,
+        "plainRoot": 134,
+        "favoriteRoot": 100,
+        "projectMarkRoot": 104,
+        "successorDepth1": 197,
+        "successorDepth2": 179
+      },
+      "320": {
+        "columnWidth": 320,
+        "plainRoot": 190,
+        "favoriteRoot": 156,
+        "projectMarkRoot": 160,
+        "successorDepth1": 253,
+        "successorDepth2": 235
+      },
+      "420": {
+        "columnWidth": 420,
+        "plainRoot": 290,
+        "favoriteRoot": 256,
+        "projectMarkRoot": 260,
+        "successorDepth1": 353,
+        "successorDepth2": 335
+      }
+    },
+    "checks": {
+      "projectMarkShown": true,
+      "favoriteIsFavorited": true
+    }
+  },
+  "phone": {
+    "route": "/m?tab=conversations",
+    "rowKinds": {
+      "plainRow": "guide"
+    },
+    "byViewportWidth": {
+      "390": {
+        "plainRow": 288
+      }
+    }
+  },
+  "speed": {
+    "conversations": 300,
+    "runs": 5,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "scroll": {
+      "steps": 40,
+      "stepPx": 120
+    },
+    "columnWidth": 264,
+    "loadToFirstRow": {
+      "median": {
+        "taskMs": 869.24,
+        "layoutMs": 75.2,
+        "scriptMs": 476.74
+      },
+      "runs": [
+        {
+          "taskMs": 645.55,
+          "layoutMs": 63.59,
+          "scriptMs": 337.1
+        },
+        {
+          "taskMs": 869.24,
+          "layoutMs": 78.62,
+          "scriptMs": 496.12
+        },
+        {
+          "taskMs": 943.44,
+          "layoutMs": 93.31,
+          "scriptMs": 519.14
+        },
+        {
+          "taskMs": 917.95,
+          "layoutMs": 75.2,
+          "scriptMs": 476.74
+        },
+        {
+          "taskMs": 838.01,
+          "layoutMs": 73.51,
+          "scriptMs": 425.62
+        }
+      ]
+    },
+    "scrollSteps": {
+      "median": {
+        "taskMs": 534.23,
+        "layoutMs": 41.31,
+        "scriptMs": 132.64
+      },
+      "runs": [
+        {
+          "taskMs": 553.88,
+          "layoutMs": 42.07,
+          "scriptMs": 142.83
+        },
+        {
+          "taskMs": 569.35,
+          "layoutMs": 43.29,
+          "scriptMs": 141.88
+        },
+        {
+          "taskMs": 534.23,
+          "layoutMs": 41.31,
+          "scriptMs": 132.64
+        },
+        {
+          "taskMs": 523.71,
+          "layoutMs": 39.62,
+          "scriptMs": 127.12
+        },
+        {
+          "taskMs": 367,
+          "layoutMs": 29.14,
+          "scriptMs": 87.23
+        }
+      ],
+      "proof": [
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 82
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 82
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 82
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 82
+        },
+        {
+          "scrolledPx": 4800,
+          "firstIndexBefore": 0,
+          "firstIndexAfter": 82
+        }
+      ]
+    },
+    "mountedRows": 18,
+    "listDomNodes": 654,
+    "documentDomNodes": 5922,
+    "counts": [
+      {
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
+        "columnWidth": 264
+      },
+      {
+        "mountedRows": 18,
+        "listDomNodes": 654,
+        "documentDomNodes": 5922,
+        "columnWidth": 264
+      }
+    ],
+    "sessions": [
+      {
+        "recordedAt": "2026-12-23T16:13:40.092Z",
+        "load": {
+          "taskMs": 778.17,
+          "layoutMs": 61.41,
+          "scriptMs": 417.73
+        },
+        "scroll": {
+          "taskMs": 483.22,
+          "layoutMs": 38.76,
+          "scriptMs": 112.54
+        },
+        "loadTaskRange": [
+          697.92,
+          818.04
+        ],
+        "scrollTaskRange": [
+          388.93,
+          511.81
+        ]
+      },
+      {
+        "recordedAt": "2026-12-23T16:14:12.041Z",
+        "load": {
+          "taskMs": 755.11,
+          "layoutMs": 69.64,
+          "scriptMs": 429.47
+        },
+        "scroll": {
+          "taskMs": 509.98,
+          "layoutMs": 40.3,
+          "scriptMs": 122.07
+        },
+        "loadTaskRange": [
+          612.81,
+          928.29
+        ],
+        "scrollTaskRange": [
+          437.87,
+          583.72
+        ]
+      },
+      {
+        "recordedAt": "2026-12-23T16:14:47.932Z",
+        "load": {
+          "taskMs": 869.24,
+          "layoutMs": 75.2,
+          "scriptMs": 476.74
+        },
+        "scroll": {
+          "taskMs": 534.23,
+          "layoutMs": 41.31,
+          "scriptMs": 132.64
+        },
+        "loadTaskRange": [
+          645.55,
+          943.44
+        ],
+        "scrollTaskRange": [
+          367,
+          569.35
+        ]
+      }
+    ],
+    "acrossSessions": {
+      "sessions": 3,
+      "loadTaskMs": {
+        "median": 778.17,
+        "min": 755.11,
+        "max": 869.24
+      },
+      "scrollTaskMs": {
+        "median": 509.98,
+        "min": 483.22,
+        "max": 534.23
+      }
+    }
+  }
+}

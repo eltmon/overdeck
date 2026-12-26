@@ -1,0 +1,137 @@
+{
+  "version": "1",
+  "issueId": "PAN-6955",
+  "created": "2026-12-23T04:27:03.542Z",
+  "updated": "2026-12-23T05:24:15.591Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extensionless-scope-lint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:27:03.542Z",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "extensionless-scope-lint.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:38:43.504Z"
+    },
+    "scope-kind-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:38:52.209Z",
+      "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "scope-kind-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "scope-kind-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "scope-kind-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "scope-kind-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:46:49.567Z"
+    },
+    "finalize-scope-kinds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:46:57.478Z",
+      "doneAt": "2026-12-23T04:53:23.287Z"
+    },
+    "finalize-scope-kinds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:53:23.287Z"
+    },
+    "finalize-scope-kinds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T04:53:23.287Z"
+    },
+    "promotion-scope-kinds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T04:53:30.399Z",
+      "doneAt": "2026-12-23T05:02:05.970Z"
+    },
+    "promotion-scope-kinds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:02:05.970Z"
+    },
+    "promotion-scope-kinds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:02:05.970Z"
+    },
+    "promotion-scope-kinds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:02:05.970Z"
+    },
+    "root-files-one-subsystem": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T05:02:14.070Z",
+      "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "root-files-one-subsystem.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "root-files-one-subsystem.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "root-files-one-subsystem.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "root-files-one-subsystem.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:19:49.811Z"
+    },
+    "scope-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6955",
+      "claimedAt": "2026-12-23T05:19:56.249Z",
+      "doneAt": "2026-12-23T05:24:15.590Z"
+    },
+    "scope-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:24:15.590Z"
+    },
+    "scope-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:24:15.590Z"
+    },
+    "scope-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:24:15.590Z"
+    },
+    "scope-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T05:24:15.590Z"
+    }
+  }
+}

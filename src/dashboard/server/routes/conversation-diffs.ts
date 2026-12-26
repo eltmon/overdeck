@@ -6,6 +6,7 @@
  * GET /api/conversations/:name/diffs/:turnId  — one turn
  * GET /api/conversations/:name/changes        — commits and uncommitted edits (PAN-5288)
  * GET /api/conversations/:name/changes/lines  — lines the conversation changed in one file (PAN-5290)
+ * GET /api/conversations/:name/changes/file   — both versions of one uncommitted file (PAN-6993)
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -13,6 +14,8 @@ import { getConversationDiffs, getConversationDiffFull, getConversationDiffTurn,
 import { getCachedMessages, peekCachedMessages, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getConversationChanges, type ConversationChangesDependencies } from '../../../lib/overdeck/conversation-changes.js';
 import { getConversationChangedLines } from '../../../lib/overdeck/conversation-change-lines.js';
+import { getConversationFileVersions } from '../services/conversation-file-versions.js';
+import { explorerErrorResponse } from '../services/explorer/http-errors.js';
 import { listConversations } from '../../../lib/overdeck/conversations.js';
 import type { ChangeScope, ConversationChanges } from '@overdeck/contracts';
 import { diffOptionsFromSearchParams } from '../../../lib/diffs/diff-output.js';
@@ -169,6 +172,32 @@ const getConversationChangedLinesRoute = HttpRouter.add(
   }),
 );
 
+const getConversationFileVersionsRoute = HttpRouter.add(
+  'GET',
+  '/api/conversations/:name/changes/file',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) {
+      return jsonResponse({ error: originCheck.error }, { status: 403 });
+    }
+    const params = yield* HttpRouter.params;
+    const name = params['name'] ?? '';
+    const reqUrl = new URL(request.url, 'http://localhost');
+    // A missing file is passed through as '' so getConversationFileVersions answers 400.
+    const file = reqUrl.searchParams.get('file') ?? '';
+    return yield* Effect.promise(async () => {
+      try {
+        const response = await getConversationFileVersions(name, file, (conversation) =>
+          getConversationChanges(conversation, { scope: 'conversation' }, conversationChangesDependencies));
+        return jsonResponse(response.body, { status: response.status });
+      } catch (error: unknown) {
+        return explorerErrorResponse(error);
+      }
+    });
+  }),
+);
+
 export const conversationDiffRoutes = Layer.mergeAll(
   getConversationDiffsRoute,
   getConversationDiffFullRoute,
@@ -176,4 +205,5 @@ export const conversationDiffRoutes = Layer.mergeAll(
   getConversationDiffTurnRoute,
   getConversationChangesRoute,
   getConversationChangedLinesRoute,
+  getConversationFileVersionsRoute,
 );

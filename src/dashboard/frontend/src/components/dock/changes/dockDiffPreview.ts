@@ -14,7 +14,13 @@ import type { DockDiffTarget } from '../workDockStore'
 /** What DockDiffView's query resolves to. `deleted`: the working-tree read was NOT_FOUND. */
 export type DockDiffBody =
   | { kind: 'patch'; patch: string }
-  | { kind: 'files'; files: FileDiffMetadata[]; deleted: boolean }
+  | {
+      kind: 'files'
+      files: FileDiffMetadata[]
+      deleted: boolean
+      /** Set when the file was read through its conversation, not the explorer (PAN-6993). */
+      workText?: string
+    }
   | { kind: 'message'; text: string }
 
 /** D-1: the PAN-5338 scope that matches a target's source. */
@@ -45,6 +51,7 @@ export function dockMarkdownPreview(input: {
   if (!isMarkdownPath(target.path)) return null
   if (body.kind === 'message') return null
   if (body.kind === 'files' && body.deleted) return null
+  if (body.kind === 'files' && body.workText !== undefined) return { kind: 'patch', text: body.workText }
   const file = body.kind === 'patch' ? patchFileOf(body.patch) : undefined
   if (isDeletedDiffFile(file, undefined)) return null
   return markdownPreviewSource({

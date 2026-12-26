@@ -121,6 +121,13 @@ describe('itemStatus', () => {
       .toBe('Waiting for a free slot (2 of 2 running)');
   });
 
+  it('Starts next for the dependent of a merged prerequisite row (PAN-7353)', () => {
+    const items = [item('PAN-1', { order: 1 }), item('PAN-2', { order: 2, prereqs: ['PAN-1'] })];
+    expect(statusOf(book(items, {}, [open('PAN-1'), open('PAN-2')]), 'PAN-2').label).toBe('Waiting for PAN-1');
+    const value = book(items, {}, [{ ...open('PAN-1'), merged: true }, open('PAN-2')]);
+    expect(statusOf(value, 'PAN-2').label).toBe('Starts next');
+  });
+
   it('Starts next', () => {
     expect(statusOf(book([item('PAN-1')]), 'PAN-1', [], true)).toEqual({ kind: 'ready', label: 'Starts next', tone: 'neutral' });
   });

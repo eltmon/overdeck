@@ -253,7 +253,7 @@ describe('buildIssueAcceptanceView', () => {
       ['intake.ac3', 'Title of intake.ac3', 'absent', 0],
     ]);
     expect(view.counts).toEqual({ passed: 0, failed: 1, absent: 1, stale: 0, unavailable: 0 });
-    expect(d.readPlan).toHaveBeenCalledWith(`${PROJECT_PATH}/workspaces/feature-pan-1`);
+    expect(d.readPlan).toHaveBeenCalledWith(PROJECT_PATH, 'PAN-1');
     expect(d.listReceipts).toHaveBeenCalledWith('proj', 'PAN-1');
   });
 

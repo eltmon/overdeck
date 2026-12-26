@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { usePageStatusPolling } from '../lib/pageStatusPush';
 
 export interface LinearMcpAuthBlockedAgent {
   agentId: string;
@@ -37,17 +38,20 @@ export async function fetchLinearMcpAuthStatus(): Promise<LinearMcpAuthStatus> {
 }
 
 export function useLinearMcpAuthStatus(options: { fast?: boolean } = {}) {
+  const polling = usePageStatusPolling('linearMcpAuth', 30_000);
   return useQuery<LinearMcpAuthStatus>({
     queryKey: ['linear-mcp-auth'],
     queryFn: fetchLinearMcpAuthStatus,
-    // Poll fast while an intervention is on screen so state changes (expired
-    // link, new blocked agent, cleared banner) show up promptly; back off
-    // when there is nothing to act on. Same active/idle shape as the codex
-    // auth pollers. A Connect Linear flow in progress polls every second so
-    // a fresh link or the cleared lifecycle lands at once (PAN-4464).
+    ...polling,
+    // The server pushes the first change (PAN-7177). Poll fast while an
+    // intervention is on screen so state changes (expired link, new blocked
+    // agent, cleared banner) show up promptly. A Connect Linear flow in
+    // progress polls every second so a fresh link or the cleared lifecycle
+    // lands at once (PAN-4464).
     refetchInterval: (query) => {
       if (options.fast) return 1_000;
-      return query.state.data?.status === 'none' ? 30_000 : 5_000;
+      const status = query.state.data?.status;
+      return status === 'active' || status === 'expired' ? 5_000 : polling.refetchInterval;
     },
   });
 }

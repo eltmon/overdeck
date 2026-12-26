@@ -24,6 +24,7 @@ import {
   handleDeploymentStatus,
   parseForgeDeployment,
   recheckRelease,
+  releaseStatusForCommit,
   releaseStatusForIssue,
   syncReleases,
   verifyRelease,
@@ -533,5 +534,55 @@ describe('retry, refusal, sync and issue status', () => {
     expect(await releaseStatusForIssue('WEB-1', bare.deps)).toEqual([
       { environment: 'production', status: 'deployed', reason: 'no-checks', deploymentId: 11 },
     ]);
+  });
+
+  describe('releaseStatusForCommit', () => {
+    const COMMIT = 'c'.repeat(40);
+
+    it('answers each environment in config order, one of them behind', async () => {
+      const project = webProject([]);
+      const environments = project.verification!.release!.environments!;
+      environments.staging = { ...environments.production! };
+      const h = harness({ project, contains: new Set([`${COMMIT}>${SHA_11}`]) });
+      h.forge.set(11, deployment(11, SHA_11, [status(110, 'success')]));
+      h.forge.set(12, { ...deployment(12, SHA_12, [status(120, 'success')]), environment: 'staging' });
+      for (const deploymentId of [11, 12]) await verifyRelease({ projectKey: 'web', repo: 'acme/web', deploymentId }, h.deps);
+
+      expect(await releaseStatusForCommit('web', COMMIT.toUpperCase(), h.deps)).toEqual([
+        { environment: 'production', status: 'deployed', reason: 'no-checks', deploymentId: 11, contained: true },
+        { environment: 'staging', status: 'merged', contained: false },
+      ]);
+    });
+
+    it('says that the current deployment contains the commit while a newer one failed', async () => {
+      const h = harness({ contains: new Set([`${COMMIT}>${SHA_11}`, `${COMMIT}>${SHA_12}`]) });
+      h.forge.set(11, deployment(11, SHA_11, [status(110, 'success')]));
+      h.forge.set(12, deployment(12, SHA_12, [status(120, 'failure')]));
+      for (const deploymentId of [11, 12]) await verifyRelease({ projectKey: 'web', repo: 'acme/web', deploymentId }, h.deps);
+
+      expect(await releaseStatusForCommit('web', COMMIT, h.deps)).toEqual([
+        { environment: 'production', status: 'failed', reason: 'deployment-failed', deploymentId: 12, contained: true },
+      ]);
+      h.deps.readPullRequest = async () => ({ mergeCommit: COMMIT });
+      expect((await releaseStatusForIssue('WEB-1', h.deps))[0]).not.toHaveProperty('contained');
+    });
+
+    it('cannot tell without release checks, without a merge commit, or when git does not answer', async () => {
+      const h = harness();
+      expect(await releaseStatusForCommit('other', COMMIT, h.deps)).toEqual([
+        { environment: '*', status: 'unknown', reason: 'disabled', contained: null },
+      ]);
+      for (const commit of [null, 'main']) {
+        expect(await releaseStatusForCommit('web', commit, h.deps)).toEqual([
+          { environment: 'production', status: 'unknown', reason: 'no-merge-commit', contained: null },
+        ]);
+      }
+      h.forge.set(11, deployment(11, SHA_11, [status(110, 'success')]));
+      await verifyRelease({ projectKey: 'web', repo: 'acme/web', deploymentId: 11 }, h.deps);
+      h.deps.git = async () => ({ stdout: '', code: 128 });
+      expect(await releaseStatusForCommit('web', COMMIT, h.deps)).toMatchObject([
+        { environment: 'production', status: 'unknown', reason: 'revision-unresolved', contained: null },
+      ]);
+    });
   });
 });

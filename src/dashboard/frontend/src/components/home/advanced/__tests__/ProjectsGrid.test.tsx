@@ -34,6 +34,13 @@ describe('ProjectsGrid', () => {
     expect(tileNames()).toEqual(['home-project-bravo', 'home-project-charlie', 'home-project-alpha']);
   });
 
+  it('says from when a number is that is older than the server\'s start (PAN-7251)', () => {
+    const keptAt = new Date(new Date().setHours(6, 12, 0, 0)).toISOString();
+    renderGrid({ projects: [{ ...project('alpha', 2), scan: 'waiting', keptAt }, project('bravo', 1)] });
+    expect(screen.getAllByTestId('home-project-active-count').map((el) => el.textContent)).toEqual(['2 at 06:12', '1']);
+    expect(screen.getByTestId('home-project-alpha')).toHaveAttribute('title', '/p/alpha · as of 06:12, being checked');
+  });
+
   it('opens a project deck when its tile is clicked', () => {
     const onSelectProject = vi.fn();
     renderGrid({ projects: [project('overdeck')], onSelectProject });

@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 
 const execFileAsync = promisify(execFile);
 const PUSH_TIMEOUT_MS = 120_000;
@@ -17,6 +18,14 @@ const PUSH_TIMEOUT_MS = 120_000;
 export interface FeatureBranchPushResult {
   pushed: boolean;
   reason?: string;
+  /** PAN-7128: true when push_policy forbids the push; nothing ran. */
+  skipped?: boolean;
+}
+
+/** PAN-7128: the issue a `feature/<issue>` branch belongs to, or null. */
+function issueIdFromBranch(branch: string): string | null {
+  const match = /^feature\/([a-z]+-\d+)$/.exec(branch);
+  return match ? match[1]!.toUpperCase() : null;
 }
 
 function firstStderrLine(error: unknown): string {
@@ -33,6 +42,9 @@ export async function pushFeatureBranch(input: {
   execImpl?: typeof execFileAsync;
 }): Promise<FeatureBranchPushResult> {
   const { branch } = input;
+  const issueId = issueIdFromBranch(branch);
+  const refusal = issueId ? operatorPushRefusal(issueId) : null;
+  if (refusal) return { pushed: false, reason: refusal, skipped: true };
   const exec = input.execImpl ?? execFileAsync;
   const cwd = input.cwd;
   let opts: { cwd: string; env?: NodeJS.ProcessEnv };

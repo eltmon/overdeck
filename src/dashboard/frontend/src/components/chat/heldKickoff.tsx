@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LexicalEditor } from 'lexical';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { startVisiblePoll } from '../../lib/visiblePoll';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 export interface HeldKickoff {
@@ -94,11 +95,11 @@ export function useHeldKickoff(
       load();
     };
     load();
-    const interval = setInterval(() => { if (heldRef.current || pollAlways) load(); }, 5000);
+    const stopPoll = startVisiblePoll(() => { if (heldRef.current || pollAlways) load(); }, 5000);
     return () => {
       cancelled = true;
       controller.abort();
-      clearInterval(interval);
+      stopPoll();
     };
   }, [conversationName, enabled, key, pollAlways]);
 

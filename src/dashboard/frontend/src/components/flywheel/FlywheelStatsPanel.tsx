@@ -105,7 +105,7 @@ export function FlywheelStatsPanel() {
       ) : (
         <>
           {error && <p className="text-xs text-destructive" role="status">Refresh failed — showing the last good data.</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))]">
             <StatCard
               label="Discovery rate"
               value={data.criteria.c1_bugRate.value === null ? '—' : data.criteria.c1_bugRate.value.toFixed(2)}

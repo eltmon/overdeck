@@ -14,7 +14,7 @@ export interface IssueOptions {
   local?: boolean;
   /** Remote workspace resiliency tier override: ephemeral | durable. */
   tier?: string;
-  /** Explicit planning-depth flag: interactive | auto | skip. */
+  /** Explicit planning-depth flag: interactive | auto | skip | inline. */
   plan?: string;
   /** Planning-role model override used when this start auto-plans (interactive
    *  or auto). Omit to use roles.plan.model. The work model stays --model. */

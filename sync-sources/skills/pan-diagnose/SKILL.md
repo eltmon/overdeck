@@ -61,28 +61,46 @@ Flags: `--harness <claude-code|codex>`, `--describe <text>`, `--bundle-only`, `-
 ### "pan: command not found"
 
 ```bash
+# Adds it to your shell PATH, then open a new terminal
+npx @overdeck/core install
+
 # Check if installed
-npm list -g overdeck
+npm list -g @overdeck/core
 
-# Install globally
-npm install -g overdeck
+# Or install globally
+npm install -g @overdeck/core
 
-# Or use npx
-npx overdeck doctor
+# pan doctor
+npx @overdeck/core doctor
+```
 
-# Check PATH
-echo $PATH | tr ':' '\n' | grep npm
+### "The dashboard's files were replaced on disk after it started"
+
+Running a command with `npx @overdeck/core <cmd>` is safe while the dashboard runs: `serve`,
+`up`, `restart`, `connect` and `join` run the dashboard from its own copy under
+`~/.overdeck/dashboard-copies`, and `npx @overdeck/core` commands leave a running dashboard
+alone (`up` and `serve` of another version only print the command that moves it). A dashboard
+from pnpm, yarn, bun or a project-local install still runs in place, and so does one whose
+launch printed "Overdeck could not make its own copy of the dashboard": that warning means the
+running dashboard is not protected. When such a dashboard loses its files to a later npm run,
+every failed request answers this error with code `dashboard-files-changed` (a dashboard
+started before PAN-7119 answers a bare HTTP 500 instead). The fix is a restart:
+
+```bash
+pan restart
+# or, when the CLI is not on your PATH:
+npx --yes @overdeck/core@latest restart
 ```
 
 ### "Cannot find module" errors
 
 ```bash
 # Reinstall dependencies
-npm install -g overdeck --force
+npm install -g @overdeck/core --force
 
 # Clear npm cache if needed
 npm cache clean --force
-npm install -g overdeck
+npm install -g @overdeck/core
 ```
 
 ### Node.js version issues

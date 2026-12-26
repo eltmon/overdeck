@@ -5,7 +5,7 @@ import { formatCost as formatMoneyCost } from '../../lib/displayCurrency';
 export const COLUMN_COLORS: Record<string, string> = {
   backlog: 'border-border',
   todo: 'border-border',
-  in_progress: 'border-primary',
+  in_progress: 'border-activity',
   in_review: 'border-warning',
   done: 'border-success',
 };

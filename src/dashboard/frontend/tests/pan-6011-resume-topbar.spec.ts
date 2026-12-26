@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { BackendRestartRecoverySnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fakeNeedsYouFeeds } from './fixtures/needs-you-feeds.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
@@ -63,7 +64,7 @@ async function pinTheme(page: Page, theme: 'broadsheet' | 'ledger'): Promise<voi
 }
 
 async function stubOffer(page: Page, snapshot: BackendRestartRecoverySnapshot): Promise<void> {
-  await page.route('**/api/backend-restart-recovery', (route) => route.fulfill({ json: snapshot }));
+  await fakeNeedsYouFeeds(page, { backendRestart: snapshot });
   await page.route(/\/api\/backend-restart-recovery\/(resume-all|dismiss|stop)$/, (route) => route.fulfill({ status: 202, json: { started: true } }));
 }
 

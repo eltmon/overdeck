@@ -79,7 +79,7 @@ describe('operatorStopAgentProgram', () => {
   it('stopDocker: true keeps the workspace volumes: Stop never asks for a wipe (PAN-5956)', async () => {
     await run(true);
     const [, , options] = mockStopWorkspaceDocker.mock.calls[0] as unknown[];
-    expect((options as { wipeVolumes?: boolean } | undefined)?.wipeVolumes).not.toBe(true);
+    expect((options as { wipeVolumes?: unknown } | undefined)?.wipeVolumes).toBeFalsy();
   });
 
   it('resolves the close result stopAgent resolved, unchanged', async () => {

@@ -142,6 +142,7 @@ describe('captureRewindSnapshot (PAN-5852 FR-6)', () => {
   it('returns null once the 5 s budget runs out on a capture that never resolves', async () => {
     const repo = tempRepo();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startedAt = Date.now();
     let settledAt: number | null = null;
     const pending = captureRewindSnapshot({ tmuxSession: SESSION, cwd: repo }, {}, {
@@ -155,6 +156,8 @@ describe('captureRewindSnapshot (PAN-5852 FR-6)', () => {
     await eventually(() => expect(settledAt).not.toBeNull(), { intervalMs: REWIND_CAPTURE_BUDGET_MS });
     await expect(pending).resolves.toBeNull();
     expect(settledAt! - startedAt).toBeGreaterThanOrEqual(REWIND_CAPTURE_BUDGET_MS);
+    expect(warn.mock.calls.map(([line]) => String(line))).toEqual([expect.stringContaining('skipped: it took longer than 5000 ms')]);
+    warn.mockRestore();
   });
 
   it('returns null when the capture fails', async () => {

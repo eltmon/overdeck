@@ -16,6 +16,8 @@ import { reapLeftoverPlaywrightBrowsers } from './playwright-mcp-reaper.js';
 import { reapHerdrResiduePanes } from './herdr-residue-reaper.js';
 import { sweepTranscriptRetention } from './transcript-retention.js';
 import { sweepAgentTmpDirs } from './agent-tmp-sweep.js';
+import { removeExpiredVolumes } from '../workspace-manager/kept-volumes.js';
+import { rotateLogs } from './log-rotation.js';
 import { reapMergedStrikeWorkspaces } from './strike-workspace-reaper.js';
 import { reconcileMergedIssueDocker } from './merged-docker-reconcile.js';
 import { sweepOrphanedSwarmSlots } from './swarm-orphan-sweep.js';
@@ -25,6 +27,7 @@ import { heartbeatFlyMachines, syncFlyCodexAuth } from '../remote/fly-machine-lo
 import { observeThenSweepFlyMachines } from '../remote/fly-compute-observer.js';
 import { sweepSpriteMachines } from '../remote/sprite-machine-loops.js';
 import { loadCloisterConfigSync } from './config.js';
+import { withNetworkLane } from '../network/network-call.js';
 
 // Cadences carried over verbatim from deacon.ts's runPatrol/startDeacon (see
 // PAN-1053 bridge pool, PAN-1817 idle stacks, PAN-1882 strike workspaces —
@@ -40,6 +43,8 @@ const PLAYWRIGHT_REAPER_INTERVAL_MS = 10 * 60_000;
 const HERDR_RESIDUE_INTERVAL_MS = 10 * 60_000;
 const TRANSCRIPT_RETENTION_INTERVAL_MS = 60 * 60_000;
 const AGENT_TMP_SWEEP_INTERVAL_MS = 60 * 60_000; // PAN-4998: hourly, like transcript retention
+const LOG_ROTATION_INTERVAL_MS = 60 * 60_000; // PAN-7193
+const KEPT_VOLUMES_INTERVAL_MS = 60 * 60_000; // PAN-7308
 const RESOURCE_PRESSURE_INTERVAL_MS = 15_000;
 // Both carried over from deacon.ts's 60s runScheduledPatrol cadence: the
 // merged-issue Docker half of the closed-issue reaper (PAN-3917 FR-11) and the
@@ -93,28 +98,32 @@ let intervals: ReturnType<typeof setInterval>[] = [];
 export function startHygieneScheduler(): void {
   if (intervals.length > 0) return;
 
+  // PAN-7396: `pulse` for what keeps a remote machine and its sign-in alive, so low-data mode does not end it.
+  // The sweeps list machines in the background lane and wait for a normal link.
   const routines: Array<[name: string, fn: () => Promise<string[]>, intervalMs: number]> = [
     ['patrolDockerBridgePool', patrolDockerBridgePool, BRIDGE_POOL_INTERVAL_MS],
     ['reconcileIdleWorkspaceStacks', reconcileIdleWorkspaceStacks, IDLE_STACK_INTERVAL_MS],
     ['reapMergedStrikeWorkspaces', reapMergedStrikeWorkspaces, STRIKE_WORKSPACE_INTERVAL_MS],
     ['reconcileMergedIssueDocker', reconcileMergedIssueDocker, MERGED_DOCKER_INTERVAL_MS],
     ['sweepOrphanedSwarmSlots', sweepOrphanedSwarmSlots, SWARM_ORPHAN_GC_INTERVAL_MS],
-    ['refreshHostHeartbeatForEphemeralVms', () => refreshHostHeartbeatForEphemeralVms(), REMOTE_HEARTBEAT_INTERVAL_MS],
-    ['refreshClaudeCredentialsForActiveRemoteAgents', () => refreshClaudeCredentialsForActiveRemoteAgents(), REMOTE_CREDENTIAL_REFRESH_INTERVAL_MS],
+    ['refreshHostHeartbeatForEphemeralVms', () => withNetworkLane('pulse', () => refreshHostHeartbeatForEphemeralVms()), REMOTE_HEARTBEAT_INTERVAL_MS],
+    ['refreshClaudeCredentialsForActiveRemoteAgents', () => withNetworkLane('pulse', () => refreshClaudeCredentialsForActiveRemoteAgents()), REMOTE_CREDENTIAL_REFRESH_INTERVAL_MS],
     // PAN-4652: Fly machines (linked, running pan serve) get the same heartbeat, outside the freeze for the same reason.
-    ['heartbeatFlyMachines', () => heartbeatFlyMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
+    ['heartbeatFlyMachines', () => withNetworkLane('pulse', () => heartbeatFlyMachines()), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-5841: record Fly state changes (with Fly's own timestamps) before the sweep destroys a stopped machine.
     ['observeAndSweepFlyMachines', () => observeThenSweepFlyMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-5838: Sprites need no heartbeat or watchdog; only the sweep.
     ['sweepSpriteMachines', () => sweepSpriteMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-4296: Codex sign-in sync, outside the freeze too: a VM refresh must reach home
     // before home's own next refresh, or one side's refresh token is burned. One pass at a time.
-    ['syncFlyCodexAuth', () => syncFlyCodexAuth(), REMOTE_HEARTBEAT_INTERVAL_MS],
+    ['syncFlyCodexAuth', () => withNetworkLane('pulse', () => syncFlyCodexAuth()), REMOTE_HEARTBEAT_INTERVAL_MS],
     ['reapOrphanedDashboardServers', reapOrphanedDashboardServers, ORPHAN_DASHBOARD_SERVER_INTERVAL_MS],
     ['reapLeftoverPlaywrightBrowsers', reapLeftoverPlaywrightBrowsers, PLAYWRIGHT_REAPER_INTERVAL_MS],
     ['reapHerdrResiduePanes', reapHerdrResiduePanes, HERDR_RESIDUE_INTERVAL_MS],
     ['sweepTranscriptRetention', runTranscriptRetention, TRANSCRIPT_RETENTION_INTERVAL_MS],
     ['sweepAgentTmpDirs', () => sweepAgentTmpDirs(), AGENT_TMP_SWEEP_INTERVAL_MS],
+    ['rotateLogs', () => rotateLogs(), LOG_ROTATION_INTERVAL_MS],
+    ['removeExpiredVolumes', () => removeExpiredVolumes(), KEPT_VOLUMES_INTERVAL_MS],
     ['patrolDiskPressure', patrolDiskPressure, RESOURCE_PRESSURE_INTERVAL_MS],
     ['patrolMemoryPressure', patrolMemoryPressure, RESOURCE_PRESSURE_INTERVAL_MS],
   ];

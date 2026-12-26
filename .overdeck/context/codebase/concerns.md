@@ -295,7 +295,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   against `memoryWarnGb`/`memoryBlockGb`, a separate threshold pair. On macOS the
   governor reader (`readProcMemoryDarwin`, `system-health-service.ts`) and the
   header collector (`system-health/darwin.ts`) measured available memory with
-  different formulas until PAN-4267 unified them.
+  different formulas until PAN-4267 unified them; since PAN-7076 both use only `vm_stat`'s free +
+  file-backed + purgeable pages, and a failed reading is unknown (`null`), never `os.freemem()`.
 - **Agent-memory RAG (not the RAM governor) needs a credentialed provider**
   (PAN-4370) — `memory.extraction.provider: anthropic` uses the Anthropic SDK,
   which needs `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` in the dashboard and hook
@@ -365,8 +366,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   gate, so a server-dirtied file sitting there is expected, not a bug. The
   server is NOT lock-free of commits in a workspace, though:
   `commitPendingIssueArtifacts` (`overdeck/plan-artifact-commit.ts`) commits
-  both paths at the two spots that would otherwise hit `git rebase`'s refusal
-  on a dirty tree — `pan done`'s rebase-and-push step, and the merge
+  both paths at the two spots that would otherwise hit git's refusal to move
+  a dirty tree — `pan done`'s update from the target branch, and the merge
   pipeline's in-place feature-branch rebase (`cloister/merge-rebase.ts`) —
   and `autoCommitWorkspaceChangesBeforeSync` (`merge-agent.ts`, pre-dating
   PAN-4225) already committed `.pan/continues/` before a sync-main rebase for
@@ -450,10 +451,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   unseen id `unknown` (with a tombstone that refuses a late POST). The client
   must never abort a POST it cancelled: the cancelled handler may still be
   sending ensure-main keys, and the next queued POST would overlap them.
-- **A route calling `validateOrigin(request)` directly does not exempt the internal
-  token** — only `odk_` bearers skip it. CLI writes to such routes must send
-  `Origin: getDashboardApiUrl()` (PAN-5610); `rejectUnsafeDashboardMutationRequest`,
-  `crossSiteWriteRefusal` and `requireTrustedOrigin` do accept the internal token.
+- **A write with no `Origin` and no `Referer` passes `validateOrigin` only with a
+  credential** — an `odk_` bearer or a valid internal token (PAN-6087), so
+  `callDashboard` callers need no hand-set `Origin`. A CLI write by raw `fetch`
+  without either still answers 403 `Missing origin`. A present untrusted `Origin`
+  (or, with none, `Referer`) is refused even with the token.
 - **Origin checks never authenticate** — `validateOriginHeaders` passes a GET
   (so every WebSocket upgrade) that carries no `Origin`/`Referer`. Credentials
   are `hasDashboardAuthHeaders` (session cookie or internal token); peer trust
@@ -582,6 +584,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `cost_events` has a UNIQUE partial
   index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
   indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
+- **`cost_events.ts` is not always the time of the request** (PAN-7211) — the Claude Code hook stamps
+  main-transcript rows with its own run time (measured: 16.8 % of output lands in another minute), and
+  records a turn's last message only at the next tool call. Subagent, Codex and Pi rows carry the
+  transcript time, but Codex and Pi rows arrive with the sweep, up to 5 minutes late.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
@@ -848,6 +854,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (or one bin is named `core`). `package.json` maps `overdeck` and `pan` to `./dist/cli/index.js`, so
   the zero-install `npx @overdeck/core join <CODE>` on the share invite page works. A bin with a
   different target breaks it with "could not determine executable to run".
+- **A PATH scan inside an `npx` process finds a `pan` the user's shell does not have** (PAN-7056) — npm
+  puts `~/.npm/_npx/<hash>/node_modules/.bin` first on that process's PATH, and the dashboard it
+  starts inherits it. Ignore segments that end in `node_modules/.bin` before you judge what the user's
+  shell can run.
 - **Fixture PIDs reach the real `process.kill`** (PAN-4925) — code such as `src/lib/smee.ts`
   `stopSmeeProcess()` probes and signals the PID it reads from a pidfile. A test that mocks
   `node:fs` to return a fixture PID (`'12345'`) but does not spy `process.kill` sends a real
@@ -878,7 +888,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The MCP OAuth routes answer any direct caller, LAN included** (PAN-6283 planning) — `/oauth/mcp/*`
   is outside `/api/` (`isGatedPath`), and the dashboard binds `0.0.0.0`, so a LAN host can register and
   authorize without a trusted origin. `publicClientIp` answers `unknown` for every non-Funnel, non-relay
-  request, so locality must come from `isTrustedLocalCaller`, never from `ingress === null`.
+  request, so locality must come from `isTrustedLocalCaller`, never from `ingress === null`. On a
+  dashboard that runs in a container even `isTrustedLocalCaller` accepts any attached-network peer,
+  whichever client it forwards for (PAN-5810), so it does not prove "this machine" there (PAN-7030).
 - **2026-07-28 MCP clients probe `/mcp` first and expect a 400 from us** (PAN-6291 planning) — claude.ai
   sends `server/discover` with `MCP-Protocol-Version: 2026-07-28`; SDK 1.x (1.30.1 to 1.32.2) supports
   only up to `2025-11-25`, so the transport answers 400 (-32000) and the client falls back to
@@ -1222,7 +1234,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `hasSnapshot` is false and the server reads unreachable (one `/api/health` probe over 3 s, or two
   failed `/api/version` polls). `BackendConnectionBoundary` then replaces the whole route. An e2e spec
   that closes `/ws/rpc` without seeding `pan-snapshot-cache-v1` loses its located elements under CPU
-  load; 17 other specs had that exposure on 2026-12-21. `SettingsPage` also swaps the whole page to "Error: …" when a
+  load; PAN-7049 seeded the exposed CI specs through `seedEmptySnapshot` (`tests/fixtures/snapshot-cache.ts`). `SettingsPage` also swaps the whole page to "Error: …" when a
   background refetch fails after it loaded (PAN-7000 now keeps a loaded page mounted). Once, "Missing queryFn: '[\"settings\"]'" appeared after
   a full refresh while Settings was unmounted. Its cause is not confirmed.
 
@@ -1231,5 +1243,42 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   from its first `ResizeObserver` callback, a frame or more after the divider is visible. A spec that
   does `Number(getAttribute('aria-valuemax'))` right after `toBeVisible()` gets `0` under load. Wait on
   `data-composer-height-restored` and read the limit and the height in one `evaluate`.
+
+- **`GET /api/plan-usage` answers a test process with the operator's real usage** (found planning PAN-7099) —
+  the dashboard on 3011 answered this loopback GET with 200 and no token, so the temporary `OVERDECK_HOME`
+  does not isolate a test from it. `fetchSnapshotForCli` (`src/lib/plan-usage/headroom.ts`) is the reader
+  behind the CLI headroom lines; PAN-7099 plans a Vitest guard there. Inject or mock it in tests.
+- **The agent git shim refuses `git push origin main` to a test's local bare remote** (found planning
+  PAN-7099) — in an agent pane 28 of 32 tests in `tests/unit/cli/orders.test.ts` fail in `gitFixture` with
+  "Overdeck refused git push". The file is also quarantined, so put a proof that must gate in another file.
+- **A conversation's numeric id is reused after a delete** (found planning PAN-7121) — the id in `/conv/<n>`
+  and `GET /api/conversations/:id` is the SQLite `rowid` of `conversations` (`text` primary key, no
+  AUTOINCREMENT), so deleting the newest row gives its number to the next conversation. Code that waits on
+  a conversation must use its `name`; foreign keys use the uuid and are not affected.
+
+- **A removed workspace folder can leave its registry row live** (found planning PAN-7130): only the
+  dashboard's single-issue close-out archived the row. Automatic, bulk and CLI close-out did not, and
+  `reapIssueResidue` returns before its archive step when the merge is not proven. On 2026-12-23, 184 of
+  203 live issue rows had no folder. Never read an unarchived issue row as "work in flight".
+- **An issue closed over 14 days ago has no cached tracker row** (found planning PAN-7130):
+  `closedWindowDays` is 14 and the closed PR listing holds 100 rows, so `issueOpen` is null and no PR is
+  found. A squash-merged branch stays ahead of main for good; commits ahead do not prove open work.
+- **A dashboard copy's identity must not contain its version** (PAN-7119) — the supervisor's watchdog
+  evicts a dashboard whose `repoRoot` differs from its own (`assertDashboardIdentity` in
+  `src/supervisor/watchdog.ts` throws `ForeignDashboardIdentityError`, then it SIGTERMs the port owner).
+  Every copy reports `repoRoot` = the real `OVERDECK_HOME` (`dashboardCopyWorkingDirectory`), so a
+  matching identity no longer proves the same build; compare `buildCommit` too, as `pan connect` does.
+- **The supervisor moves before the dashboard** (PAN-7119) — `pan restart` from a copy calls
+  `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
+  the dashboard first lets an old supervisor treat the new one as foreign and stop it.
+- **An RPC tag the server does not know ends every stream on that socket** (PAN-7208) — Effect's
+  `RpcServer` answers with a Defect and `RpcClient` clears all entries, so `WsTransport.subscribe` retries
+  forever. The phone app bundles its screens and can be newer than its server: gate a new method there on
+  a capability in `GET /api/environment`, and give it a scope no narrower than its callers hold.
+
+- **GitHub search with more than six `OR`ed keys silently finds nothing** (probed 2026-12-24, planning PAN-7137) —
+  `repo:o/r is:pr "K1" OR … OR "K6"` through GraphQL `search(type: ISSUE)` works at 1 point and stays inside
+  the repository, but a seventh key (a sixth `OR`) answers `issueCount: 0` with no error. Cap a joined query at
+  six keys and throw above that; never read an empty answer to a longer query as "no matches".
 
 <!-- last-verified: 2026-11-04 -->

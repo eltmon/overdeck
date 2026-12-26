@@ -23,6 +23,7 @@ import { Effect } from 'effect';
 import { getHerdrApiClient, type HerdrApiClient } from './herdr-api.js';
 import { HERDR_BLOCKED_AFTER_PASTE, HERDR_UNSUBMITTED } from './herdr-submit.js';
 import { STEER_HERDR_KEYS, STEER_TMUX_KEYS } from './steer-keys.js';
+import type { SelectorKey } from './selector-key.js';
 import type { TerminalBackend } from './types.js';
 
 /**
@@ -106,7 +107,7 @@ export async function sendHerdrPaneKeys(
 }
 
 /** The keys ensure-main may send (PAN-4268). Never printable text, `x`, or `Left`. */
-export type SelectorKey = 'Up' | 'Down' | 'Enter' | 'Escape';
+export type { SelectorKey } from './selector-key.js';
 
 /** Read and key one agent's pane, bound to whichever backend holds it. */
 export interface AgentPaneIo {

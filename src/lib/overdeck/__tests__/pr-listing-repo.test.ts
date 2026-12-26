@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { ProjectConfig } from '../../projects.js';
 
 const mocks = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ vi.mock('node:child_process', () => {
   return { execFile };
 });
 
-import { readMergedPullRequestForBranch, readOpenRepoPullRequests, readRepoPullRequests } from '../pr-listing.js';
+import { PR_LISTING_LIMIT_MS, readMergedPullRequestForBranch, readOpenRepoPullRequests, readRepoPullRequests } from '../pr-listing.js';
 
 const BOTLAND = {
   name: 'botland', path: '/repos/botland', github_repo: 'eltmon/bot-land', workspace: { type: 'polyrepo' },
@@ -69,6 +70,26 @@ describe('PR listing repository (PAN-6813)', () => {
     await readMergedPullRequestForBranch(checkout, 'feature/bot-1');
 
     expect(repoArgs()).toEqual(Array(3).fill('eltmon/botland-android-app'));
+  });
+
+  it.each([
+    ['open listing', () => readOpenRepoPullRequests(checkout), []],
+    ['merged PR of a branch', () => readMergedPullRequestForBranch(checkout, 'feature/bot-2'), null],
+  ])('gives up a %s that never answers as a failed read, and reads again for the next caller (PAN-7164)', async (_name, read, nothing) => {
+    vi.useFakeTimers();
+    try {
+      mocks.runGh.mockReturnValueOnce(new Promise(() => {}));
+      const callers = [read(), read()];
+      // The checkout's config file is read first, on the real clock.
+      await eventually(() => expect(mocks.runGh).toHaveBeenCalled(), { advanceFakeTimers: false });
+      await vi.advanceTimersByTimeAsync(PR_LISTING_LIMIT_MS);
+      await expect(Promise.all(callers)).resolves.toEqual([null, null]);
+      expect(mocks.runGh).toHaveBeenCalledTimes(1);
+      await expect(read()).resolves.toEqual(nothing);
+      expect(mocks.runGh).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads a single-repo project at its configured github_repo, which the merge gate uses", async () => {

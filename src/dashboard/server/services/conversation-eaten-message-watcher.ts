@@ -24,6 +24,7 @@
  */
 
 import { deliverAgentMessage } from '../../../lib/agents.js';
+import type { MessageOrigin } from '../../../lib/agents/message-origin.js';
 import { probeTranscriptSince } from '../../../lib/transcript-landing.js';
 import type { SubmitMode } from '../../../lib/terminal-backends/steer-keys.js';
 import type { PromptSender } from '../../../lib/terminal-backends/types.js';
@@ -46,6 +47,8 @@ export interface EatenMessageWatchArgs {
   submit?: SubmitMode;
   /** PAN-6286: the original sender, so a redelivery is not taken for the operator's. */
   sender?: PromptSender;
+  /** PAN-7204: the origin of the first delivery, so the redelivery has the same one. */
+  origin?: MessageOrigin;
   /** Transcript byte offset captured BEFORE the original delivery. */
   fromByteOffset: number;
   timeoutMs?: number;
@@ -86,10 +89,11 @@ export async function watchForEatenConversationMessage(
       `delivered message — submit-time compaction ate it; redelivering once (PAN-1635).`,
     );
     try {
-      const result = args.submit || args.sender
+      const result = args.submit || args.sender || args.origin
         ? await deliver(args.tmuxSession, args.message, 'conversation-message-redelivery', args.deliveryMethod, {
           ...(args.submit ? { submit: args.submit } : {}),
           ...(args.sender ? { sender: args.sender } : {}),
+          ...(args.origin ? { origin: args.origin } : {}),
         })
         : await deliver(args.tmuxSession, args.message, 'conversation-message-redelivery', args.deliveryMethod);
       // PAN-4278: only a delivery that reports ok counts as a redelivery.

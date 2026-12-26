@@ -40,7 +40,7 @@ import {
   StageError,
   type DashboardRestartResult,
 } from '../../lib/platform-lifecycle.js';
-import { writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
+import { GREEN_TARGET_UNKNOWN_REASON, writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
 import { SHUTDOWN_REFUSAL, isShutdownDrainingSync } from '../../lib/shutdown/drain-record.js';
 import { restartGateRequesterId, waitForRestartApproval } from '../../lib/restart-gate-client.js';
 import {
@@ -48,6 +48,7 @@ import {
   resolveBundledServerPath,
   spawnDashboardDetached,
 } from './restart.js';
+import { findBuildLauncher, startWithBuildLauncher } from './build-launcher.js';
 
 /**
  * Repoint the global `pan` link and the cli-bin shim at the just-activated
@@ -205,6 +206,7 @@ async function recordReloadStatus(
   success: boolean,
   error?: string,
   phase: RestartPhase = success ? 'healthy' : 'failed',
+  reason?: string,
 ): Promise<void> {
   await writeRestartStatus({
     ts: new Date().toISOString(),
@@ -212,6 +214,7 @@ async function recordReloadStatus(
     success,
     phase,
     error,
+    reason,
     durationMs: Date.now() - startedAt,
     attempts: 1,
     pid: process.pid,
@@ -382,7 +385,7 @@ async function runReload(
     } catch (error) {
       const message = `${(error as Error)?.message || String(error)} — old dashboard left running`;
       console.error(chalk.red(message));
-      await recordReloadStatus(startedAt, false, message);
+      await recordReloadStatus(startedAt, false, message, 'failed', options.green ? GREEN_TARGET_UNKNOWN_REASON : undefined);
       process.exitCode = 1;
       return;
     }
@@ -405,6 +408,8 @@ async function runReload(
     return;
   }
   const lock = acquired.lock;
+  // PAN-7173: true only while the second --green check runs, so a later restart failure keeps its own wording.
+  let greenTargetUnknown = false;
 
   try {
     const config = readPlatformConfig();
@@ -412,7 +417,9 @@ async function runReload(
     // deployed a newer build meanwhile, or a CI re-run of the target may have
     // failed.
     if (options.green && targetSha) {
+      greenTargetUnknown = true;
       const stop = await recheckGreenTarget({ repoRoot, apiPort: config.dashboardApiPort }, targetSha);
+      greenTargetUnknown = false;
       if (stop) {
         console.log(chalk.green(`✓ ${stop}`));
         return 'unchanged';
@@ -420,6 +427,8 @@ async function runReload(
     }
     let deployment: DashboardDeployment | null = null;
     let activation: DashboardDeploymentActivation | null = null;
+    // PAN-7253: this process is the old version; the new one knows how its server starts.
+    let buildLauncher: string | null = null;
     const previousBundle = readActiveDashboardBundle();
     if (!options.skipBuild) {
       try {
@@ -463,6 +472,10 @@ async function runReload(
         // deployment that dies on ERR_MODULE_NOT_FOUND at boot (PAN-3264).
         const serverBootFailure = dashboardServerBootFailure(deployment.serverPath);
         if (serverBootFailure) throw new Error(serverBootFailure);
+        buildLauncher = await findBuildLauncher(deployment.serverPath);
+        console.log(chalk.dim(buildLauncher
+          ? '  The new build starts its server itself.'
+          : '  The new build has no launcher that runs; this version of pan starts its server.'));
         await writeActiveDashboardBundle({
           repoRoot,
           deployRoot: deployment.deployRoot,
@@ -590,11 +603,9 @@ async function runReload(
       // This durable entry must land before restartDashboard sends SIGTERM. If
       // persistence fails, abort while the old dashboard is still running.
       await recordReloadStatus(startedAt, false, undefined, 'stopping');
-      restartResult = await restartDashboard(config, () => spawnDashboardDetached(config, {
-        bootGates,
-        serverPath: deployment?.serverPath,
-        repoRoot,
-      }), {
+      restartResult = await restartDashboard(config, () => buildLauncher && deployment
+        ? startWithBuildLauncher(buildLauncher, { serverPath: deployment.serverPath, repoRoot, bootGates })
+        : spawnDashboardDetached(config, { bootGates, serverPath: deployment?.serverPath, repoRoot }), {
         healthTimeoutMs,
         expectedIdentity: { repoRoot, mode: 'primary' },
       });
@@ -653,7 +664,7 @@ async function runReload(
     } else {
       console.error(chalk.red('✗ Reload failed:'), message);
     }
-    await recordReloadStatus(startedAt, false, message);
+    await recordReloadStatus(startedAt, false, message, 'failed', greenTargetUnknown ? GREEN_TARGET_UNKNOWN_REASON : undefined);
     process.exitCode = 1;
   } finally {
     await lock.release();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PipelineState, SequenceNode } from '../../BacklogDAG';
+import type { PipelineState, SequenceNode } from '../../sequence';
 import type { PickupStage } from '../../pickupStatus';
 import {
   PICKUP_ORDER,
@@ -122,15 +122,15 @@ describe('nextIssueSort', () => {
 });
 
 describe('compareSortable', () => {
-  const base: SortableRow = { number: 0, title: '', rank: null, statusOrder: 0, headline: '', sizeOrder: 5, ageMs: null };
-  const a: SortableRow = { ...base, number: 1, title: 'alpha', rank: 1, statusOrder: 0, headline: 'Starts next', sizeOrder: 0, ageMs: 1000 };
-  const b: SortableRow = { ...base, number: 2, title: 'Beta', rank: 2, statusOrder: 3, headline: 'Not released', sizeOrder: 4, ageMs: 5000 };
+  const base: SortableRow = { number: 0, title: '', rank: null, statusOrder: 0, headline: '', sizeOrder: 5, ageMs: null, score: null };
+  const a: SortableRow = { ...base, number: 1, title: 'alpha', rank: 1, statusOrder: 0, headline: 'Starts next', sizeOrder: 0, ageMs: 1000, score: 10 };
+  const b: SortableRow = { ...base, number: 2, title: 'Beta', rank: 2, statusOrder: 3, headline: 'Not released', sizeOrder: 4, ageMs: 5000, score: 90 };
   const empty: SortableRow = { ...base, number: 3, title: 'gamma', statusOrder: 1, headline: 'Queued' };
 
   const sorted = (key: IssueSortKey, desc: boolean) =>
     [empty, b, a].sort((x, y) => compareSortable(x, y, { key, desc })).map((r) => r.number);
 
-  it.each(['rank', 'size', 'age'] as const)('%s sorts with missing values last in both directions', (key) => {
+  it.each(['rank', 'size', 'age', 'score'] as const)('%s sorts with missing values last in both directions', (key) => {
     expect(sorted(key, false)).toEqual([1, 2, 3]);
     expect(sorted(key, true)).toEqual([2, 1, 3]);
   });
@@ -202,5 +202,61 @@ describe('openedAge', () => {
 
   it('says – when the date is unknown', () => {
     expect(openedAge(undefined, NOW)).toEqual({ label: '–', title: 'Opening date unknown' });
+  });
+});
+
+describe('rows from the server\'s pickup answer (PAN-6396)', () => {
+  const waiting = (issueId: string, rank: number, wait: SequenceNode['wait'], place: number) => ({ ...node(issueId, rank), wait, place });
+  const rows = build([
+    { ...node('PAN-1', 9), place: 1 },
+    waiting('PAN-2', 1, { kind: 'blocked-by', blockers: ['PAN-1'] }, 2),
+    waiting('PAN-3', 2, { kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone', holder: 'PAN-1' }, 3),
+    { ...node('PAN-4', 3), place: 4 },
+  ]);
+
+  it('shows the place in pickup order, not the stored rank, and counts only the line', () => {
+    expect(rows.filter((r) => r.group === 'next').map((r) => [r.issueId, r.rank, r.status.rest])).toEqual([
+      ['PAN-1', 1, ': first in line'], ['PAN-4', 4, ': number 2 in line'],
+    ]);
+  });
+
+  it('says where the issue that a row waits for stands', () => {
+    expect(rows.filter((r) => r.group === 'waiting').map((r) => `${r.status.headline}${r.status.rest}`)).toEqual([
+      'Waiting for PAN-1: next in line', 'Waiting: PAN-1 goes first in Zone',
+    ]);
+  });
+
+  it('splits Waiting by reason, with chip all and with chip waiting', () => {
+    const labels = (chip: 'all' | 'waiting') => regionItems(rows, { sort: PICKUP_ORDER, chip }).flatMap((i) => (i.kind === 'group' ? [i.label] : []));
+    expect(labels('waiting')).toEqual(['Waiting for another issue', 'Waiting for a code area']);
+    expect(labels('all')).toEqual(['Starts next', 'Waiting for another issue', 'Waiting for a code area']);
+  });
+});
+
+describe('rows with an active order book (PAN-6396)', () => {
+  // The server starts the book's items first: A-4 is in line before A-1, and the book's lane holds A-3 back.
+  const nodes = [
+    { ...node('PAN-1', 1), place: 1, line: 2, wait: null, bookHeld: false },
+    { ...node('PAN-3', 3), place: 2, line: null, wait: null, bookHeld: true, verdict: { kind: 'waiting' } },
+    { ...node('PAN-4', 4), place: 3, line: 1, wait: null, bookHeld: false },
+    { ...node('PAN-5', 5), place: 4, line: null, wait: { kind: 'blocked-by' as const, blockers: ['PAN-3'] } },
+  ];
+  const rows = build(nodes, { activeBook: { name: 'December', issues: new Set(['PAN-3', 'PAN-4']) } });
+  const status = (issueId: string) => { const r = rows.find((entry) => entry.issueId === issueId)!; return `${r.status.headline}${r.status.rest}`; };
+
+  it('numbers Starts next by the server\'s line, the book first', () => {
+    expect(rows.filter((r) => r.group === 'next').map((r) => r.issueId)).toEqual(['PAN-4', 'PAN-1']);
+    expect(status('PAN-4')).toBe('Starts next: first in line');
+    expect(status('PAN-1')).toBe('Starts next: number 2 in line');
+  });
+
+  it('queues an item its book holds back, and says so where another issue waits for it', () => {
+    expect(rows.find((r) => r.issueId === 'PAN-3')!.group).toBe('queued');
+    expect(status('PAN-5')).toBe('Waiting for PAN-3: waiting for its turn in the order book');
+  });
+
+  it('shows an epic that only the sequence marks as an epic', () => {
+    const [epic] = build([{ ...node('PAN-9', 1, { epic: false, planned: false }), isEpic: true }]);
+    expect(epic).toMatchObject({ group: 'held', status: { headline: 'Epic' } });
   });
 });

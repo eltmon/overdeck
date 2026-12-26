@@ -27,6 +27,7 @@ import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
 import { getProjectPanPaths, resolvePlanHome } from '../pan-dir/paths.js';
 import { buildClassifyLookups, type ProjectLookups } from './lookups.js';
 import {
+  classifyIssue,
   isInFlightForPickup,
   pickupConstraint,
   pickupState,
@@ -137,6 +138,30 @@ export async function pickupConstraintForIssue(issueId: string, root: string): P
   if (read.kind !== 'ok') return null;
   const issue = read.doc.nodes.find((node) => node.issue.toUpperCase() === issueId.toUpperCase())?.issue;
   return issue ? pickupConstraint(issue, { doc: read.doc, lk }) : null;
+}
+
+/**
+ * PAN-6965: why an issue that only its order book releases may not start by
+ * itself, or null. These are the pickup limits the tracker labels and the
+ * book's own rules do not cover: a veto or an epic recorded only in the
+ * sequence, work already started, and the agent cap, counted as
+ * `loadStartSelectionInput` counts it. An unreadable sequence or cap holds.
+ */
+export async function autonomousPickupHold(issueId: string, root: string): Promise<string | null> {
+  const id = issueId.toUpperCase();
+  const { read, lk } = await loadPickupContext(root);
+  if (read.kind === 'invalid') return `the backlog sequence cannot be read (${read.error})`;
+  const node = read.kind === 'ok' ? read.doc.nodes.find((entry) => entry.issue.toUpperCase() === id) : undefined;
+  if (node) {
+    const state = classifyIssue(node, lk);
+    if (state.vetoed) return `${id} is vetoed in the backlog sequence`;
+    if (state.epic) return `${id} is an epic in the backlog sequence`;
+  }
+  if (lk.isWorkStarted?.(id)) return `work on ${id} has already started`;
+  const cap = maxAgents();
+  if (cap === undefined) return 'the agent cap (roles.flywheel.maxAgents) cannot be read';
+  const inFlight = lk.workspaceIssues.filter((entry) => isInFlightForPickup(entry, lk)).length;
+  return inFlight >= cap ? `every agent slot is in use (${inFlight} of ${cap})` : null;
 }
 
 /**

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { VENDOR_CODE_SPLITTING_GROUPS } from '../vite.config';
+import { BOOT_CODE_SPLITTING_GROUPS, makeCommandDeckGroups, VENDOR_CODE_SPLITTING_GROUPS } from '../vite.config';
 
-/** Mirrors Rolldown's group selection: highest priority first, test wins. */
-function matchGroup(moduleId: string): string | null {
-  const ordered = [...VENDOR_CODE_SPLITTING_GROUPS].sort((a, b) => b.priority - a.priority);
-  for (const group of ordered) {
-    if (group.test.test(moduleId)) return group.name;
+interface Group { name: string; priority: number; test?: RegExp; tags?: readonly string[] }
+
+/** Mirrors Rolldown's group selection: highest priority first; the module must have every tag, and `test` must match. */
+function matchGroup(moduleId: string, tags: readonly string[] = []): string | null {
+  const groups: Group[] = [...VENDOR_CODE_SPLITTING_GROUPS, ...BOOT_CODE_SPLITTING_GROUPS];
+  for (const group of groups.sort((a, b) => b.priority - a.priority)) {
+    if (group.tags?.some((tag) => !tags.includes(tag))) continue;
+    if (!group.test || group.test.test(moduleId)) return group.name;
   }
   return null;
 }
@@ -53,5 +56,62 @@ describe('vite vendor code-splitting groups (PAN-6444 Decision 2)', () => {
     ['an app source file', '/repo/src/dashboard/frontend/src/App.tsx'],
   ])('%s matches no group', (_label, moduleId) => {
     expect(matchGroup(moduleId)).toBeNull();
+  });
+});
+
+describe('the files of the first page (PAN-7369)', () => {
+  it.each([
+    ['a library', '/repo/node_modules/effect/dist/index.js', 'boot-vendor'],
+    ['a library (windows)', 'C:\\repo\\node_modules\\effect\\dist\\index.js', 'boot-vendor'],
+    ['a module of the app', '/repo/src/dashboard/frontend/src/App.tsx', 'boot-app'],
+    ['React, which keeps its own file', '/repo/node_modules/react/index.js', 'vendor-react'],
+  ])('%s that the entry imports goes to a boot file', (_label, moduleId, expected) => {
+    expect(matchGroup(moduleId, ['$initial'])).toBe(expected);
+  });
+
+  describe('the Command Deck', () => {
+    const imports: Record<string, string[]> = {
+      '/deck': ['/tree', '/panel', '/form'],
+      '/tree': ['/row', '/deck'], // a cycle
+      '/panel': ['/chat', '/not-in-graph'],
+      '/chat': ['/base'],
+      '/form': ['/base'],
+      '/row': [],
+      '/base': [],
+      '/settings': ['/form', '/settings-only'],
+      '/phone': ['/chat'],
+    };
+    const asked: string[] = [];
+    const graph = { getModuleInfo: (id: string) => { asked.push(id); return imports[id] ? { importedIds: imports[id] } : null; } };
+    const groups = makeCommandDeckGroups({ deck: '/deck', settings: '/settings', phone: '/phone' });
+    const groupOf = (id: string) => [...groups].sort((a, b) => b.priority - a.priority).map((group) => group.name(id, graph)).find((name) => name !== null) ?? null;
+
+    it.each([
+      ['/deck', 'command-deck'], ['/tree', 'command-deck'], ['/row', 'command-deck'], ['/panel', 'command-deck'],
+      ['/form', 'command-deck-settings'], ['/chat', 'command-deck-phone'], ['/base', 'command-deck-settings-phone'],
+      ['/settings', null], ['/settings-only', null], ['/phone', null], ['/elsewhere', null],
+    ])('%s goes to %s', (id, expected) => {
+      expect(groupOf(id)).toBe(expected);
+    });
+
+    it('never imports from a shared file into a less shared one, so Settings and the phone page load only their own', () => {
+      const priority = new Map(groups.map((group) => [group.debugName, group.priority]));
+      for (const [id, imported] of Object.entries(imports)) {
+        const from = groupOf(id);
+        if (!from) continue;
+        for (const target of imported) {
+          const to = groupOf(target);
+          if (from.includes('settings')) expect(to, `${id} -> ${target}`).toContain('settings');
+          if (from.includes('phone')) expect(to, `${id} -> ${target}`).toContain('phone');
+          expect(priority.has(to!), target).toBe(true);
+        }
+      }
+    });
+
+    it('comes after the vendor and boot groups, and walks each page once', () => {
+      const others = [...VENDOR_CODE_SPLITTING_GROUPS, ...BOOT_CODE_SPLITTING_GROUPS].map((group) => group.priority);
+      expect(Math.max(...groups.map((group) => group.priority))).toBeLessThan(Math.min(...others));
+      expect(asked.filter((id) => id === '/base')).toHaveLength(3);
+    });
   });
 });

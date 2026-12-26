@@ -21,10 +21,12 @@ import {
   updateUatGeneration,
 } from '../overdeck/merge-sync.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
 import { isBookkeepingOnlyMove, parseGitPathList } from './bookkeeping-paths.js';
 import type { GenerationGitDeps, GenerationStorePort } from './uat-generation-engine.js';
 import type { PolyrepoRepoGit } from './uat-polyrepo-engine.js';
 import type { ResolvedProjectRepo } from '../project-repos.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,6 +39,8 @@ const execFileAsync = promisify(execFile);
 export const GIT_CALL_TIMEOUT_MS = 10 * 60_000;
 const runGit = async (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
+/** PAN-7396: the reads of every reconcile tick. Assembly by hand runs in the operator's lane. */
+const runRemoteGit = (args: string[], cwd: string) => throughGitDoor(cwd, args, () => runGit(args, cwd));
 
 /** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
 export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
@@ -180,10 +184,12 @@ export function buildUatGenerationGitDeps(
   const targetBranch = options.targetBranch ?? 'main';
   const originTarget = `origin/${targetBranch}`;
   const featurePrefix = options.featureBranchPrefix ?? 'feature/';
+  // PAN-7128: the issues merged into this generation, so its push can refuse an operator-push issue.
+  const mergedIssues = new Set<string>();
 
   return {
     fetchMain: async () => {
-      await runGit(['fetch', 'origin', targetBranch], projectRoot);
+      await runRemoteGit(['fetch', 'origin', targetBranch], projectRoot);
       const { stdout } = await runGit(['rev-parse', originTarget], projectRoot);
       return stdout.trim();
     },
@@ -243,6 +249,8 @@ export function buildUatGenerationGitDeps(
       // Prefer the origin ref — feature branches are pushed by work agents and
       // the local ref may lag.
       const safeFeatureBranch = safeBranchName(featureBranch, 'feature', featurePrefix);
+      const issueSuffix = safeFeatureBranch.slice(featurePrefix.length);
+      if (/^[a-z]+-\d+$/i.test(issueSuffix)) mergedIssues.add(issueSuffix.toUpperCase());
       const originRef = `origin/${safeFeatureBranch}`;
       // PAN-5786: a pinned commit (the reviewed head) is merged by its SHA, so a
       // push after the reviewed-head check cannot change what lands.
@@ -274,6 +282,11 @@ export function buildUatGenerationGitDeps(
     },
 
     push: async (branchName) => {
+      // PAN-7128: a UAT branch carries every merged feature's commits, and only the operator pushes an operator-push issue's.
+      for (const issueId of mergedIssues) {
+        const refusal = operatorPushRefusal(issueId);
+        if (refusal) throw new Error(refusal);
+      }
       // No `-u` (PAN-6734): it replaces the shared config file, and nothing reads this branch's
       // upstream. `--force-with-lease` leases against origin's remote-tracking ref, not the upstream.
       await runGit(['push', '--force-with-lease', 'origin', safeBranchName(branchName, 'uat')], worktreePath);
@@ -433,7 +446,7 @@ export async function listRemoteUatBranchesMulti(
 
 /** Branch names currently present on origin under uat/* — naming collision input. */
 export async function listRemoteUatBranches(projectRoot: string): Promise<string[]> {
-  const { stdout } = await runGit(['ls-remote', '--heads', 'origin', 'uat/*'], projectRoot).catch(() => ({ stdout: '' }));
+  const { stdout } = await runRemoteGit(['ls-remote', '--heads', 'origin', 'uat/*'], projectRoot).catch(() => ({ stdout: '' }));
   return stdout
     .split('\n')
     .map((line) => line.split('\t')[1] ?? '')

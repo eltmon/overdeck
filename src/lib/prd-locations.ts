@@ -22,7 +22,7 @@
 
 import { existsSync } from 'fs';
 import { access, readFile, readdir } from 'node:fs/promises';
-import { join } from 'path';
+import { basename, dirname, join } from 'path';
 import {
   PROJECT_DOCS_SUBDIR,
   PROJECT_PRDS_SUBDIR,
@@ -30,7 +30,7 @@ import {
   PROJECT_PRDS_PLANNED_SUBDIR,
   PROJECT_PRDS_COMPLETED_SUBDIR,
 } from './paths.js';
-import { getDraftPath, getIssueDraftPath } from './pan-dir/index.js';
+import { getDraftPath, getDraftsDir, getIssueDraftPath } from './pan-dir/index.js';
 
 export type PrdStatus = 'active' | 'planned' | 'completed' | 'draft';
 export type PrdFormat = 'subdir' | 'flat' | 'pan-draft';
@@ -147,6 +147,46 @@ export async function findDraftPrd(projectPath: string, issueId: string, workspa
     }
   }
   return null;
+}
+
+export type DraftPrdFinder = (projectPath: string, issueId: string, workspacePath?: string | null) => Promise<PrdLocation | null>;
+
+/**
+ * `findDraftPrd` for a pass over many issues (PAN-7176). Each drafts folder,
+ * and each folder of workspaces, is listed once and asynchronously; one lookup
+ * per issue listed the same folder again, synchronously, for every issue.
+ * Create one per pass and drop it: it never notices a later change.
+ */
+export function createDraftPrdFinder(): DraftPrdFinder {
+  const listings = new Map<string, Promise<ReadonlySet<string>>>();
+  const draftsDirs = new Map<string, string>();
+  const list = (dir: string): Promise<ReadonlySet<string>> => {
+    let listing = listings.get(dir);
+    if (!listing) {
+      listing = readdir(dir).then((names) => new Set(names), () => new Set<string>());
+      listings.set(dir, listing);
+    }
+    return listing;
+  };
+  const findIn = async (root: string, issueId: string): Promise<PrdLocation | null> => {
+    let draftsDir = draftsDirs.get(root);
+    if (!draftsDir) {
+      draftsDir = getDraftsDir(root);
+      draftsDirs.set(root, draftsDir);
+    }
+    const names = await list(draftsDir);
+    // Lowercase first, then a legacy uppercase draft, as `getIssueDraftPath` resolves them.
+    const filename = [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`].find((name) => names.has(name));
+    return filename ? { path: join(draftsDir, filename), format: 'pan-draft', status: 'draft' } : null;
+  };
+  return async (projectPath, issueId, workspacePath) => {
+    // Most issues have no workspace: skip those without resolving their plan home.
+    if (workspacePath && (await list(dirname(workspacePath))).has(basename(workspacePath))) {
+      const draft = await findIn(workspacePath, issueId);
+      if (draft) return draft;
+    }
+    return findIn(projectPath, issueId);
+  };
 }
 
 /**

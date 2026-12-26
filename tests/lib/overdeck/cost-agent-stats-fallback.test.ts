@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getAgentCostStats,
   getAgentCostStatsFullScan,
+  getAgentCostsByIssue,
 } from '../../../src/lib/overdeck/cost-agent-stats.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/overdeck/infra.js';
 
@@ -52,5 +53,16 @@ describe('getAgentCostStats rollup fallback (PAN-6484)', () => {
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(String(warnSpy.mock.calls[0]![0])).toContain('[cost-agent-rollup]');
+  });
+});
+
+describe('getAgentCostsByIssue without the rollup (PAN-7320)', () => {
+  it('answers no agent costs instead of scanning the ledger', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    getOverdeckDatabase()
+      .prepare(`INSERT INTO cost_events (ts, agent_id, cost, source_file) VALUES (1000, 'agent-pan-1', 0.25, 'claude-code')`)
+      .run();
+
+    expect(getAgentCostsByIssue()).toEqual({});
   });
 });

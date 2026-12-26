@@ -39,7 +39,7 @@ function containerStatusColor(status: ContainerNodeProps['status']): string {
   switch (status) {
     case 'running': return 'var(--success)';
     case 'unhealthy': return 'var(--warning)';
-    case 'restarting': return 'var(--primary)';
+    case 'restarting': return 'var(--activity)';
     case 'stopped': return 'var(--muted-foreground)';
     default: return 'var(--muted-foreground)';
   }

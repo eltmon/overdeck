@@ -1,0 +1,152 @@
+{
+  "version": "1",
+  "issueId": "PAN-6949",
+  "created": "2026-12-23T03:56:52.233Z",
+  "updated": "2026-12-23T04:59:46.427Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T03:56Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-23T03:56:52.234Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T04:32Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-23T04:32:10.126Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T04:59Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-23T04:59:46.426Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-23T03:56:52Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6949 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6949 `. Then resubmit the review request."
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T04:32:10Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6949\n\n# Review — PAN-6949\n## Verdict: CHANGES REQUESTED — moving a project's tabs to the edit workspace silently drops the unsaved edits of every other open plan\n## Context\n- Run ID: agent-pan-6949-review-3cbcf80c\n- Manifest: `.pan/review/agent-pan-6949-review-3cbcf80c/context.json`\n- Branch / workspace: `feature/pan-6949` / `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6949` (PR #7064)\n- HEAD reviewed: `3cbcf80c5a290d6ddf40d8d3725f967b8a06b51a` (dispatched), plus the 5-line delta to `35048b8351180db327caaa32deb88a88dc2ceb33`, which landed during the review\n- Base: `6f55396d49026009b900ee9f31bd77dde810cc0b`. Prior cycle SHA: none\n- CodeRabbit: no findings in the manifest (check skipped). Semgrep: absent.\n\n## Blocking Findings\n### [correctness] Moving a project's tabs to the edit workspace drops the unsaved edits of every other open plan — `src/dashboard/frontend/src/components/xbrief/planDrafts.ts:22`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3, FR-7, work item 5)\n- Trigger and changed-code connection:\n  1. Two tabs are open on the same project's main checkout (`project:<key>`). One is a plan with applied but unsaved edits.\n  2. Anything calls `ensureEditRoot` for that project. Saving the other plan does it (`PlanPane.tsx:97`). So does the ordinary code-pane autosave, one second after typing in any other file (`useCodePaneSave.ts`).\n  3. `switchRoot` (`explorer/edit/edit-workspace-switch.ts`) re-keys `useCodeDrafts` and retargets every code pane of that root. It knows nothing of `usePlanDrafts`, the second draft store this PR adds. Only `PlanPane.tsx` uses that store.\n  4. `CodePaneSlot` keys the pane on the root id, so the plan tab remounts under `workspace:<id>` and looks up a key with no draft.\n- Expected: unsaved plan edits follow the tab, as unsaved JSON edits do.\n- Observed: the tab shows the file from disk with no \"Review & save\" and no warning.\n- Impact: the user's edits vanish from view as a side effect of an unrelated save. They remain in memory under the old `project:` key, but nothing says so and the Files dock now follows the edit workspace. A page reload destroys them, without a prompt, because the viewer that held the `beforeunload` guard has unmounted.\n- Evidence: runtime reproduction. A scratch Vitest test mounted two plans on `project:demo` through the real `CodePaneSlot`, `CodePane`, `PlanPane`, `ensureEditRoot` and `switchRoot`; only the RPC calls, Monaco, the editor bar and the root label were mocked. Before saving plan A, plan B showed `UNSAVED B` and was dirty. After it, plan B showed `Disk b.xbrief.json` and was not dirty; the only write was `a.xbrief.json`; the draft remained under `project:demo|b.xbrief.json`. The autosave trigger is a static trace to the same function, not a separate run.\n- Fix: have `switchRoot` move plan drafts with the code drafts (a `rekey` on `usePlanDrafts`), without overwriting a draft already on the target. Add a test that mounts two plan panes through `CodePaneSlot` with the real `switchRoot`. The current `CodePane.xbrief.test.tsx` mocks `ensureEditRoot`, so it cannot see this. `leaveEditWorkspace` retargets panes the same way; decide there explicitly whether to keep or drop plan drafts.\n\n## Non-blocking Findings\n### [correctness] The new-window guard and the unsaved dot ignore plan drafts — `PlanPane.tsx:60`\n- Severity: ~ (implementation defect, in_pr_scope)\n- `PlanPane` calls `setPaneDirty`, but `paneHasUnsavedText` (`Stage/paneWindows/openPaneWindow.ts`) returns the `useCodeDrafts` answer for every code pane before it reaches `isPaneDirty`. A plan tab with unsaved edits therefore opens in a new window showing the disk version, instead of \"Save … before opening it in a new window\". `CodeTabDirtyDot` also reads only `useCodeDrafts`, so the tab has no unsaved dot.\n- Evidence: static trace. The tests assert `isPaneDirty('p1')`, which has no effect for this pane type.\n- Fix: include `usePlanDrafts` in both checks.\n\n### [correctness] A second `open-xbrief` command replaces an edited plan without asking — `src/dashboard/frontend/src/lib/xbriefFileStore.ts:20`\n- Severity: ~ (implementation defect, in_pr_scope)\n- `XBriefFileHost` keys the overlay on the path. If a person or an agent runs `pan open` on another plan with no explorer root while the overlay holds unsaved edits, the overlay is replaced and the draft is destroyed. The close button asks \"Discard draft edits?\" first; this path does not. The edited plan must be writable by path, and the second plan must be outside every root, so the case is narrow.\n- Evidence: runtime reproduction in the same scratch test, with the real `XBriefFileHost` and mocked file reads. Editing `/x/a.json`, opening `/x/b.json` through the store and returning to `/x/a.json` showed the disk version, with no `confirm` call.\n- Fix: ask before replacing an edited target, or keep the draft by path.\n\n### [ux] Escape in \"Edit a copy\" closes the whole plan view — `src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx:133`\n- Severity: ~ (implementation defect, in_pr_scope)\n- The viewer's listener on its host closes the editor. React then re-registers the window listener with `editing` false before the same event reaches `window`, so that listener closes the outer view too. The close button returns to the plan view correctly.\n- Evidence: runtime. I bundled the real `XBriefFullscreen` and pressed Escape once in Chromium; `xbriefViewerIssueId` was `null` afterwards.\n- Fix: stop propagation of the handled Escape in `DocumentViewer`.\n\n### [correctness] Adding, removing or reordering children desynchronizes mirrored `items`/`subItems` — `document/fields.js` `put`\n- Severity: ~ (implementation defect, in_pr_scope)\n- `put` mirrors only when the path continues inside the list. \"Add criterion\", \"Add child item\" and \"Organize children\" end at the list itself, so only one spelling changes. The viewer then notes that the lists differ. Overdeck's readers prefer `items`, so the edit takes effect.\n- Evidence: direct probe of `put` with the path `newItem` builds. None of the 971 valid plans under this repository's `.pan/` has a top-level item with both lists.\n\n### [spec concern] Continue files are named like plans\n- Severity: ? (specification defect; the code follows FR-8's \"by name\" rule)\n- 960 files in `.pan/continues/` end in `.xbrief.json` and have no `xBRIEFInfo` header. Each now opens with \"isn't a valid xBRIEF plan\". From chat, a changed continue file opens as JSON instead of its diff, and outside a Stage it opens in the read-only JSON dialog instead of the external editor. Consider excluding this known file type from the name rule.\n\n### [correctness] A failed load of the document model leaves the tab on \"Loading…\" — `usePlanVerdict.ts`\n- Severity: ? (hypothesis)\n- `loadModel()` has no rejection handler. If the chunk cannot load, for example in a tab older than the current deployment, the verdict stays `'checking'` and even the JSON view is unreachable. Not reproduced.\n\n### [build] The Windows desktop build failed at the dispatched HEAD; fixed in the later commit\n- Severity: resolved, subject to CI\n- `desktop (win)` failed at `3cbcf80c` with `EBUSY … rmdir … xbrief-publish-…` from `build-for-publish.mjs`: the temporary folder was removed while the packed CLI still ran in it. `35048b83` waits for the process to exit in both scripts. I read that change and it is correct. `desktop (win)` was still running at `35048b83` when I signaled, so the fix is unverified on Windows.\n\n## Coverage\nSecond pass covered defaults, explicit overrides (`view`, `line`, `xbrief`, `--editor`, `--new-tab`), root switches, and frontend/server agreement on recognition.\n\n**Dimensions**\n- Correctness: findings above.\n- Security: no finding. The server binds to loopback, checks the exact Host and an unguessable path prefix, serves a fixed asset map, and requires a matching Origin, content type and revision to write. By-path reads decide on the real path, so a link named like a plan does not expose another file. `POST /api/ui/open` still reads nothing. Plan text is rendered as text only, with no `dangerouslySetInnerHTML` and no links.\n- Performance: no material finding. The model loads lazily and only for candidate files; by-path reads stay capped at 1 MiB; the server uses async file access.\n- Requirements: matrix below.\n\n**Acceptance criteria**\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| Writes in view mode return 405 | met | `server.test.ts`: PUT, POST, PATCH, DELETE; file unchanged after PUT |\n| Other Host or unnamed path returns 404 | met | `server.test.ts` |\n| Changed file returns 409; reload shows new content | met | `server.test.ts` |\n| Unknown version is read only, save returns 405 | met | `server.test.ts`, `DocumentViewer.test.tsx` |\n| Every declared property round-trips; an unmapped one fails | met | `coverage.test.ts` |\n| Every value is displayed outside the source view | met | `DocumentViewer.test.tsx` |\n| ID rename shows broken links and repairs them | met | `model.test.ts`, `DocumentViewer.test.tsx` |\n| Markup and `javascript:` links stay inert | met | `DocumentViewer.test.tsx` |\n| Packed tarball runs both commands on a name with spaces | met on Linux | `build-for-publish.mjs`, run by the green `build (22)` job. Windows: see the build finding |\n| Unknown npm package uses `--secondary --skip-unpublished` | met | `release.yml`, `release-workflow.test.ts` |\n| Non-plan `.json`, also behind a link, is refused | met | `file-at-path.test.ts` |\n| `pan open` on an outside plan sends `open-xbrief` | met | `open-command.test.ts`, `ui-open.test.ts` |\n| `--editor` opens the external editor only | met | `open-command.test.ts` |\n| Chat link opens beside the chat, or over the window outside | met at component level | `MarkdownFileLink.test.tsx`, `XBriefFile.test.tsx` |\n| Invalid plan shows JSON with the reason | met | `CodePane.xbrief.test.tsx`, `XBriefFile.test.tsx` |\n| Main-checkout save goes to an edit workspace | partly verified | `CodePane.xbrief.test.tsx` checks the write target. \"Checkout unchanged\" is asserted only in the Playwright spec, which CI excludes. See the blocking finding for the side effect on other tabs |\n| 390 px phone, light and dark, no overflow | unverified here | Asserted only in the excluded `pan-7058-xbrief-files.spec.ts`; I did not run it |\n| `lint:docs` passes; commands and local-only boundary documented | met | Docs read; CI `lint` green at `3cbcf80c` |\n| Explorer, open and planning pages describe the behavior | met | Pages read |\n\n**Changed-file ledger**\n- Reviewed, server and CLI: `ui-open.ts`, `workspace-data.ts`, `file-at-path.ts`, `src/cli/commands/open.ts`, `src/cli/commands/release.ts`, `src/lib/xbrief/persisted-fields.ts`, `packages/contracts/src/{rpc,ui-commands}.ts`.\n- Reviewed, package: `packages/xbrief/` `bin/xbrief.mjs`, `server.mjs`, `model.mjs`, `names.mjs`, `build.mjs`, `scripts/*`, `package.json`, `README.md`, `test/smoke.mjs`.\n- Reviewed, frontend: every changed `.ts`, `.tsx`, `.js` and `.jsx` file under `components/{chat,explorer,open,xbrief}` and `lib/`, and `main.tsx`.\n- Reviewed, build and release: `release.yml`, root `package.json`, `bun.lock` (workspace entry only), `scripts/build-post-cli.mjs`, `scripts/npm-publish-retry-safe.sh` (comment only), `scripts/frontend-test-subset.txt`. All changed component tests are in that CI list.\n- Reviewed, docs: `CLAUDE.md`, `.overdeck/context/codebase/*`, `changelog.d/*`, `docs/{DASHBOARD-ARCHITECTURE,MARKDOWN-EDITOR-PANE,RELEASING}.md`, `features/*`, `cli/pipeline-commands.mdx`, `.pan/drafts/pan-6949.md`.\n- Tests: the xBRIEF, `CodePane`, `XBriefFile`, `XBriefFullscreen`, `file-at-path`, `ui-open`, `open-command`, `release-workflow` and `useUiCommands` changes were read. `MarkdownFileLink`, `OpenPathHost` and `ExplorerContextMenu` tests were run, not read line by line.\n- Partly reviewed: `document/style.css` (compared with the approved mockup's stylesheet; first 150 lines read), `.pan/specs` and `.pan/continues` for PAN-6949 (items and status only).\n- Not reviewed as code: `docs/design/mockups/xbrief/**` (archived design source, not shipped), `fields.json`, `model.d.mts`, `names.d.mts`, `fonts.css`, `LICENSE`, `COVERAGE.tsv` (`coverage.test.ts` checks this table is current).\n\n## Verification\n- Root Vitest, 7 named files: 109 passed. Frontend Vitest, 9 named files: 144 passed. Both ran in the workspace at `3cbcf80c` plus, for part of the time, the uncommitted two-file change that became `35048b83`; no tested module differs.\n- CLI by hand: `--version`, usage, missing file, invalid JSON, a folder, and `view` on a name with spaces all behave as documented.\n- CI at `3cbcf80c`: `build (22)`, `lint` with all four `lint-group` jobs, all test shards, `test-frontend` and `test-browser` passed. `desktop (win)` failed as above. `test` is red because `test-e2e` was cancelled when the newer commit was pushed.\n- CI at `35048b83`: `build (22)`, `lint`, all four `lint-group` jobs, all test shards, `test-browser` and `desktop (linux)` passed. `test-frontend`, `test-e2e`, `desktop (win)` and `desktop (mac)` were still running at the time of the verdict: unverified, not green.\n- Effect diagnostics: `lint-group (effect)` passed at `3cbcf80c`; the later commit changes two `.mjs` scripts only.\n- Not run: the full suite, `smoke.mjs` and `pan-7058-xbrief-files.spec.ts`.\n- Probes ran from the session scratchpad. No tracked file was changed.\n\n## Scope Note\nA commit landed on the branch during this review. The findings above are against code that is identical at both SHAs, apart from the build finding.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6949/.pan/review/agent-pan-6949-review-3cbcf80c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6949 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T04:59:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6949\n\n# Review — PAN-6949\n## Verdict: CHANGES REQUESTED — edits to a copy opened with \"Open file\" become a draft of the original plan, and \"Save to file\" then overwrites that plan\n## Context\n- Run ID: agent-pan-6949-review-5ff55f89\n- Manifest: `.pan/review/agent-pan-6949-review-5ff55f89/context.json`\n- Branch / workspace: `feature/pan-6949` / `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6949` (PR #7064)\n- HEAD reviewed: `5ff55f898aaf0df3bfbc4bc262c37afedb7ea8b4`\n- Base: `6f55396d49026009b900ee9f31bd77dde810cc0b`. Prior cycle SHA: `3cbcf80c`, plus the delta to `35048b83`\n- CodeRabbit: no findings in the manifest. Semgrep: absent.\n\n## Blocking Findings\n### [correctness] A copy opened with \"Open file\" is kept as a draft of the original file and can overwrite it — `src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx:84`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3, work items 2 and 5)\n- Trigger and changed-code connection:\n  1. In a plan tab, choose **Open file** and pick another plan. The header says \"Copy only · other.xbrief.json\" and offers no save. That is correct.\n  2. Edit the copy. The viewer's effect calls `onDraft(doc)` whenever the document is modified. It does not check `opened`.\n  3. `PlanPane` stores that document in `usePlanDrafts` under the original file's key, with the original's base and signature. `XBriefFile` does the same under its path key.\n  4. Remount the viewer: switch JSON and Plan, or switch tabs. For a plan opened by path, open another plan and come back. `opened` is lost and the copy is restored as an edit of the original.\n- Expected: a copy never saves to the original path. `packages/xbrief/README.md` says **Open file** \"disconnects saving to the original path\".\n- Observed: the header reads \"Editing · orig.xbrief.json\" over the other plan's content, and **Review & save** is offered. **Save to file** passes the signature check, because the stored signature is the original's.\n- Impact: one plan's content replaces another's file. The diff step still shows the change, but the viewer now labels the content as the original's own edits. On this HEAD the mislabelled draft also follows the tab to an edit workspace and blocks **Create PR** and **Merge**.\n- Evidence: runtime reproduction. A scratch Vitest test used the real `CodePaneSlot`, `CodePane`, `PlanPane` and `DocumentViewer`, with the RPC calls and Monaco mocked. After editing the copy, the store held `issue:PAN-1|orig.xbrief.json`. After JSON then Plan, the header was `Editing · orig.xbrief.json`. Saving called `writeFile` with path `orig.xbrief.json`, title `OTHER PLAN edited` and the original's signature. The by-path route (`XBriefFile`) is a static trace of the same callback.\n- Why the first cycle missed it: the `onDraft` call was already there at `3cbcf80c`. I traced it for edits to the loaded file and did not combine it with **Open file**. This is my omission, not a regression from the fix.\n- Fix: do not report a copy as the file's draft, for example `onDraft?.(modified && !opened ? doc : null)`. Edits to a copy then need their own rule on remount: keep them with a \"copy\" marker so saving stays disconnected, or warn before they are lost. Add a test that opens a copy, edits it, remounts the pane, and asserts that no save to the original is offered.\n\n## Prior findings\n| Finding at `3cbcf80c` | Status | Evidence |\n| --- | --- | --- |\n| Unsaved plan edits vanish when tabs move to the edit workspace (blocking) | fixed | My original probe now shows `UNSAVED B` after plan A is saved, with the draft under `workspace:edit`. `CodePaneSlot.plan-drafts.test.tsx` covers it with the real `switchRoot`, including a file the workspace lacks |\n| New-window guard and unsaved dot ignore plan drafts | fixed | `paneHasUnsavedText` and `CodeTabDirtyDot` read both stores; asserted in `CodePane.xbrief.test.tsx` |\n| A second `open-xbrief` destroys the overlay's draft | fixed | My original probe now returns to `UNSAVED A`; a toast says the edits are kept. A stale save is still refused |\n| Escape in \"Edit a copy\" closes the whole view | fixed | My Chromium harness: one Escape leaves the plan view open |\n| Mirrored `items`/`subItems` desynchronize on list edits | fixed | `fields.js` `put`; `model.test.ts` |\n| Continue files treated as plans | fixed | `names.mjs` excludes `.pan/continues/`; tested in `model.test.ts` and documented |\n| Model load failure leaves \"Loading…\" | fixed | `usePlanVerdict.ts` falls back to JSON with a notice; `usePlanVerdict.test.tsx` |\n| Windows build `EBUSY` | code fix read and correct | CI on Windows still running, see Verification |\n\n## Non-blocking Findings\n### [correctness] A kept by-path draft is unreachable when its file becomes invalid or is deleted — `XBriefFile.tsx`\n- Severity: ? (static trace, not reproduced)\n- If the file on disk no longer parses or is gone when the plan is reopened, the dialog shows the JSON or an error and never the kept draft. The draft stays in memory, so every page unload warns, and nothing offers to export or discard it. The code pane has an equivalent state that does show the draft for a missing file.\n\n## Coverage\nThe second pass followed every consumer of `useCodeDrafts` and checked whether it also needs the plan store: `openPaneWindow`, `CodeTabDirtyDot`, `useExplorerActions` (rename), `useDeleteFlow`, `EditorBar`, `edit-workspace-switch` and `CodePane` now do. `useCodePaneSave` autosaves text only, `useExternalChange` follows disk while the plan save keeps its own signature, and `preview-navigation` is reached from Markdown previews only.\n\n**Dimensions**\n- Correctness: the blocking finding above.\n- Security: no finding. The delta touches no route, server or by-path read, except that `.pan/continues/` files are now refused by path unless their content is a plan, which is narrower. The first cycle's review of the loopback server and the by-path door stands; that code is unchanged.\n- Performance: no material finding. The new selectors scan the open drafts only.\n- Requirements: matrix below.\n\n**Acceptance criteria**\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| Writes in view mode return 405 | met | `server.test.ts` |\n| Other Host or unnamed path returns 404 | met | `server.test.ts` |\n| Changed file returns 409; reload shows new content | met | `server.test.ts` |\n| Unknown version is read only, save returns 405 | met | `server.test.ts`, `DocumentViewer.test.tsx` |\n| Every declared property round-trips; an unmapped one fails | met | `coverage.test.ts` |\n| Every value is displayed outside the source view | met | `DocumentViewer.test.tsx` |\n| ID rename shows broken links and repairs them | met | `model.test.ts`, `DocumentViewer.test.tsx` |\n| Markup and `javascript:` links stay inert | met | `DocumentViewer.test.tsx` |\n| Packed tarball runs both commands on a name with spaces | met on Linux | `build-for-publish.mjs`, run by the green `build (22)` job |\n| Unknown npm package uses `--secondary --skip-unpublished` | met | `release.yml`, `release-workflow.test.ts` |\n| Non-plan `.json`, also behind a link, is refused | met | `file-at-path.test.ts` |\n| `pan open` on an outside plan sends `open-xbrief` | met | `open-command.test.ts`, `ui-open.test.ts` |\n| `--editor` opens the external editor only | met | `open-command.test.ts` |\n| Chat link opens beside the chat, or over the window outside | met at component level | `MarkdownFileLink.test.tsx`, `XBriefFile.test.tsx` |\n| Invalid plan shows JSON with the reason | met | `CodePane.xbrief.test.tsx`, `XBriefFile.test.tsx` |\n| Main-checkout save goes to an edit workspace, checkout unchanged | met at component level | `CodePaneSlot.plan-drafts.test.tsx` asserts both with a faked server. The end-to-end spec is excluded from CI and I did not run it |\n| 390 px phone, light and dark, no overflow | unverified here | Asserted only in the excluded `pan-7058-xbrief-files.spec.ts`; I did not run it |\n| `lint:docs` passes; commands and boundary documented | met | CI `lint` green; docs read |\n| Explorer, open and planning pages describe the behavior | met | Pages read, including the new draft sentence |\n\n**Changed-file ledger**\n- Reviewed in full this cycle: every file in `git diff 35048b83..5ff55f89` (31 paths, tests included), as listed under \"Prior findings\" and \"Coverage\", with `scripts/frontend-test-subset.txt` (both new tests are in the CI list), the three docs pages and the PAN-6949 continue file.\n- Unchanged since the first cycle, where they were reviewed: `ui-open.ts`, `workspace-data.ts`, `file-at-path.ts`, `src/cli/commands/{open,release}.ts`, `persisted-fields.ts`, `packages/contracts/src/{rpc,ui-commands}.ts`, the rest of `packages/xbrief/`, the remaining `components/xbrief/document/` files, `MarkdownFileLink.tsx`, `ExplorerContextMenu.tsx`, `OpenPathHost.tsx`, `uiCommands/*`, `main.tsx`, `release.yml`, build scripts and the other docs.\n- `package.json` and `bun.lock`: workspace entry only.\n- Not reviewed as code: `docs/design/mockups/xbrief/**` (archived design source, not shipped), `fields.json`, `LICENSE`, and `COVERAGE.tsv` (`coverage.test.ts` checks it is current). `document/style.css` was compared with the approved mockup, not read line by line.\n\n## Verification\n- Frontend Vitest, 10 named files covering the delta: 130 passed. Root Vitest, 4 named files (`model`, `server`, `coverage`, `file-at-path`): 58 passed. Both at this HEAD.\n- Scratch probes, run from the session scratchpad with no tracked file changed: two first-cycle reproductions now pass, the copy reproduction above fails the documented contract, and the Escape check passes in Chromium.\n- CI at `5ff55f89` when I signaled: `lint` with all `lint-group` jobs, `build (22)`, `test-browser`, `test-shard (4/4)`, `integrations` and `mobile-android` passed. `test-frontend`, `test-e2e`, `test-shard` 1 to 3 and all three desktop builds were still running: unverified, not green.\n- Effect diagnostics: `lint-group (effect)` passed at this HEAD.\n- Not run: the full suite, `smoke.mjs` and `pan-7058-xbrief-files.spec.ts`.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6949/.pan/review/agent-pan-6949-review-5ff55f89/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6949 -m \"Fixed review issues\"`"
+    }
+  ],
+  "items": {
+    "model-server": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "model-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "viewer-editor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "release-package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "by-path-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "entry-points.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T03:59:35.263Z"
+    }
+  }
+}

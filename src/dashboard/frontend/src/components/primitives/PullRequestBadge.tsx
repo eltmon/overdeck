@@ -1,11 +1,14 @@
-import type { PullRequestLink } from '@overdeck/contracts';
+import type { DerivedPrChecksState, PullRequestLink } from '@overdeck/contracts';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export type PullRequestBadgeTone = 'muted' | 'info' | 'warning' | 'success' | 'destructive';
 
 /** The fields the badge reads — a stored conversation link, or an issue's derived PR. */
-export type PullRequestBadgeLink = Pick<PullRequestLink, 'url' | 'number' | 'repository' | 'snapshot'>;
+export type PullRequestBadgeLink = Pick<PullRequestLink, 'url' | 'number' | 'repository'> & {
+  /** An issue's own PR may have checks that nobody has read yet. */
+  snapshot: (Omit<NonNullable<PullRequestLink['snapshot']>, 'checks'> & { checks: DerivedPrChecksState }) | null;
+};
 
 /**
  * PAN-3822 tone law: blue = open (a machine is working), amber = a human must
@@ -23,7 +26,7 @@ export function pullRequestBadgeTone(link: PullRequestBadgeLink): PullRequestBad
   return 'info';
 }
 
-const CHECKS_LABEL = { green: 'checks passing', red: 'checks failing', pending: 'checks pending' } as const;
+const CHECKS_LABEL = { green: 'checks passing', red: 'checks failing', pending: 'checks pending', unknown: 'checks not known' } as const;
 const REVIEW_LABEL = {
   approved: 'approved',
   'changes-requested': 'changes requested',
@@ -76,15 +79,17 @@ function StateIcon({ link }: { link: PullRequestBadgeLink }) {
  * padding, so a 4-digit PR is 30px and fits the 34px tail. The failing-checks mark and the `+N` count move into the
  * tooltip; the tone law is unchanged.
  */
-export function PullRequestBadge({ link, extraCount = 0, compact = false, className }: {
+export function PullRequestBadge({ link, extraCount = 0, compact = false, quiet = false, className }: {
   link: PullRequestBadgeLink;
   extraCount?: number;
   compact?: boolean;
+  /** PAN-7110: the thread row's muted mark, a 10 px state icon and `#N`; the tone and count move into the tooltip. */
+  quiet?: boolean;
   className?: string;
 }) {
   const tone = pullRequestBadgeTone(link);
   const baseLabel = pullRequestBadgeLabel(link);
-  const label = compact && extraCount > 0 ? `${baseLabel} · +${extraCount} more linked` : baseLabel;
+  const label = (compact || quiet) && extraCount > 0 ? `${baseLabel} · +${extraCount} more linked` : baseLabel;
   const open = () => { window.open(link.url, '_blank', 'noopener,noreferrer'); };
   // A span with role="link", not an <a>: conversation rows are <button>s, and
   // interactive content may not nest inside a button (same as the row's stop control).
@@ -104,7 +109,7 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, classN
           open();
         }
       }}
-      className={cn(
+      className={quiet ? cn('inline-flex shrink-0 cursor-pointer items-center gap-[2px] font-mono-ui text-[10px] leading-4 tabular-nums text-muted-foreground hover:underline', className) : cn(
         compact
           ? 'inline-flex shrink-0 cursor-pointer items-center font-mono-ui text-[10px] leading-4 tabular-nums hover:underline'
           : 'inline-flex shrink-0 cursor-pointer items-center gap-[3px] rounded-[4px] border px-1.5 text-[10px] leading-4 hover:underline',
@@ -112,7 +117,12 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, classN
         className,
       )}
     >
-      {compact ? (
+      {quiet ? (
+        <>
+          <StateIcon link={link} />
+          <span>#{link.number}</span>
+        </>
+      ) : compact ? (
         <span>#{link.number}</span>
       ) : (
         <>

@@ -62,4 +62,19 @@ describe('handleForkPipelineFailure', () => {
     expect(updateForkStatus).toHaveBeenCalledWith('fork-2', 'failed', 'string failure');
     expect(markConversationEnded).toHaveBeenCalledWith('fork-2');
   });
+
+  it('stores the cause and the fix when the pipeline fails on a missing own chunk (PAN-7119)', async () => {
+    const { join } = await import('node:path');
+    const { packageRoot } = await import('../../../../../src/lib/paths.js');
+    const { dashboardFilesChangedMessage } = await import('../../../../../src/lib/deploy/deployment-coherence.js');
+    const missing = Object.assign(
+      new Error(`Cannot find module '${join(packageRoot, 'dist', 'dashboard', 'session-fork-C1k1Tlfq.js')}'`),
+      { code: 'ERR_MODULE_NOT_FOUND' },
+    );
+
+    handleForkPipelineFailure('fork-3', new Error('fork pipeline failed', { cause: missing }));
+
+    expect(updateForkStatus).toHaveBeenCalledWith('fork-3', 'failed', dashboardFilesChangedMessage());
+    expect(markConversationEnded).toHaveBeenCalledWith('fork-3');
+  });
 });

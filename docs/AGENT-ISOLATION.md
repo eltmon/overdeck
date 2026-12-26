@@ -77,6 +77,32 @@ per request — a stdio server serves one caller for its whole life.
   ids are listed one by one. The list names known credential stores; a credential
   anywhere else stays readable. `~/.git-credentials` is left out because a git `store` helper reads it to push
   (`push-credential.ts`).
+- **Transcripts and the env file (PAN-7023).** Two kinds of read are held by two controls. A Bash command, and so the
+  `pan` CLI in it, is held by the sandbox's `denyRead`. The Read tool and `@file` mentions run in the harness process
+  and are held by the `Read(…)` rules. What Claude Code reads for itself at start, resume and compaction (transcripts,
+  the `MEMORY.md` index) is held by neither, and hooks run outside the sandbox, so none of them changes.
+  - *Policy.* `denyRead` holds `~/.claude/projects` always (created by the launcher when missing), and
+    `HOME_TRANSCRIPT_ENTRIES` (`src/lib/runtimes/storage/home-transcripts.ts`; add a new harness's store there) and
+    `.overdeck.env*` when present. The conversation search index is denied at `~/.overdeck/conversations/embeddings.db`
+    and at `conversationSearch.dbPath` (`searchIndexPaths`), because its default path does not follow
+    `OVERDECK_HOME` (PAN-7048). `allowRead` holds the agent's own project directory, named after the launch
+    directory and its real path: Claude Code saves tool output over its size limit there and tells the agent to read
+    it. Transcripts and output of its subagents, worktree subagents included, lie inside it, and an agent launched in an item worktree has that worktree's directory.
+  - *Read rules.* A deny rule has no exception in Claude Code (P42), and a rule on `~/.claude/projects` would hide
+    the agent's own output. So `transcriptReadRules` renders the complement: for each prefix of the own name, the
+    names that end there or go on with another character. About two rules per character, and they cover directories
+    created later. Only this root gets an exception; every other `denyRead` entry keeps its plain rules, so
+    `allowRead` never opens anything to the file tools.
+  - *The env file.* The sandbox shows a denied file as an unreadable device that exists, so code that checks
+    `existsSync` and then reads throws. Use `readOverdeckEnvText()` (`src/lib/env-loader.ts`), which answers null.
+    `overdeckEnvSettings()` passes the settings `pan` needs into `bash-env.sh` by name, each only when it is not set
+    already. **Never add a key or a token to that list.** The launcher unsets `OVERDECK_EVENTS_TOKEN`.
+  - *The events token.* The gate and the events route ask who the caller is before they accept
+    `OVERDECK_EVENTS_TOKEN`: `isFromIsolatedPeer` is true for a connection an isolated process tree owns (to loopback or
+    to any of this machine's own addresses) and for every connection on the agent socket.
+    `findConnectionInode` also matches a connection whose source address Docker's address translation rewrote.
+    Own addresses are all of `127.0.0.0/8`, `::1` and every interface address (`isOwnMachineAddress`).
+    `canonicalIp` gives socket, `/proc` and interface addresses one spelling, without the IPv6 zone (PAN-7048).
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
   `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
   launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.
@@ -163,6 +189,10 @@ per request — a stdio server serves one caller for its whole life.
   CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
   request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
   lists `help` (PAN-6197). A row's `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+- **Plan finalize (PAN-7326).** `pan plan finalize` is forwarded for `plan` and `work`. The job has the dashboard's
+  rights, so the server's 403 for a work agent's token does not apply to it; the command itself holds a work agent to
+  one finalize of its own provisional spec, by the `OVERDECK_AGENT_ID` the job gets from the token (`selfJobEnv`). It
+  refuses a swarm slot, whose role is also `work`. Its staged-file check runs git through `hostGitEnv`.
 - **Branch push (PAN-6131).** `pan task push <issue>` (`src/cli/commands/task-push.ts`, rules in
   `src/lib/work/branch-push.ts`) is a forwarded `work`/`strike` verb with no flags but `--json`, so the host
   pushes over ssh and the key never enters the sandbox. The workspace comes from the job's cwd
@@ -170,7 +200,8 @@ per request — a stdio server serves one caller for its whole life.
   registered checkout (`ResolvedProjectRepo.repoPath`): its common dir, then the `worktrees/<name>` entry whose
   `gitdir` names the root and whose `commondir` leads back (both write-denied to the agent); the root's own
   `.git` file is never read. It pushes `refs/heads/<b>:refs/heads/<b>` to `origin`, only for the issue's own
-  branch, never the target branch, `main` or `master`, never forced. It never passes `--set-upstream`: git writes
+  branch, never the target branch, `main` or `master`, never forced. It holds a push that would carry only
+  bookkeeping paths, since that restarts the PR's CI (PAN-6114). It never passes `--set-upstream`: git writes
   `config` by renaming a lock over it, and a host rename over a file the sandbox mounts read-only detaches that
   mount, so the running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18; the same
   holds for any host git that writes `config` while an isolated agent runs). `markItemsDone` falls back to
@@ -243,10 +274,10 @@ per request — a stdio server serves one caller for its whole life.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
     and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
     the same way.
-- **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
-  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. It reads the
-  workspace's HEAD and rebase state there, runs the fetch, rebase, conflict resolution, merge fallback and push in
-  a private tree (above), and moves the workspace to the result. The `.git` file is mounted read-only, but in a
+- **`pan done` update and push (PAN-6692).** `updateBranches` and `pushBranches` (`src/lib/rebase-helper.ts`) resolve each
+  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. They read the
+  workspace's HEAD and rebase state there and run the fetch, merge, conflict resolution and push in a private tree
+  (above). The update moves the workspace to its result, and the push sends only that commit (PAN-7390). The `.git` file is mounted read-only, but in a
   polyrepo workspace the agent can rename its repository directory and create a new `.git` beside the moved mount
   (probed with bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is
   refused before any git runs.
@@ -266,7 +297,7 @@ per request — a stdio server serves one caller for its whole life.
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
   (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
   at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
-  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  (`pan done` neither updates nor pushes the wrapper), and any other plan home inside the workspace that is no
   root is refused.
 - **Nested repositories (PAN-6747).** `GIT_DIR` does not reach a repository nested in a workspace repository:
   when the index holds a gitlink whose path has a `.git`, git enters it with that `.git`, whose config the agent
@@ -282,7 +313,7 @@ per request — a stdio server serves one caller for its whole life.
     refuses a repository holding a nested one at a path that is no submodule in the registered checkout's index.
     The index decides, not a `.git` on disk: a monorepo workspace lies inside the registered checkout, so the
     agent could create one there. A nested repository at a registered submodule's path is allowed, unless
-    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its rebase too), the merge
+    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its update too), the merge
     door, verification and the review context all take their environment from `trustedGitEnv`, so all refuse.
   - The `pan sync-main` pre-sync commit leaves nested repositories out of `git add -A` (`preSyncPathspec`). **A
     moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The
@@ -467,8 +498,9 @@ per request — a stdio server serves one caller for its whole life.
   from an older dashboard, which holds the marker with fewer entries, is completed.
   `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit, and
   the Codex app server's spawn drops it too.
-- **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed loopback request, the dashboard
-  finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a process in a live root's tree holds it
+- **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed request from loopback or any of this
+  machine's own addresses, the dashboard finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a
+  process in a live root's tree holds it
   (D-10). Marked connections are not trusted local callers. A failed lookup (neither table readable, or any
   thrown error) marks the connection as isolated and logs a warning. Separately, `localPeerKind` answers null for
   any request that carries an agent token, so such a request is judged by its token whatever its peer. Roots: `<home>/isolation/roots/<agentId>.json`, read by
@@ -564,6 +596,38 @@ and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` w
 
 GitHub branch protection holds for every client (`pan doctor` reports it). Nothing equivalent protects a grant label:
 an agent's `gh` runs with the operator's login, so GitHub records the operator as the one who set it.
+
+## What a reviewer cannot read with `gh` (PAN-7309)
+
+On a public repository anyone can write a comment, and a reviewer's verdict merges code. So the shim of an agent with
+the role `review`, or with a reviewer's session name, refuses reads that return such text (`src/lib/launcher-gh-review-reads.ts`) and names
+`pan review discussion <number>`. The dashboard serves that command (`GET /api/github/discussions/:owner/:repo/:number`,
+`src/lib/cloister/github-discussion.ts`) with the text of trusted accounts only, matched by login and account type:
+
+- Overdeck's own identities, which are the operator's account and the GitHub App's bot;
+- on a pull request that is not from a fork, the account that opened it;
+- CodeRabbit, for its reviews and review threads only.
+
+It says how many texts it left out. The title and text of an issue from any other account are left out too, also when
+the operator is its assignee, because its author can still edit it. The reviewer then judges by the plan's acceptance criteria.
+
+| Refused for a reviewer | Passes |
+| --- | --- |
+| `gh pr view --comments`; `--json` with `comments`, `reviews` or `latestReviews` | other `--json` fields, `gh pr checks`, `gh pr diff` |
+| `gh issue view` and `gh pr view` without `--json`; `gh issue` and `gh search` with `--json body` | `gh issue view <n> --json state,labels` |
+| `gh api` GET on comments, reviews, timelines, discussions, issues and event lists | pull requests, commits, checks, runs, files, an issue's labels and events |
+| `gh api graphql` with a `body…` field, or from a file it cannot read | queries without a `body…` field, mutations |
+| `gh status`, `gh project item-list` | |
+
+- **On stdout.** The refusal is printed there too and exits 1. Reviewers send stderr to `/dev/null`, and an empty
+  answer would read as "there are no comments".
+- **Overdeck's own calls pass** (`OVERDECK_GH_METERED=1`), because `pan admin specialists done review` runs in the
+  reviewer's shell and reads the pull request's comments.
+- **Registered projects only.** The route answers 403 for any other repository, whoever asks: the opener of a pull
+  request is trusted only because the repository is the operator's.
+- **What stays open.** The routes listed above that no shim can close (`/usr/bin/gh`, `curl`). The `browser_*` tools,
+  which can open a pull request's page. Titles in lists, and the text of a pull request itself (`--json body`), which a
+  stranger can write in a pull request from a fork. GitLab: its `glab` has no shim.
 
 ## The `gh` shim's polling limits (PAN-6698)
 
@@ -668,9 +732,17 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 | P37 | `denyWrite` or `Edit(…)` with `**/.claude`, then a write from Bash | not enforced on Linux; a literal existing path is, and its parent cannot be renamed. A literal path whose parent is missing makes that parent appear while a command runs |
 | P38 | `Edit(//root/**/.claude/**)` and the Write tool | refused, also for a path that does not exist yet |
 | P39 | `--setting-sources user` | no project or local settings, hooks, status line, `apiKeyHelper`, plugins, `.mcp.json`, skills, agents, rules or `CLAUDE.md`; user settings, `--settings`, `--mcp-config` and `--append-system-prompt-file` still apply, on `--resume` too. `CLAUDE.md` read natively follows a link out of the repository |
+| P40 | `denyRead` on `~/.claude/projects` with `allowRead` on one directory in it | Bash lists and reads only that directory, and cannot write to it; it may be created after the settings are written |
+| P41 | `denyRead` on a file | the file still exists as a device, and reading it is `EACCES` |
+| P42 | an exception to a `Read(//dir/**)` deny | none works: `!` rules on an absolute path (three spellings) reopen nothing, and `[!x]` and `[^x]` do not negate. Positive classes (`[a-m]*`) work, without regard to case |
+| P43 | a Read deny on the agent's own project directory | the Read tool cannot open the saved output of a large command |
+| P44 | the complement rules, also with 3,000 sibling directories | the own directory opens; siblings, longer and shorter names and workspace links to them are refused; no measurable delay |
+| P45 | auto memory in a linked worktree with the primary checkout's directory denied | the `MEMORY.md` index still loads; its files are refused |
+| P46 | the launcher Overdeck generates, in a scratch home | start, `--resume`, `/compact` and a turn after it finish; hooks read the transcript and the env file; the read-only `pan` verbs run without an env-file error; a real model reads its saved output |
 
 P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`. P36–P39 ran on 2.1.354 (2026-12-22) in a scratch
-project against a local stand-in for the model API, P39 through the launcher Overdeck generates.
+project against a local stand-in for the model API, P39 through the launcher Overdeck generates. P40–P46 ran on 2.1.355
+(2026-12-22) the same way, P46 also against the real API.
 
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
@@ -747,7 +819,7 @@ role is not `conversation`, whatever the isolation switch says. That variable dr
 
 ## Residual risks
 
-R-1 … R-14 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
+R-1 … R-17 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
 #5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot

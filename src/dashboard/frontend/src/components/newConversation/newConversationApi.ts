@@ -54,15 +54,15 @@ export function buildNewConversationPayload(state: NewConversationFormState): Re
   return payload;
 }
 
-export async function createConversationWithOptions(payload: Record<string, unknown>): Promise<{ id: number; name: string }> {
+export async function createConversationWithOptions(payload: Record<string, unknown>): Promise<{ id: number; name: string; createdAt?: string }> {
   const res = await fetch('/api/conversations', {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
     body: JSON.stringify(payload),
   });
-  const body = await res.json().catch(() => ({})) as { id?: number; name?: string; error?: string };
+  const body = await res.json().catch(() => ({})) as { id?: number; name?: string; createdAt?: string; error?: string };
   if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-  return body as { id: number; name: string };
+  return body as { id: number; name: string; createdAt?: string };
 }
 
 export interface FleetConversationResult {

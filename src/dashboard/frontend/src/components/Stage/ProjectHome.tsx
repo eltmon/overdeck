@@ -5,6 +5,7 @@ import type { CreateConversationResult } from '../frame/deck/useCreateConversati
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
+import { useProjectNeedsYouGap } from '../../lib/needsYouPush'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
@@ -69,6 +70,10 @@ export interface ProjectHomeProps {
   onOpenWiki?: (wiki: WikiRef) => void
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
+  /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
+  scan?: 'waiting' | 'failed'
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string
   api: StageApi
 }
 
@@ -77,6 +82,8 @@ type RegisteredProjectRow = RegisteredProject & {
   linearTeam?: string | null
   githubRepo?: string | null
   gitlabRepo?: string | null
+  /** PAN-7293: the project names Linear or Rally, but its issues are read from GitHub. */
+  trackerConflict?: string
 }
 
 /** GitLab repositories open on gitlab.com, the host `src/lib/anywhere/project-origin.ts` assumes. */
@@ -122,6 +129,8 @@ export function ProjectHome({
   onOpenNeedsYou,
   onOpenWiki,
   agentDataPending = false,
+  scan,
+  keptAt,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -137,6 +146,7 @@ export function ProjectHome({
   const agentsWorking = useAgentsWorking({ projectKey })
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
+  const needsYouGap = useProjectNeedsYouGap(projectKey)
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -223,9 +233,12 @@ export function ProjectHome({
             <HomeFacts
               agents={agentsWorking}
               needsYou={needsYouSplit}
+              needsYouGap={needsYouGap}
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+                scan,
+                keptAt,
               }}
               changes={changes}
               spend={spend.data ?? null}
@@ -252,6 +265,12 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {registered?.trackerConflict && (
+            <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
+              {/* Text between backticks is a setting. */}
+              {registered.trackerConflict.split('`').map((part, i) => (i % 2 ? <code key={i} className="font-mono text-[12px]">{part}</code> : part))}
+            </p>
+          )}
           {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
           {showPipeline && (
@@ -266,6 +285,8 @@ export function ProjectHome({
               inReviewRef={inReviewRef}
               issuePrefixes={issuePrefixes}
               agentsPending={agentDataPending}
+              scan={scan}
+              keptAt={keptAt}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}

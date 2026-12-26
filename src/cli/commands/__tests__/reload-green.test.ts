@@ -136,7 +136,8 @@ vi.mock('../../../lib/platform-lifecycle.js', () => ({
   ),
 }));
 
-vi.mock('../../../lib/restart-status.js', () => ({
+vi.mock('../../../lib/restart-status.js', async (importActual) => ({
+  ...(await importActual<typeof import('../../../lib/restart-status.js')>()),
   writeRestartStatus: mocks.writeRestartStatus,
 }));
 
@@ -254,6 +255,7 @@ describe('pan reload --green', () => {
     expect(mocks.writeRestartStatus).toHaveBeenCalledWith(expect.objectContaining({
       success: false,
       error: expect.stringContaining('this repository has no ci.yml workflow'),
+      reason: 'green-target-unknown',
     }));
     expect(process.exitCode).toBe(1);
   });
@@ -287,6 +289,22 @@ describe('pan reload --green', () => {
 
     expect(mocks.buildDashboardFromOriginMain).not.toHaveBeenCalled();
     expect(lock.release).toHaveBeenCalledTimes(1);
+    expect(mocks.writeRestartStatus).toHaveBeenCalledWith(expect.objectContaining({ success: false, reason: 'green-target-unknown' }));
+    expect(process.exitCode).toBe(1);
+  });
+
+  it.each([
+    ['build', () => mocks.buildDashboardFromOriginMain.mockRejectedValue(new Error('tsdown failed')), 'tsdown failed'],
+    ['restart', () => mocks.restartDashboard.mockRejectedValue(new Error('health check timed out')), 'health check timed out'],
+  ])('a failed --green %s keeps the plain reload failure (PAN-7173)', async (_step, fail, cause) => {
+    mocks.resolveGreenTarget.mockResolvedValue({ kind: 'target', sha: GREEN_SHA, message: `Building ${GREEN_SHA.slice(0, 12)}` });
+    fail();
+
+    await reloadCommand({ green: true });
+
+    const recorded = mocks.writeRestartStatus.mock.calls.at(-1)?.[0];
+    expect(recorded).toMatchObject({ success: false, error: expect.stringContaining(cause) });
+    expect(recorded.reason).toBeUndefined();
     expect(process.exitCode).toBe(1);
   });
 

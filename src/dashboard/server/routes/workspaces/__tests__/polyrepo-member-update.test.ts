@@ -438,10 +438,13 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     repo.in(repo.other, 'checkout', '-q', '-b', 'side');
     const side = repo.commit(repo.other, 'side: something', { 'side.ts': 'x\n' });
     repo.in(repo.other, 'push', '-q', 'origin', 'side');
+    repo.in(repo.other, 'checkout', '-q', 'main');
+    // Main must move past the commit side is built on. Grafting side onto that commit itself makes a loop,
+    // and git's answer in a loop depends on the second each commit was made in (PAN-2421).
+    const mainHead = repo.advanceMain({ 'main-moved.ts': 'x\n' });
     repo.git('fetch', '-q', 'origin', 'side', 'main');
     repo.git('merge', '-q', '--no-edit', 'origin/side');
     const merged = repo.git('rev-parse', 'HEAD');
-    const mainHead = repo.git('rev-parse', 'origin/main');
     // A graft that makes the side commit the parent of main's tip, so side looks like it is on main.
     writeFileSync(join(repo.work, '.git', 'info', 'grafts'), `${mainHead} ${side}\n`);
     const doorGit = (args: string) => execAsync(`git ${args}`, { cwd: repo.work, encoding: 'utf-8', env: { ...process.env, ...DOOR_GIT_ENV } });

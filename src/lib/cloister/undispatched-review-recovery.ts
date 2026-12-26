@@ -18,7 +18,9 @@
  * (`reviewDispatchedAt`) is at or after the tail. A dispatch interrupted
  * before the stamp leaves a pane that no recovery owned, so it no longer
  * blocks this routine; and every gate that leaves an aged tail alone logs
- * why, once per tail. See docs/PIPELINE-GATES.md.
+ * why, once per tail. PAN-7335: a review that started beside its verification
+ * counts from its own start, and its verdict that waited for a pass nobody
+ * settled is recorded here. See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 
@@ -27,10 +29,14 @@ import { getIssuePause } from '../agents/agent-state.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
+import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
+import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
+import { heldAtStart } from '../network/start-hold.js';
 
 export const UNDISPATCHED_REVIEW_MIN_AGE_MS = 5 * 60_000;
 export const UNDISPATCHED_REVIEW_COOLDOWN_MS = 60 * 60_000; // matches STALLED_REVIEW_COOLDOWN_MS
@@ -126,7 +132,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     return actions;
   }
 
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 
@@ -151,6 +157,21 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       continue;
     }
 
+    // PAN-7335: a review that started beside this verification was dispatched before the tail.
+    const early = undispatchedPass ? await currentEarlyReview(issueId, workspace.path) : null;
+    if (early && pendingHeldVerdict(readPipelineJournal(workspace.path), early)) {
+      if (getIssuePause(issueId).status !== 'unpaused') continue;
+      lastUndispatchedRecoveryAt.set(issueId, now);
+      if (await recordHeldVerdict(early)) actions.push(`recoverUndispatchedReviews: recorded the ${issueId} review verdict that waited for verification`);
+      continue;
+    }
+    const step = early ? await reviewStepBehindPass(issueId, workspace.path, last) : null;
+    if (step) {
+      logSkip(issueId, last.at, 'review-step', `its review started before the pass and got as far as ${step.type}, which recoverStalledReviews judges`);
+      continue;
+    }
+    const dispatchedSince = early ? Math.min(at, Date.parse(early.startedAt)) : at;
+
     // A live parent (quick mode writes no `review.dispatched`, so the tail
     // stays `verification.passed` for a healthy quick reviewer's whole life)
     // or any live sub-reviewer lane dispatched since the tail means the
@@ -158,7 +179,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     const parentId = `agent-${issueId.toLowerCase()}-review`;
     const reviewerPrefix = `${parentId}-`;
     const liveReviewer = livePaneIds.find((agentId) =>
-      (agentId === parentId || agentId.startsWith(reviewerPrefix)) && dispatchedForTail(agentId, at));
+      (agentId === parentId || agentId.startsWith(reviewerPrefix)) && dispatchedForTail(agentId, dispatchedSince));
     if (liveReviewer) {
       logSkip(issueId, last.at, 'reviewer', `reviewer pane ${liveReviewer} is live and was dispatched after the tail`);
       continue;
@@ -194,6 +215,8 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       logSkip(issueId, last.at, 'head-moved', `the primary head is ${verifiedHead8 ?? 'unreadable'}, not the verified ${head}`);
       continue;
     }
+
+    if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue; // PAN-7396
 
     // The cooldown starts BEFORE the request so a refused or unreachable
     // route is not retried every tick.

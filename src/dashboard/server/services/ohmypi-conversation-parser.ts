@@ -27,6 +27,7 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
+import { startConversationWork } from '../../../lib/conversation-work.js';
 import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
 import type { ParseResult } from './conversation-service.js';
 import { summarizeToolInputForWorkLog } from './format-tool-input.js';
@@ -165,6 +166,7 @@ const STREAMING_RECENT_MS = 5_000;
 export async function parseOhmypiConversationMessages(sessionFile: string): Promise<ParseResult> {
   const fileStats = await stat(sessionFile);
   const raw = await readFile(sessionFile, 'utf-8');
+  const endWork = startConversationWork('parseOhmypiConversationMessages', sessionFile);
 
   const lines = raw.split('\n').filter((line) => line.trim().length > 0);
   const messages: ChatMessage[] = [];
@@ -316,6 +318,7 @@ export async function parseOhmypiConversationMessages(sessionFile: string): Prom
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
   const streaming = !!lastAssistant && Date.now() - fileStats.mtimeMs < STREAMING_RECENT_MS && lastAssistant.streaming === true;
 
+  endWork();
   return {
     messages,
     workLog,

@@ -153,19 +153,19 @@ const checkCodexAuth = (options: CheckCodexAuthOptions) =>
     }),
   });
 
+/** The body of `GET /api/settings/codex-auth`; `page-status.ts` watches it too (PAN-7177). */
+export const codexAuthStatus = Effect.gen(function* () {
+  // PAN-5633: the burned signal is a failed turn in a live Codex session's rollout.
+  yield* Effect.promise(() => rebridgeCodexAuthIfNativeNewer());
+  // A failed scan (a database error) degrades to the static status instead of a 500.
+  const authFailures = yield* Effect.promise(() => scanCodexAuthFailures().catch(() => []));
+  return yield* checkCodexAuth({ authFailures });
+});
+
 const getCodexAuthRoute = HttpRouter.add(
   'GET',
   '/api/settings/codex-auth',
-  httpHandler(
-    Effect.gen(function* () {
-      // PAN-5633: the burned signal is a failed turn in a live Codex session's rollout.
-      yield* Effect.promise(() => rebridgeCodexAuthIfNativeNewer());
-      // A failed scan (a database error) degrades to the static status instead of a 500.
-      const authFailures = yield* Effect.promise(() => scanCodexAuthFailures().catch(() => []));
-      const status = yield* checkCodexAuth({ authFailures });
-      return jsonResponse(status);
-    }),
-  ),
+  httpHandler(codexAuthStatus.pipe(Effect.map((status) => jsonResponse(status)))),
 );
 
 // ─── Route: POST /api/settings/codex-reauth ────────────────────────────────────

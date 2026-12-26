@@ -9,8 +9,10 @@
  *      => batch. A UAT hold always wins; priority never bypasses it;
  *   2. the merge train is off for the issue's project => per-pr;
  *   3. high priority ({@link isHighPriorityMerge}) => per-pr;
- *   4. dropped from a batch because the combined CI failed => per-pr;
- *   5. otherwise (train on, normal priority) => batch.
+ *   4. it repairs a red `main` (PAN-7272) => per-pr: a batch waits until `main`
+ *      is green, so there the repair would wait for itself;
+ *   5. dropped from a batch because the combined CI failed => per-pr;
+ *   6. otherwise (train on, normal priority) => batch.
  *
  * The door policy (`auto-merge-door-policy.ts`) and auto-merge eligibility
  * both ask this, so the scheduler, the executor and `mergePathOwner` agree.
@@ -66,6 +68,8 @@ export interface MergeRouteInput {
   heldForUat: boolean;
   trainOn: boolean;
   highPriority: boolean;
+  /** `isRedMainRepair` of the issue. */
+  repairsRedMain: boolean;
   droppedFromBatch: boolean;
 }
 
@@ -74,6 +78,7 @@ export function mergeRouteFor(input: MergeRouteInput): MergeRoute {
   if (input.heldForUat) return 'batch';
   if (!input.trainOn) return 'per-pr';
   if (input.highPriority) return 'per-pr';
+  if (input.repairsRedMain) return 'per-pr';
   if (input.droppedFromBatch) return 'per-pr';
   return 'batch';
 }

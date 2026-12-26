@@ -6,6 +6,7 @@
  */
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../project-repos.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
 import { repoForTaskId, type XBriefPlan } from '../xbrief/types.js';
 
 /** The ordered member roots (home first), or null for an issue that spans no registered projects. */
@@ -31,7 +32,10 @@ export function buildMemberProjectsContext(issueId: string, homeWorkspacePath: s
     '**Rules:**',
     `- Task state stays in the home: run \`pan task\` and keep \`.pan/\` in the home workspace (\`${roots[0]!.dir}\`), never in a member worktree.`,
     '- Commit the changes for an item in the worktree of the repo the item is assigned to (its `repo` field; no `repo` means the home). The Task Checkouts list names it for each item.',
-    '- Push each member branch: run `git push` inside every worktree you committed to.',
+    // PAN-7128: one operator member makes the whole issue operator-push; nobody but the operator pushes then.
+    issuePushPolicy(issueId) === 'operator'
+      ? '- Do NOT push any member branch: `push_policy` is operator for this issue, so commit locally in each worktree and the operator pushes after `pan done`.'
+      : '- Push each member branch: run `git push` inside every worktree you committed to.',
     '',
   ];
   return lines.join('\n');

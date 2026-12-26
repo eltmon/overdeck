@@ -12,11 +12,12 @@ import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
 import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
-import { getWorkspaceForIssue } from '../workspaces/resolver.js';
-import { archiveWorkspace } from '../workspaces/writer.js';
-import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
+import { confirmClosedForRemoval } from './issue-closed.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
@@ -119,19 +120,24 @@ export async function reapIssueResidue(
   let dirtyReason: string | null = null;
   let members: IssueMemberRoot[] = [];
   if (reapDisk) {
-    try {
-      const work = await checkWorkspaceUncommittedWork(workspacePath, issueId.toUpperCase());
-      if (!work.clean) dirtyReason = work.reason;
-    } catch (err) {
-      dirtyReason = `uncommitted-work check failed: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    dirtyReason = await workLostByRemoval(workspacePath, issueId.toUpperCase(), 'merged');
     if (!dirtyReason && spanning) {
       const { checkSpanningTeardown } = await import('../workspace-manager/member-teardown.js');
       const gate = await checkSpanningTeardown(issueId.toUpperCase(), workspacePath);
       if (gate.kind === 'refused') dirtyReason = gate.reason;
       else if (gate.kind === 'ready') members = gate.members;
     }
-    if (dirtyReason) reapDisk = false;
+    if (dirtyReason) {
+      reapDisk = false;
+      if (existsSync(workspacePath)) await reportKeptWorkspace(issueId, workspacePath, dirtyReason);
+    } else {
+      // PAN-7304: last, because the callers may go by a cached answer or by Overdeck's own notes.
+      const notClosed = await confirmClosedForRemoval(issueId.toUpperCase());
+      if (notClosed) {
+        dirtyReason = notClosed;
+        reapDisk = false;
+      }
+    }
   }
 
   // Stop the Docker stack by name whatever the merged check says, and whether
@@ -146,7 +152,7 @@ export async function reapIssueResidue(
   if (runTeardown) {
     didWork = true;
     try {
-      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
+      const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk && 'caches' });
       if (teardownResult.networkRemoved) {
         actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
       } else {
@@ -158,6 +164,13 @@ export async function reapIssueResidue(
   }
 
   if (!reapDisk) {
+    // PAN-7130: archive the row even when the merge is not proven — the
+    // folder being gone is the only fact that matters here.
+    const retiredName = await retireIssueWorkspaceRow(issueId);
+    if (retiredName) {
+      actions.push(`archived workspace row ${retiredName}`);
+      didWork = true;
+    }
     // PAN-6066: a patrol-path call that did nothing (no session killed, no
     // pane closed, no teardown run) reports nothing — repeating the "merge
     // not proven" verdict after every restart is noise; the reactive close
@@ -215,21 +228,12 @@ export async function reapIssueResidue(
     }
   }
 
-  // PAN-5233: retire the registry row once its directory is gone, whoever
-  // removed it. Without this every reaped issue left a live `kind='issue'` row
-  // pointing at a deleted path. Archive, never delete — the row owns the
-  // issue's memory home.
-  if (!existsSync(workspacePath)) {
-    try {
-      const row = getWorkspaceForIssue(issueId.toUpperCase());
-      if (row) {
-        await archiveWorkspace(row.id);
-        actions.push(`archived workspace row ${row.name}`);
-      }
-    } catch {
-      // Registry unavailable — the disk reap above already succeeded.
-    }
-  }
+  // PAN-5233/PAN-7130: retire the registry row once its directory is gone,
+  // whoever removed it. Without this every reaped issue left a live
+  // `kind='issue'` row pointing at a deleted path. Archive, never delete —
+  // the row owns the issue's memory home.
+  const archivedName = await retireIssueWorkspaceRow(issueId);
+  if (archivedName) actions.push(`archived workspace row ${archivedName}`);
 
   // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
   if (isAdoptedBranch(issueId, branchName)) {
@@ -244,11 +248,16 @@ export async function reapIssueResidue(
       // Git unavailable; nothing to report.
     }
 
-    try {
-      await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
-      actions.push(`deleted remote branch ${branchName}`);
-    } catch {
-      // Branch may not exist remotely.
+    // PAN-7128: the operator owns an operator-push issue's remote branch, as an author owns an adopted one.
+    if (operatorPushRefusal(issueId.toUpperCase())) {
+      actions.push(`kept remote branch ${branchName} (push_policy is operator)`);
+    } else {
+      try {
+        await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
+        actions.push(`deleted remote branch ${branchName}`);
+      } catch {
+        // Branch may not exist remotely.
+      }
     }
   }
 

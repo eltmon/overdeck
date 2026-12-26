@@ -14,6 +14,8 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 import { pipelineRunInFlight, tryReadPipelineJournal } from './pipeline-journal.js';
 import { readOpenPlanWork, type OpenPlanWork } from './stuck-work-remaining.js';
 import { remainingTasksWaitOnRelease } from '../orders/release-reconcile.js';
+import { issuePushPolicy } from '../projects/push-policy.js';
+import { readOperatorPushWait } from './operator-push-wait.js';
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11, PAN-6963): a running work agent that has gone
@@ -29,7 +31,9 @@ import { remainingTasksWaitOnRelease } from '../orders/release-reconcile.js';
 //     backgrounded gate run, tmux, or a harness Herdr does not track) the
 //     20-minute rule applies.
 // An operator-paused issue and a Herdr `blocked` pane (waiting on a person)
-// are never nudged.
+// are never nudged. PAN-7128: neither is an agent whose workspace has an open
+// operator-push wait, and an operator-push issue's unpushed commits are the
+// plan, not a trigger.
 // ============================================================================
 
 const STUCK_IDLE_MINUTES_DEFAULT = 20;
@@ -94,10 +98,11 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
     if (getIssuePause(agent.issueId).status !== 'unpaused') continue;
     // PAN-6944: an agent whose every remaining task waits on a release is waiting, not stuck.
     if (remainingTasksWaitOnRelease(agent)) continue;
+    if (readOperatorPushWait(agent.workspace)) continue;
 
     let message: string | null = null;
     let action = '';
-    if (idleLong) {
+    if (idleLong && issuePushPolicy(agent.issueId) !== 'operator') {
       let ahead: number | null = null;
       try {
         ahead = await countUnpushedCommits(agent.workspace); // PAN-6441: rev-list only, no status or log

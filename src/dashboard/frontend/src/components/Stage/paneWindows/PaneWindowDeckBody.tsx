@@ -26,7 +26,9 @@ import { harnessForAgent } from '../../frame/deck/useCreateConversation'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
-import { fetchConversations, useProjectScope } from '../../frame/deck/useProjectScope'
+import { useProjectScope } from '../../frame/deck/useProjectScope'
+import { fetchConversations } from '../../../lib/conversationListFetch'
+import { usePageStatusPolling } from '../../../lib/pageStatusPush'
 import { wikiPaneSpec } from '../../wiki/openWikiPane'
 import { IssueOverview } from '../IssueOverview'
 import { AgentPane } from '../panes/AgentPane'
@@ -85,14 +87,14 @@ async function createIn(
 }
 
 function useConversations() {
-  const { data = [] } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10000 })
+  const { data = [] } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, ...usePageStatusPolling('conversations', 10_000) })
   return data
 }
 
 function HomeBody({ target, api }: { target: Target; api: StageApi }) {
   const { deckKey, paneId, post } = target
   const conversations = useConversations()
-  const { projectConvs, visibleFeatures, selectedRegisteredProject, sessionTreesLoaded } = useProjectScope(deckKey, conversations)
+  const { projectConvs, visibleFeatures, selectedProjectData, selectedRegisteredProject, sessionTreesLoaded } = useProjectScope(deckKey, conversations)
   const { issueCosts, issueCostDetails } = useIssueCosts()
   return (
     <ProjectHome
@@ -108,6 +110,8 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       onOpenNeedsYou={(item) => post({ kind: 'needs-you', deckKey, paneId, key: item.key })}
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
       agentDataPending={!sessionTreesLoaded}
+      scan={selectedProjectData?.scan}
+      keptAt={selectedProjectData?.keptAt}
       api={api}
     />
   )

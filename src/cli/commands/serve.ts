@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import chalk from 'chalk';
 
 import { exitCli } from '../exit.js';
+import { dashboardCopyWorkingDirectory } from '../../lib/deploy/dashboard-copy.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import { packageRoot } from '../../lib/paths.js';
+import { SERVER_MALLOC_ENV } from '../../lib/server-malloc-env.js';
+import { ensurePanCommandForLaunch } from '../pan-path-step.js';
 
 // Resolved by lib/paths, not from import.meta.url: the CLI loads this module
 // lazily as a dist/ chunk (PAN-4195), so a relative walk is location-dependent.
@@ -24,6 +27,9 @@ export interface ServeDeps {
   readonly spawn?: typeof spawnChildProcess;
   readonly openBrowser?: (url: string) => Promise<void>;
   readonly openDelayMs?: number;
+  readonly ensurePanCommand?: () => Promise<void>;
+  /** The working directory of a dashboard run from a copy, or null (PAN-7119 D-5). */
+  readonly copyWorkingDirectory?: () => string | null;
 }
 
 /**
@@ -42,6 +48,8 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
   const spawn = deps.spawn ?? spawnChildProcess;
   const openBrowser = deps.openBrowser ?? openServeUrlInBrowser;
   const openDelayMs = deps.openDelayMs ?? 1_500;
+  const ensurePanCommand = deps.ensurePanCommand ?? ensurePanCommandForLaunch;
+  const copyWorkingDirectory = deps.copyWorkingDirectory ?? dashboardCopyWorkingDirectory;
 
   // Node 22+ is guaranteed here: ensureCompatibleNode() at CLI startup
   // relaunches under a compatible Node (or exits) before any command runs.
@@ -66,7 +74,8 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
 
   const server = spawn(process.execPath, [bundledServer], {
     stdio: 'inherit',
-    env: { ...process.env, PORT: String(port) },
+    cwd: copyWorkingDirectory() ?? undefined,
+    env: { ...SERVER_MALLOC_ENV, ...process.env, PORT: String(port) },
   });
 
   server.on('error', async (err) => {
@@ -74,8 +83,11 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
     return exitCli(1);
   });
 
+  const panCommand = ensurePanCommand();
+
   if (options.open === false) {
     console.log(`  ${chalk.cyan(url)}`);
+    await panCommand;
     return;
   }
 
@@ -87,4 +99,5 @@ export async function serveCommand(options: { port: string; open?: boolean }, de
       console.log(chalk.dim(`  Open your browser to: ${browserUrl}`));
     });
   }, openDelayMs);
+  await panCommand;
 }

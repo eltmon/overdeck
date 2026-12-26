@@ -12,14 +12,19 @@ vi.mock('../../../../src/lib/config-yaml/load.js', () => configMocks)
 
 import { computeGovernorReserveDefaultsGb } from '../../../../src/lib/config-yaml/governor-reserves.js'
 import {
+  clearQueueMemoryBlock,
   DEFAULT_GATE_FOOTPRINT_BYTES,
   evaluateMemoryHeadroom,
   fitsAloneAboveHardReserve,
   fitsAloneOnceDrained,
   footprintStoreDir,
+  markQueueMemoryBlocked,
   ownerDrainableBytes,
   ownerReservationBytes,
+  QUEUE_MEMORY_MARKER_FILE,
   readGateFootprintEstimate,
+  readGateIsShort,
+  readQueueMemoryBlockedSince,
   recordGateFootprintPeak,
   resolveGateReserveBytes,
   resolveSoftReserveBytes,
@@ -70,6 +75,29 @@ describe('gate footprint store (PAN-5248)', () => {
     const [file] = readdirSync(footprintStoreDir(root))
     writeFileSync(join(footprintStoreDir(root), file!), '{"key":"tsc:a.json","peaks":[{"by')
     await expect(readGateFootprintEstimate('tsc:a.json', root)).resolves.toBe(DEFAULT_GATE_FOOTPRINT_BYTES)
+  })
+
+  it('stores the run time beside the peak, and older checkouts keep it (PAN-7382)', async () => {
+    await recordGateFootprintPeak('tsc:a.json', 1 * GiB, root, () => 5, 7_000)
+    await recordGateFootprintPeak('tsc:a.json', 2 * GiB, root, () => 6)
+    const [file] = readdirSync(footprintStoreDir(root))
+    expect(JSON.parse(readFileSync(join(footprintStoreDir(root), file!), 'utf8')).peaks).toEqual([
+      { bytes: 1 * GiB, at: 5, ranMs: 7_000 },
+      { bytes: 2 * GiB, at: 6 },
+    ])
+  })
+
+  it.each<[string, Array<number | undefined>, boolean]>([
+    ['three runs under 30 s', [7_000, 8_000, 29_999], true],
+    ['two runs', [7_000, 8_000], false],
+    ['one of the last five took 30 s', [7_000, 30_000, 7_000, 7_000, 7_000], false],
+    ['the long run is six runs ago', [90_000, 7_000, 7_000, 7_000, 7_000, 7_000], true],
+    ['three known runs among entries without a time', [7_000, undefined, 7_000, undefined, 7_000], true],
+    ['two known runs among entries without a time', [undefined, 7_000, undefined, 7_000, undefined], false],
+    ['no run', [], false],
+  ])('readGateIsShort: %s (PAN-7382)', async (_name, runs, expected) => {
+    for (const ranMs of runs) await recordGateFootprintPeak('vitest:.:named', GiB, root, () => 1, ranMs)
+    await expect(readGateIsShort('vitest:.:named', root)).resolves.toBe(expected)
   })
 
   it('ignores non-finite and non-positive peaks', async () => {
@@ -248,5 +276,33 @@ describe('resolveSoftReserveBytes (PAN-5248)', () => {
     configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('config unreadable'))
     const defaults = computeGovernorReserveDefaultsGb(totalmem() / GiB)
     await expect(resolveGateReserveBytes()).resolves.toEqual({ softBytes: defaults.soft * GiB, hardBytes: defaults.hard * GiB })
+  })
+})
+
+describe('queue memory marker (PAN-7146)', () => {
+  let root: string
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'pan-7146-marker-'))
+  })
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('keeps the first start until it is cleared, and tolerates a missing marker or root', async () => {
+    await markQueueMemoryBlocked(root, 5)
+    await markQueueMemoryBlocked(root, 9)
+    expect(await readQueueMemoryBlockedSince(root)).toBe(5)
+    await clearQueueMemoryBlock(root)
+    expect(await readQueueMemoryBlockedSince(root)).toBeNull()
+    await expect(clearQueueMemoryBlock(root)).resolves.toBeUndefined()
+    await expect(readQueueMemoryBlockedSince(join(root, 'does-not-exist'))).resolves.toBeNull()
+  })
+
+  it.each(['{not json', '{"since":"x"}', '{"since":0}'])('reads the invalid marker %s as absent and replaces it', async (body) => {
+    writeFileSync(join(root, QUEUE_MEMORY_MARKER_FILE), body)
+    expect(await readQueueMemoryBlockedSince(root)).toBeNull()
+    await markQueueMemoryBlocked(root, 7)
+    expect(await readQueueMemoryBlockedSince(root)).toBe(7)
   })
 })

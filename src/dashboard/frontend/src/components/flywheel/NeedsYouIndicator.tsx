@@ -1,7 +1,7 @@
 /**
  * The top bar's "Needs you · N" button and menu (PAN-5292 WI-E2, FR-E3, E-D18).
  *
- * N is `useNeedsYouItems().length` — the one needs-you list every surface
+ * N is `countNeedsYou(useNeedsYouItems())` — the one needs-you list every surface
  * shares (PAN-5287 D-8), so the top bar and the Home page agree. The button is
  * always present: "Needs you · 0" renders neutral, and amber appears only when
  * something is waiting. The menu groups the items by project and each row opens
@@ -10,14 +10,17 @@
  * This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
  * (PAN-4560)"): it must stay a leaf and never move into AppChrome or App.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { countNeedsYou } from '@overdeck/contracts';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
+import { hasRowActions, NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 
 const OTHER_GROUP = 'Other';
@@ -83,7 +86,9 @@ export function NeedsYouIndicator() {
     };
   }, [open]);
 
-  const count = items.length;
+  const count = countNeedsYou(items);
+  const gaps = useNeedsYouGaps();
+  const gapLine = needsYouGapLine(gaps);
   const tone = count > 0
     ? 'badge-border-state-needs-you badge-bg-state-needs-you'
     : 'border-border bg-card';
@@ -95,17 +100,18 @@ export function NeedsYouIndicator() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${count} thing${count === 1 ? '' : 's'} need you`}
+        aria-label={`${count} thing${count === 1 ? '' : 's'} need you${gapLine ? `. ${gapLine}` : ''}`}
+        title={gapLine ?? undefined}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
+        className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
       >
         <span
           data-testid="needs-you-dot"
           aria-hidden="true"
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">Needs you · </span>{count}
+        <span className="max-sm:hidden">Needs you · </span>{needsYouCount(count, gaps)}
       </button>
       {open && (
         <MenuSurface
@@ -116,15 +122,18 @@ export function NeedsYouIndicator() {
           className="absolute right-0 top-full z-50 mt-1.5 w-[380px]"
         >
           <div className="eyebrow px-2 pb-1 pt-1.5">Needs you · all projects</div>
+          {gapLine && (
+            <div className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="needs-you-pending">{gapLine}</div>
+          )}
           {count === 0 ? (
-            <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing needs you right now.</div>
+            <div className="px-3 py-1.5 text-xs text-muted-foreground">{gapLine ? 'Nothing known needs you right now.' : 'Nothing needs you right now.'}</div>
           ) : (
             groups.map((group) => (
               <div key={group.name} role="group" aria-label={group.name} data-testid="needs-you-group">
                 <div className="px-3 pb-0.5 pt-1.5 text-[11px] text-muted-foreground">{group.name}</div>
                 {group.items.map((item) => (
+                  <Fragment key={item.key}>
                   <MenuItemButton
-                    key={item.key}
                     data-testid="needs-you-row"
                     onClick={() => {
                       setOpen(false);
@@ -139,6 +148,12 @@ export function NeedsYouIndicator() {
                       <NeedsYouRowSubline item={item} />
                     </span>
                   </MenuItemButton>
+                  {hasRowActions(item) && (
+                    <div className="flex flex-wrap gap-1.5 pb-1.5 pl-[26px] pr-3 empty:hidden" data-testid="needs-you-row-actions">
+                      <NeedsYouRowActions item={item} role="menuitem" onLeave={() => setOpen(false)} />
+                    </div>
+                  )}
+                  </Fragment>
                 ))}
               </div>
             ))

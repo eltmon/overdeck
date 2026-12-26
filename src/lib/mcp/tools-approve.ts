@@ -19,6 +19,18 @@ import { errorResult, isOk, jsonResult, optionalInteger, optionalString, require
 
 const PERMISSION_CHOICES = ['allow-once', 'allow-always', 'deny'] as const;
 
+/** PAN-7057: allowing a prompt that waited over an hour is refused once; the refusal names this value. */
+const CONFIRMED_SINCE_PROPERTY = {
+  type: 'string',
+  description: 'Only after a refusal that says the prompt has waited too long: the refusal\'s since value, to allow it anyway. Check first that the command is still right for the workspace as it is now.',
+} as const;
+
+function confirmedSinceArg(args: Record<string, unknown>): ArgResult<{ confirmedSince?: string }> {
+  const value = optionalString(args, 'confirmedSince');
+  if (!value.ok) return value;
+  return { ok: true, value: value.value === undefined ? {} : { confirmedSince: value.value } };
+}
+
 /** The four plan actions `deliverPlanActionToSession` accepts (conversation-delivery.ts:58-62, 87). Copied: src/lib/mcp imports no server code. */
 export const PLAN_ACTIONS = ['approve-auto', 'approve-manual', 'reject-ultraplan', 'reject-feedback'] as const;
 
@@ -94,13 +106,21 @@ interface PendingInputMachine {
   agents: unknown[];
   /** PAN-5762: issues that need the operator with nothing to answer (this machine only). */
   issues?: unknown[];
+  /** PAN-7255: projects whose issues are not known yet, so `issues` may miss some (this machine only). */
+  issuesPending?: unknown[];
+  /** PAN-7255: projects whose issues could not be read, so `issues` may miss some (this machine only). */
+  issuesFailed?: unknown[];
+  /** PAN-7283: the one Needs you list that every page shows (this machine only). */
+  items?: unknown[];
+  /** PAN-7283: sources of `items` that have not answered yet (this machine only). */
+  itemsMissing?: unknown[];
 }
 
 const listPendingInput: OverdeckTool = {
   name: 'list_pending_input',
   title: 'List pending input',
   description:
-    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why.',
+    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why. issuesPending names projects whose issues are not known yet after a dashboard start, issuesFailed those that could not be read: for them an empty list does not mean that nothing waits. For this machine, items is the whole Needs you list as the dashboard shows it, with text only: also the Flywheel\'s requests, reviews that reached no agent, starts that failed and conditions of the machine. itemsMissing names sources that have not answered yet.',
   scope: 'read:conversations',
   audience: 'any',
   fencedForIsolated: true,
@@ -119,6 +139,10 @@ const listPendingInput: OverdeckTool = {
         conversations: arrayOr(localJson['conversations']),
         agents: arrayOr(localJson['agents']),
         issues: arrayOr(localJson['issues']),
+        ...(Array.isArray(localJson['issuesPending']) ? { issuesPending: localJson['issuesPending'] } : {}),
+        ...(Array.isArray(localJson['issuesFailed']) ? { issuesFailed: localJson['issuesFailed'] } : {}),
+        ...(Array.isArray(localJson['items']) ? { items: localJson['items'] } : {}),
+        ...(Array.isArray(localJson['itemsMissing']) ? { itemsMissing: localJson['itemsMissing'] } : {}),
       },
     ];
 
@@ -214,6 +238,7 @@ const answerPermission: OverdeckTool = {
       conversation: { type: 'string', description: 'The conversation name or id.' },
       signature: { type: 'string', description: 'The prompt signature from list_pending_input.' },
       choice: { type: 'string', enum: [...PERMISSION_CHOICES], description: 'allow-once, allow-always or deny.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'signature', 'choice'],
   },
@@ -226,8 +251,10 @@ const answerPermission: OverdeckTool = {
     if (typeof choice !== 'string' || !(PERMISSION_CHOICES as readonly string[]).includes(choice)) {
       return errorResult(`choice must be one of ${PERMISSION_CHOICES.join(', ')}`);
     }
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
     const path = `/api/conversations/${encodeURIComponent(conversation.value)}/permission`;
-    return routeResult(await ctx.api.request('POST', path, { signature: signature.value, choice }));
+    return routeResult(await ctx.api.request('POST', path, { signature: signature.value, choice, ...confirmed.value }));
   },
 };
 
@@ -243,6 +270,7 @@ const answerPaneChoice: OverdeckTool = {
       conversation: CONVERSATION_PROPERTY,
       selectedIndex: { type: 'integer', minimum: 0, maximum: 8, description: '0-based index of the option, from pendingPaneChoice.options.' },
       signature: { type: 'string', description: 'pendingPaneChoice.signature from list_pending_input.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'selectedIndex', 'signature'],
   },
@@ -253,7 +281,9 @@ const answerPaneChoice: OverdeckTool = {
     if (!selectedIndex.ok) return selectedIndex.error;
     const signature = requiredString(args, 'signature');
     if (!signature.ok) return signature.error;
-    return routeResult(await ctx.api.request('POST', path.value, { selectedIndex: selectedIndex.value, signature: signature.value }));
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    return routeResult(await ctx.api.request('POST', path.value, { selectedIndex: selectedIndex.value, signature: signature.value, ...confirmed.value }));
   },
 };
 
@@ -269,6 +299,7 @@ const answerCodexApproval: OverdeckTool = {
       conversation: CONVERSATION_PROPERTY,
       optionNumber: { type: 'integer', minimum: 1, maximum: 9 },
       toolUseId: { type: 'string', description: 'pendingAskUserQuestion.toolUseId from list_pending_input (starts with codex-approval:). Required when Codex runs over its app server.' },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['conversation', 'optionNumber'],
   },
@@ -279,7 +310,9 @@ const answerCodexApproval: OverdeckTool = {
     if (!optionNumber.ok) return optionNumber.error;
     const toolUseId = optionalString(args, 'toolUseId');
     if (!toolUseId.ok) return toolUseId.error;
-    const body: Record<string, unknown> = { optionNumber: optionNumber.value };
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    const body: Record<string, unknown> = { optionNumber: optionNumber.value, ...confirmed.value };
     if (toolUseId.value !== undefined) body['toolUseId'] = toolUseId.value;
     return routeResult(await ctx.api.request('POST', path.value, body));
   },
@@ -383,6 +416,7 @@ const answerAgentPermission: OverdeckTool = {
       agentId: { type: 'string', description: 'The agent id from list_pending_input (this machine only).' },
       requestId: { type: 'string', description: 'permissionRequests[].requestId from list_pending_input.' },
       behavior: { type: 'string', enum: ['allow', 'deny'] },
+      confirmedSince: CONFIRMED_SINCE_PROPERTY,
     },
     required: ['agentId', 'requestId', 'behavior'],
   },
@@ -394,7 +428,9 @@ const answerAgentPermission: OverdeckTool = {
     const behavior = args['behavior'];
     if (behavior !== 'allow' && behavior !== 'deny') return errorResult('behavior must be allow or deny');
     const path = `/api/agents/${agentId.value}/permissions/${encodeURIComponent(requestId.value)}/respond`;
-    return routeResult(await ctx.api.request('POST', path, { behavior }));
+    const confirmed = confirmedSinceArg(args);
+    if (!confirmed.ok) return confirmed.error;
+    return routeResult(await ctx.api.request('POST', path, { behavior, ...confirmed.value }));
   },
 };
 

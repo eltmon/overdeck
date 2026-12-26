@@ -26,7 +26,7 @@ Use `--auto` when the user wants the planning agent to run non-interactively and
 
 ```bash
 pan plan <id> [--auto] [--auto-start] [--probe] [--model <model>] [--harness claude-code|pi|codex] [--effort low|medium|high|xhigh|max] [--local|--remote]
-pan plan finalize [-w <path>] [--json] [--no-promote] [--no-quality-lint] [--no-prd]
+pan plan finalize [-w <path>] [--issue <id>] [--json] [--no-promote] [--no-quality-lint] [--no-prd]
 pan plan done <id> [--no-prd]
 ```
 
@@ -87,7 +87,7 @@ What it does:
 4. Calls the dashboard's complete-planning endpoint to promote the canonical spec into `.pan/specs/` in the project repo (or the configured plan-home repo for polyrepo projects), commit and push the feature branch, transition the tracker state to Planned, and terminate the planning session — same flow as `pan plan done` and the dashboard Done button.
 5. Returns a summary of finalized xBRIEF tasks and promotion status, or JSON with `--json`.
 
-Use `-w <path>` to point at another workspace. Use `--no-promote` to leave the spec at `status=proposed` without promoting (rare; for humans who want to review the plan in the dashboard before clicking Done). Finalize runs xBRIEF quality lint by default; use `--no-quality-lint` only as a loud one-run emergency bypass when the plan must be promoted despite known quality issues. Use `--critic` to require a plan critique (see "Plan critic" below) on an issue that has no critic label.
+Use `-w <path>` to point at another workspace. When that workspace folder is not named `feature-<issue>`, pass `--issue <id>` (or finalize falls back to the plan's `plan.id`), and note that promotion still reads only the issue-named folder, so finalize such a workspace with `--no-promote`. Use `--no-promote` to leave the spec at `status=proposed` without promoting (rare; for humans who want to review the plan in the dashboard before clicking Done). Finalize runs xBRIEF quality lint by default; use `--no-quality-lint` only as a loud one-run emergency bypass when the plan must be promoted despite known quality issues. Use `--critic` to require a plan critique (see "Plan critic" below) on an issue that has no critic label.
 
 ### PRD-first gate
 

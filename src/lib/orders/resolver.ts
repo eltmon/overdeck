@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { OrderBook } from '@overdeck/contracts';
 import type { SequenceNode } from '../backlog/types.js';
 import { parseSequenceMd } from '../backlog/sequence-io.js';
-import { LEGACY_PARKED_LABELS, PARKED_LABEL } from '../backlog/pickup.js';
+import type { NetworkLane } from '../network/network-call.js';
+import { settleWithin } from '../time-limit.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
+import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
 const COMPLETE_STATUS = 'complete';
@@ -111,13 +113,12 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
     for (const issue of issues) {
       const id = issueIdentifier(issue);
       if (!wanted.has(id)) continue;
-      const labels = labelNames(issue);
-      const closed = issueIsClosed(issue);
-      result.set(id, {
+      result.set(id, orderIssueStateOf({
         issue: id,
-        open: !closed,
-        parked: labels.includes(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((label) => labels.includes(label)),
-      });
+        open: !issueIsClosed(issue),
+        labels: labelNames(issue),
+        title: typeof issue.title === 'string' ? issue.title : '',
+      }));
     }
   } catch {
     // A non-server caller receives missing issue state and validation blocks safely.
@@ -129,7 +130,10 @@ export interface OrderIssueBackfillService {
   isStarted(): boolean;
   /** Uppercase identifiers the latest poll returned — not a backfilled row, so an unpolled issue is asked for again (PAN-6923). */
   issueIds(): ReadonlySet<string>;
-  backfillIssue(issueId: string): Promise<void>;
+  /** Whether the first poll is over; before that a missing row says nothing. */
+  hasPolledOnce(): boolean;
+  /** Look up issues in as few requests as possible; background work waits for the first poll. */
+  backfillIssues(issueIds: readonly string[], options: { lane: NetworkLane }): Promise<void>;
 }
 
 function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
@@ -143,7 +147,8 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
       const issues = getSharedIssueService().getCachedTrackerIssues() as Array<Record<string, unknown>>;
       return new Set(issues.map((issue) => issueIdentifier(issue)).filter(Boolean));
     },
-    backfillIssue: (issueId) => getSharedIssueService().backfillIssue(issueId),
+    hasPolledOnce: () => getSharedIssueService().hasPolledOnce(),
+    backfillIssues: (issueIds, lookup) => getSharedIssueService().backfillIssues(issueIds, lookup),
   };
 }
 
@@ -152,10 +157,15 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
  * most `timeoutMs`; never throws. Does nothing when the service has not
  * started. Unlike `backfillUnknownOrderIssues`, it runs on an empty cache,
  * because the caller names a few issues rather than asking it to scan.
+ *
+ * PAN-7396: in the `background` lane it returns at once while the first poll
+ * runs, and the lookup follows when that poll is over. A lookup that outlives
+ * `timeoutMs` goes on, and the next read has its answer. `foreground` is for a
+ * person's action.
  */
 export async function lookUpOrderIssues(
   issueIds: readonly string[],
-  options: { timeoutMs?: number; service?: OrderIssueBackfillService; canLookUp?: (issueId: string) => boolean } = {},
+  options: { timeoutMs?: number; service?: OrderIssueBackfillService; canLookUp?: (issueId: string) => boolean; lane?: NetworkLane } = {},
 ): Promise<void> {
   let service: OrderIssueBackfillService;
   try {
@@ -176,13 +186,15 @@ export async function lookUpOrderIssues(
     if (wanted.size === 0) return;
 
     const timeoutMs = options.timeoutMs ?? 3000;
-    const pending = [...wanted].map((id) => service.backfillIssue(id));
+    const lane = options.lane ?? 'background';
+    const pending = service.backfillIssues([...wanted], { lane }).catch(() => undefined);
+    if (lane !== 'foreground' && !service.hasPolledOnce()) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
     });
     try {
-      await Promise.race([Promise.allSettled(pending), timeout]);
+      await Promise.race([pending, timeout]);
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -317,7 +329,7 @@ function closedIssueSpans(issueId: string): boolean {
 }
 
 /** How one book item or prerequisite stands, from its tracker state (see {@link orderIssueLanding}). */
-export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete'>;
+export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' | 'terminal' | 'incomplete' | 'merged'>;
 
 /**
  * The one landing rule for book progress and external prerequisites.
@@ -329,6 +341,10 @@ export type OrderIssueLanding = Pick<OrderBookItemProgress, 'closed' | 'parked' 
  * not landed and not terminal, even when parked, so a dependent stays blocked
  * and the book does not drain. The membership record is read only for
  * tracker-closed issues, so open and ordinary issues take the current path.
+ *
+ * PAN-7353: an open issue with a `true` verdict in `landings` is `merged`. It
+ * releases its dependents ({@link releasesDependents}) and is still neither
+ * closed nor terminal, so the book does not drain earlier.
  */
 export function orderIssueLanding(
   issueId: string,
@@ -340,12 +356,26 @@ export function orderIssueLanding(
   if (closed && closedIssueSpans(issueId) && landings?.get(issueId.toUpperCase()) !== true) {
     return { closed: false, parked, terminal: false, incomplete: true };
   }
-  return { closed, parked, terminal: closed || parked };
+  const merged = state?.open === true && landings?.get(issueId.toUpperCase()) === true;
+  return { closed, parked, terminal: closed || parked, ...(merged ? { merged: true as const } : {}) };
+}
+
+/** PAN-7353: whether a prerequisite in this state lets its dependents start. */
+export function releasesDependents(landing: Pick<OrderIssueLanding, 'terminal' | 'merged'>): boolean {
+  return landing.terminal || landing.merged === true;
 }
 
 export interface SpanningLandingDeps {
   /** The merge proof; defaults to `verifyEveryMemberPr` (`cloister/merge-completeness.ts`). */
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
+  /** PAN-7353: the merge verdict of an open prerequisite from the last settled PR listing; defaults to `peekMergeLanding`. */
+  peekMerge?: typeof peekMergeLanding;
+  /**
+   * PAN-7396: how long to wait for the proofs, for a reader that must answer
+   * from local state. A proof that takes longer reads as unmerged now, goes
+   * on, and is there for the next read. Without it the caller waits for every proof.
+   */
+  waitMs?: number;
 }
 
 /**
@@ -354,10 +384,29 @@ export interface SpanningLandingDeps {
  * read; a negative one is, so a late merge shows at once.
  */
 const provenMerged = new Set<string>();
+/** Proofs still running, so a reader that did not wait and the next one share a single forge read. */
+const runningProofs = new Map<string, Promise<boolean>>();
+
+function proveMerged(id: string, verify: NonNullable<SpanningLandingDeps['verifyMerged']>): Promise<boolean> {
+  const running = runningProofs.get(id);
+  if (running) return running;
+  const proof = (async () => {
+    try {
+      const merged = (await verify(id)).merged === true;
+      if (merged) provenMerged.add(id);
+      return merged;
+    } catch {
+      return false;
+    }
+  })().finally(() => runningProofs.delete(id));
+  runningProofs.set(id, proof);
+  return proof;
+}
 
 /** Test seam: no production caller; tests reset the merged-verdict memo between cases. */
 export function clearSpanningLandingMemo(): void {
   provenMerged.clear();
+  runningProofs.clear();
 }
 
 async function defaultVerifyMerged(issueId: string): Promise<{ merged: boolean }> {
@@ -391,28 +440,59 @@ export async function readSpanningLandings(
   });
   const verdicts = await Promise.all(closedSpanning.map(async (id) => {
     if (provenMerged.has(id)) return [id, true] as const;
-    try {
-      const merged = (await verify(id)).merged === true;
-      if (merged) provenMerged.add(id);
-      return [id, merged] as const;
-    } catch {
-      return [id, false] as const;
-    }
+    const proof = proveMerged(id, verify);
+    const merged = deps.waitMs === undefined ? await proof
+      : await settleWithin(proof, deps.waitMs, () => new Error('the merge proof takes longer')).catch(() => false);
+    return [id, merged] as const;
   }));
   return new Map(verdicts);
 }
 
-/** {@link readSpanningLandings} for every item and prerequisite of `books`. */
-export function readBookSpanningLandings(
+/**
+ * PAN-7353: the open ordinary prerequisites of every unfinished book whose
+ * merged pull request releases their dependents. Epics, parked issues and
+ * issues reopened after their close-out keep the tracker rule. It reads only
+ * settled PR listings, so it never waits for the forge.
+ */
+function peekPrerequisiteLandings(
+  books: readonly OrderBook[],
+  issueLookup: OrderIssueLookup,
+  peek: typeof peekMergeLanding,
+): Array<readonly [string, true]> {
+  const ids = [...new Set(books
+    .filter((book) => book.status !== COMPLETE_STATUS)
+    .flatMap((book) => book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase()))))];
+  if (ids.length === 0) return [];
+  let state: ReadonlyMap<string, OrderIssueState>;
+  try {
+    state = issueLookup(ids);
+  } catch {
+    return [];
+  }
+  return ids
+    .filter((id) => {
+      const row = state.get(id);
+      if (!row || !row.open || row.parked || row.epic || row.closedOut) return false;
+      return peek(id)?.state === 'merged';
+    })
+    .map((id) => [id, true] as const);
+}
+
+/**
+ * {@link readSpanningLandings} for every item and prerequisite of `books`, plus
+ * the merged, open ordinary prerequisites (PAN-7353).
+ */
+export async function readBookSpanningLandings(
   books: readonly OrderBook[],
   issueLookup: OrderIssueLookup = liveOrderIssueLookup,
   deps: SpanningLandingDeps = {},
 ): Promise<SpanningLandings> {
-  return readSpanningLandings(
+  const spanning = await readSpanningLandings(
     books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])),
     issueLookup,
     deps,
   );
+  return new Map([...spanning, ...peekPrerequisiteLandings(books, issueLookup, deps.peekMerge ?? peekMergeLanding)]);
 }
 
 /**

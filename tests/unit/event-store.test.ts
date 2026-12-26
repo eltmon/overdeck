@@ -2,6 +2,7 @@
  * Unit tests for the Event Store (PAN-428 B2)
  */
 
+import { setForeignGitHubIssue } from '../../src/lib/tracker/foreign-github-issues.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { openDatabase, type SqliteDatabase } from '../../src/lib/database/driver.js';
 import { createEventStore, REPLAY_MAX_EVENTS, type DbAdapter } from '../../src/dashboard/server/event-store.js';
@@ -16,6 +17,14 @@ beforeEach(() => {
       type      TEXT    NOT NULL,
       timestamp INTEGER NOT NULL,
       payload   TEXT    NOT NULL DEFAULT '{}'
+    )
+  `);
+  // PAN-3092: the at-most-once claim table, needed by appendOnce.
+  db.exec(`
+    CREATE TABLE event_idempotency (
+      key        TEXT    PRIMARY KEY,
+      sequence   INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
     )
   `);
 });
@@ -160,6 +169,70 @@ describe('workspaceId stamping resolver injection (PAN-1990 review fix, non-bloc
     expect(seq).toBeGreaterThan(0);
     const [event] = store.readFrom(0);
     expect((event!.payload as { workspaceId?: string }).workspaceId).toBeUndefined();
+  });
+});
+
+describe('ticketStatusKept stamping (PAN-7108)', () => {
+  const kept = (issueId: string) => issueId === 'PAN-1';
+  const statusPayload = (issueId: string) => ({ issueId, status: 'Done', canonicalStatus: 'done', labels: ['merged'] });
+
+  it('stamps ticketStatusKept: true on issue.statusChanged for a kept ticket, via append', () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+    store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-1') } as any);
+
+    const [event] = store.readFrom(0);
+    expect((event!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
+  });
+
+  // honest-status-events.ac4: the resource refresh trigger still reads payload.labels
+  // for issue.statusChanged; the stamp must never drop that field reaching it.
+  it('preserves every other payload field, including labels, alongside the stamp', () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+    store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-1') } as any);
+
+    const [event] = store.readFrom(0);
+    const payload = event!.payload as { labels?: string[]; status?: string; canonicalStatus?: string };
+    expect(payload.labels).toEqual(['merged']);
+    expect(payload.status).toBe('Done');
+    expect(payload.canonicalStatus).toBe('done');
+  });
+
+  it('stamps via appendAsync and appendOnce too', async () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+
+    await store.appendAsync({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-1') } as any);
+    store.appendOnce({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-1') } as any, 'idem-key-1');
+
+    const events = store.readFrom(0);
+    expect(events).toHaveLength(2);
+    for (const event of events) expect((event.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
+  });
+
+  it('stamps it for an issue whose GitHub number is something else (PAN-7293)', () => {
+    setForeignGitHubIssue('PAN-2', true);
+    try {
+      const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+      store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-2') } as any);
+      expect((store.readFrom(0)[0]!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBe(true);
+    } finally {
+      setForeignGitHubIssue('PAN-2', false);
+    }
+  });
+
+  it('leaves the payload unchanged for a ticket the policy does not own', () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+    store.append({ type: 'issue.statusChanged', timestamp: new Date().toISOString(), payload: statusPayload('PAN-2') } as any);
+
+    const [event] = store.readFrom(0);
+    expect((event!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBeUndefined();
+  });
+
+  it('leaves every other event type unchanged, even for a kept issue', () => {
+    const store = createEventStore(db as unknown as DbAdapter, { resolveWorkspaceId: () => undefined, trackerOwnsStatus: kept });
+    store.append({ type: 'agent.started', timestamp: new Date().toISOString(), payload: { agentId: 'a1', issueId: 'PAN-1' } } as any);
+
+    const [event] = store.readFrom(0);
+    expect((event!.payload as { ticketStatusKept?: boolean }).ticketStatusKept).toBeUndefined();
   });
 });
 

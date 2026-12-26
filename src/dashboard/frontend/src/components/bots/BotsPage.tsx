@@ -15,6 +15,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 
 import { SignInArea } from '../Settings/anywhere/AccountCard';
 import { ACCOUNT_QUERY_KEY, loadAccount } from '../Settings/anywhere/accountApi';
@@ -100,11 +101,12 @@ export function BotsPage() {
   const environment = useQuery({ queryKey: ANYWHERE_ENVIRONMENT_QUERY_KEY, queryFn: loadEnvironment });
   const connectors = useQuery({ queryKey: BOTS_CONNECTORS_QUERY_KEY, queryFn: loadConnectors, refetchInterval: 5000, retry: false });
   const signIns = useQuery({ queryKey: MCP_SIGN_INS_QUERY_KEY, queryFn: loadMcpSignIns, refetchInterval: 5000, retry: false });
-  const approvals = useQuery({ queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, queryFn: ({ signal }) => fetchMcpSignInApprovals(signal), refetchInterval: 5000 });
+  const polling = useNeedsYouPolling();
+  const approvals = useQuery({ queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, queryFn: ({ signal }) => fetchMcpSignInApprovals(signal), ...polling });
   const accessRequests = useQuery({
     queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY,
     queryFn: ({ signal }) => fetchConnectorAccessRequests(signal),
-    refetchInterval: 5000,
+    ...polling,
   });
 
   const flows = useBotsFlowStore((state) => state.flows);

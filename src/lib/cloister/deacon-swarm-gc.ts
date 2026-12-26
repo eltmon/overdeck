@@ -12,6 +12,8 @@ import { stopAgent } from '../agents/termination.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { mergeBranchIntoWorkspace } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
+import { operatorPushRefusal } from '../projects/push-policy.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import {
   resolveSlotWorkspaceWorktrees,
   resolveWorkspaceRepoRoots,
@@ -45,10 +47,10 @@ export async function reapMergedSlotAgent(
 export async function teardownSlotWorkspaceDocker(slotIssueLower: string): Promise<unknown> {
   const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
   // detachAndRemoveSlotWorkspace calls this after its read-only preflight and
-  // before it removes the slot's worktrees and branch, so the volumes go with
+  // before it removes the slot's worktrees and branch, so the caches go with
   // the slot (PAN-5959). A removal that fails after this point defers the slot
   // with its volumes already gone, as every by-name teardown did before.
-  return teardownWorkspaceDockerByName(slotIssueLower, { wipeVolumes: true });
+  return teardownWorkspaceDockerByName(slotIssueLower, { wipeVolumes: 'caches' });
 }
 
 export interface MergedSlotGcResult {
@@ -199,6 +201,8 @@ export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | '
   listSlotWorkspaceWorktrees?: (issueId: string, slotWorkspace: string) => SlotWorkspaceWorktrees;
   listFeatureWorkspaceRepoRoots?: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
   removeDirectory?: (path: string) => Promise<void>;
+  /** PAN-7304: why removing the slot's folder would lose work, or null; `workLostByRemoval` by default. */
+  lostWork?: (path: string, issueId: string) => Promise<string | null>;
 };
 
 /**
@@ -312,6 +316,15 @@ export async function detachAndRemoveSlotWorkspace(
     }
     if (!registered) {
       return `${worktree.repoKey}: nested worktree is not registered in its parent repo (an earlier partial cleanup may have detached it); run pan swarm reset`;
+    }
+  }
+
+  // PAN-7304: the slot of a project with one repository has no nested checkout, so nothing above looked at its files.
+  if (!isPolyrepo) {
+    const lost = await (deps.lostWork ?? ((path, id) => workLostByRemoval(path, id, 'judged')))(slotWorkspace, issueId);
+    if (lost) {
+      await reportKeptWorkspace(issueId, slotWorkspace, lost);
+      return `preserving unsaved work: ${lost}`;
     }
   }
 
@@ -491,6 +504,8 @@ async function mergeNestedSlotBranches(
     // (MIN-888 needed manual pushes). This also retries a push that failed on
     // an earlier pass: the local merge is already an ancestor, but the
     // origin..feature count still shows the unpushed commits.
+    // PAN-7128: only the operator pushes an operator-push branch; the merged slot work stays local.
+    if (operatorPushRefusal(issueId)) continue;
     const unpushed = await countCommitsAhead(deps.runGitCommand, baseRoot.dir, `origin/${worktree.featureBranch}`, worktree.featureBranch, env);
     if (ahead > 0 || unpushed === null || unpushed > 0) {
       try {

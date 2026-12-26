@@ -8,13 +8,18 @@ import { join } from 'node:path';
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ build: vi.fn() }));
+const mocks = vi.hoisted(() => ({ build: vi.fn(), loadConfig: vi.fn() }));
 
 vi.mock('../lookups.js', () => ({ buildClassifyLookups: mocks.build }));
+vi.mock('../../config-yaml.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../config-yaml.js')>()),
+  loadConfigSync: mocks.loadConfig,
+}));
 
 import type { ClassifyLookups } from '../pickup.js';
 import {
   _resetPickupInputCachesForTests,
+  autonomousPickupHold,
   bookPickupInput,
   buildPickupContext,
   loadPickupContext,
@@ -45,6 +50,7 @@ function lookups(facts: { started?: string[]; workspace?: string[]; labels?: Rec
 beforeEach(() => {
   _resetPickupInputCachesForTests();
   mocks.build.mockReset().mockImplementation(async () => lookups());
+  mocks.loadConfig.mockReset().mockReturnValue({ config: { roles: { flywheel: { maxAgents: 2 } } } });
 });
 
 afterEach(() => {
@@ -207,5 +213,54 @@ describe('bookPickupInput (D-8)', () => {
       new Set(['A-1']),
     );
     expect(input.allows('A-2', [])).toBe(false);
+  });
+});
+
+describe('autonomousPickupHold (PAN-6965)', () => {
+  function writeSequence(root: string, node: Record<string, unknown>): void {
+    mkdirSync(join(root, '.pan', 'backlog'), { recursive: true });
+    const doc = {
+      version: 1, project: 'test', generatedAt: '2026-12-20T00:00:00Z', model: 'test', pass: 'creation', openCount: 1,
+      nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 50, condition: 'ok', dependsOn: [], why: 'x', gate: 'auto', planning: 'auto', ...node }],
+      edges: [],
+    };
+    writeFileSync(join(root, '.pan', 'backlog', 'sequence.md'),
+      `# Backlog sequence\n\n<!-- machine-readable; do not hand-edit below this line -->\n\n\`\`\`json\n${JSON.stringify(doc)}\n\`\`\`\n`);
+  }
+
+  it('holds nothing for an unstarted issue with a free slot, ranked or not', async () => {
+    const root = tempRoot();
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toBeNull();
+    writeSequence(root, {});
+    await expect(autonomousPickupHold('pan-1', root)).resolves.toBeNull();
+  });
+
+  it('holds an issue vetoed only in the sequence, with no vetoed label', async () => {
+    const root = tempRoot();
+    // `sequence.md` stores a veto as the legacy `blocked`.
+    writeSequence(root, { gate: 'blocked' });
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toBe('PAN-1 is vetoed in the backlog sequence');
+  });
+
+  it('holds when the sequence cannot be parsed', async () => {
+    const root = tempRoot();
+    mkdirSync(join(root, '.pan', 'backlog'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'backlog', 'sequence.md'), 'not a sequence');
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toContain('cannot be read');
+  });
+
+  it('holds an issue whose work already started', async () => {
+    mocks.build.mockImplementation(async () => lookups({ started: ['PAN-1'] }));
+    await expect(autonomousPickupHold('PAN-1', tempRoot())).resolves.toBe('work on PAN-1 has already started');
+  });
+
+  it('holds at the agent cap, and when the cap cannot be read', async () => {
+    mocks.build.mockImplementation(async () => ({ ...lookups({ started: ['PAN-8', 'PAN-9'] }), workspaceIssues: ['PAN-8', 'PAN-9'] }));
+    const root = tempRoot();
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toBe('every agent slot is in use (2 of 2)');
+    mocks.loadConfig.mockReturnValue({ config: { roles: { flywheel: { maxAgents: 3 } } } });
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toBeNull();
+    mocks.loadConfig.mockImplementation(() => { throw new Error('bad config'); });
+    await expect(autonomousPickupHold('PAN-1', root)).resolves.toContain('maxAgents');
   });
 });

@@ -89,3 +89,12 @@ export interface ConversationChangedLines {
   path: string
   lines: number[]
 }
+
+/**
+ * GET /api/conversations/:name/changes/file (PAN-6993): both versions of one uncommitted file.
+ * `head` is '' for a new file; `work` is null for a file deleted on disk. 'unsupported' is a
+ * binary or too large file.
+ */
+export type ConversationFileVersions =
+  | { path: string; kind: "text"; head: string; work: string | null }
+  | { path: string; kind: "unsupported" }

@@ -18,6 +18,9 @@ const PENDING_REQUEST: ChannelPermissionRequestSnapshot = {
   createdAt: '2026-05-07T00:00:00.000Z',
 };
 
+/** These cases are about delivery, so the request is still fresh (PAN-7057). */
+const ONE_MINUTE_LATER = () => Date.parse(PENDING_REQUEST.createdAt) + 60_000;
+
 describe('agent permission helpers', () => {
   beforeEach(() => {
     delete process.env.NODE_ENV;
@@ -127,6 +130,7 @@ describe('agent permission helpers', () => {
         emitResolvedActivity: vi.fn(),
       },
       { agentId: 'agent-1', requestId: 'perm-1', behavior: 'allow' },
+      ONE_MINUTE_LATER,
     );
 
     expect(result).toEqual({
@@ -152,6 +156,7 @@ describe('agent permission helpers', () => {
         emitResolvedActivity: vi.fn(),
       },
       { agentId: 'agent-1', requestId: 'perm-1', behavior: 'allow' },
+      ONE_MINUTE_LATER,
     );
 
     expect(result).toEqual({
@@ -180,6 +185,7 @@ describe('agent permission helpers', () => {
         emitResolvedActivity: vi.fn(),
       },
       { agentId: 'agent-1', requestId: 'perm-1', behavior: 'allow' },
+      ONE_MINUTE_LATER,
     );
 
     expect(result).toEqual({ status: 200, body: { ok: true, duplicate: true } });
@@ -197,11 +203,41 @@ describe('agent permission helpers', () => {
         emitResolvedActivity: vi.fn(),
       },
       { agentId: 'agent-b', requestId: 'perm-1', behavior: 'allow' },
+      ONE_MINUTE_LATER,
     );
 
     expect(result).toEqual({
       status: 409,
       body: { ok: false, error: 'permission request perm-1 belongs to agent-a' },
     });
+  });
+});
+
+describe('late channel approvals (PAN-7057)', () => {
+  const deps = () => ({
+    getPendingRequest: vi.fn(async () => PENDING_REQUEST),
+    getResolvedDecision: vi.fn(async () => null),
+    appendResolutionEvents: vi.fn(async () => {}),
+    deliverDecision: vi.fn(async () => {}),
+    emitResolvedActivity: vi.fn(),
+  });
+  const TWO_HOURS_LATER = () => Date.parse(PENDING_REQUEST.createdAt) + 2 * 3_600_000;
+  const args = { agentId: 'agent-1', requestId: 'perm-1' };
+
+  it('refuses an unconfirmed allow before anything is stored or delivered', async () => {
+    const d = deps();
+    const result = await processPermissionResponse(d, { ...args, behavior: 'allow' }, TWO_HOURS_LATER);
+    expect(result).toMatchObject({ status: 409, body: { ok: false, code: 'late-approval-unconfirmed', since: PENDING_REQUEST.createdAt } });
+    expect(d.appendResolutionEvents).not.toHaveBeenCalled();
+    expect(d.deliverDecision).not.toHaveBeenCalled();
+  });
+
+  it('delivers a confirmed allow, and a denial with no confirmation', async () => {
+    const allowed = deps();
+    await expect(processPermissionResponse(allowed, { ...args, behavior: 'allow', confirmedSince: PENDING_REQUEST.createdAt }, TWO_HOURS_LATER))
+      .resolves.toMatchObject({ status: 200 });
+    expect(allowed.deliverDecision).toHaveBeenCalledWith('agent-1', 'perm-1', 'allow');
+    const denied = deps();
+    await expect(processPermissionResponse(denied, { ...args, behavior: 'deny' }, TWO_HOURS_LATER)).resolves.toMatchObject({ status: 200 });
   });
 });

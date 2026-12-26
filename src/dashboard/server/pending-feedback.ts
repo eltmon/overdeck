@@ -15,7 +15,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { messageAgent, getAgentState as getAgentStateImpl, type AgentState } from '../../lib/agents.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
-import { getDerivedIssueState } from './services/derived-issue-state.js';
+import { getIssueStateForDecision } from './services/issue-state-for-decision.js';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { emitActivityEntry } from '../../lib/activity-logger.js';
 
@@ -122,7 +122,7 @@ export async function processPendingFeedbackDeliveries(options?: {
   const deliver = options?._deliver ?? messageAgent;
   const getAgentState = options?._getAgentState ?? (async (agentId: string) => getAgentStateImpl(agentId));
   const getState = options?._getState
-    ?? ((issueId: string) => getDerivedIssueState(issueId).catch(() => null));
+    ?? ((issueId: string) => getIssueStateForDecision(issueId).catch(() => null));
 
   if (!existsSync(filePath)) return;
 
@@ -143,7 +143,7 @@ export async function processPendingFeedbackDeliveries(options?: {
     // A forge blip is not an answer: an unreadable state keeps the delivery
     // queued, the same way an agent that is not up yet does.
     const derived = await getState(delivery.issueId);
-    if (derived === null) {
+    if (derived === null || derived.prUnknown) {
       remaining.push(delivery);
       continue;
     }

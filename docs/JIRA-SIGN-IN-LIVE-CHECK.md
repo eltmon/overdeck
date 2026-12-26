@@ -7,10 +7,10 @@ How to prove, against production, that Jira sign-in through overdeck.ai works fo
 - The production Atlassian app `Overdeck` exists (resource-level, three Jira scopes, one callback, sharing off). `JIRA_CLIENT_ID` and `JIRA_CLIENT_SECRET` are set on `overdeck-connect`.
 - Both Workers run the PAN-6924 and PAN-6957 code (`overdeck-account` `1fc70676`, `overdeck-connect` `7bd89e8b`). New Jira sign-ins are paused with `JIRA_INSTALLS_PAUSED`, so `/healthz` reports `jira: false`.
 - The operator chose to release without the live check, so the D-3 probe, the external-account check and the renewal and revoke checks below have **not** run. PRD 6924 D-3 (whether two refresh chains of one person stay independent) is still open.
-- Before sharing can be turned on, Overdeck needs a privacy policy and terms page ([eltmon/overdeck-landing#18](https://github.com/eltmon/overdeck-landing/issues/18)) and an answer to Atlassian's personal-data duty ([PAN-6978](https://github.com/eltmon/overdeck/issues/6978)).
+- Before sharing can be turned on, Overdeck needs a privacy policy and terms page ([eltmon/overdeck-landing#18](https://github.com/eltmon/overdeck-landing/issues/18)). Atlassian's personal-data duty ([PAN-6978](https://github.com/eltmon/overdeck/issues/6978)) is answered: this Worker keeps no name, account id or account id hash for a Jira sign-in, only the site, the cloudId, the machine, times and both tokens as ciphertext; a machine that tracks Jira issues keeps assignee, reporter and requester names on its own disk only (`cache.db`, `jira-delegations.json`), never sent here. The Atlassian console's hint for "Does your app store personal data?" says yes when an app copies and stores personal data tied to an account id, or caches it for more than 24 hours; the operator answers that question, this doc only states what each side keeps.
 - Evidence: `.pan/uat/pan-6928/` on the PAN-6928 branch.
 
-**To turn Jira on:** enable sharing in the Atlassian console, then run `npx wrangler secret delete JIRA_INSTALLS_PAUSED` in `services/connect`. No deploy is needed. Then `jira-live-check.mjs health` must print three `ok` lines.
+**To turn Jira on:** deploy a connect Worker built from a commit that has PAN-6978, then enable sharing in the Atlassian console, then run `npx wrangler secret delete JIRA_INSTALLS_PAUSED` in `services/connect`. Then `jira-live-check.mjs health` must print three `ok` lines.
 
 ## Rules the tool keeps
 

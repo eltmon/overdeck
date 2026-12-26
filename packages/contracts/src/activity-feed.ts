@@ -17,6 +17,9 @@ import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
  */
 export type ActivityAudience = "feed" | "timeline" | "diagnostic"
 
+/** PAN-7259: opens the id of the entry that says why automatic close-out leaves a merged issue open. */
+export const CLOSE_OUT_HOLD_ACTIVITY_PREFIX = "auto-close-out-hold:"
+
 /** A row stored before PAN-6732, or with an unknown value, is diagnostic (D-5). */
 export function audienceOf(entry: { readonly audience?: unknown } | null | undefined): ActivityAudience {
   const audience = entry?.audience
@@ -88,6 +91,8 @@ export interface FeedIssueRow {
   /** The final-failure operation when a same-operation retry is the operator's action. */
   readonly retry: "agent-start" | "complete-planning" | null
   readonly link: string | null
+  /** The Activity id of the pinned alert the row shows; absent when it shows something else. */
+  readonly alertId?: string
 }
 
 /**
@@ -241,6 +246,11 @@ function sentence(value: string): string {
   return /[.!?…:]$/.test(capped) ? capped : `${capped}.`
 }
 
+/** A question as an issue's row words it. */
+export function feedQuestionText(question: string): string {
+  return sentence(question)
+}
+
 /** `PR #12`, `PR opened on owner/repo#12`; a bare `#12` may be an issue, so it never counts. */
 function prNumberIn(text: string | null): number | null {
   const match = text ? /\bPR (?:#|\w+ on \S+#)(\d+)/.exec(text) : null
@@ -333,8 +343,32 @@ export function agentResumeFailureId(agentId: string): string {
 
 const PERMISSION_REQUEST_PREFIX = "permission-request:"
 
+/** PAN-7274: a review, browser test, CodeRabbit or CI report that no agent received. */
+export const UNDELIVERED_FEEDBACK_ID_PREFIX = "feedback-undelivered:"
+/** The same for the local checks. Rows raised before PAN-7274 have this id too, so they can be cleared. */
+export const UNDELIVERED_VERIFICATION_ID_PREFIX = "verification-feedback-undelivered:"
+/** An order-book item that the Flywheel did not start (`flywheel-startable:<ID>`, PAN-6956). */
+export const FLYWHEEL_STARTABLE_ID_PREFIX = "flywheel-startable:"
+
+/** Alerts that starting the issue's work agent settles, and whose row offers that start (PAN-7274). */
+const NEEDS_AGENT_PREFIXES = [UNDELIVERED_FEEDBACK_ID_PREFIX, UNDELIVERED_VERIFICATION_ID_PREFIX, FLYWHEEL_STARTABLE_ID_PREFIX]
+
+/**
+ * What the row wants an agent for, so that it offers Start agent beside its link: `feedback` that
+ * nobody received, or `work` that nobody began. Null for every other row.
+ */
+export function rowNeedsAgentFor(row: Pick<FeedIssueRow, "alertId">): "feedback" | "work" | null {
+  if (!NEEDS_AGENT_PREFIXES.some((prefix) => row.alertId?.startsWith(prefix) === true)) return null
+  return row.alertId?.startsWith(FLYWHEEL_STARTABLE_ID_PREFIX) ? "work" : "feedback"
+}
+
 /** Why an issue's work agent does not run. A newer start of the same issue proves each of them is over. */
-const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
+const START_ALERT_PREFIXES = [
+  "final-failure:agent-start:",
+  "agent-start-dirty-workspace:",
+  "agent-spawn-held-disk-low:",
+  ...NEEDS_AGENT_PREFIXES,
+]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -448,7 +482,7 @@ function applyJournal(state: IssueState, entry: JournalEntry): boolean {
     }
     case "operator.decision-requested": {
       const id = str(data.questionId) ?? at
-      state.questions.set(id, { question: sentence(str(data.question) ?? "The agent asked a question"), at })
+      state.questions.set(id, { question: feedQuestionText(str(data.question) ?? "The agent asked a question"), at })
       return true
     }
     case "operator.decision-answered":
@@ -556,6 +590,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         needsYou: true,
         retry: retryOf(pinned.id),
         link: pinned.link,
+        alertId: pinned.id,
       }
     }
     if (question) return { ...base, stage: "needs-you", summary: question.question, at: question.at, needsYou: true }
@@ -676,7 +711,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         return moveTo(state, "planning", "Planning started.", event.timestamp)
       }
       case "issue.statusChanged": {
-        const { canonicalStatus, status } = rec(event.payload)
+        const { canonicalStatus, status, ticketStatusKept } = rec(event.payload)
         const known = issues.get(issueId)
         const finishedPlan = status === "Planned" || known?.planJustFinished === true
         if (known) known.planJustFinished = false
@@ -687,7 +722,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         state.questions.clear()
         if (canonicalStatus === "canceled") return moveTo(state, "closed", "Canceled.", event.timestamp)
         const merged = state.trail.some((step) => step.stage === "merged")
-        const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged and the issue is closed.` : "Closed."
+        const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged ${ticketStatusKept ? "and Overdeck closed it out." : "and the issue is closed."}` : "Closed."
         return moveTo(state, "closed", summary, event.timestamp)
       }
       case "agent.created": {
@@ -888,7 +923,7 @@ const JOURNAL_TEXT: Readonly<Record<string, string>> = {
   "handoff.deferred": "The work agent could not start yet. Overdeck will try again.",
   "handoff.retried": "Overdeck tried to start the work agent again.",
   "feedback.delivered": "Review feedback reached the work agent.",
-  "feedback.undelivered": "Review feedback did not reach a work agent.",
+  "feedback.undelivered": "Feedback did not reach a work agent.",
   "feedback.held": "Review feedback is held until the current check ends.",
   "feedback.followup_filed": "A follow-up issue was filed for the remaining review comments.",
   "conflict.repair-requested": "Overdeck asked the work agent to fix a merge conflict.",

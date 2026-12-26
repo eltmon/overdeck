@@ -203,6 +203,7 @@ export const FlywheelBlockerKind = Schema.Literals([
   "agent-error",
   "start-failed",
   "pr-outside-pipeline",
+  "awaiting-push",
   "agent-stuck",
   "test-removal-waiver",
   "verification-failed",

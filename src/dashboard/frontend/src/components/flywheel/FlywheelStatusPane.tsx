@@ -7,6 +7,7 @@
 import type { FlywheelDerivedStatus, FlywheelFreshness } from '@overdeck/contracts';
 import { needsYouTick, shippedCardCount } from '@overdeck/contracts';
 
+import type { AgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatAge } from '../../lib/flywheelApi';
 import { FlywheelHealthStrip } from './FlywheelHealthStrip';
 import { FlywheelLaneBoard } from './FlywheelLaneBoard';
@@ -52,9 +53,10 @@ interface FlywheelStatusPaneProps {
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
   onNeedsYouClick?: (messageId: string, itemText?: string) => void;
+  questions?: AgentQuestionFeed;
 }
 
-export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick }: FlywheelStatusPaneProps) {
+export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick, questions }: FlywheelStatusPaneProps) {
   if (unreachable && !status) {
     return <EmptyState title="Can't reach the server — retrying" detail="The flywheel's state is unknown, not gone. This pane retries every few seconds." />;
   }
@@ -134,6 +136,7 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
         nowMs={nowMs}
         onNavigateIssue={onNavigateIssue}
         onNeedsYouClick={onNeedsYouClick}
+        feed={questions}
       />
 
       <section aria-label="In-flight issues">

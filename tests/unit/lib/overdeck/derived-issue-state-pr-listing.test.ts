@@ -66,6 +66,11 @@ function pendingFor(state: 'open' | 'closed') {
   });
 }
 
+/** The request door (PAN-7396) and the skip gate each take a few turns before `gh` starts. */
+async function untilPending(state: 'open' | 'closed'): Promise<void> {
+  for (let turn = 0; turn < 5 && !pendingFor(state); turn += 1) await vi.advanceTimersByTimeAsync(0); // turn-count-ok: fake clock, gh is a stub
+}
+
 /**
  * Answer the pending `gh` spawn for `state` and let its promise chain settle.
  * PAN-4291: the skip-gate check adds a microtask hop before the spawn, so a
@@ -73,7 +78,7 @@ function pendingFor(state: 'open' | 'closed') {
  * in `gh.pending` first.
  */
 async function answerGh(state: 'open' | 'closed', stdout: string): Promise<void> {
-  if (!pendingFor(state)) await vi.advanceTimersByTimeAsync(0);
+  await untilPending(state);
   const next = pendingFor(state);
   if (!next) throw new Error(`no gh ${state} spawn is pending`);
   gh.pending.splice(gh.pending.indexOf(next), 1);
@@ -82,7 +87,7 @@ async function answerGh(state: 'open' | 'closed', stdout: string): Promise<void>
 }
 
 async function failGh(state: 'open' | 'closed'): Promise<void> {
-  if (!pendingFor(state)) await vi.advanceTimersByTimeAsync(0);
+  await untilPending(state);
   const next = pendingFor(state);
   if (!next) throw new Error(`no gh ${state} spawn is pending`);
   gh.pending.splice(gh.pending.indexOf(next), 1);
@@ -138,6 +143,7 @@ describe('listRepoPullRequestsStaleOk (PAN-3925)', () => {
     // read's idle TTL has not, so only the open read refreshes.
     expect(branchesOf(await listRepoPullRequestsStaleOk(repo))).toEqual(['feature/pan-1']);
     expect(branchesOf(await listRepoPullRequestsStaleOk(repo))).toEqual(['feature/pan-1']);
+    await untilPending('open');
     expect(gh.calls).toBe(3);
     expect(gh.pending).toHaveLength(1);
 

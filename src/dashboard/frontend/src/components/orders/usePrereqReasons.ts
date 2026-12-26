@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { SequenceEdge } from '../../../../../lib/backlog/types.js';
 import { buildPrereqReasoner, type PrereqReasoner } from '../../../../../lib/orders/prereq-reason.js';
-import type { SequenceResponse } from '../backlog/BacklogDAG';
+import type { SequenceResponse } from '../backlog/sequence';
 import { fetchBacklogSequence } from '../backlog/list/useProjectBacklog';
 
 export function prereqReasonerFromSequence(data: SequenceResponse): PrereqReasoner {

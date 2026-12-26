@@ -89,6 +89,7 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     for (const [method, path] of [
       ['GET', '/api/conversations/x/attachments/shot.png'],
       ['GET', '/api/conversations/x/tool-body/toolu_1'],
+      ['GET', '/api/conversations/x/tool-body/toolu_1/pictures/0'],
       ['GET', '/api/conversations/x/diffs/full'],
       ['POST', '/api/conversations/x/switch-model'],
       ['POST', '/api/conversations/x/compact'],
@@ -142,6 +143,12 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/conv-b/message', deps)).toBe('agent-fenced');
     expect(linkActorFence(agentOf('env-laptop'), 'DELETE', '/api/conversations', deps)).toBe('agent-fenced');
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/@desk/conv-a/message', deps)).toBe('agent-fenced');
+  });
+
+  it('PAN-6948: a numeric conversation id is fenced like any other unowned name, for every write action', () => {
+    for (const action of ['message', 'stop', 'abort', 'plan-action']) {
+      expect(linkActorFence(agentOf('env-laptop'), 'POST', `/api/conversations/42/${action}`, deps), action).toBe('agent-fenced');
+    }
   });
 
   it('PAN-6985: an agent actor cannot link even a conversation its own machine started; an operator actor can', () => {
@@ -334,6 +341,10 @@ const OWN_CONVERSATION_MESSAGE: LinkRouteClass = { allowed: 'provenance', becaus
 const UPDATE_DOOR: LinkRouteClass = { allowed: 'handler', because: 'the handler answers a non-operator actor fleet-update-forbidden, which Update all reads' };
 
 const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
+  'POST /api/questions': 'refused',
+  'POST /api/questions/:id/resolve': 'refused',
+  'POST /api/questions/:id/answer': 'refused',
+  'POST /api/questions/:id/dismiss': 'refused',
   'POST /api/agents/:id/message': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/tell': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/send-now': OWN_CONVERSATION_MESSAGE,
@@ -409,6 +420,11 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/issues/:id/complete-planning': 'refused',
   // PAN-6944: attaching a member project; the handler also refuses an agent-fenced machine link.
   'POST /api/issues/:id/members': 'refused',
+  // PAN-7138: what the operator stores for an epic.
+  'POST /api/epics/:key/items': 'refused',
+  'POST /api/epics/:key/items/:id/deployed': 'refused',
+  'DELETE /api/epics/:key/items/:id': 'refused',
+  'POST /api/epics/:key/answers': 'refused',
   'POST /api/self/cli': 'refused',
   'POST /api/self/secret-requests': 'refused',
   'POST /api/self/machine-link-requests': 'refused',
@@ -435,6 +451,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/backend-restart-recovery/resume-all': 'refused',
   'POST /api/backend-restart-recovery/dismiss': 'refused',
   'POST /api/backend-restart-recovery/stop': 'refused',
+  'POST /api/network/resume-held': 'refused',
   'POST /api/plan-usage/refresh': 'refused',
   'POST /api/usage-limit-hold/resume-all': 'refused',
   'POST /api/usage-limit-hold/stop': 'refused',
@@ -504,6 +521,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/projects/:projectKey/issues': 'refused',
   // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
   'PATCH /api/conversations/:name/issue': 'refused',
+  // PAN-7135: only a person reads; an agent's report must not clear the operator's unread mark.
+  'POST /api/conversations/:name/read-state': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

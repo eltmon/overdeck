@@ -17,7 +17,7 @@ import type { MemoryObservation, SystemHealthSnapshot } from '@overdeck/contract
 
 export type GodViewSystemHealth = SystemHealthSnapshot & {
   cpu: number;
-  memPercent: number;
+  memPercent: number | null;
   memUsed: number;
   memTotal: number;
 };

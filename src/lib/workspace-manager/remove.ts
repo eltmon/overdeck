@@ -12,6 +12,7 @@ import { deleteHumeConfig } from '../hume.js';
 import { releasePort, removeWorktree } from './worktree-ops.js';
 import { isAdoptedBranch } from './issue-members.js';
 import { getContainersReferencingWorkspacePath, stopWorkspaceDocker } from './docker.js';
+import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 import type { WorkspaceRemoveOptions, WorkspaceRemoveResult } from './types.js';
 import {
   createWorkspacePlaceholders as createPlaceholders,
@@ -56,8 +57,8 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
   }
 
   // Stop Docker containers and clean up Docker-created files. The workspace is
-  // being deleted, so its volumes go too (PAN-5956).
-  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: true });
+  // being deleted, so its volumes go too, unless the caller keeps the data (PAN-5956, PAN-7308).
+  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: options.wipeVolumes ?? 'all' });
   result.steps.push(...dockerResult.steps);
 
   if (gate.kind === 'ready') {
@@ -166,6 +167,11 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
       result.errors.push(`Failed to remove workspace directory: ${error}`);
     }
   }
+
+  // PAN-7130: the folder is gone (or never existed to begin with), so archive
+  // the registry row alongside it.
+  const archivedName = await retireIssueWorkspaceRow(featureName);
+  if (archivedName) result.steps.push(`Archived workspace row ${archivedName}`);
 
   result.success = result.errors.length === 0;
   return result;

@@ -49,10 +49,12 @@ export async function spawnDeferredSync(config: {
  * any step when its inputs are unchanged, so this cannot be left to it. Never
  * installs, updates, or restarts anything: the dashboard installs a missing
  * Herdr when it starts (PAN-6557). `host` describes that dashboard process.
+ * `pan restart --full` calls it too (PAN-7054). Resolves to null, or to why the
+ * server is not running.
  */
 export async function ensureHerdrBeforeDashboard(
   host: { readonly uid: number | undefined; readonly env: NodeJS.ProcessEnv } = { uid: process.getuid?.(), env: process.env },
-): Promise<void> {
+): Promise<string | null> {
   try {
     const { ensureHerdr, isHerdrSetupSkipped } = await import('../lib/herdr-setup/ensure.js');
     const { herdrAutoInstallAllowed } = await import('../lib/setup-installer.js');
@@ -65,14 +67,18 @@ export async function ensureHerdrBeforeDashboard(
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
     } else if (herdr.binary?.action === 'missing' && herdrAutoInstallAllowed({ session: herdr.session, ...host })) {
       console.log(chalk.dim('Herdr is not installed yet; the dashboard installs it when it starts.'));
+      return 'Herdr is not installed yet; the dashboard installs it when it starts';
     } else {
       const state = herdr.server.stateUnknown ? 'state unknown' : 'not running';
       console.log(chalk.yellow(`⚠ Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`));
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
       console.log(chalk.dim(`  ${herdr.server.hint ?? HERDR_DOWN_HINT}`));
+      return `Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`;
     }
+    return null;
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to verify the Herdr session server:'), errorMessage(error));
+    return `could not verify the Herdr session server: ${errorMessage(error)}`;
   }
 }
 
@@ -80,6 +86,8 @@ export async function startPostLaunchSidecars(config: {
   selfCli: string;
   projectRoot: string;
 }): Promise<void> {
+  await (await import('./pan-path-step.js')).ensurePanCommandForLaunch();
+
   try {
     const { startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
     console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));
@@ -155,6 +163,10 @@ export async function startSupervisorSidecar(): Promise<void> {
       startSupervisorProcess();
       console.log(chalk.green(`✓ Supervisor listening on http://127.0.0.1:${getSupervisorPort()}`));
     }
+    // PAN-7119 D-6: a supervisor of another build moves onto this dashboard copy.
+    const { moveSupervisorToCopy, supervisorMoveFailedMessage } = await import('../lib/deploy/copy-supervisor.js');
+    const moved = await moveSupervisorToCopy();
+    if (moved.kind === 'failed') onWarning(supervisorMoveFailedMessage(moved.error));
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to start supervisor:'), errorMessage(error));
     console.log(chalk.dim('  Force Restart will only work via the Electron bridge or while dashboard is responding.'));

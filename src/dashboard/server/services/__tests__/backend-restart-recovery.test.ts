@@ -11,8 +11,6 @@ import type { BackendRestartItemDetails, BackendRestartPressure } from '@overdec
 import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import {
   ADMIT_ALL_ENV,
-  BOOT_LIVE_ATTEMPTS,
-  BOOT_LIVE_RETRY_MS,
   PRESSURE_WAIT_MS,
   RESTART_EXIT_WINDOW_MS,
   _resetBackendRestartRecoveryForTests,
@@ -1115,29 +1113,70 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect((await getBackendRestartRecoverySnapshot()).cause).toBe('reboot');
   });
 
-  it('seeds nothing when the backend never answers at boot', async () => {
+  it('shows nothing while the backend does not answer, then offers what is not live (PAN-7052)', async () => {
+    const w = world([row('a'), row('b')]);
+    w.live = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.verdict = unclean;
+    w.candidates = candidates(['a', 'b']);
+    await boot(w);
+    let snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.lostAt).toBeNull();
+
+    w.live = new Set(['conv-b']);
+    snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.lostAt).toBe(new Date(ENDED).toISOString());
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+  });
+
+  it('keeps agents hidden until the agent inventory answers, then offers the ones not running (PAN-7052)', async () => {
+    const w = world([row('a')]);
+    w.agentStates = new Set(['agent-pan-1', 'agent-pan-2']);
+    w.liveAgents = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.verdict = unclean;
+    w.candidates = candidates(['a'], ['agent-pan-1', 'agent-pan-2']);
+    await boot(w);
+    let snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+    expect(snapshot.agents).toEqual([]);
+
+    // Still hidden after a dashboard restart, although the conversations are settled by now.
+    const saved = w.saved.at(-1);
+    expect(saved).toMatchObject({ settled: true, agentsUnverified: true });
+    _resetBackendRestartRecoveryForTests();
+    const next = world([row('a')]);
+    next.agentStates = w.agentStates;
+    next.liveAgents = null;
+    next.persisted = saved ?? null;
+    next.verdict = { unclean: false, reason: 'clean-exit' };
+    await boot(next);
+    expect((await getBackendRestartRecoverySnapshot()).agents).toEqual([]);
+
+    next.liveAgents = new Set(['agent-pan-1']);
+    snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-2']);
+    expect(next.saved.at(-1)).not.toHaveProperty('agentsUnverified');
+  });
+
+  it('keeps the offer when the dashboard restarts before the backend answers (PAN-7052)', async () => {
     const w = world([row('a')]);
     w.live = null;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     w.verdict = unclean;
     w.candidates = candidates(['a']);
     await boot(w);
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_ATTEMPTS * BOOT_LIVE_RETRY_MS);
+    const saved = w.saved.at(-1);
+    expect(saved).toMatchObject({ cause: 'reboot', names: ['a'], settled: false });
 
-    w.live = new Set();
-    expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
-    expect(w.saved).toEqual([]);
-  });
-
-  it('seeds once the backend answers within the retries', async () => {
-    const w = world([row('a')]);
-    w.live = null;
-    w.verdict = unclean;
-    w.candidates = candidates(['a']);
-    await boot(w);
-    await vi.advanceTimersByTimeAsync(2 * BOOT_LIVE_RETRY_MS);
-    w.live = new Set();
-    await vi.advanceTimersByTimeAsync(BOOT_LIVE_RETRY_MS);
+    // `pan restart` ends the first run cleanly; the next one loads the file.
+    _resetBackendRestartRecoveryForTests();
+    const next = world([row('a', { status: 'ended', endedAt: new Date(ENDED).toISOString() })]);
+    next.persisted = saved ?? null;
+    next.verdict = { unclean: false, reason: 'clean-exit' };
+    await boot(next);
 
     expect((await getBackendRestartRecoverySnapshot()).conversations.map((c) => c.name)).toEqual(['a']);
   });

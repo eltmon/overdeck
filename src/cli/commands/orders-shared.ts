@@ -65,12 +65,14 @@ export function panDirFor(deps: OrdersCommandDeps = {}): string {
  * Order books live in `<planHome>/.pan/orders/`, and the verb that writes one
  * commits and pushes it (PAN-3917: no daemon commits .pan/ behind your back)
  * only when `decideProjectArtifactCommit` allows it (PAN-6945); otherwise the
- * write stays local and the reason goes to stderr.
+ * write stays local and the reason goes to stderr. The project the verb
+ * resolved decides, not whichever project is registered at the plan home
+ * (PAN-6961); an undefined `projectConfig` keeps the policy's path lookup.
  */
-export async function commitOrders(panDir: string, subject: string): Promise<void> {
+export async function commitOrders({ panDir, projectConfig }: OrdersProjectResolution, subject: string): Promise<void> {
   const planHome = dirname(panDir);
   const ordersDir = join(panDir, 'orders');
-  const decision = await decideProjectArtifactCommit(planHome);
+  const decision = await decideProjectArtifactCommit(planHome, { project: projectConfig });
   if (!decision.commit) {
     console.error(chalk.yellow(keptLocalMessage('Order book', ordersDir, decision)));
     return;
@@ -82,7 +84,9 @@ export async function commitOrders(panDir: string, subject: string): Promise<voi
   }
   const push = await pushPlanArtifacts(planHome);
   const description = await surfacePlanArtifactPush(push, { planHome, command: 'pan orders' });
-  if (commit.committed) console.error(committedMessage('Order book', decision.branch, commit.sha, push.pushed ? decision.upstream : undefined));
+  if (commit.committed) {
+    console.error(committedMessage('Order book', decision.branch, push.pushed ? push.sha : commit.sha, push.pushed ? decision.upstream : undefined));
+  }
   if (description) console.error(chalk.yellow(`⚠ Order book push: ${description.message}`));
 }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ForkModal } from '../ForkModal';
 import type { Conversation } from '../ConversationList';
@@ -23,14 +23,17 @@ vi.mock('../../chat/defaultConversationModel', () => ({
   FALLBACK_DEFAULT_CONVERSATION_MODEL: 'claude-sonnet-5',
 }));
 
+const availableModels = vi.hoisted(() => ({ handoffAuthorModel: undefined as string | undefined }));
+
 vi.mock('../../shared/ModelPicker', () => ({
-  ModelHarnessPicker: ({ modelLabel, onModelChange }: { modelLabel: string; onModelChange: (model: string) => void }) => (
-    <button type="button" onClick={() => onModelChange('gpt-5.6-sol')}>{modelLabel}</button>
+  ModelHarnessPicker: ({ modelLabel, model, onModelChange }: { modelLabel: string; model: string; onModelChange: (model: string) => void }) => (
+    <button type="button" data-model={model} onClick={() => onModelChange('gpt-5.6-sol')}>{modelLabel}</button>
   ),
   ModelSelect: () => <div data-testid="model-select" />,
   useAvailableModels: () => ({
     groups: [],
     compactionModel: 'claude-haiku-4-5-20251001',
+    ...(availableModels.handoffAuthorModel ? { handoffAuthorModel: availableModels.handoffAuthorModel } : {}),
     harnessPolicy: {},
   }),
 }));
@@ -220,6 +223,53 @@ describe('ForkModal ACP source capabilities', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onConfirm.mock.calls[0][9]).toBe('continue the work');
     expect(onConfirm.mock.calls[0][14]).toEqual({ skills: ['grilling'], packs: ['mattpocock'], hold: true });
+  });
+});
+
+describe('ForkModal handoff author model (PAN-7121)', () => {
+  function renderHandoff() {
+    const onConfirm = vi.fn();
+    render(
+      <ForkModal
+        conversation={ACP_CONVERSATION}
+        initialMode="handoff"
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+        isPending={false}
+      />,
+    );
+    return onConfirm;
+  }
+
+  afterEach(() => { availableModels.handoffAuthorModel = undefined; });
+
+  it('an untouched dialog sends no author model', () => {
+    const onConfirm = renderHandoff();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onConfirm.mock.calls[0][10]).toBe('external');
+    expect(onConfirm.mock.calls[0][11]).toBeUndefined();
+  });
+
+  it('sends a picked author model and leaves the summary model alone', () => {
+    const onConfirm = renderHandoff();
+    fireEvent.click(screen.getByRole('button', { name: 'Authoring model' }));
+    expect(screen.getByText('Picked for this handoff.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onConfirm.mock.calls[0][11]).toBe('gpt-5.6-sol');
+    expect(onConfirm.mock.calls[0][2]).toBe('claude-haiku-4-5-20251001');
+  });
+
+  it('shows the setting when one is configured', () => {
+    availableModels.handoffAuthorModel = 'claude-sonnet-5-5';
+    renderHandoff();
+    expect(screen.getByRole('button', { name: 'Authoring model' })).toHaveAttribute('data-model', 'claude-sonnet-5-5');
+    expect(screen.getByText('Your Handoff author model from Settings.')).toBeInTheDocument();
+  });
+
+  it("shows the conversation's own model without a setting, and says so", () => {
+    renderHandoff();
+    expect(screen.getByRole('button', { name: 'Authoring model' })).toHaveAttribute('data-model', 'kimi-for-coding');
+    expect(screen.getByText("This conversation's own model. Set a default in Settings → Conversations.")).toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,7 @@
 # PAN-6564 — Conversation row design brief (impeccable `shape`)
 
+> **Superseded in part by PAN-7110.** The thread row (`ConversationRowContent`, `.pan/drafts/PAN-7110.md` WI-6) replaces the four-slot meta grid with a flowing meta line, and moves the model from line 1 to the right end of line 2. The status table and the colour rules below still hold.
+
 This brief is the output of the impeccable `shape` pass on the left-column conversation row (`src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx`). It fixes the numbers the implementation items (WI-4, WI-5, WI-6) use. It contains no code. The PRD is [`.pan/drafts/pan-6564.md`](../../.pan/drafts/pan-6564.md).
 
 ## Inputs

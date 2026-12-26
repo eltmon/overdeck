@@ -353,11 +353,12 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(root).toHaveAttribute('data-view', 'checks');
   });
 
-  it('the tab strip scrolls instead of wrapping', () => {
+  it('the tabs wrap instead of scrolling (PAN-7060)', () => {
     renderDetail(
       <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
     );
-    expect(screen.getByTestId('drawer-tabs').firstElementChild).toHaveClass('overflow-x-auto');
+    expect(screen.getByTestId('drawer-tabs').firstElementChild).toHaveClass('flex-wrap');
+    expect(screen.getByTestId('drawer-tabs').firstElementChild).not.toHaveClass('overflow-x-auto');
   });
 
   it('the Tasks chip reads the count itself when no tasksBadge is passed', async () => {

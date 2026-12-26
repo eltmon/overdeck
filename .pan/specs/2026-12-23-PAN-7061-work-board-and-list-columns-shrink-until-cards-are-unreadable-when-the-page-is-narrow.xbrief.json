@@ -1,0 +1,691 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T14:35:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7061: Work board and list: columns shrink until cards are unreadable when the page is narrow",
+    "updated": "2026-12-23T14:43:52.353Z"
+  },
+  "plan": {
+    "id": "pan-7061",
+    "title": "Work board and list: columns shrink until cards are unreadable when the page is narrow",
+    "status": "proposed",
+    "uid": "60237216-e746-466a-96d0-454a0b62d45b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-23T14:35:01Z",
+    "updated": "2026-12-23T14:43:52.353Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7061",
+        "label": "PAN-7061",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "work",
+      "responsive"
+    ],
+    "narratives": {
+      "Problem": "Work's Board gives five columns equal shares of the page with no minimum, so card titles shrink to 3-124 px and cards clip their badges and buttons by up to 261 px. In Work's List, row titles are 0 px wide at 736 px and below, tile labels are cut, and rows scroll sideways.",
+      "Proposal": "Give columns a 220 px minimum with sideways scrolling and column buttons, wrap the cards' badge and action rows, let touch swipes scroll the board, and stack List and Board list view rows with container queries. Prove it with a browser width sweep over worst-case cards.",
+      "NonGoals": "- No one-column phone view with a picker, collapsed column rails or Focus mode from #258\n- No ResizeObserver or measured width in React state\n- No change to IssueActionMenu, the Needs-you strip cards, the bulk-selection bar or the loading skeletons\n- No change to Work's Loop, Analytics and Feedback tabs or to the phone app\n- No moving of issues between columns by dragging\n- No correction of the four-column text in docs/KANBAN-MODEL.md"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Columns get a 220 px minimum and the board scrolls sideways; no one-column picker view.",
+        "rationale": "The issue lists both. This is the first and smaller one, needs no state, and keeps j/k and dragging across columns working."
+      },
+      {
+        "summary": "A row of column buttons shows while the board scrolls sideways.",
+        "rationale": "The board's own scrollbar measured about 300 px below the fold in a 1000 px window, so a mouse user would not find the hidden columns."
+      },
+      {
+        "summary": "Card badge and action rows wrap at every width, so running cards are about 48 px taller on wide pages.",
+        "rationale": "Measured: a 220 px minimum alone still clips by 92 px, and cards already clip by 10 to 30 px on 1500 to 1600 px pages."
+      },
+      {
+        "summary": "Touch dragging of Board cards is removed (MouseSensor replaces PointerSensor).",
+        "rationale": "Measured: a swipe on a card starts a drag and the board does not scroll. The drag only reordered cards in memory within one column."
+      },
+      {
+        "summary": "List rows stack below 1100 px, although the issue names only the tiles and the sideways scroll.",
+        "rationale": "Measured: row titles are 0 px wide at 736 px and below, and the row's fixed grid is what causes the sideways scroll."
+      },
+      {
+        "summary": "List tiles become one compact row that scrolls inside its strip below 1100 px, without their sub-lines.",
+        "rationale": "Wrapping the tiles onto three lines would take 260 px of a phone screen and leave almost no room for issues."
+      },
+      {
+        "summary": "The drop highlight becomes an outline instead of a 2% scale.",
+        "rationale": "Measured: scaling the last column adds a 15 px scrollbar during a drag once the board can scroll."
+      },
+      {
+        "summary": "The Board's All, Backlog and Canceled views are included.",
+        "rationale": "Their titles measured 40 px at a 375 px page: the same defect on the same tab."
+      }
+    ],
+    "items": [
+      {
+        "id": "board-column-minimum",
+        "title": "Give Board columns a 220 px minimum and let the board scroll sideways",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "KanbanBoard.test.tsx reports 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In KanbanBoard.tsx line 713 change the columns container to 'flex gap-4 overflow-x-auto overflow-y-hidden pb-4' with data-testid board-columns. In DroppableColumn (line 898) replace min-w-0 with min-w-[min(220px,100%)] and the scale-[1.02] highlight with 'rounded-lg outline outline-2 -outline-offset-2 outline-primary/40'. Edit the four DroppableColumn test lines (1841, 1844, 1852, 1865) to match; never delete or skip a test."
+        },
+        "items": [
+          {
+            "id": "board-column-minimum.ac1",
+            "title": "Given a DroppableColumn that is a valid drop target, when it renders, then its class contains outline-primary/40 and does not contain scale-[1.02]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-column-minimum.ac2",
+            "title": "Given a drag from another column, when DroppableColumn renders, then it still shows cursor-not-allowed and opacity-60 without the outline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-column-minimum.ac3",
+            "title": "Given a page 976 px wide, when the Board renders five columns, then each column is 220 px wide and the board-columns element scrolls sideways while #work-panel does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-card-rows-wrap",
+        "title": "Wrap the badge row and the action row of Board cards",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard.test.tsx src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx src/components/KanbanBoard/__tests__/board-review.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The three named test files report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In IssueCard (KanbanCards.tsx) add flex-wrap to the badge row ('flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5', data-component board-card-badge-row), to its right-hand badge group ('ml-auto flex flex-wrap items-center justify-end gap-1.5') and to the IssueActionMenu className in the action row ('flex w-full flex-wrap items-center gap-1'). Wrap at every width, not only on narrow pages. Do not edit IssueActionMenu."
+        },
+        "items": [
+          {
+            "id": "board-card-rows-wrap.ac1",
+            "title": "Given a ready card in a 220 px column, when its action row renders, then Merge to main, Open pull request, the overflow button and Review changes all lie inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-card-rows-wrap.ac2",
+            "title": "Given a card that is stuck, paused and has changes requested in a 220 px column, when it renders, then its ID stays on one line and every badge lies inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-card-rows-wrap.ac3",
+            "title": "Given a 1600 px page, when the ready card renders, then its content is no wider than the card (it is 10 px wider today)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-column-buttons",
+        "title": "Add column buttons that show while the board scrolls sideways",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/BoardColumnNav.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BoardColumnNav.test.tsx and KanbanBoard.test.tsx report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create KanbanBoard/BoardColumnNav.tsx from the code in the PRD: a nav labelled Board columns inside its own @container wrapper, hidden from 1164 px of container width, that scrolls only the board with scrollBy. In KanbanBoard.tsx add boardRef, lift buildBoardColumns out of the JSX into a plain const renderedColumns (no useMemo, not the keyboard boardColumns) and render the nav between NeedsYouStrip and DndContext. Add the unit test and its line in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "board-column-buttons.ac1",
+            "title": "Given the Board with five columns, when BoardColumnNav renders, then it shows five buttons, each with the column title and the count shown in that column's header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-column-buttons.ac2",
+            "title": "When a column button is clicked, then the board's scrollBy receives the difference between the column's and the board's left edges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-column-buttons.ac3",
+            "title": "Given a board at least 1164 px wide, when the Board renders, then the button row is hidden and takes no height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-column-buttons.ac4",
+            "title": "When the frontend test subset runs, then it covers src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-touch-swipe",
+        "title": "Let a touch swipe over a card scroll the board",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/hooks/useDragDrop.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "KanbanBoard.test.tsx reports 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In useDragDrop.ts replace PointerSensor with MouseSensor in the import and in useSensor, keep the 8 px activation distance and the KeyboardSensor, and add the one-line comment from the PRD that says why touch is left out. Do not add TouchSensor: a long press already opens the card's menu. This is a checkpoint: if the swipe test fails, use the fallback the PRD names."
+        },
+        "items": [
+          {
+            "id": "board-touch-swipe.ac1",
+            "title": "Given a touch screen and a board wider than the page, when a sideways swipe starts on a card, then the board's scrollLeft becomes greater than 0 and no drag overlay renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-touch-swipe.ac2",
+            "title": "When a card is dragged more than 8 px with the mouse, then the drag overlay renders and dropping it on another card in the same column applies the new order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-list-view-rows",
+        "title": "Stack Board list view rows below 700 px",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/views/VirtualizedIssueList.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Both named test files report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Mark the virtualized-issue-list element in VirtualizedIssueList.tsx as @container. In ListIssueRow (KanbanCards.tsx) make the row wrap below 700 px, put the title last on its own line with a two-line clamp, restore the one-line layout from @[700px], and right-align the action buttons with ml-auto. Use the exact classes in the PRD."
+        },
+        "items": [
+          {
+            "id": "board-list-view-rows.ac1",
+            "title": "Given Cycle: All on a 375 px page, when a row renders, then its title box takes the full row width inside the padding (283 px in the PRD's seed, 40 px today)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-list-view-rows.ac2",
+            "title": "Given a list at least 700 px wide, when a row renders, then the ID, title, badges and buttons stay on one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-row-stack",
+        "title": "Stack List rows below 1100 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/primitives/IssueRow.test.tsx src/components/Pipeline/PipelineView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssueRow.test.tsx and PipelineView.test.tsx report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Mark the pipeline-view section in PipelineView.tsx as @container. In primitives/IssueRow.tsx apply the before/after class table: a wrapping flex box below 1100 px with the title on its own line, and today's grid from @[1100px]. Keep the inline gridTemplateColumns style and its tests, state the @container requirement in the comment above GRID_TEMPLATES, and change the class expectations in IssueRow.test.tsx to the @[1100px]: forms."
+        },
+        "items": [
+          {
+            "id": "list-row-stack.ac1",
+            "title": "Given a 736 px page, when the List renders, then every row shows its ID and a title box at least 180 px wide (0 px today)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-row-stack.ac2",
+            "title": "Given a 375 px page, when the List renders, then a long title shows on two lines and the list's scrollWidth is no more than its clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-row-stack.ac3",
+            "title": "Given a List at least 1100 px wide, when a row renders, then it applies the 14px 78px 14px 1fr 220px 84px 26px grid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-tiles-and-search",
+        "title": "Fit the List's summary tiles and search control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/MetricStrip.tsx",
+            "src/dashboard/frontend/src/components/primitives/MetricTile.tsx",
+            "src/dashboard/frontend/src/components/primitives/MetricTile.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/primitives/MetricTile.test.tsx src/components/Pipeline/PipelineView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MetricTile.test.tsx and PipelineView.test.tsx report 0 failed tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Below 1100 px of List width make MetricStrip one compact flex row that scrolls inside itself, with shrink-0 so its height is never squeezed; MetricTile takes its label's width, uses smaller padding and hides its sub-line. From @[1100px] keep today's grid. In PipelineView.tsx replace min-w-[280px] on the search control with min-w-0 and wrap its text in a truncating span. Update the class expectations in MetricTile.test.tsx and keep the inline-style ones."
+        },
+        "items": [
+          {
+            "id": "list-tiles-and-search.ac1",
+            "title": "Given a page at 375, 480 or 736 px, when the List renders, then the strip shows five tiles and no label is truncated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tiles-and-search.ac2",
+            "title": "Given a 736 px page, when the List renders, then all five tiles fit on one row with no scrollbar in the strip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tiles-and-search.ac3",
+            "title": "Given a 375 px page, when the List renders, then the search control ends before the Start agent button begins",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-tiles-and-search.ac4",
+            "title": "Given a List at least 1100 px wide, when it renders, then the strip shows five equal tiles with their sub-lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-width-browser-spec",
+        "title": "Prove the Work widths in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7061-work-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7061-work-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-7061-work-width.spec.ts reports 0 failed tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Write tests/pan-7061-work-width.spec.ts with the six tests the PRD lists, on the isolated dashboard fixture, with the PRD appendix's cards as the seed and scrollbars visible. Reach each width by resizing the viewport until #work-panel has it. Mount every card's action row before measuring, and check title widths rather than line counts, because the clamp reads as two lines at any width."
+        },
+        "items": [
+          {
+            "id": "work-width-browser-spec.ac1",
+            "title": "When the Board sweep runs at 375 to 1656 px of page width, then it fails for any card whose content or buttons pass its edge, whose ID wraps, or whose title box is under 160 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-browser-spec.ac2",
+            "title": "Given WI-2's wrap classes are removed locally, when the Board sweep runs, then it fails; the result is recorded in the commit body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-browser-spec.ac3",
+            "title": "When Done is clicked at a 480 px page, then the Done column resolves to fully inside the board and the page's scroll position is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-browser-spec.ac4",
+            "title": "Given a drag held over the last column at 1656 px, when the outline shows, then the board's scrollWidth equals its clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-browser-spec.ac5",
+            "title": "When the List and Board list view sweeps run, then they fail for a zero-width title, a cut tile label or any sideways scroll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-width-docs",
+        "title": "Document how Work behaves at narrow widths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:35:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7061",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7061.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Describe the narrow Board, its column buttons, the stacked List rows and touch swiping in the Work section of features/dashboard-views.mdx. Add the section 'Work at narrow widths (PAN-7061)' after 'Work destination routes (PAN-6510)' in docs/DASHBOARD-ARCHITECTURE.md with the breakpoints, the container elements and the reasons. Add changelog.d/pan-7061.md under Fixed. Leave docs/KANBAN-MODEL.md alone."
+        },
+        "items": [
+          {
+            "id": "work-width-docs.ac1",
+            "title": "features/dashboard-views.mdx shows that a narrow Board scrolls sideways with column buttons and that dragging needs a mouse or the keyboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Work at narrow widths (PAN-7061)' section that names 220 px, 1164 px, 1100 px and 700 px and the element each one is measured on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-width-docs.ac3",
+            "title": "changelog.d/pan-7061.md contains one Fixed bullet that links issue 7061, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "board-column-minimum",
+        "to": "board-column-buttons",
+        "type": "blocks"
+      },
+      {
+        "from": "board-card-rows-wrap",
+        "to": "board-list-view-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "list-row-stack",
+        "to": "list-tiles-and-search",
+        "type": "blocks"
+      },
+      {
+        "from": "board-column-buttons",
+        "to": "work-width-browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "board-list-view-rows",
+        "to": "work-width-browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "board-touch-swipe",
+        "to": "work-width-browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "list-tiles-and-search",
+        "to": "work-width-browser-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7061-work-board-and-list-columns-shrink-until-cards-are-unreadable-when-the-page-is-narrow.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

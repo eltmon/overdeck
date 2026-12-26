@@ -1,15 +1,4 @@
-import type { SequenceNode } from './BacklogDAG';
-
-/** One entry of GET /api/backlog/sequence `unranked` (PAN-6981 FR-1). */
-export interface UnrankedIssue {
-  issueId: string;
-  title?: string;
-  isEpic: boolean;
-  inPipeline: boolean;
-  hasPrd: boolean;
-  ready: boolean;
-  state: NonNullable<SequenceNode['state']>;
-}
+import type { SequenceNode, UnrankedIssue } from './sequence';
 
 /** Ranked nodes, then one unranked row per issue the sequence lacks. Returns `nodes` itself when there is nothing to add. */
 export function mergeUnrankedNodes(nodes: SequenceNode[], unranked: readonly UnrankedIssue[]): SequenceNode[] {

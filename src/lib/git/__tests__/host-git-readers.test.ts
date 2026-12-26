@@ -186,7 +186,7 @@ describe('the planted settings (PAN-6875)', () => {
 
 /** `pan hygiene --fix-safe` on a full disk, for a closed issue PAN-2 whose branch is gone. */
 const hygiene = () => collectHygieneReport({ root: checkout, fixSafe: true, since: '0h', diskFloorGb: 1e9, skip: ['agents', 'sessions', 'push', 'tree'] }, {
-  ...defaultHygieneRunner, agents: () => [], sessions: () => [],
+  ...defaultHygieneRunner, agents: () => [], sessions: () => [], keepWorkspace: async () => null, // PAN-7304: asked in workspace-removal.test.ts
   run: async (command, args, cwd, env) => {
     if (command === 'gh') return args[0] === 'issue' ? '[{"number":2}]' : '[]';
     if (args[0] === 'for-each-ref') return '';

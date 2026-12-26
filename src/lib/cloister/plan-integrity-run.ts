@@ -105,10 +105,12 @@ function short(sha: string): string {
  * Resolve the reference spec for an issue in a plan home by the PAN-1728
  * chain. Returns null when no commit on the branch or at the merge base holds
  * a spec for the issue. Throws when a git command fails. Reused by #4348.
+ * A null `baseRef` (PAN-7128: a plan home with no remote target branch)
+ * searches every commit reachable from HEAD and skips the merge-base step.
  */
-export async function resolvePlanReference(planHome: string, issueId: string, baseRef: string): Promise<PlanReference | null> {
-  const mergeBase = (await git(planHome, ['merge-base', 'HEAD', baseRef])).trim();
-  const range = `${mergeBase}..HEAD`;
+export async function resolvePlanReference(planHome: string, issueId: string, baseRef: string | null): Promise<PlanReference | null> {
+  const mergeBase = baseRef === null ? null : (await git(planHome, ['merge-base', 'HEAD', baseRef])).trim();
+  const range = mergeBase === null ? 'HEAD' : `${mergeBase}..HEAD`;
   const notes: string[] = [];
 
   const log = await git(planHome, [
@@ -143,8 +145,10 @@ export async function resolvePlanReference(planHome: string, issueId: string, ba
   }
 
   // 3. The spec as it exists at the merge base.
-  const baseSpecs = await issueSpecPathsAt(planHome, mergeBase, issueId);
-  if (baseSpecs.length > 0) return { kind: 'merge-base', sha: mergeBase, specPaths: baseSpecs, notes };
+  if (mergeBase !== null) {
+    const baseSpecs = await issueSpecPathsAt(planHome, mergeBase, issueId);
+    if (baseSpecs.length > 0) return { kind: 'merge-base', sha: mergeBase, specPaths: baseSpecs, notes };
+  }
 
   // 4. The first branch commit that added a spec for the issue.
   const added = await git(planHome, ['log', '--diff-filter=A', '--reverse', '--format=%x1e%H', '--name-only', range, '--', SPECS_DIR]);

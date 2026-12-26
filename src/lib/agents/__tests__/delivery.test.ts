@@ -464,7 +464,8 @@ describe('PTY supervisor delivery', () => {
 
 describe('state-projected supervisor method (PAN-3743 review-loop stall)', () => {
   beforeEach(() => {
-    tmpHome = mkdtempSync(join(tmpdir(), 'pan-state-supervisor-delivery-'));
+    // Short: the socket path below may have at most 107 characters.
+    tmpHome = mkdtempSync(join(tmpdir(), 'pan-ssd-'));
     stateDir = join(tmpHome, 'agents');
     socketDir = join(tmpHome, 'sockets');
     mkdirSync(stateDir, { recursive: true });

@@ -99,7 +99,7 @@
 1 src/dashboard/frontend/src/components/chat/sharing/useSharedJoin.ts
 1 src/dashboard/frontend/src/components/chat/useComposerEffort.ts
 3 src/dashboard/frontend/src/components/chat/useConversationReferences.ts
-2 src/dashboard/frontend/src/components/chat/useOlderHistory.ts
+1 src/dashboard/frontend/src/components/chat/useOlderHistory.ts
 1 src/dashboard/frontend/src/components/context/ContextPage.tsx
 1 src/dashboard/frontend/src/components/conversations/SessionTable.tsx
 5 src/dashboard/frontend/src/components/dock/WorkDock.tsx
@@ -120,7 +120,7 @@
 1 src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx
 1 src/dashboard/frontend/src/components/frame/LeftColumn.tsx
 6 src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts
-14 src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts
+13 src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts
 1 src/dashboard/frontend/src/components/home/GetSetUpCard.tsx
 1 src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx
 1 src/dashboard/frontend/src/components/issue-view/TellComposer.tsx
@@ -141,8 +141,6 @@
 1 src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx
 1 src/dashboard/frontend/src/components/workspace/new/useWorkspaceCreateIntent.ts
 1 src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts
-1 src/dashboard/frontend/src/components/xbrief/XBriefViewer.tsx
 2 src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts
 1 src/dashboard/frontend/src/lib/uiCommands/useUiCommands.ts
 1 src/dashboard/frontend/src/lib/useChannelMediaSrc.ts
-6 src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx

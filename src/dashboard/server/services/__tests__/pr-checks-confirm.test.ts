@@ -5,6 +5,7 @@ vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh }));
 
 import type { PullRequestSnapshot } from '@overdeck/contracts';
 import { FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
+import { currentNetworkLane, withNetworkLane } from '../../../../lib/network/network-call.js';
 import { confirmChecks, CONFIRM_CONCURRENCY, CONFIRM_RETRY_MS, CONFIRM_SPACING_MS, createChecksConfirmer } from '../pr-checks-confirm.js';
 
 const KEY = { host: 'github.com', repository: 'eltmon/overdeck', number: 42 };
@@ -112,5 +113,19 @@ describe('createChecksConfirmer (PAN-6339)', () => {
     expect(await confirm(KEY, row, merged)).toBe(merged);
     expect(await confirm(KEY, { ...row, statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] }, red)).toBe(red);
     expect(readRuns).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lane of a confirmation (PAN-7396)', () => {
+  it('is one that low-data mode lets through, and foreground stays foreground', async () => {
+    const lanes: unknown[] = [];
+    const confirm = createChecksConfirmer(() => async (path) => {
+      lanes.push(currentNetworkLane());
+      return path.includes('/pulls/') ? { head: { sha: 'sha-1' } } : runs('completed', 'success');
+    });
+    expect((await withNetworkLane('background', () => confirm(KEY, row, snapshot))).checks).toBe('green');
+    expect((await withNetworkLane('foreground', () => confirm({ ...KEY, number: 43 }, row, snapshot))).checks).toBe('green');
+    expect(new Set(lanes.slice(0, 2))).toEqual(new Set(['pulse']));
+    expect(new Set(lanes.slice(2))).toEqual(new Set(['foreground']));
   });
 });

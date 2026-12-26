@@ -14,12 +14,14 @@
  * so the Board can reuse it; `queueItemKind` and its type re-export from
  * there so this module's own consumers need no import change.
  */
+import { countNeedsYou } from '@overdeck/contracts';
 import { useState } from 'react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { Decision } from '../../lib/useDecisions';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsYou/DecisionAnswer';
+import { type IssueStateGaps, needsYouCount, needsYouGapLine, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { LoopColumn, LoopEmpty, LoopRow } from './LoopColumn';
 
 export { queueItemKind };
@@ -121,6 +123,8 @@ function QueueRow({ item, decisions, selected, onSelect, now, error, onError, pi
 
 export interface LoopQueueColumnProps {
   items: readonly NeedsYouItem[];
+  /** PAN-7255: projects whose issues may be missing from `items`. */
+  gaps?: IssueStateGaps;
   decisions: readonly Decision[];
   focused: boolean;
   selectedKey: string | null;
@@ -131,7 +135,7 @@ export interface LoopQueueColumnProps {
   sendNonce: LoopQueueCommand | null;
 }
 
-export function LoopQueueColumn({ items, decisions, focused, selectedKey, onSelect, pick, focusReplyNonce, approveNonce, sendNonce }: LoopQueueColumnProps) {
+export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, focused, selectedKey, onSelect, pick, focusReplyNonce, approveNonce, sendNonce }: LoopQueueColumnProps) {
   const now = useSharedTick();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const setError = (toolUseId: string, message: string | undefined) => {
@@ -144,17 +148,19 @@ export function LoopQueueColumn({ items, decisions, focused, selectedKey, onSele
     });
   };
   const sorted = sortQueueItems(items);
+  const gapLine = needsYouGapLine(gaps);
 
   return (
     <LoopColumn
       index={1}
       title="Queue"
-      count={items.length}
+      count={needsYouCount(countNeedsYou(items), gaps)}
       focused={focused}
       sub="Every question, plan and permission waiting on you. Answer here; the agent carries on."
     >
+      {gapLine && <p className="px-3.5 pt-2.5 text-xs text-muted-foreground" data-testid="loop-queue-gap">{gapLine}</p>}
       {sorted.length === 0 ? (
-        <LoopEmpty title="Nothing is waiting on you" detail="New questions, plans and permissions land here." />
+        <LoopEmpty title={gapLine ? 'Nothing known is waiting on you' : 'Nothing is waiting on you'} detail="New questions, plans and permissions land here." />
       ) : (
         sorted.map((item) => {
           const toolUseId = item.subject?.pendingAskUserQuestion?.toolUseId;

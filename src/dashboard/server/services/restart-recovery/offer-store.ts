@@ -30,6 +30,8 @@ export interface PersistedOffer {
   idle?: string[];
   stopped?: BackendRestartStoppedCounts | null;
   settled: boolean;
+  /** PAN-7052: no inventory has confirmed yet which of `agents` run; absent in older files. */
+  agentsUnverified?: boolean;
   endedAtSeen: Record<string, string>;
   details: Record<string, BackendRestartItemDetails>;
   notListed: BackendRestartNotListed[];
@@ -78,6 +80,7 @@ function isOffer(value: unknown): value is PersistedOffer {
     && (value['idle'] === undefined || (Array.isArray(value['idle']) && value['idle'].every((name) => typeof name === 'string')))
     && (value['stopped'] === undefined || value['stopped'] === null || isRecord(value['stopped']))
     && typeof value['settled'] === 'boolean'
+    && (value['agentsUnverified'] === undefined || typeof value['agentsUnverified'] === 'boolean')
     && isRecord(value['endedAtSeen'])
     && isRecord(value['details'])
     && Array.isArray(value['notListed']);

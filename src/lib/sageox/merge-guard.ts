@@ -20,14 +20,16 @@
  * refuses, like any head the guard cannot read.
  */
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { hostGitEnv } from '../git/folder-git.js';
+import { findGitToplevel } from '../git/git-dir-fs.js';
+import { createRefStoreMemo } from '../git/ref-store-memo.js';
 import { registeredCheckout, resolveTrustedWorkspaceRepoRoots } from '../git/trusted-git-env.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { defaultBranchForRepo, resolveProjectReposForIssue } from '../project-repos.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { execFileRead } from '../spawn-helper/client.js';
 import { defaultBranchTracksSageox } from './binding.js';
 import { readSageoxBindingCommitted } from './config.js';
 
@@ -60,7 +62,7 @@ export function evaluateSageoxMergeGuard(input: {
 
 async function hasCommit(cwd: string, sha: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
   try {
-    await execFileAsync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
+    await execFileRead('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS });
     return true;
   } catch {
     return false;
@@ -94,7 +96,7 @@ export async function readSageoxChangedPaths(
       env: { ...(env ?? await hostGitEnv(cwd) ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     });
   }
-  const { stdout } = await execFileAsync(
+  const { stdout } = await execFileRead(
     'git',
     ['diff', '--name-only', '--no-renames', '-z', `${baseRef}...${headSha}`, '--', SAGEOX_DIR],
     { cwd, env: env ?? await hostGitEnv(cwd), timeout: DIFF_TIMEOUT_MS, maxBuffer: MAX_BUFFER },
@@ -102,14 +104,22 @@ export async function readSageoxChangedPaths(
   return stdout.split('\0').filter(Boolean);
 }
 
+/**
+ * PAN-5972: the gate asks for every open PR about once a minute. The diff of one head against `origin/<branch>`
+ * changes only when that ref moves. A failed read rejects and is never kept, so the guard still refuses on it.
+ */
+const changedPathsByHead = createRefStoreMemo<string[]>();
+
+async function readChangedPathsKept(cwd: string, baseRef: string, headSha: string, headBranch: string | null, env?: NodeJS.ProcessEnv): Promise<string[]> {
+  // Throws where host git is refused: a kept answer is not given there either.
+  const gitEnv = env ?? await hostGitEnv(cwd);
+  const read = () => readSageoxChangedPaths(cwd, baseRef, headSha, headBranch, gitEnv);
+  // A default branch inside a folder is not watched.
+  return /^origin\/[^/]+$/.test(baseRef) ? changedPathsByHead(cwd, `${baseRef}\0${headSha}`, read) : read();
+}
+
 async function isGitWorkTree(dir: string): Promise<boolean> {
-  try {
-    if (!(await stat(dir)).isDirectory()) return false;
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir, timeout: DIFF_TIMEOUT_MS });
-    return stdout.trim() === 'true';
-  } catch {
-    return false;
-  }
+  return (await findGitToplevel(dir).catch(() => null)) !== null;
 }
 
 /** PAN-6944: one member root of a spanning issue's workspace, with its registered project. */
@@ -176,7 +186,7 @@ const defaultDeps: SageoxGuardDeps = {
   isGitWorkTree,
   readCommitted: readSageoxBindingCommitted,
   defaultBranchTracks: defaultBranchTracksSageox,
-  readChangedPaths: readSageoxChangedPaths,
+  readChangedPaths: readChangedPathsKept,
   memberRoots: defaultMemberRoots,
 };
 

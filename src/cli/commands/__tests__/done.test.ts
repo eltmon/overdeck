@@ -12,7 +12,31 @@ vi.mock('../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
   runGh: runGhMock,
 }));
 
-import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver } from '../done.js';
+// PAN-7108 (WI-7, done-gate): updateLinearToInReview checks trackerOwnsStatus itself.
+const { trackerOwnsStatusMock, linearMocks } = vi.hoisted(() => ({
+  trackerOwnsStatusMock: vi.fn(() => false),
+  linearMocks: {
+    searchIssues: vi.fn(),
+    issue: vi.fn(),
+    createComment: vi.fn(),
+    issueUpdate: vi.fn(),
+  },
+}));
+vi.mock('../../../lib/tracker/status-owner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/tracker/status-owner.js')>()),
+  trackerOwnsStatus: trackerOwnsStatusMock,
+}));
+vi.mock('@linear/sdk', () => ({
+  LinearClient: vi.fn().mockImplementation(function () {
+    return {
+      searchIssues: linearMocks.searchIssues,
+      issue: linearMocks.issue,
+      createComment: linearMocks.createComment,
+    };
+  }),
+}));
+
+import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver, trackerStatusLine, trackerSummaryLine, updateLinearToInReview } from '../done.js';
 import { verifyStrikeBranchMergedIntoMain } from '../strike-merge-verification.js';
 import { readContinueState } from '../../../lib/xbrief/continue-state.js';
 
@@ -63,6 +87,53 @@ describe('pan done CLI options', () => {
   });
 });
 
+describe('updateLinearToInReview (PAN-7108, done-gate.ac2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    trackerOwnsStatusMock.mockReturnValue(false);
+    linearMocks.searchIssues.mockResolvedValue({ nodes: [{ id: 'issue-uuid', identifier: 'MIN-1' }] });
+    linearMocks.issue.mockResolvedValue({
+      id: 'issue-uuid',
+      team: Promise.resolve({ states: async () => ({ nodes: [{ id: 'state-in-review', name: 'In Review', type: 'started' }] }) }),
+      update: linearMocks.issueUpdate,
+    });
+    linearMocks.createComment.mockResolvedValue({});
+  });
+
+  it('skips the state lookup and the write, but still posts the comment, for a kept ticket', async () => {
+    trackerOwnsStatusMock.mockReturnValue(true);
+
+    await expect(updateLinearToInReview('key', 'MIN-1', 'note')).resolves.toBe(false);
+
+    expect(linearMocks.issueUpdate).not.toHaveBeenCalled();
+    expect(linearMocks.createComment).toHaveBeenCalledWith({ issueId: 'issue-uuid', body: '🤖 **Agent completed work:**\n\nnote' });
+  });
+
+  it('updates the state and returns true when the setting is unset', async () => {
+    await expect(updateLinearToInReview('key', 'MIN-1', 'note')).resolves.toBe(true);
+
+    expect(linearMocks.issueUpdate).toHaveBeenCalledWith({ stateId: 'state-in-review' });
+    expect(linearMocks.createComment).toHaveBeenCalled();
+  });
+});
+
+describe('trackerStatusLine / trackerSummaryLine (PAN-7108, done-gate.ac3)', () => {
+  it('prints "left to the tracker", never "not updated", for a kept ticket', () => {
+    expect(trackerStatusLine('MIN-1', false, true)).toBe('Ticket status left to the tracker');
+    expect(trackerSummaryLine(false, true)).toBe('Left to the tracker');
+  });
+
+  it('prints "not updated" for an unset ticket whose tracker write failed', () => {
+    expect(trackerStatusLine('MIN-1', false, false)).toBe('Tracker not updated');
+    expect(trackerSummaryLine(false, false)).toBe('Not updated');
+  });
+
+  it('prints the issue id and "In Review" when the tracker write succeeded', () => {
+    expect(trackerStatusLine('MIN-1', true, false)).toBe('Updated MIN-1 to In Review');
+    expect(trackerSummaryLine(true, false)).toBe('In Review');
+  });
+});
+
 describe('augmentCommentWithWaiver', () => {
   it('sets the comment to the waiver text when no comment is provided (AC2)', () => {
     expect(augmentCommentWithWaiver(undefined, 'covered by abc123')).toBe(
@@ -91,6 +162,22 @@ describe('recordTestWaiver', () => {
     expect(state?.decisions).toHaveLength(1);
     expect(state?.decisions[0].id).toBe('D-test-waived');
     expect(state?.decisions[0].summary).toBe('Test gate waived: covered by existing test at abc123');
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  it('changes nothing when the same waiver is given again, and records another reason (PAN-7390)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-done-waiver-'));
+    const workspacePath = join(workspace, 'feature-pan-1501');
+    mkdirSync(workspacePath, { recursive: true });
+    await execFileAsync('git', ['init', '-b', 'main'], { cwd: workspacePath });
+
+    await recordTestWaiver(workspacePath, 'covered at abc123', []);
+    const first = readContinueState(workspacePath, 'PAN-1501');
+    await recordTestWaiver(workspacePath, 'covered at abc123', []);
+    expect(readContinueState(workspacePath, 'PAN-1501')).toEqual(first);
+
+    await recordTestWaiver(workspacePath, 'covered at def456', []);
+    expect(readContinueState(workspacePath, 'PAN-1501')?.decisions).toHaveLength(2);
     rmSync(workspace, { recursive: true, force: true });
   });
 });

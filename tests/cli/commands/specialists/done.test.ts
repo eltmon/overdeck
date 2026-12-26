@@ -25,6 +25,9 @@ const {
   mockEmitActivityEntry,
   mockReleaseHeldCodeRabbitReviews,
   mockHoldApprovalForCodeRabbit,
+  mockAdmitVerdict,
+  mockClaimHeldVerdict,
+  mockHoldReviewVerdict,
 } = vi.hoisted(() => ({
   mockDiscoverArtifact: vi.fn(),
   mockCommentOnArtifact: vi.fn(),
@@ -40,7 +43,13 @@ const {
   mockEmitActivityEntry: vi.fn(),
   mockReleaseHeldCodeRabbitReviews: vi.fn(async () => 0),
   mockHoldApprovalForCodeRabbit: vi.fn(async () => ({ hold: false, reason: 'test' })),
+  mockAdmitVerdict: vi.fn(),
+  mockClaimHeldVerdict: vi.fn(),
+  mockHoldReviewVerdict: vi.fn(),
 }));
+
+vi.mock('../../../../src/lib/cloister/early-review-admission.js', () => ({ admitVerdict: mockAdmitVerdict, claimHeldVerdict: mockClaimHeldVerdict }));
+vi.mock('../../../../src/lib/cloister/held-review-verdict.js', () => ({ holdReviewVerdict: mockHoldReviewVerdict }));
 
 // PAN-6464: this suite records `passed` as an agent on a GitHub feature PR
 // (e.g. the `--run-id` tests below), which would otherwise reach the real
@@ -106,7 +115,7 @@ vi.mock('../../../../src/lib/cloister/pipeline-journal.js', () => ({
 }));
 
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
-  getIssueWorkspacePath: mockGetIssueWorkspacePath,
+  getReviewWorkspacePath: mockGetIssueWorkspacePath,
 }));
 
 // PAN-4753 WI-5: no strike workspace unless a test says so (done-strike-target.test.ts covers it).
@@ -140,6 +149,9 @@ describe('specialists done command', () => {
     vi.stubEnv('OVERDECK_SESSION_TYPE', '');
     ancestors.ids = [];
     mockGetAgentState.mockReturnValue(null);
+    mockAdmitVerdict.mockReturnValue('record');
+    mockClaimHeldVerdict.mockReturnValue(true);
+    mockHoldReviewVerdict.mockReturnValue({ at: '2026-12-24T13:00:00.000Z' });
     mockForgeApprovalAtHead.mockResolvedValue(undefined);
 
     mockGetIssueWorkspacePath.mockReturnValue('/project/workspaces/feature-pan-1059');
@@ -171,6 +183,44 @@ describe('specialists done command', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  describe('a verdict before its commit is verified (PAN-7335)', () => {
+    const RUN = 'agent-pan-1059-review-headsha1';
+    const verdict = async (status: 'passed' | 'blocked') => {
+      vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1059-review');
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+      await doneCommand('review', 'PAN-1059', { status, runId: RUN, notes: 'why' });
+    };
+
+    it.each(['passed', 'blocked'] as const)('saves %s, posts nothing and tells the author nothing', async (status) => {
+      mockAdmitVerdict.mockReturnValue('hold');
+      await verdict(status);
+      expect(mockHoldReviewVerdict).toHaveBeenCalledWith(expect.any(String), 'PAN-1059', { status, runId: RUN, notes: 'why', callerId: 'agent-pan-1059-review' });
+      expect(mockPostReviewVerdict).not.toHaveBeenCalled();
+      expect(mockDeliverReviewVerdictFeedback).not.toHaveBeenCalled();
+      expect(vi.mocked(console.log).mock.calls.flat().join(' ')).toContain('You are done: do not wait');
+    });
+
+    it('posts it at once when verification passed while it was being saved', async () => {
+      mockAdmitVerdict.mockReturnValueOnce('hold').mockReturnValueOnce('record');
+      await verdict('passed');
+      expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves it to the dashboard when that is recording it already', async () => {
+      mockAdmitVerdict.mockReturnValueOnce('hold').mockReturnValueOnce('record');
+      mockClaimHeldVerdict.mockReturnValue(false);
+      await verdict('passed');
+      expect(mockPostReviewVerdict).not.toHaveBeenCalled();
+    });
+
+    it("never holds the operator's own verdict", async () => {
+      mockAdmitVerdict.mockReturnValue('hold');
+      const { doneCommand } = await import('../../../../src/cli/commands/specialists/done.js');
+      await doneCommand('review', 'PAN-1059', { status: 'passed' });
+      expect(mockPostReviewVerdict).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('rejects an unknown specialist role', async () => {
@@ -276,6 +326,7 @@ describe('specialists done command', () => {
     expect(mockCommentOnArtifact).not.toHaveBeenCalled();
     expect(mockDeliverReviewVerdictFeedback).toHaveBeenCalledWith({
       issueId: 'PAN-1059',
+      workspacePath: '/project/workspaces/feature-pan-1059',
       verdict: 'blocked',
       notes: 'correctness blocker',
       prUrl: ARTIFACT_URL,
@@ -306,6 +357,7 @@ describe('specialists done command', () => {
     expect(mockPostReviewVerdict.mock.calls[0][0]).toMatchObject({ verdict: 'request-changes' });
     expect(mockDeliverReviewVerdictFeedback).toHaveBeenCalledWith({
       issueId: 'PAN-1059',
+      workspacePath: '/project/workspaces/feature-pan-1059',
       verdict: 'failed',
       notes: 'synthesis crashed',
       prUrl: ARTIFACT_URL,
@@ -759,7 +811,7 @@ describe('specialists done command', () => {
     });
   });
 
-  it('PAN-4030: surfaces a uat-agent needs-you when UAT relay exceeds the advisory deadline', async () => {
+  it('PAN-4030: journals undelivered feedback when the UAT relay exceeds the advisory deadline', async () => {
     vi.useFakeTimers();
     mockRelayUatFailureFeedback.mockReturnValue(new Promise(() => {}));
     const {
@@ -772,15 +824,15 @@ describe('specialists done command', () => {
     await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
     await expect(completion).resolves.toBeUndefined();
 
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('UAT failure feedback delivery exceeded'),
-      { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
-      { id: expect.stringMatching(/^uat-feedback-timeout:PAN-1059:/) },
-    );
+    // PAN-7274: journaled, so the undelivered-feedback patrol raises the row and clears it again.
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith('/project/workspaces/feature-pan-1059', expect.objectContaining({
+      type: 'feedback.undelivered',
+      data: expect.objectContaining({ kind: 'uat', reason: expect.stringContaining('timed out') }),
+    }));
   });
 
-  it('PAN-2524/PAN-3642: surfaces needs-you when feedback delivery exceeds the advisory deadline', async () => {
+  it('PAN-2524/PAN-3642: journals undelivered feedback when delivery exceeds the advisory deadline', async () => {
     vi.useFakeTimers();
     mockDeliverReviewVerdictFeedback.mockReturnValue(new Promise(() => {}));
     const {
@@ -797,45 +849,12 @@ describe('specialists done command', () => {
     await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
     await expect(completion).resolves.toBeUndefined();
 
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('retry remains required'),
-      {
-        specialist: 'review-agent',
-        retryable: true,
-        source: 'specialists-done-timeout',
-        runId: 'agent-pan-1059-review-abcdef12',
-      },
-      { id: 'review-feedback-timeout:PAN-1059:agent-pan-1059-review-abcdef12' },
-    );
-  });
-
-  it('PAN-6687: a review feedback timeout with no runId passes {} as the fourth argument', async () => {
-    vi.useFakeTimers();
-    mockDeliverReviewVerdictFeedback.mockReturnValue(new Promise(() => {}));
-    const {
-      doneCommand,
-      FEEDBACK_DELIVERY_TIMEOUT_MS,
-    } = await import('../../../../src/cli/commands/specialists/done.js');
-
-    const completion = doneCommand('review', 'pan-1059', {
-      status: 'blocked',
-      notes: 'durable first',
-    });
-
-    await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
-    await expect(completion).resolves.toBeUndefined();
-
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'PAN-1059',
-      expect.stringContaining('retry remains required'),
-      {
-        specialist: 'review-agent',
-        retryable: true,
-        source: 'specialists-done-timeout',
-      },
-      {},
-    );
+    // PAN-7274: journaled, so the undelivered-feedback patrol raises the row and clears it again.
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith('/project/workspaces/feature-pan-1059', expect.objectContaining({
+      type: 'feedback.undelivered',
+      data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('timed out'), runId: 'agent-pan-1059-review-abcdef12' }),
+    }));
   });
 
   it('doneAndExitCommand exits 0 after the verdict is posted', async () => {

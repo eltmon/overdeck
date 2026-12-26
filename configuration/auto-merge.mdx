@@ -8,10 +8,11 @@ description: Opt-in scheduled auto-merge for solo Overdeck workflows
 
 Auto-merge lets Overdeck merge eligible PRs without a human clicking MERGE.
 Turn off **Require UAT** and the dashboard's reconciler tick schedules each
-eligible PR for merge after a short cooldown window; no Flywheel run is needed.
+approved PR for merge after a short cooldown window; no Flywheel run is needed.
 During the cooldown an audible announcement fires and the PR shows as a car in
 the **Merge train** section of the Flywheel page, with a **Cancel** button.
-When the cooldown expires, the merge runs through the exact same code path as
+The cooldown starts at the approval, while CI is still running. When it has expired
+and every check is green, the merge runs through the exact same code path as
 the MERGE button.
 
 <Warning>
@@ -66,7 +67,7 @@ required before merge).
 When the toggle is `false`, the dashboard schedules auto-merge for any issue
 that satisfies the eligibility predicate. No flywheel run is needed: every
 60 seconds, on the UAT batch-train reconciler tick, the primary dashboard walks
-each project and takes its open PRs with green checks
+each project and takes its open PRs whose checks are green or still running
 on a `feature/<id>` branch. Strike PRs (`strike/<id>`) are scheduled once
 their expedited review approves the head, ahead of feature PRs, with the same
 cooldown. A UAT hold leaves a strike for its Merge button. For each PR it
@@ -77,7 +78,8 @@ checks, in order:
    default, then this toggle (no forge read); and, while the merge train is
    on, it is high priority or was dropped from a batch (a normal-priority PR
    waits for the batch instead);
-2. the merge gate (`evaluateIssueMergeGate`) says the PR is ready. Approval is
+2. the merge gate (`evaluateIssueMergeGate`) says the PR is ready, or that it is
+   approved and waits only for its checks. Approval is
    a trusted `overdeck-verdict` marker comment whose `sha=` is the PR head, or
    a trusted reviewer's standing GitHub review approving that exact commit, so
    a repo without branch protection still qualifies. "Trusted" is the marker
@@ -95,21 +97,23 @@ checks, in order:
    counts. A GitLab MR needs a named approver in `approved_by` (what
    `glab mr approve` records); a green, conflict-free MR nobody approved is not
    approved, even where the project requires zero approvals;
-3. the issue's latest auto-merge entry allows a new one.
+3. the pull request's latest auto-merge entry allows a new one.
 
 It schedules through the same door as `POST /api/merge-train/auto-merge/schedule`.
 GitLab projects are skipped, with one log line. `OVERDECK_DISABLE_AUTO_MERGE=1`
 stops the scheduler as well as the executor.
 
 Each entry records the PR head it was scheduled for. A pending or merging entry
-is left alone. A cancelled entry stops the issue for good, whatever it is
-pushed next: only re-scheduling it through the endpoint starts it again. A
+is left alone. A cancelled entry stops the pull request it was given for,
+whatever is pushed to it next, until someone schedules it again. A later pull
+request of the same issue is scheduled as usual. A
 failed entry (the merge was attempted, including the retry circuit breaker)
 holds for that PR head only: a new push re-arms the issue. A blocked entry (the
 executor refused it before merging, for example because checks went red or the
 head moved during the cooldown, or the merge call refused it before any merge
 command ran because the merge gate, failing required checks or a conflict said
-no) re-arms as soon as the merge gate passes again.
+no) re-arms as soon as the merge gate passes again. An entry that waited
+60 minutes for its checks re-arms only when they are green, or for a newer approval.
 An entry written before heads were recorded never re-arms by itself. The insert
 re-checks the latest entry, so a cancel that lands while the scheduler is
 reading the forge sticks.
@@ -193,7 +197,7 @@ merge never also joins a batch.
 
 A ready feature is also batched when it is held for UAT (its label, else the
 project default, else the global setting), its Deft policy requires a human
-merge, its auto-merge was cancelled by the operator, or its last auto-merge
+merge, the auto-merge of its open pull request was cancelled, or its last auto-merge
 failed at the PR head it still has. These features get their own batch, which
 waits for you to test and promote it; they never join an automatic batch and
 never hold back the other PRs' batch. A GitLab project, a project spanning several repos, and any host
@@ -268,8 +272,15 @@ merged.
 
 ## Cooldown
 
-Cooldown is fixed at **5 minutes** of wall-clock time from when the
-scheduler schedules the merge to when the executor fires. The countdown is
+Cooldown is fixed at **5 minutes** of wall-clock time. It starts when the
+scheduler schedules the merge, within about a minute of the approval, even while
+CI is still running. If CI takes longer, the car says what the merge waits for, and
+**Cancel** keeps working until it merges. The merge starts as soon as every
+check is green. A new push starts the 5 minutes again, and so does an approval
+that was withdrawn and given again. A change that spans several repositories is
+scheduled once every one of its PRs is green.
+
+The countdown is
 persisted in SQLite, so it survives dashboard restarts. If the dashboard
 sleeps through the deadline, the executor still picks the entry up on the
 next tick and re-validates eligibility before firing.
@@ -279,7 +290,7 @@ that gives the operator a predictable cancel window.
 
 ## Cancelling
 
-Three ways to cancel an in-flight auto-merge during its cooldown:
+Three ways to cancel an in-flight auto-merge during its cooldown, or while it waits for its checks:
 
 1. The **Merge train** section on the Flywheel page lists each car; a car in
    its cooldown has **Cancel**, a failed car has **Retry**.
@@ -297,10 +308,21 @@ Three ways to cancel an in-flight auto-merge during its cooldown:
    emits an `auto-merge cancelled for PAN-123` TTS announcement so the
    operator knows the abort took effect.
 
-Cancellation only succeeds during the cooldown window, before the executor
+   It also ends a merge you started yourself while that merge waits in the
+   queue, for example for its CI checks.
+
+Cancellation succeeds during the cooldown and while the merge waits for its
+checks, before the executor
 has transitioned the row to `merging`. Once the executor has started running
 the merge there is nothing to cancel: at that point it's the same code path
 as clicking MERGE.
+
+A cancellation holds for that pull request until someone schedules it again.
+While it holds, the car or strike in the **Merge train** section says who
+cancelled it: the operator, or the conversation or agent that ran
+`pan merge cancel`. Click **Schedule again** there to start a new cooldown. The
+button shows when the server would accept it: the PR is ready, or its last merge
+failed, and it merges on its own rather than in a batch.
 
 ## Queue interaction
 
@@ -313,6 +335,29 @@ the head, the labels, the tracker) and tries again. A queued merge would start
 later with none of them. Stale `merging` rows are prevented by this requeue path; the executor
 never leaves a row stuck mid-flight when `triggerMerge()` returns a
 non-terminal status.
+
+## When the checks run again
+
+When GitHub needs the branch on the current `main` first, Overdeck brings it up
+to date, keeps the approval when the PR's own patch is unchanged, and waits for
+CI on the new head. Other ready PRs merge meanwhile. The entry stays `pending` and merges
+as soon as its checks are green, with no second cooldown. The merge train card
+says what it waits for, for example "Waits for 20 checks of #7227". After 60
+minutes without a result the entry is blocked with the reason.
+
+## While main is red
+
+When the CI run of `main` fails, automatic merges wait. **Needs you** names the
+failed tests and the merges since the last green run, and Overdeck runs the failed
+jobs again once, unless a newer run of `main` is already checking them. If they pass, merging goes on, and the test that failed first gets
+an issue with a count. A pull request that says "Repairs main", or names the failed
+run, merges meanwhile. You can always merge with the Merge button in the project tree.
+
+Overdeck does this only in projects where it merges by itself and where no tracker
+owns the ticket status (`status_owner: tracker`). In every other project it changes
+nothing: the activity feed shows the red `main` and the merges since the last green
+run, and no merge waits. It opens at most three flaky-test issues a day in a
+repository, and none when the project's tickets are not on GitHub.
 
 ## Inspecting state
 
@@ -346,6 +391,6 @@ Retry or cancel.
   `require_uat_before_merge`, `merge_train_enabled`, `auto_pickup_backlog`,
   `batch_size`, and `batch_wait_minutes` (no CLI; the dashboard has the
   Flywheel header switches and **Settings → Merge Train**)
-- `pan merge cancel <id>`: cancel a pending auto-merge
+- `pan merge cancel <id>`: cancel a pending auto-merge, or a merge that waits in the queue
 - [Flywheel](/features/flywheel): the Auto-pickup, Require UAT and Merge train switches in the page header
 - [CI integrations](/integrations/ci): CI test mode, Dagger Cloud, CodeRabbit and the batch workflow

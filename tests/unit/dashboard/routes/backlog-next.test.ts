@@ -19,6 +19,13 @@ const mocks = vi.hoisted(() => ({
   maxAgents: 3 as number | undefined,
   projects: [] as Array<{ key: string; config: { path: string } }>,
   agentsDir: '',
+  peekMergeLanding: vi.fn((_issue: string): { state: 'merged' } | null => null),
+}));
+
+// PAN-7353: the listing peek of an open prerequisite; no test reaches a forge.
+vi.mock('../../../../src/lib/orders/merge-landing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/orders/merge-landing.js')>()),
+  peekMergeLanding: mocks.peekMergeLanding,
 }));
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
@@ -51,11 +58,16 @@ vi.mock('../../../../src/lib/backlog/lookups.js', async (importOriginal) => {
       actual.buildClassifyLookups(root, { labels: labelsOf, issueStates, ...opts }),
   };
 });
-vi.mock('../../../../src/lib/orders/resolver.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/lib/orders/resolver.js')>()),
-  liveOrderIssueLookup: (ids: readonly string[]) => issueStates(ids),
-  backfillUnknownOrderIssues: async () => undefined,
-}));
+vi.mock('../../../../src/lib/orders/resolver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/orders/resolver.js')>();
+  return {
+    ...actual,
+    liveOrderIssueLookup: (ids: readonly string[]) => issueStates(ids),
+    backfillUnknownOrderIssues: async () => undefined,
+    readBookSpanningLandings: (books: Parameters<typeof actual.readBookSpanningLandings>[0]) =>
+      actual.readBookSpanningLandings(books, issueStates),
+  };
+});
 
 vi.mock('../../../../src/lib/config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/config-yaml.js')>()),
@@ -181,13 +193,13 @@ function planned(root: string, ...ids: string[]): void {
   for (const id of ids) writeFileSync(join(dir, `2026-12-01-${id}-x.xbrief.json`), '{}');
 }
 
-function writeBook(root: string, items: Array<{ issue: string; lane?: 'A' | 'B'; order: number }>, laneAConcurrency = 2): void {
+function writeBook(root: string, items: Array<{ issue: string; lane?: 'A' | 'B'; order: number; prereqs?: string[] }>, laneAConcurrency = 2): void {
   const dir = join(root, '.pan', 'orders');
   mkdirSync(dir, { recursive: true });
   const at = '2026-12-21T00:00:00.000Z';
   const book = {
     id: '2026-12-21-book-1', name: 'Book 1', status: 'running', settings: { laneAConcurrency, posture: 'open' },
-    items: items.map((entry) => ({ issue: entry.issue, lane: entry.lane ?? 'A', order: entry.order, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator' })),
+    items: items.map((entry) => ({ issue: entry.issue, lane: entry.lane ?? 'A', order: entry.order, prereqs: entry.prereqs ?? [], reVerify: false, addedAt: at, addedBy: 'operator' })),
     createdAt: at, updatedAt: at,
   };
   writeFileSync(join(dir, '2026-12-21-book-1.json'), JSON.stringify(book, null, 2));
@@ -210,6 +222,7 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
     mocks.issues = [];
     mocks.maxAgents = 3;
     mocks.projects = [];
+    mocks.peekMergeLanding.mockReset().mockReturnValue(null);
     _resetPickupInputCachesForTests();
   });
 
@@ -275,6 +288,24 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
     expect(body.start[0].source).toBe('book');
     const listed = [...body.start, ...body.waiting].map((entry: { issue: string }) => entry.issue);
     expect(listed).not.toContain('PAN-11');
+  });
+
+  it('starts a book item once its open prerequisite is merged (PAN-7353)', async () => {
+    writeSequence(projectRoot, ['PAN-2'], {});
+    writeBook(projectRoot, [{ issue: 'PAN-2', order: 1, prereqs: ['PAN-9'] }]);
+    planned(projectRoot, 'PAN-2');
+    mocks.issues = [issue('PAN-2', released), issue('PAN-9', released)];
+    const started = async (): Promise<string[]> => {
+      _resetPickupInputCachesForTests();
+      const { body } = await request('/api/backlog/next');
+      return body.start.map((entry: { issue: string }) => entry.issue);
+    };
+
+    expect(await started()).not.toContain('PAN-2');
+
+    mocks.peekMergeLanding.mockReturnValue({ state: 'merged' });
+    expect(await started()).toContain('PAN-2');
+    expect(mocks.peekMergeLanding).toHaveBeenCalledWith('PAN-9');
   });
 
   it('answers 404 for an unknown project', async () => {

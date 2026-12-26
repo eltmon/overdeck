@@ -8,7 +8,7 @@ import { runGh } from '../github-quota/run-gh.js';
 import { getMergeSet } from '../merge-set.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
-import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
+import { hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { assessMergeCompleteness, hasPositiveMergedEvidence, verifyEveryMemberPr } from './merge-completeness.js';
 
 const execAsync = promisify(exec);
@@ -321,7 +321,8 @@ export async function shouldSkipDispatchAsMerged(
       return { skip: false, reason: `Project unresolved for ${issueId}` };
     }
 
-    const branch = `feature/${issueId.toLowerCase()}`;
+    // PAN-7222: a dispatch works on the branch under review. After the first PR merged that can be a follow-up's.
+    const branch = reviewBranchFor(issueId);
     const verifyMerged = deps.verifyMerged ?? verifyMergedBeforeLifecycle;
     const result = await verifyMerged(issueId, project.projectPath, branch);
     if (result.merged && result.followUpPr !== undefined) {

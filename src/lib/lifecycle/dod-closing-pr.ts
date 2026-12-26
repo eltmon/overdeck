@@ -16,7 +16,7 @@ import { mergeCommitOidOf, mergedIntoTargetRefusal, resolveTargetComparison } fr
 const CLOSING_PRS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { issue(number: $number) {
     closedByPullRequestsReferences(first: 50, includeClosedPrs: true) {
-      nodes { number state mergedAt repository { nameWithOwner } }
+      nodes { number state mergedAt headRefName repository { nameWithOwner } }
     }
   } }
 }`;
@@ -25,6 +25,7 @@ export interface ClosingPullRequestRef {
   number: number;
   state: string;
   mergedAt?: string | null;
+  headRefName?: string;
   repository: { nameWithOwner: string };
 }
 
@@ -48,16 +49,19 @@ export interface ClosingPullRequestDeps {
   spansProjects?: (issueId: string) => boolean;
 }
 
+/** Every pull request GitHub links to the issue by a closing reference, merged or not. Throws when the read fails. */
+export async function listClosingPullRequests({ owner, repo, number }: NonNullable<LifecycleContext['github']>): Promise<ClosingPullRequestRef[]> {
+  const { stdout } = await runGh(
+    ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
+    { timeout: 15000 },
+  );
+  const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
+  return nodes as ClosingPullRequestRef[];
+}
+
 const defaultDeps: ClosingPullRequestDeps = {
-  listClosingPullRequests: async ({ owner, repo, number }) => {
-    const { stdout } = await runGh(
-      ['api', 'graphql', '-f', `query=${CLOSING_PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`],
-      { timeout: 15000 },
-    );
-    const nodes = JSON.parse(stdout)?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
-    if (!Array.isArray(nodes)) throw new Error('closing pull request lookup returned no issue');
-    return nodes as ClosingPullRequestRef[];
-  },
+  listClosingPullRequests,
   fetchPullRequest: fetchPullRequestByNumber,
   resolveRepos: resolveProjectReposForIssue,
 };
@@ -87,6 +91,18 @@ export async function applyClosingPullRequest(
   merged.mergedAt = closing.pr.mergedAt;
   merged.mergeCommit = mergeCommitOidOf(closing.pr.mergeCommit) ?? undefined;
   if (branchAbsent) merged.status = 'pass';
+}
+
+/**
+ * PAN-7265: a pull request of another branch may have finished the issue after its own one merged. The rows for
+ * green CI on main and for the deploy then read that merge.
+ */
+export function applyFinishingMerge(ctx: LifecycleContext, merged: { status: string; observed: string; mergedAt?: string; mergeCommit?: string }): void {
+  const finishing = ctx.finishingMerge;
+  if (merged.status !== 'pass' || !finishing?.mergeCommit || !(Date.parse(finishing.mergedAt) > Date.parse(merged.mergedAt ?? ''))) return;
+  merged.mergedAt = finishing.mergedAt;
+  merged.mergeCommit = finishing.mergeCommit;
+  merged.observed += `; finished by a later merge at ${finishing.mergedAt}`;
 }
 
 export async function readClosingPullRequest(

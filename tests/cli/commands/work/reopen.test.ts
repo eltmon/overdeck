@@ -10,6 +10,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+// PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
+import '../../../../src/cli/commands/reopen.js';
 
 describe('formatComments', () => {
   it('returns "No comments" when list is empty', async () => {

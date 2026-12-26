@@ -200,7 +200,6 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   mocks.channelOfRequest.mockReturnValue(null);
   mocks.delegation = false;
-  resetJiraSignInAvailabilityForTests();
   clearJiraBindingsSnapshot();
   mocks.peer = false;
   mocks.invalidateTracker.mockClear();
@@ -216,6 +215,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installs.stop();
+  await resetJiraSignInAvailabilityForTests();
   vi.unstubAllGlobals();
   setJiraOAuthClient(null);
   setIntegrationInstalls(null);
@@ -477,11 +477,11 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     const file = await readFile(jiraBindingsPath(), 'utf8');
     expect(JSON.parse(file)).toEqual({ version: 1, defaultSite: SITE, sites: { [SITE]: selected(GRANT) } });
     expect(file + JSON.stringify(response.json)).not.toContain('odd_');
-    expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
+    expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira', { drop: true });
     expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toEqual([{ site: SITE, state: 'selected', workspaceId: GRANT, refused: false }]);
 
     // Jira refused the last call, although the directory still calls the grant active.
-    setJiraOAuthClient({ lastOutcome: () => 'needs_reconnect', forget: () => undefined } as unknown as Parameters<typeof setJiraOAuthClient>[0]);
+    setJiraOAuthClient({ personName: async () => null, lastOutcome: () => 'needs_reconnect', forget: () => undefined } as unknown as Parameters<typeof setJiraOAuthClient>[0]);
     expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toMatchObject([{ site: SITE, refused: true }]);
   });
 
@@ -583,7 +583,7 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
       expect(JSON.stringify(response.json)).not.toContain('configured');
       expect(selection()).toMatchObject({ token: 'configured', site: SITE });
       expect(selection(SECOND)).toMatchObject({ kind: 'oauth' });
-      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
+      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira', { drop: true });
       expect(directory.sent).toEqual([]);
     });
 
@@ -646,6 +646,40 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect((await call('GET', '/api/anywhere/integrations')).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
     await new Promise((resolve) => setImmediate(resolve));
     expect(healthz).not.toHaveBeenCalled();
+  });
+
+  it("names this machine's Jira sign-in from Jira on the list and on the uninstall answer (PAN-6978)", async () => {
+    setJiraOAuthClient({
+      personName: async (v: IntegrationInstallView) => (v.provider === 'jira' && v.workspaceId === GRANT ? 'Jo Jira' : null),
+      lastOutcome: () => null,
+      forget: () => undefined,
+    } as unknown as Parameters<typeof setJiraOAuthClient>[0]);
+
+    fillCache([jira(THIS_ENV), view('ws-1', THIS_ENV)]);
+    const list = await call('GET', '/api/anywhere/integrations');
+    expect(list.json.installs.find((install: { workspaceId: string }) => install.workspaceId === GRANT)?.jiraPerson).toBe('Jo Jira');
+
+    const pending = call('DELETE', '/api/anywhere/integrations/linear/ws-1');
+    await until(() => directory.framesOf('integration-uninstall').length === 1);
+    const frame = directory.framesOf('integration-uninstall')[0] as { requestId: string };
+    directory.emit({ type: 'integration-installs', requestId: frame.requestId, installs: [jira(THIS_ENV)] });
+    const response = await pending;
+    expect(response.json.installs).toHaveLength(1);
+    expect(response.json.installs[0].jiraPerson).toBe('Jo Jira');
+  });
+
+  it('leaves jiraPerson out when Jira does not say or no client runs (PAN-6978)', async () => {
+    fillCache([jira(THIS_ENV)]);
+    const noClient = await call('GET', '/api/anywhere/integrations');
+    expect(noClient.status).toBe(200);
+    expect(noClient.json.installs).toHaveLength(1);
+    expect(noClient.json.installs[0].jiraPerson).toBeUndefined();
+
+    setJiraOAuthClient({ personName: async () => null, lastOutcome: () => null, forget: () => undefined } as unknown as Parameters<typeof setJiraOAuthClient>[0]);
+    const noName = await call('GET', '/api/anywhere/integrations');
+    expect(noName.status).toBe(200);
+    expect(noName.json.installs).toHaveLength(1);
+    expect(noName.json.installs[0].jiraPerson).toBeUndefined();
   });
 });
 

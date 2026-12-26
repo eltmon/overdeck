@@ -11,7 +11,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, releasesDependents, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
 import type { OrderIssueLookup, OrderIssueState, SpanningLandings } from '../../../lib/orders/types.js';
@@ -330,6 +330,11 @@ function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: strin
   return sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
 }
 
+/** PAN-7396: how long reading the books waits for a tracker. A later answer shows at the next read. */
+const READ_LOOKUP_LIMIT_MS = 800;
+/** PAN-7396: an orders read answers from local state in under a second, so what the lookup left is all the merge proofs get. */
+const READ_LIMIT_MS = 900;
+
 /**
  * PAN-6923 D-8: ask the tracker for the uncached issues of every book that is not archived
  * (drafts included) before phases are derived, so a book whose issues closed outside the closed
@@ -345,7 +350,7 @@ function backfillFor(
   const canLookUp = canLookUpWith(sources);
   return (books) => lookUpOrderIssues(
     books.flatMap((candidate) => (candidate.status === 'complete' ? [] : candidate.items.map((item) => item.issue))),
-    { canLookUp },
+    { canLookUp, timeoutMs: READ_LOOKUP_LIMIT_MS },
   );
 }
 
@@ -361,7 +366,7 @@ function lookUpAddedIssues(
 ): Promise<void> {
   if (deps.lookUpIssues) return deps.lookUpIssues(issueIds);
   if (deps.issueLookup) return Promise.resolve();
-  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources) });
+  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources), lane: 'foreground' });
 }
 
 /** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
@@ -415,7 +420,7 @@ function enrichBook(
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
       // PAN-6944: the book-progress landing rule, so an early-closed spanning prerequisite stays unmet.
-      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false];
+      return [issue, state ? releasesDependents(orderIssueLanding(issue, state, landings)) : false];
     })),
     ...(Object.keys(releaseStates).length > 0 ? { releaseStates } : {}),
   };
@@ -424,7 +429,7 @@ function enrichBook(
 /** PAN-6944: the merge proof a one-book read needs: this book and every book its phase depends on. */
 async function singleBookLandings(book: OrderBook, deps: OrdersRouteDeps, projectKey?: string): Promise<SpanningLandings> {
   const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
-  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, deps.spanning);
+  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, { waitMs: READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, ...deps.spanning });
 }
 
 /**
@@ -485,9 +490,11 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     const { stateRoot } = resolved;
     // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
     const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    const startedAt = performance.now();
     await backfillFor(deps, sources)(listBooks(stateRoot));
+    const waitMs = Math.max(READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, READ_LIMIT_MS - (performance.now() - startedAt));
     const built = buildOrdersReadSnapshot(deps, projectKey, sources);
-    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, deps.spanning) };
+    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, { waitMs, ...deps.spanning }) };
     const phases = bookPhases(snapshot.books, snapshot.issueLookup, snapshot.landings);
     if (snapshot.project === undefined) {
       return { books: snapshot.books.map((book) => scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope)) };

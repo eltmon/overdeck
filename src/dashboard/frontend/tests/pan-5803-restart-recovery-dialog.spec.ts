@@ -31,6 +31,7 @@ import { promisify } from 'node:util';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import type { BackendRestartRecoverySnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fakeNeedsYouFeeds } from './fixtures/needs-you-feeds.js';
 import { nextResponse } from './fixtures/next-response.js';
 
 test.setTimeout(120_000);
@@ -58,7 +59,7 @@ const SNAPSHOT: BackendRestartRecoverySnapshot = {
 interface Recorded { path: string; body: unknown }
 
 async function installFixtures(page: Page, posts: Recorded[]): Promise<void> {
-  await page.route('**/api/backend-restart-recovery', (route) => route.fulfill({ json: SNAPSHOT }));
+  await fakeNeedsYouFeeds(page, { backendRestart: SNAPSHOT });
   await page.route(/\/api\/backend-restart-recovery\/(resume-all|dismiss|stop)$/, async (route) => {
     const request = route.request();
     const text = request.postData();

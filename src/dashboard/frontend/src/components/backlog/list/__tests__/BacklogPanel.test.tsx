@@ -40,7 +40,7 @@ vi.mock('../../BacklogRowContextMenu', async () => {
 
 import { BacklogPanel, type BacklogPanelProps } from '../BacklogPanel';
 import { PICKUP_ORDER, buildBacklogRows } from '../backlogRows';
-import type { PipelineState, SequenceNode } from '../../BacklogDAG';
+import type { PipelineState, SequenceNode } from '../../sequence';
 
 const PICKABLE: PipelineState = {
   ready: true, planned: true, parked: false, vetoed: false, blocksMain: false,

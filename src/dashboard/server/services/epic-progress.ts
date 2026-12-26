@@ -1,4 +1,5 @@
 import { hasEpicLabel } from '../../../lib/backlog/pickup.js';
+import { listedChildNumbers } from '../../../lib/epics/listed-children.js';
 
 /** PAN-6922: how many child tickets an epic has, and how many are closed. Zero total = none known. */
 export interface EpicProgress {
@@ -15,9 +16,6 @@ export interface EpicSourceRow {
   /** GitHub's native sub-issue counts, when the issue has any. */
   subIssues?: { total: number; completed: number };
 }
-
-/** A list item that starts with an issue number: `- #12`, `- [x] #12`, `1. **#12`. */
-const CHILD_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(?:\*\*)?#(\d+)\b/gm;
 
 /**
  * Pass the UNFILTERED tracker rows: the poller loads every open issue of a
@@ -37,10 +35,9 @@ export function epicProgressByIssue(rows: readonly EpicSourceRow[]): Map<string,
       result.set(id, native);
       continue;
     }
-    const prefix = id.slice(0, id.lastIndexOf('-'));
-    const children = new Set([...(row.description ?? '').matchAll(CHILD_LINE)].map((m) => `${prefix}-${m[1]}`));
-    children.delete(id);
-    const listed = { childTotal: children.size, childDone: [...children].filter((child) => !open.has(child)).length };
+    const dash = id.lastIndexOf('-');
+    const children = listedChildNumbers(row.description, Number(id.slice(dash + 1))).map((number) => `${id.slice(0, dash)}-${number}`);
+    const listed = { childTotal: children.length, childDone: children.filter((child) => !open.has(child)).length };
     result.set(id, listed.childTotal >= native.childTotal ? listed : native);
   }
   return result;

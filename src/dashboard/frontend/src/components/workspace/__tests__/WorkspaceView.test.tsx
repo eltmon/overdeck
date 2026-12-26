@@ -46,13 +46,10 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }),
 }));
 
-vi.mock('../../xbrief/XBriefViewer', () => ({
-  XBriefViewer: ({ doc }: { doc: unknown }) => <div data-testid="xbrief-viewer" data-has-doc={String(doc !== null)} />,
-}));
-
+const openXbriefViewer = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/store', () => ({
-  useDashboardStore: (selector: (state: { agentsById: Record<string, unknown> }) => unknown) =>
-    selector({ agentsById: { 'agent-1': { id: 'agent-1', issueId: 'PAN-9001', status: 'running' } } }),
+  useDashboardStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({ agentsById: { 'agent-1': { id: 'agent-1', issueId: 'PAN-9001', status: 'running' } }, openXbriefViewer }),
   selectAgents: (state: { agentsById: Record<string, unknown> }) => Object.values(state.agentsById),
 }));
 
@@ -71,6 +68,7 @@ function renderWorkspaceView(options: {
   workspaceId?: string;
   workspace?: Record<string, unknown> | null;
   memory?: Record<string, unknown> | null;
+  plan?: Record<string, unknown>;
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const workspaceId = options.workspaceId ?? 'ws-1';
@@ -85,6 +83,7 @@ function renderWorkspaceView(options: {
     title: null,
     pipeline: null,
   };
+  const plan = options.plan ?? null;
   const memory = options.memory !== undefined ? options.memory : {
     headline: 'Building the workspace view.',
     status: { headline: 'Building the workspace view.', summary: 'summary', phase: 'building', confidence: 0.9, nextSteps: ['Ship it'] },
@@ -96,7 +95,7 @@ function renderWorkspaceView(options: {
     if (url === `/api/workspace-registry/${workspaceId}`) return Response.json(workspace);
     if (url === `/api/workspace-registry/${workspaceId}/memory`) return Response.json(memory);
     if (url === '/api/conversations') return Response.json(CONVERSATIONS);
-    if (url.startsWith('/api/workspaces/') && url.endsWith('/plan')) return Response.json(null);
+    if (url.startsWith('/api/workspaces/') && url.endsWith('/plan')) return plan ? Response.json(plan) : Response.json({}, { status: 404 });
     if (url === `/api/workspace-registry/${workspaceId}/layout` && init?.method === 'PUT') return Response.json({});
     return Response.json({});
   });
@@ -143,14 +142,24 @@ describe('WorkspaceView (ac1)', () => {
 });
 
 describe('WorkspaceView (ac2)', () => {
-  it('renders the vBRIEF viewer and pipeline status components for an issue-kind workspace', async () => {
-    renderWorkspaceView();
+  it('renders the pipeline status and how far the plan is for an issue-kind workspace, and opens the plan', async () => {
+    renderWorkspaceView({
+      plan: { plan: { id: 'pan-9001', title: 'The plan', status: 'running', items: [{ id: 'a', title: 'A', status: 'completed' }, { id: 'b', title: 'B', status: 'in_progress' }], edges: [] } },
+    });
 
     expect(await screen.findByTestId('verification-gates')).toHaveAttribute('data-issue', 'PAN-9001');
-    expect(await screen.findByTestId('xbrief-viewer')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'The plan' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Plan progress' })).toHaveTextContent('1 of 2 items complete');
+    fireEvent.click(screen.getByRole('button', { name: 'Open plan' }));
+    expect(openXbriefViewer).toHaveBeenCalledWith('PAN-9001');
   });
 
-  it('omits the vBRIEF viewer and pipeline gates for a scratch-kind workspace', async () => {
+  it('says that an issue has no plan', async () => {
+    renderWorkspaceView();
+    expect(await screen.findByText('This issue has no plan.')).toBeInTheDocument();
+  });
+
+  it('omits the plan and pipeline gates for a scratch-kind workspace', async () => {
     renderWorkspaceView({
       workspace: {
         id: 'ws-scratch', projectId: 'overdeck', kind: 'scratch', name: 'scratch-notes',
@@ -160,7 +169,7 @@ describe('WorkspaceView (ac2)', () => {
 
     await screen.findByTestId('conversation-list');
     expect(screen.queryByTestId('verification-gates')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('xbrief-viewer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('issue-plan-summary')).not.toBeInTheDocument();
     expect(await screen.findByTestId('workspace-view-no-terminal')).toBeInTheDocument();
   });
 });

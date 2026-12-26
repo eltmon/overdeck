@@ -183,6 +183,20 @@ describe('BookIssueList', () => {
     }));
   });
 
+  it('keeps the actions before the status tag, outside the title', () => {
+    const { unmount } = render(<BookIssueList book={book()} flywheelRunning />);
+    const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
+    const optionsButton = within(row).getByRole('button', { name: 'Options: PAN-1' });
+    const status = within(row).getByText('Working');
+    expect(optionsButton.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const title = within(row).getByTitle(longTitle);
+    expect(title.parentElement!.contains(optionsButton)).toBe(false);
+    unmount();
+
+    render(<BookIssueList book={book()} readOnly />);
+    expect(screen.queryByRole('button', { name: /Options/ })).toBeNull();
+  });
+
   it('readOnly renders no actions and no stepper buttons', () => {
     render(<BookIssueList book={book()} readOnly />);
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();

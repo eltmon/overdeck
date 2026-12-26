@@ -18,7 +18,7 @@ import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
-import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
+import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageOnOpen, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
 import { chipKey, chipModel, fitChips, type ChipModel } from './planUsageChips';
 import { PlanUsageEmptyState } from './PlanUsageEmptyState';
 import { PlanUsageNotices } from './PlanUsageNotices';
@@ -234,12 +234,12 @@ function RailRing({ provider, unit, nowMs, open, onToggle }: {
 }
 
 /**
- * Refresh once on mount. The server caps it (a source read in the last 60 s
- * or inside a Retry-After wait is not read again); tab focus does not refresh.
+ * Refresh once on mount. The server caps it (a source read in the last
+ * 5 minutes or inside a Retry-After wait is not read again); tab focus does not refresh.
  */
 function useRefreshOnMount(): void {
   useEffect(() => {
-    requestPlanUsageRefresh();
+    requestPlanUsageOnOpen();
   }, []);
 }
 

@@ -27,7 +27,11 @@ vi.mock('../../../lib/pan-dir/paths.js', () => ({ resolvePlanHome: (p: string) =
 vi.mock('../../../lib/project-repos.js', () => ({
   resolveProjectReposForIssue: () => mocks.repos(),
   computeWorkspaceRepoRoots: (_repos: unknown, _issue: string, workspacePath: string) =>
-    mocks.repoRoots().map((dir: string) => ({ dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}` })),
+    mocks.repoRoots().map((dir: string) => ({
+      dir: dir === '.' ? workspacePath : `${workspacePath}/${dir}`,
+      targetBranch: dir === 'api' ? 'master' : 'main',
+    })),
+  resolveDefaultBranchForRepo: () => 'trunk',
 }));
 vi.mock('../../../lib/xbrief/io.js', () => ({ readWorkspacePlanSync: mocks.readPlan }));
 vi.mock('../../../lib/xbrief/continue-state.js', () => ({
@@ -88,6 +92,24 @@ describe('pan task CLI', () => {
     expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/tmp/test/workspaces/feature-pan-1' }));
   });
 
+  it.each(['claim', 'done'])('%s refuses the provisional spec of the small path and records nothing (PAN-7326)', async (verb) => {
+    mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', tags: ['auto-start', 'inline-plan'], items: [item], edges: [] } });
+    await program().parseAsync(['node', 'pan', 'task', verb, 'PAN-1', 'PAN-1-a']);
+    expect(process.exitCode).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('run pan plan finalize first'));
+    expect(mocks.claimItem).not.toHaveBeenCalled();
+    expect(mocks.markItemsDone).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it('claim still works on a --plan skip spec, which has only the auto-start tag (PAN-7326)', async () => {
+    mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', tags: ['auto-start'], items: [item], edges: [] } });
+    await program().parseAsync(['node', 'pan', 'task', 'claim', 'PAN-1', 'PAN-1-a']);
+    expect(process.exitCode).toBeUndefined();
+    expect(mocks.claimItem).toHaveBeenCalledTimes(1);
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+  });
+
   it('done requires the Item trailer and a pushed branch', async () => {
     await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', 'PAN-1-a']);
     expect(mocks.markItemsDone).toHaveBeenCalledWith(
@@ -97,6 +119,7 @@ describe('pan task CLI', () => {
       {
         requirePushed: true,
         repoRoots: ['/tmp/test/workspaces/feature-pan-1'],
+        targetBranchByRoot: new Map([['/tmp/test/workspaces/feature-pan-1', 'main']]),
       },
     );
     expect(mocks.commit).toHaveBeenCalled();
@@ -118,6 +141,11 @@ describe('pan task CLI', () => {
           '/tmp/test/workspaces/feature-pan-1/web',
           '/tmp/test/workspaces/feature-pan-1',
         ],
+        targetBranchByRoot: new Map([
+          ['/tmp/test/workspaces/feature-pan-1/api', 'master'],
+          ['/tmp/test/workspaces/feature-pan-1/web', 'main'],
+          ['/tmp/test/workspaces/feature-pan-1', 'trunk'],
+        ]),
       }),
     );
   });
@@ -178,6 +206,29 @@ describe('pan task CLI', () => {
 
     const stderr = errors.join('\n');
     expect([...stderr.matchAll(/ahead of its upstream/g)]).toHaveLength(1);
+  });
+
+  it.each([
+    [['PAN-1-a']],
+    [['PAN-1-a', 'PAN-1-a.ac1']],
+  ])('done names a missing target branch ref for %j', async (ids: string[]) => {
+    mocks.markItemsDone.mockRejectedValue(new mocks.ItemNotVerifiable('x', [
+      {
+        kind: 'no-base',
+        itemIds: ids,
+        reason: `cannot tell this issue's commits from the target branch's: no origin/main in /tmp/x — run \`pan sync-main <issue>\` to fetch it before completing ${ids.join(', ')}`,
+      },
+    ]));
+    const errors: string[] = [];
+    vi.mocked(console.error).mockImplementation((message: unknown) => { errors.push(String(message)); });
+
+    await program().parseAsync(['node', 'pan', 'task', 'done', 'PAN-1', ...ids]);
+
+    expect(process.exitCode).toBe(1);
+    const stderr = errors.join('\n');
+    expect(stderr).toContain('no origin/main in /tmp/x');
+    expect(stderr).toContain('Nothing was written.');
+    expect(stderr).not.toContain('Commit the ');
   });
 
   it('done processes a repeated id once', async () => {

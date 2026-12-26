@@ -14,65 +14,53 @@
 
 set +e
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+case "$0" in */*) SCRIPT_DIR="${0%/*}" ;; *) SCRIPT_DIR="." ;; esac
 # shellcheck source=pan-hook-lib.sh
 . "$SCRIPT_DIR/pan-hook-lib.sh" 2>/dev/null || exit 0
 
 pan_resolve_agent_id || exit 0
 
-TOOL_INFO=$(cat 2>/dev/null || echo '{}')
+pan_timestamp
 
-HAVE_JQ=0
-if command -v jq >/dev/null 2>&1; then HAVE_JQ=1; fi
-
-TOOL_NAME="unknown"
-TOOL_INPUT=""
-CLAUDE_SESSION_ID=""
-MODEL=""
-TRANSCRIPT_PATH=""
-if [ "$HAVE_JQ" = "1" ]; then
-  TOOL_NAME=$(echo "$TOOL_INFO" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
-  TOOL_INPUT=$(echo "$TOOL_INFO" | jq -r '.tool_input | tostring | .[0:100] // ""' 2>/dev/null || echo "")
-  CLAUDE_SESSION_ID=$(echo "$TOOL_INFO" | jq -r '.session_id // ""' 2>/dev/null || echo "")
-  MODEL=$(echo "$TOOL_INFO" | jq -r '.model // .model_name // ""' 2>/dev/null || echo "")
-  TRANSCRIPT_PATH=$(echo "$TOOL_INFO" | jq -r '.transcript_path // ""' 2>/dev/null || echo "")
-fi
-
-TOOL_DESCRIPTION=$(pan_tool_description "$TOOL_INFO")
-TS=$(date -Iseconds)
+# One jq reads the payload from stdin and prints one line for each value.
+BODY="" ENTRY="" COST_PAYLOAD="" CLAUDE_SESSION_ID="" MODEL="" TRANSCRIPT_PATH=""
+{
+  IFS= read -r BODY
+  IFS= read -r ENTRY
+  IFS= read -r COST_PAYLOAD
+  IFS= read -r CLAUDE_SESSION_ID
+  IFS= read -r MODEL
+  IFS= read -r TRANSCRIPT_PATH
+} < <(jq -r --arg ts "$PAN_TS" "$PAN_TOOL_EVENT_JQ"'
+  (activityBody("PostToolUse"; $ts) | tojson),
+  ({ts: $ts, tool: (.tool_name // "unknown"), action: (.tool_input | tostring | .[0:100])} | tojson),
+  ({session_id, transcript_path, tool_name, tool_use_id, hook_event_name} | with_entries(select(.value != null)) | tojson),
+  ((.session_id // "", .model // .model_name // "", .transcript_path // "") | tostring | gsub("\n"; ""))
+' 2>/dev/null)
+[ -n "$BODY" ] || BODY=$(pan_fallback_activity_body PostToolUse "$PAN_TS")
 
 # ── Emit agent.activity_changed(working, tool) ─────────────────────────────
-if [ "$HAVE_JQ" = "1" ]; then
-  BODY=$(jq -n --arg tool "$TOOL_NAME" --arg ts "$TS" --arg desc "$TOOL_DESCRIPTION" \
-    '{kind: "activity", activity: "working", tool: $tool, toolDescription: $desc, hookName: "PostToolUse", timestamp: $ts}')
-else
-  BODY="{\"kind\":\"activity\",\"activity\":\"working\",\"tool\":\"$TOOL_NAME\",\"toolDescription\":\"$TOOL_DESCRIPTION\",\"hookName\":\"PostToolUse\",\"timestamp\":\"$TS\"}"
-fi
 pan_emit_event "$AGENT_ID" "$BODY"
 
 # ── Activity log (retained for forensics) ─────────────────────────────────
 AGENT_DIR="${OVERDECK_HOME:-$HOME/.overdeck}/agents/$AGENT_ID"
-mkdir -p "$AGENT_DIR" 2>/dev/null
-if [ "$HAVE_JQ" = "1" ]; then
-  ENTRY=$(jq -n --arg ts "$TS" --arg tool "$TOOL_NAME" --arg action "$TOOL_INPUT" \
-    '{ts: $ts, tool: $tool, action: $action}' 2>/dev/null || echo "")
-  if [ -n "$ENTRY" ]; then
-    echo "$ENTRY" >> "$AGENT_DIR/activity.jsonl" 2>/dev/null || true
-    # Prune to last 100 entries.
-    if [ -f "$AGENT_DIR/activity.jsonl" ]; then
-      TMP="$AGENT_DIR/activity.jsonl.tmp"
-      tail -n 100 "$AGENT_DIR/activity.jsonl" > "$TMP" 2>/dev/null \
-        && mv "$TMP" "$AGENT_DIR/activity.jsonl" 2>/dev/null || true
-    fi
+[ -d "$AGENT_DIR" ] || mkdir -p "$AGENT_DIR" 2>/dev/null
+if [ -n "$ENTRY" ]; then
+  { printf '%s\n' "$ENTRY" >> "$AGENT_DIR/activity.jsonl"; } 2>/dev/null || true
+  # Prune to the last 100 entries, on about one call in 20.
+  if [ $((RANDOM % 20)) -eq 0 ]; then
+    TMP="$AGENT_DIR/activity.jsonl.tmp"
+    tail -n 100 "$AGENT_DIR/activity.jsonl" > "$TMP" 2>/dev/null \
+      && mv "$TMP" "$AGENT_DIR/activity.jsonl" 2>/dev/null || true
   fi
 fi
 
-# ── Claude session history (append-only bookkeeping) ──────────────────────
-if [ "$HAVE_JQ" = "1" ] && [ -n "$CLAUDE_SESSION_ID" ]; then
-  pan_append_session_index "$AGENT_DIR" "$CLAUDE_SESSION_ID" "$TS" "heartbeat-hook" "claude-code" "$MODEL" "$TRANSCRIPT_PATH" || true
-fi
+if [ -n "$CLAUDE_SESSION_ID" ]; then
+  # ── Claude session history (append-only bookkeeping) ────────────────────
+  pan_refresh_session_index "$AGENT_DIR" "$CLAUDE_SESSION_ID" "$PAN_TS" "heartbeat-hook" "claude-code" "$MODEL" "$TRANSCRIPT_PATH" || true
 
-# ── Cost-event recording (its own flock-serialized path, PAN-6221) ───────
-pan_record_cost_event "$CLAUDE_SESSION_ID" "$TOOL_INFO"
+  # ── Cost-event recording, after this hook returns (PAN-6221, PAN-7178) ──
+  pan_schedule_cost_event "$CLAUDE_SESSION_ID" "$COST_PAYLOAD"
+fi
 
 exit 0

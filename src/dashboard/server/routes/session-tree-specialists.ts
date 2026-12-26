@@ -163,7 +163,7 @@ export async function buildSpecialistSessionNodes(
   const testPane = paneFor('test');
   const testIsLive = testPane !== undefined || tmuxSessionNames.has(testSessionName);
   // Checks are the test phase's durable evidence once the pane is gone.
-  const reachedTest = derived?.pr?.checks !== undefined && derived.pr.checks !== 'pending';
+  const reachedTest = derived?.pr?.checks === 'green' || derived?.pr?.checks === 'red';
 
   if (reachedTest || testIsLive) {
     const state = getAgentState(testSessionName);

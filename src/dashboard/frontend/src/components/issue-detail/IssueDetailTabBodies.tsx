@@ -35,16 +35,18 @@ export function IssueTasksBody({ issueId }: { issueId: string }) {
 }
 
 export function IssuePlanBody({ issueId, value, onSelect }: ViewBodyProps) {
+  const onMap = value !== 'prd';
+  // On the map, every element down to the viewer passes the tab's height on.
   return (
-    <div data-testid="issue-tab-plan">
+    <div data-testid="issue-tab-plan" className={onMap ? 'flex flex-1 flex-col' : undefined}>
       <ViewSwitch entry="plan" value={value} label="Plan views" onSelect={onSelect} />
-      {value === 'prd' ? (
+      {!onMap ? (
         <div data-testid="issue-plan-prd"><PrdBody issueId={issueId} /></div>
       ) : (
-        <div data-testid="issue-plan-map">
+        <div data-testid="issue-plan-map" className="flex flex-1 flex-col">
           <DeftScopeDag issueId={issueId} />
           <div data-section="PlanMapCard" className="contents">
-            <div data-section="DrawerPlanPanel / XBriefViewer"><DrawerPlanPanel issueId={issueId} /></div>
+            <div data-section="DrawerPlanPanel / XBriefViewer" className="flex flex-1 flex-col"><DrawerPlanPanel issueId={issueId} /></div>
           </div>
         </div>
       )}

@@ -1,0 +1,263 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T08:19:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7001: xBRIEF quality lint warns trace-uncovered for requirements the PRD marks retired",
+    "updated": "2026-12-23T08:20:14.150Z"
+  },
+  "plan": {
+    "id": "pan-7001",
+    "title": "xBRIEF quality lint warns trace-uncovered for requirements the PRD marks retired",
+    "status": "running",
+    "uid": "d5dfc9e9-97ec-4821-9716-bbba254e3c6b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 6,
+    "created": "2026-12-23T08:19:23Z",
+    "updated": "2026-12-23T08:20:14.150Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7001",
+        "label": "PAN-7001",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "xbrief",
+      "quality-lint",
+      "planning"
+    ],
+    "narratives": {
+      "Problem": "The PRD authoring rule tells authors to retire requirement IDs instead of renumbering them, but does not say how. The trace-uncovered lint does not know about retirement, so pan plan finalize warns about every retired requirement in every revised PRD, and a requirement that is really uncovered is easy to miss.",
+      "Proposal": "Define one retirement marker: \"Retired\" as the first word after the requirement ID. The lint skips an ID when any of its declaration lines carries the marker. The PRD authoring rule and the docs name the marker.",
+      "NonGoals": "- Do not rewrite existing PRD drafts, including PAN-4820\n- Do not make the scan aware of code fences or section headings\n- Do not accept other markers (Moved, Withdrawn, Superseded, strikethrough)\n- Do not add a warning for an item that traces a retired requirement\n- Do not change extractTracedFrText in src/lib/agents/tier-supervisor.ts\n- Do not change the severity or text of trace-uncovered\n- Do not add a flag or setting\n- Do not edit roles/plan.md or src/lib/cloister/prompts/planning.md"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The marker is \"Retired\" as the first word after the requirement ID, in any case and with any markup between.",
+        "rationale": "The issue asks for this form. Over all 1,452 existing drafts it matches 29 IDs, all genuine retirements, with no live requirement matched."
+      },
+      {
+        "summary": "No other retirement wording is accepted.",
+        "rationale": "A looser match that accepted \"Moved to X; retired here\" (PAN-4820) would also match a live requirement in pan-4971. A missed marker costs one warning; a wrong match hides a real requirement."
+      },
+      {
+        "summary": "One marked declaration line retires the ID for the whole PRD.",
+        "rationale": "IDs are never reused, and PAN-6541 names a retired ID again at the start of a later bullet without the marker."
+      },
+      {
+        "summary": "A live requirement must not start with the word \"Retired\"; the rule text says so.",
+        "rationale": "The lint cannot tell the two apart from one word, and no existing requirement does this."
+      }
+    ],
+    "items": [
+      {
+        "id": "skip-retired-traces",
+        "title": "Skip retired requirements in the trace-uncovered lint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T08:19:23Z",
+        "metadata": {
+          "issueLabel": "pan-7001",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "changelog.d/pan-7001.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "quality-lint.test.ts passes, including the new retired-requirement tests",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7001.md exactly. In src/lib/xbrief/quality-lint.ts replace collectDeclaredTraceIds with collectLiveTraceIds plus the RETIRED_MARKER constant, using the After snippet, and call it from lintTraceCoverage. Add the listed tests to the \"lintPlanQuality requirement traces\" describe block. Add changelog.d/pan-7001.md with the given text."
+        },
+        "items": [
+          {
+            "id": "skip-retired-traces.ac1",
+            "title": "Given a PRD line where Retired is the first word after the ID (plain, italic, parenthesized, after a dash, or inside the bold), when no item traces the ID, then lintPlanQuality returns no trace-uncovered issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-retired-traces.ac2",
+            "title": "Given a PRD with live FR-1 and retired FR-2 and no traces, then lintPlanQuality returns exactly one trace-uncovered issue, and its message contains FR-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-retired-traces.ac3",
+            "title": "Given an untraced requirement that mentions retired later in its text or starts with Retired-hook, then lintPlanQuality returns a trace-uncovered issue for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-retired-traces.ac4",
+            "title": "Given one marked line for FR-2 and a later line that starts with FR-2 without the marker, then lintPlanQuality returns no trace-uncovered issue for FR-2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-retired-traces.ac5",
+            "title": "changelog.d/pan-7001.md contains a Fixed entry that shows the marker example and links #7001",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "name-marker-in-rule",
+        "title": "Name the retirement marker in the PRD authoring rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T08:19:23Z",
+        "metadata": {
+          "issueLabel": "pan-7001",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "sync-sources/rules/prd-authoring.md"
+          ],
+          "verify_commands": [
+            "grep -n 'making `Retired` the first word after its ID' sync-sources/rules/prd-authoring.md",
+            "npx vitest run tests/lib/context-layers/rules.test.ts"
+          ],
+          "expected_outputs": [
+            "grep prints the Numbered requirements bullet",
+            "rules.test.ts passes"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7001.md. In the Numbered requirements bullet of sync-sources/rules/prd-authoring.md replace the sentence \"Never renumber existing IDs in a revision — retire ids explicitly instead.\" with the After text. Add nothing else, because the rule loads in every session. Do not run pan sync."
+        },
+        "items": [
+          {
+            "id": "name-marker-in-rule.ac1",
+            "title": "The Numbered requirements bullet contains the marker definition and the example \"- **FR-3** Retired 2026-12-21: <why>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-marker-in-rule.ac2",
+            "title": "The same bullet contains the sentence \"Never start a live requirement with that word.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-marker-in-rule.ac3",
+            "title": "The rule no longer contains the text \"retire ids explicitly instead\", and the diff applies to that one bullet only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-trace-coverage",
+        "title": "Document trace-uncovered and the retirement marker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T08:19:23Z",
+        "metadata": {
+          "issueLabel": "pan-7001",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "docs/XBRIEF.md",
+            "features/planning.mdx"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Requirement trace coverage' docs/XBRIEF.md",
+            "grep -n 'unless `Retired` is the first word' features/planning.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the new XBRIEF.md heading",
+            "grep prints the traces row of features/planning.mdx"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7001.md. Add the \"Requirement trace coverage\" subsection to docs/XBRIEF.md directly before \"Advisory semantic AC review (PAN-4372)\", and replace the traces row in the Item metadata table of features/planning.mdx, using the given text."
+        },
+        "items": [
+          {
+            "id": "document-trace-coverage.ac1",
+            "title": "docs/XBRIEF.md contains a \"Requirement trace coverage\" subsection that defines trace-uncovered as a warning and shows the marker example",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-trace-coverage.ac2",
+            "title": "The traces row in features/planning.mdx shows that finalize warns about an untraced requirement unless Retired is the first word after its id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-trace-coverage.ac3",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7001-xbrief-quality-lint-warns-trace-uncovered-for-requirements-the-prd-marks-retired.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

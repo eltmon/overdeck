@@ -10,6 +10,8 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:unit` | Unit tests only | Vitest (`tests/unit/`) |
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests, except browser specs | Vitest (`tests/e2e/`) |
+| `npm run test:frontend` | Frontend unit tests, except the exclusions list | Vitest (`scripts/run-frontend-tests.mjs`) |
+| `npm run test:related` | Changed test files and the tests nearest to the changed files, both suites | Vitest (`scripts/test-related.mjs`), in the gate queue |
 | `npm run test:e2e:browser` | Browser specs (Vite dev server and Chromium), one file at a time; CI only | Vitest (`tests/e2e/browser/`, `VITEST_INCLUDE_SLOW=1`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
 | `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
@@ -146,12 +148,12 @@ const perTick = await spawnsPerTick(ledger, () => poller.tick(),
 expectSpawnBudget(perTick, { max: 0, label: 'poller' });
 ```
 
-### Shared worker home and the internal token
+### Test home and the internal token
 
-`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to
-`<run root>/worker-<VITEST_POOL_ID>`. Every test file that runs in the same
-Vitest pool slot shares that one directory, and files persist there between
-test files.
+`tests/setup/overdeck-home.ts` sets `OVERDECK_HOME` to `<run root>/worker-<pid>`.
+Vitest starts a new process for each test file, so each file starts with an empty
+home that no other file uses (PAN-7302). The tests inside one file share it. `HOME`
+is still one directory per Vitest pool slot, shared by the files that run there.
 
 Mocking the `OVERDECK_HOME` or `CONFIG_DIR` constants exported from
 `paths.js` does not move the token file: `src/lib/internal-token.ts` resolves
@@ -162,17 +164,36 @@ The token file `<OVERDECK_HOME>/internal-token` wins over
 `OVERDECK_INTERNAL_TOKEN` (PAN-4628) — the env var is read only when no file
 exists. A test that authenticates with an env token must therefore delete the
 file before it resets the token cache, and again after the test, or a
-sibling test in the same worker can leave a token file that 401s it:
+sibling test in the same file can leave a token file that 401s it:
 
 ```typescript
 rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
 _resetInternalTokenCacheForTests();
 ```
 
-The setup file also deletes the worker-home token file once, before each test
-file starts (PAN-4881). That only protects against leaks *between* files in
-the same pool slot — the per-test cleanup above still covers leaks *within*
-one file.
+### Requests to the live dashboard
+
+A test that forgets to replace a dashboard call would reach the Overdeck of the person who runs it,
+while on CI nothing listens there. `tests/setup/no-live-dashboard.ts` (logic in
+`live-dashboard-guard.ts`) refuses every connection of the test process to the ports 3011 and 3012 of
+this computer with `ECONNREFUSED`, so a test behaves the same with and without a running dashboard
+(PAN-7409). It does not cover child processes.
+
+The refusal is a net, not the way to test: a routine that asks the dashboard over HTTP must still be
+replaced in a test with a faked clock, because the clock does not wait for a real answer. A test that
+needs an answer starts its own server on a free port.
+
+### Plan usage and the live dashboard
+
+A unit test never reads the machine's real Claude or Codex usage. The running dashboard answers
+`GET /api/plan-usage` on loopback even for a test process with a temporary home, so
+`fetchSnapshotForCli()` (`src/lib/plan-usage/headroom.ts`) returns `null` under Vitest and sends no
+request (PAN-7099). `pan orders start`, `pan flywheel start` and `pan swarm` read usage only through
+it, so they print no headroom line in a test.
+
+A test that needs a reading asks for it: pass `fetchImpl` to `fetchSnapshotForCli`, inject
+`headroomWarnings` into `runOrdersStart` or `swarmCommand`, or mock `cliHeadroomWarnings`. Stubbing
+the global `fetch` is not enough.
 
 ### Real-process fixtures
 
@@ -264,9 +285,8 @@ Give each case an explicit per-test timeout (`it(name, { timeout: 20_000 },
 fn)`).
 
 CI runs a slow file only when a workflow step names it: today
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` in the `test-e2e`
-job, and every file in `tests/e2e/browser/` in the `test-browser` job. No
-other slow file runs in CI.
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` and every file in
+`tests/e2e/browser/`, both in the `test-browser` job. No other slow file runs in CI.
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
@@ -304,6 +324,13 @@ env state is reused, or a separate process per attempt. Remove fixture directori
 `rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })` so most late
 writes do not fail cleanup with `ENOTEMPTY`.
 
+`tests/global-setup.ts` points `TMPDIR` at the run's own `pt-*` folder (PAN-7192), so
+`os.tmpdir()`, `mktemp` and the programs a test starts all create their files there, and the run
+removes the folder when it ends. That makes temp paths 10 characters longer than `/tmp`: a unix
+socket path may have at most 107 characters, so give the fixture folder of a socket test a short
+name. A longer path is cut off without an error. Still remove your own fixtures: they take space for the whole run,
+and a run that is killed leaves its folder behind.
+
 Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).
 
 ### Fake timers over real I/O
@@ -329,7 +356,7 @@ retry fails with `A function to advance timers was called but the timers APIs ar
 
 A unit test of a function that takes a deps object passes every field. A missed field falls
 back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
-read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
+read the file's test home. Guard the file with the spawn ledger and an `afterEach` that
 expects no records.
 
 Real I/O can also come before the faked timer starts. Do not advance the clock in a loop with a
@@ -373,6 +400,19 @@ stream read, a page fetch), a deadline loop (`Date.now() < deadline`; the wall-c
 job), and a fixed flush with no condition (`for (let i = 0; i < 10; i++) await Promise.resolve();`).
 A fixed flush before an assertion about real I/O has the same weakness as a turn-count wait, and
 the guard cannot see it, because it has no condition to check against a counter.
+
+### Focus after a dialog opens
+
+`DialogProvider` and `Modal` move focus in a `useEffect`. `render`, `fireEvent` and `userEvent` run
+inside `act`, which runs that effect before it returns, so a test that opens the dialog that way can
+read focus at once. A dialog opened by a promise, a fetch response or a timer renders outside `act`:
+`findByRole('dialog')` can return before the effect has run, and on a busy runner
+`document.activeElement` is still `<body>`. Wait for the focus itself:
+
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+
+Example: `src/dashboard/frontend/src/lib/__tests__/latePermission.test.tsx` (PAN-7105).
 
 ### Reproducing a CI runner stall
 
@@ -545,10 +585,14 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Browser specs live in `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job (PAN-4733). Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767).
 - Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.slow.test.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
-- A spec that closes `/ws/rpc` also seeds `pan-snapshot-cache-v1` with `addInitScript`. Without a snapshot, one `/api/health` probe that misses its 3 s timeout, or two failed `/api/version` polls, make `BackendConnectionBoundary` replace the whole route with the first-load screen ("Can't reach the Overdeck server"), and the located elements detach. Before asserting fixture text, wait on the component's own load state, for example the Integrations panel's `data-state` (`loading`, `ready`, `error`, `idle`); do not rely on the default 5 s text wait (PAN-7000).
+- A spec that closes `/ws/rpc` also calls `seedEmptySnapshot(page)` (`src/dashboard/frontend/tests/fixtures/snapshot-cache.ts`) before `goto`, or seeds its own `pan-snapshot-cache-v1` entry when it needs issues or agents in the store. `/popout/…` and `/team` pages do not need it: `BackendConnectionBoundary` does not wrap them (PAN-7049). Without a snapshot, one `/api/health` probe that misses its 3 s timeout, or two failed `/api/version` polls, make `BackendConnectionBoundary` replace the whole route with the first-load screen ("Can't reach the Overdeck server"), and the located elements detach. Before asserting fixture text, wait on the component's own load state, for example the Integrations panel's `data-state` (`loading`, `ready`, `error`, `idle`); do not rely on the default 5 s text wait (PAN-7000).
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
-- A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and every 10 s otherwise (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
+- A spec that changes server state behind UI that is already open (a row menu, a dialog) keeps that change out of the reads its route handler serves, or the next list refetch re-renders the UI before the click lands. The conversation list refetches every 2 s while any row has a non-failed `forkStatus`, every 1 s while a session is spawning, and otherwise when the server announces a change, or every 10 s while it does not (`conversationListPollMs` in `src/dashboard/frontend/src/components/chat/sessionStartSignal.ts`). To prove the stale view survives a refetch, wait for one list request issued after the change (`page.waitForRequest`, then `.response()`) before clicking. Before clicking an item in a conversation row menu, hover the row, wait for `conversation-actions` to reach opacity 1, open the menu and assert it is visible: a click while the actions expand can scroll the list, and the open menu closes on scroll (PAN-6759).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
+- A spec that changes rows in the real server's conversation list fetches it with `fetchForRoute()`, which leaves out the page's list mark. Otherwise the server answers with the changed rows only (PAN-7177).
+- A spec that fakes the route of a status that the server pushes (`services/page-status.ts`: sync status, sound control, trackers and others) calls `pollStatusRoutes(page)` first (`tests/fixtures/page-status.ts`). Without it, the real server's combined answer replaces the fake.
+- A spec that changes its fake of an announced route later, or waits for the next read of one while nothing changes, also calls `pollStatusRoutes(page)`: the real server announces only its own changes, so without the call the page never reads that route again. The announced routes are in the table under "The Command Deck's own answers are announced" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md): the conversation list, scheduled messages, system health, machines, the GitHub App, conversation search, merge-train marks, the project list, session trees, the Flywheel status and stack health. A spec whose fake stays the same needs no call: the page reads the fake once and keeps it (PAN-7355).
+- A spec that fakes questions, permission prompts or the restart offer on an isolated dashboard uses `fakeNeedsYouFeeds()` (`tests/fixtures/needs-you-feeds.ts`), not a route for the feed alone: while the event stream is live, the page also reads `GET /api/needs-you/feeds`, and the real server's empty answer would replace the fake (PAN-7177).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
 **Playwright patterns:**
@@ -584,18 +628,29 @@ Call `nextResponse` before the action that sends the request, then assert the UI
 - For a poll, pass an `accept` predicate on the response body, so that an answer that left before the change does not count.
 - For an invalidation refetch, call it right after awaiting the mutation's answer, before any other `await`.
 
+More ready signals (PAN-7031):
+- For a request that a `page.goto` or `page.reload` causes, use `nextLoadResponse` (same file): it ignores the old page's polls. `isGet(pathname)` matches a read. The app shell reads `/api/registered-projects` when it mounts, so that read proves the shell is up.
+- For a WebSocket frame, a worker, a report or any other event, log it with `createEventLog` and wait with `until` (`tests/fixtures/event-log.ts`). `recordFrames(page)` logs `/ws/rpc` frames; call it before `goto`.
+- For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
+- To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A notice above the top bar can still come between two `boundingBox()` calls and move everything below it. The connection state moves nothing (PAN-7212); wait for it with `connectionSign` (`tests/fixtures/connection-sign.ts`).
+- A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
+
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
 `page.waitForTimeout` is only for a negative window, which proves that something does not happen. Wait for a count to reach its value first, then re-check it after the window.
 
 A fix adds no new `timeout:` value; removing one is fine.
 
+### Counting the requests of an idle tab (PAN-7355)
+
+`node scripts/measure-idle-tab.mjs --url http://localhost:3011 --path /conv/42 --max 10` opens the page in a headless browser, lets it settle for 15 s, counts for 60 s (`--seconds`), and prints the requests a minute, the average size and the times for each endpoint. It exits 1 when the tab sends `--max` or more a minute, and 2 when it could not measure. Only GET requests and the session request go out; the writes it blocks are listed apart, because the page repeats some of them. The pass mark of 10 is for a server where no agent works: otherwise something always changes, and each change costs a read. Compare such a run by endpoint: none is read more often than its old poll. Measure a server that has been open in a tab before: the first tab after a server start reads each announced answer once more at its first safety read, because the server dates its first answers from then. In CI, `App/AppHealthHosts.requests.test.tsx` counts the same readers against fixed answers.
+
 ### Browser specs (tests/e2e/browser/)
 
 A root Vitest file that starts a Vite dev server or launches Chromium goes in
 `tests/e2e/browser/<name>.slow.test.ts`. The default run and the CI shards never collect it.
 
-The `test-browser` CI job builds, installs Chromium through root `playwright`, and runs
+The `test-browser` CI job restores the shared build, installs Chromium through root `playwright`, and runs
 `npm run test:e2e:browser` (one file at a time). The `test` check fails when it fails.
 
 The test shards install no browser, so a browser spec left outside that folder fails CI.
@@ -609,10 +664,76 @@ A harness that runs Tailwind passes `harnessTailwindConfig`. The frontend config
 cwd-relative globs made the title-bar spec's first load take 110-195 s on main until
 PAN-6513, which is why PAN-4732 quarantined it.
 
+### Frontend unit tests in CI (PAN-7175)
+
+CI runs every Vitest file under `src/dashboard/frontend/src`, in the three
+`test-frontend (N/3)` jobs. A new test file runs by default and needs no entry in
+any list. `npm run test:frontend` starts the same runner,
+`scripts/run-frontend-tests.mjs`.
+
+The only files CI does not run are those in `scripts/frontend-test-exclusions.txt`,
+one per line, with the path relative to `src/dashboard/frontend`, the issue that
+will repair the file, and the reason:
+
+```text
+src/pages/__tests__/NewProjectPage.test.tsx  # PAN-3532: drives BackendConnectionBoundary through props that PAN-4279 removed
+```
+
+The runner exits 1 before it starts Vitest when an entry is malformed, repeated,
+not a frontend test path, or names a file that does not exist.
+
+An excluded file still runs when you name it, which is how you repair it:
+
+```bash
+cd src/dashboard/frontend && npx vitest run <file>
+```
+
+Remove its line in the same change that repairs or deletes the file.
+
+### Related tests (PAN-7337)
+
+`npm run test:related` finds a red unit test before CI does. It takes one gate
+admission and works on two suites, the root suite and then the frontend suite.
+
+**What is selected.** A test file is related to a change when it imports a changed
+file, directly or through other files. A changed test file is related to itself.
+Changed means committed, uncommitted or untracked, compared with the merge base of
+`HEAD` and `origin/main`; nothing is fetched. A test that still imports a deleted
+or renamed file is related to it. Quarantined root tests and the files in
+`scripts/frontend-test-exclusions.txt` are never selected.
+
+**Rank.** For each changed file, a test's rank is the number of related tests that
+are at most as many import steps away as this one. The only test of a leaf module
+therefore comes before the hundreds of tests that reach a shared module. A changed
+file's own test (same name, direct import) comes before all of them.
+
+**Limit.** At most 100 test files per suite run, nearest first. Changed test files
+are always selected, even when there are more than 100.
+
+**Options.** `npm run test:related -- --list` prints the selection and runs no
+test. `TEST_RELATED_BASE=<ref>` compares with another ref than `origin/main`.
+
+The run retries a failed test once, as CI does, and removes the `OVERDECK_*`
+variables of an agent shell except `OVERDECK_HOME` and the gate variables. A
+failure ends the output with each red file, its first error and a `Rerun:` line,
+and exits 1. Exit 2 means the selection could not be made: an unknown base, a
+failed import read, or a suite for which Vitest reports no imports.
+
+**Record of a green run (PAN-7390).** A green run without arguments against
+`origin/main` is recorded in `.overdeck/passed-checks.json`, and `pan done` then does
+not run it again on the same tree. The work tree must be clean: with any uncommitted
+or untracked file the run is not recorded. See "Contract gates in `pan done`" in
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for when a record counts.
+
+**What it cannot see:** Playwright specs, `*.slow.test.ts` files, tests outside the
+two suites, tests that read source files as text (also prompts, roles, skills,
+shell scripts and JSON tables), and a deleted file that was imported through an
+alias.
+
 ### Frontend Playwright specs in CI (PAN-6567)
 
-The `test-e2e` job installs Chromium and checks that it launches headless.
-It installs system dependencies only if that check fails, then checks again.
+Each `test-e2e-shard` job installs Chromium (cached by Playwright version) and
+checks that it launches headless. It installs system dependencies only if that check fails, then checks again.
 This keeps slow Ubuntu mirrors out of the usual browser setup.
 
 CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
@@ -625,6 +746,15 @@ one that is not on line 1, fails the run loudly instead of silently dropping
 a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
+
+CI runs the selection in four `test-e2e-shard (N/4)` jobs, each with its own
+dashboard server and `~/.overdeck` (PAN-7199). `--shard <i>/<n>` picks one
+group of whole spec files. The runner balances the groups by the seconds in
+`scripts/playwright-ci-durations.json`, longest spec first. A spec without a
+measurement weighs the mean, so a new spec needs no entry. When the shards
+drift apart, refresh the file from the job logs of a few green runs with
+`node scripts/ci/playwright-durations.mjs <log>...`. The check `test` is green only
+when every shard succeeded.
 
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this
@@ -639,6 +769,33 @@ run holding a slot for the whole thing. `--ui`, `--ui-host`, `--ui-port`,
 `--debug`, a `PWDEBUG` value other than `0` or `false`, and the editor
 extension's `test-server` are interactive: a person paces them, so none of
 the queue wait or the 10-minute stop applies to them.
+
+### Measuring the first page (PAN-7369)
+
+`scripts/measure-first-page.mjs` opens the Command Deck in its own headless browser with an empty
+profile and prints, per run: when the first rows show, how many script and style files the page
+loads in two waves (the files `index.html` names, then the files the page loads after them) and when
+each wave ends, how many API requests leave before the rows, when the issue list and the project list
+were asked for and answered, and each API path that was asked for more than once. It clicks nothing
+and drops every request of the page that would write, so it can run against the dashboard in use.
+
+```bash
+# a running dashboard, three page loads
+node scripts/measure-first-page.mjs
+# another dashboard or page
+node scripts/measure-first-page.mjs --url http://localhost:3021/command-deck/overdeck --runs 1
+# a start: run it first, then deploy; it opens the page when a new process owns the port
+node scripts/measure-first-page.mjs --after-restart --runs 1
+```
+
+Compare counts, not only times: the times change with the load of the machine.
+
+The server's side of the same start is in its log. 60 s after it listens, it prints one
+`[start-requests]` line with the number of requests (files, API, from a page, from others, still
+open), then one line for the files and one for each of the 15 API routes with the longest wait
+(`src/dashboard/server/start-request-log.ts`). A request that was not matched to a route, for example
+one that the request gate refused, counts as `other`. A wait starts when Node hands over the request,
+so time before that, while the main thread was blocked, shows only in the script's numbers.
 
 ### Smoke Tests (PAN-249)
 

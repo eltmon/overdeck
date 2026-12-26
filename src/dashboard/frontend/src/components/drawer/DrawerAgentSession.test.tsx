@@ -147,6 +147,15 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [other], 'PAN-1')).toBe('agent-work');
   });
 
+  it('takes the conversation that wrote the commits before a reviewer, never before a work agent (PAN-7324)', () => {
+    const author = {
+      ...linkedConversation({ name: '20261224-41cb', issueId: 'PAN-2', sessionAlive: false }),
+      issueWork: { reasons: ['commits' as const], pullRequests: [7], alsoWorkedOn: ['PAN-2'] },
+    };
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [author], 'PAN-1')).toBe('20261224-41cb');
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [author], 'PAN-1')).toBe('agent-work');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');
@@ -516,6 +525,26 @@ describe('DrawerAgentSession conversation-header layout', () => {
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('active');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByTestId('conversation-panel')).toHaveTextContent('agent-pan-1');
+  });
+
+  it('separates the facts, with no separator at the start or the end', () => {
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        layout="conversation-header"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' }), agent({ id: 'agent-pan-1-review', role: 'review' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    const meta = screen.getByTestId('drawer-agent-meta');
+    const text = meta.textContent ?? '';
+    expect(text.startsWith('active')).toBe(true);
+    expect(text.endsWith('·')).toBe(false);
+    const facts = meta.children.length;
+    const separators = meta.querySelectorAll('[aria-hidden]');
+    expect(separators.length).toBe(facts - 1);
   });
 
   it('a single agent has a plain name and no menu button', () => {

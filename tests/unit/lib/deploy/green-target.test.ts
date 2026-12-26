@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { recheckGreenTarget, resolveGreenTarget, type GreenTargetDeps } from '../../../../src/lib/deploy/green-target.js';
+import { requireRunningBuildCommit } from '../../../../src/lib/deploy/running-boot-gates.js';
 
 const execFileAsync = promisify(execFile);
 const temporaryRoots: string[] = [];
@@ -152,7 +153,9 @@ describe('resolveGreenTarget (PAN-7036)', () => {
     }
 
     it.each([
-      ['no running build reported', (deps: Required<GreenTargetDeps>) => { deps.readRunningCommit = vi.fn(async () => null); }, 'did not report its build'],
+      ['no running build reported', (deps: Required<GreenTargetDeps>) => {
+        deps.readRunningCommit = vi.fn(async () => { throw new Error('connection refused on port 3011'); });
+      }, 'did not report its build (connection refused on port 3011)'],
       ['no GitHub origin', (deps: Required<GreenTargetDeps>) => {
         deps.runGit = vi.fn(async () => ({ stdout: 'https://gitlab.com/eltmon/overdeck.git\n', stderr: '' }));
       }, 'has no GitHub origin'],
@@ -259,5 +262,60 @@ describe('recheckGreenTarget (PAN-7036)', () => {
       target,
       { runGit: realRunGit, readRunningCommit, fetchDashboard },
     )).rejects.toThrow("has not read main's CI");
+  });
+});
+
+describe('a lost version read (PAN-7173)', () => {
+  const repoRoot = '/repo';
+  const running = 'a'.repeat(40);
+  const green = 'b'.repeat(40);
+  const lost = () => new Error('no answer within 8000ms');
+  const cause = 'did not report its build (3 tries, the last one: no answer within 8000ms)';
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  // Never the real git repository: fake timers and real child processes hang together.
+  function lostReadDeps(fetchHealth: (url: string, timeoutMs: number) => Promise<unknown>) {
+    return {
+      runGit: vi.fn(async (args: string[]) => {
+        if (args[0] === 'remote') return { stdout: 'https://github.com/eltmon/overdeck.git\n', stderr: '' };
+        if (args[0] === 'merge-base') return { stdout: '', stderr: '' };
+        if (args[0] === 'rev-list') return { stdout: `${green}\n`, stderr: '' };
+        throw new Error(`unexpected git ${args.join(' ')}`);
+      }),
+      readRunningCommit: (port: number) => requireRunningBuildCommit(port, { fetchHealth }),
+      fetchDashboard: vi.fn(fetchGreenCommits([green])!),
+    };
+  }
+
+  it('one lost read followed by a good one still picks the green commit', async () => {
+    const fetchHealth = vi.fn().mockRejectedValueOnce(lost()).mockResolvedValue({ buildCommit: running });
+
+    const result = resolveGreenTarget({ repoRoot, originMainSha: green, apiPort: 3011 }, lostReadDeps(fetchHealth));
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    await expect(result).resolves.toMatchObject({ kind: 'target', sha: green });
+    expect(fetchHealth).toHaveBeenCalledTimes(2);
+  });
+
+  it('three lost reads give up with the cause', async () => {
+    const deps = lostReadDeps(async () => { throw lost(); });
+
+    const settled = expect(resolveGreenTarget({ repoRoot, originMainSha: green, apiPort: 3011 }, deps)).rejects.toThrow(cause);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled;
+
+    expect(deps.fetchDashboard).not.toHaveBeenCalled();
+  });
+
+  it('the second check gives up with the cause too', async () => {
+    const deps = lostReadDeps(async () => { throw lost(); });
+
+    const settled = expect(recheckGreenTarget({ repoRoot, apiPort: 3011 }, green, deps)).rejects.toThrow(cause);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled;
+
+    expect(deps.fetchDashboard).not.toHaveBeenCalled();
   });
 });

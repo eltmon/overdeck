@@ -73,3 +73,28 @@ describe('useDesktopActivityNotifications pause gate (PAN-6264)', () => {
     expect(notifications[0]!.options?.tag).toBe('a2');
   });
 });
+
+describe('useDesktopActivityNotifications snapshot backlog (PAN-7055)', () => {
+  const holding: Entry = { id: 'memory-governor:1', message: 'holding', desktop: false };
+  const critical: Entry = { id: 'memory-governor:1', message: 'Memory is critical on this host', desktop: true };
+
+  it('announces a condition already in the backlog when it becomes critical under the same id, once', () => {
+    setActivity([holding]);
+    const { rerender } = renderHook(() => useDesktopActivityNotifications());
+    expect(notifications).toHaveLength(0);
+
+    act(() => { setActivity([critical]); });
+    rerender();
+    act(() => { setActivity([{ ...critical }]); });
+    rerender();
+    expect(notifications.map((n) => n.options?.body)).toEqual(['Memory is critical on this host']);
+  });
+
+  it('does not replay a critical row that was in the backlog', () => {
+    setActivity([critical]);
+    const { rerender } = renderHook(() => useDesktopActivityNotifications());
+    act(() => { setActivity([{ ...critical }]); });
+    rerender();
+    expect(notifications).toHaveLength(0);
+  });
+});

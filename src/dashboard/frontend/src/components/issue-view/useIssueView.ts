@@ -14,6 +14,7 @@ import {
   type WorkspaceData,
 } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { deriveShip, isAgentRunning, isReadyToMerge, isShipped, sortOperatorNeeds, stuckReason } from './derivations';
+import { ticketStatusText } from '../../lib/ticketStatus';
 import type {
   AgentRowModel,
   IssueActivityModel,
@@ -37,7 +38,7 @@ function shortModel(model: string | undefined): string {
   return v.replace(/^claude-/, '');
 }
 
-/** The one session-cost formatter — AgentStepRow's useSessionCost calls this too (AC2). */
+/** The one session-cost formatter — AgentStepRow calls this too (AC2). */
 export function formatSessionCost(cost: number | undefined, tokenCount: number | undefined, display?: DisplayCurrency): string | undefined {
   if (cost === undefined || Number.isNaN(cost) || cost <= 0) return undefined;
   const tokens = tokenCount && tokenCount > 0
@@ -57,6 +58,7 @@ function normalizeSessionType(type: string): SessionNode['type'] {
     case 'test':
     case 'ship':
     case 'merge':
+    case 'lint':
     case 'legacy':
       return type;
     default:
@@ -216,11 +218,15 @@ function pickSessionAgents(
 
 function findCostForSession(session: SessionNode, costs?: IssueCostData, display?: DisplayCurrency): string | undefined {
   if (!costs) return undefined;
-  const hit = costs.sessions.find((entry) =>
+  const hits = costs.sessions.filter((entry) =>
     entry.sessionId === session.sessionId ||
     (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)),
   );
-  return hit ? formatSessionCost(hit.cost, hit.tokenCount, display) : undefined;
+  return formatSessionCost(
+    hits.reduce((sum, entry) => sum + entry.cost, 0),
+    hits.reduce((sum, entry) => sum + entry.tokenCount, 0),
+    display,
+  );
 }
 
 const PANE_ROLE_BY_SESSION_TYPE: Partial<Record<SessionNode['type'], BackendPane['role']>> = {
@@ -279,7 +285,10 @@ function derivePhase(derived: DerivedIssueState | undefined, sessions: SessionNo
 
 function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: AgentRowModel): string {
   switch (derived?.state) {
-    case 'merged': return 'Merged — ready to close out';
+    case 'merged':
+      return derived.ticket?.closedOut
+        ? `Merged and closed out. Ticket: ${ticketStatusText(derived.ticket)}`
+        : 'Merged — ready to close out';
     case 'closed':
       return isShipped(derived) ? 'Merged and closed out'
         : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
@@ -299,7 +308,7 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
 
 function deriveNextAction(derived: DerivedIssueState | undefined): string {
   switch (derived?.state) {
-    case 'merged': return 'merged — close out';
+    case 'merged': return derived.ticket?.closedOut ? 'nothing — the tracker closes the ticket' : 'merged — close out';
     case 'closed': return 'closed';
     case 'ready': return 'merge to main';
     case 'changes-requested': return 'work agent fixes → re-review';
@@ -466,9 +475,11 @@ function deriveOperator(
   if (
     work &&
     !isAgentRunning(work, findAgentForSession(work, agentsById)) &&
-    // A finished issue's work agent is stopped because the work is done.
-    derived?.state !== 'merged' &&
-    derived?.state !== 'closed'
+    // A finished issue's work agent is stopped because the work is done. Until the state is
+    // known, the issue may be a finished one (PAN-7324).
+    derived !== undefined &&
+    derived.state !== 'merged' &&
+    derived.state !== 'closed'
   ) {
     items.push({ kind: 'stopped', sessionId: work.sessionId });
   }

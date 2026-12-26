@@ -90,25 +90,52 @@ export function isWithin(root: string, target: string): boolean {
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`);
 }
 
+interface RootIndex {
+  at: number;
+  /** Canonical root → key of its project; the first of two projects with one root wins. */
+  keys: Map<string, string>;
+}
+const rootIndexes = new WeakMap<object, RootIndex>();
+
+/** Windows paths compare without case, as `path.relative` does. */
+const rootIndexKey = (path: string): string => (sep === '\\' ? path.toLowerCase() : path);
+
+/**
+ * The projects by canonical root, built once per projects object and at most every 30 s (PAN-7159).
+ * `loadProjectsConfigSync` returns the same object until projects.yaml changes; a writer edits its own copy.
+ */
+function rootIndexOf(projects: Record<string, { path?: string }>): RootIndex {
+  const known = rootIndexes.get(projects);
+  if (known && Date.now() - known.at < ROOT_TTL_MS) return known;
+  const index: RootIndex = { at: Date.now(), keys: new Map() };
+  for (const [key, project] of Object.entries(projects)) {
+    if (!project.path) continue;
+    const root = rootIndexKey(canonicalRoot(project.path));
+    if (!index.keys.has(root)) index.keys.set(root, key);
+  }
+  rootIndexes.set(projects, index);
+  return index;
+}
+
 /**
  * The `[key, project]` entry whose root contains `path`, or null. The deepest
  * root wins, so a nested project beats its parent. Entries without a path are
- * skipped. Project roots are resolved through a 30 s memo; the target is
- * resolved on every call.
+ * skipped. The target is resolved on every call and then looked up folder by
+ * folder, so a call costs the depth of the path, not the number of projects
+ * (PAN-7159). Do not add projects to an object that was passed here.
  */
 export function findContainingProject<T extends { path?: string }>(
   projects: Record<string, T>,
   path: string,
 ): [string, T] | null {
-  const target = canonicalPath(path);
-  let best: { entry: [string, T]; depth: number } | null = null;
-  for (const [key, project] of Object.entries(projects)) {
-    if (!project.path) continue;
-    const root = canonicalRoot(project.path);
-    if (!isWithin(root, target)) continue;
-    if (!best || root.length > best.depth) best = { entry: [key, project], depth: root.length };
+  const { keys } = rootIndexOf(projects);
+  for (let folder = canonicalPath(path); ;) {
+    const key = keys.get(rootIndexKey(folder));
+    if (key !== undefined) return [key, projects[key]!];
+    const parent = dirname(folder);
+    if (parent === folder) return null;
+    folder = parent;
   }
-  return best?.entry ?? null;
 }
 
 /** `findContainingProject` without sync fs, for request paths. */

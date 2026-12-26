@@ -128,6 +128,7 @@ function standIn(parentId: string, createdAt: string): RemoteStandIn {
 
 function ownership(launchedAt = new Date(NOW - 5 * 60_000).toISOString()) {
   return {
+    approvalWait: async (): Promise<string | null> => null, // never the live terminal backend
     caller: callerDeps(),
     readFacts: async (id: string) => (id === MINE ? facts(MINE, 'AGENT-PAN-1', launchedAt) : id === THEIRS ? facts(THEIRS, 'agent-pan-7', launchedAt) : null),
     readStandIn: async (id: string) => (id === REMOTE ? standIn('agent-pan-1', launchedAt) : null),
@@ -174,6 +175,14 @@ describe('GET /api/self/workers/:id/wait (PAN-4938 D-3, D-5)', () => {
     });
     expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait })).body)
       .toMatchObject({ next: { arguments: { workerId: MINE } } });
+  });
+
+  it('a running answer says when the worker waits for approval (PAN-7057)', async () => {
+    const wait = async (): Promise<WaitOutcome> => ({ kind: 'timeout' });
+    const approvalWait = vi.fn(async () => 'Waiting for approval, 22 h');
+    expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait, approvalWait })).body)
+      .toMatchObject({ status: 'running', approvalWait: 'Waiting for approval, 22 h' });
+    expect(approvalWait).toHaveBeenCalledWith(MINE);
   });
 
   describe('with the real waitForWorkerReport', () => {
@@ -250,7 +259,7 @@ describe('GET /api/self/workers and /api/self/workers/:id (PAN-4938 D-6)', () =>
     const workers = (result.body as { workers: Array<Record<string, unknown>> }).workers;
     expect(workers.map((worker) => worker.id)).toEqual([MINE, REMOTE]);
     expect(workers[0]).toEqual({
-      id: MINE, issueId: 'PAN-1', name: null, startedAt: new Date(NOW - 60_000).toISOString(), remote: null, state: 'exited', idleAgeMs: null,
+      id: MINE, issueId: 'PAN-1', name: null, startedAt: new Date(NOW - 60_000).toISOString(), remote: null, state: 'exited', idleAgeMs: null, approvalWait: null,
       latestReport: { seq: 1, at: REPORT.at, status: 'done' },
     });
     expect(workers[0]!['latestReport']).not.toHaveProperty('body');
@@ -260,6 +269,11 @@ describe('GET /api/self/workers and /api/self/workers/:id (PAN-4938 D-6)', () =>
   it('GET one worker answers its entry, and 404 for another parent\'s worker', async () => {
     expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, readDeps())).body).toMatchObject({ id: MINE, state: 'exited' });
     expect(await handleSelfWorkerGet(AGENT_TOKEN, THEIRS, readDeps())).toEqual({ status: 404, body: UNKNOWN_WORKER });
+  });
+
+  it('a live worker that waits for approval says so with the age (PAN-7057)', async () => {
+    const live = { ...readDeps(), isAlive: async () => ({ alive: true, paneAlive: true }) as const, approvalWait: async () => 'Waiting for approval, 22 h' };
+    expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, live)).body).toMatchObject({ state: 'running', approvalWait: 'Waiting for approval, 22 h' });
   });
 
   it('a plain token is refused 403', async () => {

@@ -3,8 +3,8 @@
 - **Language:** TypeScript (strict), ESM throughout.
 - **Runtime:** Node.js 22 for everything that ships (CLI, dashboard server,
   PTY supervisor). Bun is the *package manager / dev scratchpad* only
-  (`bun install`; root plus 17 bun workspaces: `packages/{contracts,effect-acp,
-  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse}`,
+  (`bun install`; root plus 19 bun workspaces: `packages/{contracts,effect-acp,
+  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse,xbrief}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
   `services/{account,share,connect,mcp-relay}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
@@ -15,8 +15,8 @@
   terminals stream through `herdr terminal session observe|control` NDJSON
   (`src/lib/terminal-backends/herdr-stream.ts`, base64 bytes decoded as UTF-8). SQLite for event store / deacon state.
 - **Frontend:** React 19 compiled by the oxc React Compiler (`reactCompiler.ts`), Zustand (shared reducers from `@overdeck/contracts`),
-  TanStack Query for settings mutations, CSS modules (`command-deck.module.css`,
-  `stage.module.css`) + Tailwind-style utility classes in Settings, lucide-react
+  TanStack Query for REST reads and mutations, Tailwind 3 utilities with the container-queries plugin,
+  CSS modules for the denser views (`command-deck.module.css`, `stage.module.css`), lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
 - **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
   preload bundled to CJS by tsdown, packaged by electron-builder

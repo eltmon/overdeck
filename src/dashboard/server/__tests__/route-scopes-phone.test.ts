@@ -30,12 +30,15 @@ const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['GET', '/api/conversations/c1'],
   ['GET', '/api/conversations/c1/messages'],
   ['GET', '/api/conversations/c1/tool-body/t1'],
+  ['GET', '/api/conversations/c1/tool-body/t1/pictures/0'],
   ['GET', '/api/conversations/c1/diffs'],
   ['GET', '/api/conversations/c1/diffs/turn-1'],
   ['GET', '/api/conversations/c1/about'],
   ['GET', '/api/conversations/c1/bookmarks'],
   ['GET', '/api/conversations/c1/scheduled-messages'],
   ['GET', '/api/conversations/c1/kickoff'],
+  ['GET', '/api/conversations/c1/archived-children'],
+  ['POST', '/api/conversations/c1/read-state'],
   ['POST', '/api/conversations/c1/kickoff'],
   ['GET', '/api/conversations/c1/attachments/a.png'],
   ['POST', '/api/conversations/c1/upload-image'],
@@ -74,6 +77,7 @@ const PHONE_LINKED_HTTP: ReadonlyArray<[string, string]> = [
   ['GET', '/api/conversations/@desk/c1/messages'],
   ['POST', '/api/conversations/@desk/c1/message'],
   ['GET', '/api/conversations/@desk/c1/tool-body/t1'],
+  ['GET', '/api/conversations/@desk/c1/tool-body/t1/pictures/0'],
   ['POST', '/api/conversations/@desk/c1/abort'],
 ];
 

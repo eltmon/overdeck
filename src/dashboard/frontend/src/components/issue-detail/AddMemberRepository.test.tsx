@@ -121,6 +121,7 @@ describe('membersStatusPollInterval', () => {
     const member = (key: string, extra: Record<string, unknown> = {}) => ({ key, isHome: key === 'service', branch: 'feature/svc-42', defaultBranch: 'main', targetBranch: 'main', state: 'ready', ...extra });
     const base = { issueId: 'SVC-42', home: 'service' };
     expect(membersStatusPollInterval({ ...base, members: [member('service')] })).toBe(false);
+    expect(membersStatusPollInterval({ ...base, members: [member('service', { pr: { state: 'open' } })] } as never)).toBe(60_000);
     expect(membersStatusPollInterval({ ...base, members: [member('service', { pr: { state: 'merged' } }), member('deploy', { pr: { state: 'open' } })] } as never)).toBe(60_000);
     expect(membersStatusPollInterval({ ...base, blockers: [{ kind: 'release-wait', message: 'Waiting for library tag v2.4.0' }], members: [member('service'), member('deploy')] } as never)).toBe(60_000);
     expect(membersStatusPollInterval({ ...base, members: [member('service', { pr: { state: 'merged' } }), member('deploy', { pr: { state: 'merged' } })] } as never)).toBe(false);

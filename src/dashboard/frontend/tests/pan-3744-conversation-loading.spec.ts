@@ -50,7 +50,7 @@ async function mockDashboardShell(page: Page, releaseMessages: Promise<void>) {
   await page.route('**/api/activity', route => route.fulfill({ json: [] }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'pan-3744-uat' } }));
   await page.route('**/api/registered-projects', route => route.fulfill({ json: [] }));
-  await page.route('**/api/issues/resource-allocated', route => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', route => route.fulfill({ json: [] }));
   await page.route('**/api/costs/by-issue', route => route.fulfill({ json: { issues: [] } }));
   await page.route('**/api/session-trees**', route => route.fulfill({ json: { trees: [] } }));
   await page.route('**/api/specialists', route => route.fulfill({ json: [] }));

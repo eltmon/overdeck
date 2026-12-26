@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAgentRuntimeBaseCommand } from '../agents.js';
+import { getClaudePermissionFlagsString, resolvePermissionMode } from '../claude-permissions.js';
 
 /**
  * End-to-end guard for the config→spawn path: whatever `claude.permissionMode`
@@ -43,9 +45,6 @@ describe('claude.permissionMode reaches the spawned command', () => {
 
   it('bypass in config yields --permission-mode bypassPermissions on an agent/conversation spawn', async () => {
     permissionMode = 'bypass';
-    const { resolvePermissionMode, getClaudePermissionFlagsString } =
-      await import('../claude-permissions.js');
-    const { getAgentRuntimeBaseCommand } = await import('../agents.js');
 
     expect(resolvePermissionMode()).toBe('bypass');
     expect(getClaudePermissionFlagsString()).toBe('--permission-mode bypassPermissions');
@@ -56,9 +55,6 @@ describe('claude.permissionMode reaches the spawned command', () => {
 
   it('auto in config yields --permission-mode default (auto is not a Claude Code flag value)', async () => {
     permissionMode = 'auto';
-    const { resolvePermissionMode, getClaudePermissionFlagsString } =
-      await import('../claude-permissions.js');
-    const { getAgentRuntimeBaseCommand } = await import('../agents.js');
 
     expect(resolvePermissionMode()).toBe('auto');
     expect(getClaudePermissionFlagsString()).toBe('--permission-mode default');

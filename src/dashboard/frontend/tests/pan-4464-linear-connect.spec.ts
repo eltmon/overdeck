@@ -14,6 +14,7 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const SHOT_DIR = 'test-results/pan-4464';
 const OLD_URL = 'https://linear.app/oauth/authorize?state=old';
@@ -57,6 +58,7 @@ test.afterEach(async () => {
 async function scriptLinearApi(page: Page): Promise<{ verifyCalls: () => number }> {
   let state: ServerState = 'expired';
   let verifyCalls = 0;
+  await pollStatusRoutes(page);
   await page.route('**/api/linear-mcp-auth', route => route.fulfill({ json: projection(state) }));
   await page.route('**/api/linear-mcp-auth/connect', async route => {
     state = 'active';

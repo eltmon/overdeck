@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
-import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
+import { maybePrintVersionAndExit, preparseYoloFlag, runEarlyCliSteps } from './cli-preflight.js';
 import { ignoreClosedReaders } from './stdio.js';
 
 // PAN-6907: `pan … | head` ends quietly; the command still runs to its end.
@@ -36,8 +36,8 @@ if (existsSync(OVERDECK_ENV_FILE)) {
       }
     }
   } catch (error) {
-    // Non-fatal: warn but continue
-    console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
+    // Non-fatal: warn but continue. An isolated agent's sandbox denies the file on purpose (PAN-7023).
+    if (process.env.OVERDECK_ISOLATED !== '1') console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
   }
 }
 
@@ -54,7 +54,10 @@ import { COMMAND_GROUP_HELP_STUBS } from './command-group-help-stubs.generated.j
 import { exitCli } from './exit.js';
 import { runCli } from './cli-run.js';
 import { throwOnCommanderExit } from './commander-exit.js';
+import { setDefaultNetworkLane } from '../lib/network/network-call.js';
 
+// PAN-7396: a person waits for every command.
+setDefaultNetworkLane('foreground');
 preparseYoloFlag();
 
 // Default action: no args → serve (npx overdeck). Decided before group
@@ -62,7 +65,7 @@ preparseYoloFlag();
 if (process.argv.length === 2) {
   process.argv.push('serve');
 }
-await maybeForwardIsolatedVerbEarly();
+await runEarlyCliSteps();
 
 const program = new Command();
 program.enablePositionalOptions();
@@ -330,6 +333,7 @@ planCmd
   .command('finalize')
   .description('Mark the workspace plan as proposed and promote it to canonical state')
   .option('-w, --workspace <path>', 'Workspace path (defaults to cwd, walks up to find .pan/)')
+  .option('--issue <id>', 'Issue the plan belongs to, when the workspace folder is not named feature-<issue> (defaults to plan.id)')
   .option('--json', 'Emit JSON result')
   .option('--no-promote', 'Skip auto-promotion to main; leave spec at status=proposed for manual Done')
   .option('--no-quality-lint', 'Emergency bypass for xBRIEF quality lint during finalize')
@@ -345,15 +349,21 @@ planCmd
 
 registerTellCommand(program);
 program
-  .command('ask <id> [question]')
-  .description('Ask the operator a blocking decision; it appears in the dashboard Needs-you')
-  .option('--option <label>', 'A choice the operator can pick (repeat 2-4 times)', (value: string, previous: string[] = []) => [...previous, value], [] as string[])
+  .command('ask [id] [question]')
+  .description('Ask the operator: --title asks without stopping, <issue> "<question>" asks and waits; also: list, resolve <id>')
+  .option('--title <title>', 'Ask without stopping: the question as a short title; the answer arrives as a message')
+  .option('--recommend <n>', 'With --title: the number of the choice you recommend')
+  .option('--careful', 'With --title: about deleting, publishing or money; never part of Accept all')
+  .option('--link <url>', 'With --title: a page that helps to decide')
+  .option('--no-free-answer', 'With --title: only the given choices can be picked')
+  .option('--option <label>', 'A choice the operator can pick (repeat 2-4 times); with --title: "<label> :: <what happens>"', (value: string, previous: string[] = []) => [...previous, value], [] as string[])
   .option('--context <text>', 'What you already tried or know, shown with the question')
   .option('--withdraw', 'Close your open decision request (answered another way, or no longer needed)')
   .action(lazyAction(() => import('./commands/ask.js'), 'askCommand'));
 program
   .command('answer <id> [option]')
   .description('Show a pending pane choice, or answer its numbered option')
+  .option('--confirm-wait <since>', 'Allow a permission prompt that waited over an hour; the refusal prints the value')
   .action(lazyAction(() => import('./commands/answer.js'), 'answerCommand'));
 await groups.register('monitor');
 program
@@ -403,7 +413,7 @@ program
   .option('--role <role>', 'Pane role for the new conversation: conversation (default), work, review, test, plan. With --issue, review makes the handoff the issue\'s Review row')
   .option('--title <title>', 'Title for the new conversation; defaults to "Handoff: <focus>" (first ~70 chars) or "Handoff: <source title>" without focus')
   .option('--author <author>', 'Who authors the handoff doc: external (default) or source', 'external')
-  .option('--author-model <model>', 'Model for the external authoring session (only when --author=external)')
+  .option('--author-model <model>', 'Model for the external authoring session (only when --author=external); defaults to conversations.handoff_author_model, else the source conversation\'s model')
   .option('--author-harness <harness>', 'Ignored: author harness is provider-default-only (PAN-1984)')
   .option('--skill <name>', 'Turn this skill on for the new conversation only (repeatable); a pack skill is <pack>/<skill>', (value: string, previous: string[]) => [...previous, value], [] as string[])
   .option('--pack <id>', 'Turn on every non-opt-in skill of this cached skill pack for the new conversation only (repeatable)', (value: string, previous: string[]) => [...previous, value], [] as string[])
@@ -875,7 +885,8 @@ defineUpCommand(program)
           OVERDECK_TRUSTED_ORIGINS: [process.env.OVERDECK_TRUSTED_ORIGINS, `https://${traefikDomain}`].filter(Boolean).join(','),
         }
       : {};
-    const dashboardBootEnv = applyBootGateEnv({ ...process.env }, options);
+    const { SERVER_MALLOC_ENV } = await import('../lib/server-malloc-env.js');
+    const dashboardBootEnv = applyBootGateEnv({ ...SERVER_MALLOC_ENV, ...process.env }, options);
     if (options.seedFromLegacy) {
       dashboardBootEnv.OVERDECK_SEED_FROM_LEGACY = '1';
       console.log(chalk.yellow('  [--seed-from-legacy] local database will be seeded from the legacy database (conversations + in-flight state)'));

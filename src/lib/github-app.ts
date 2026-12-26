@@ -26,7 +26,9 @@ import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-creden
 import { withConcurrencyLimit } from './concurrency.js';
 import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
-import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
+import { gitHubFetch, isWriteMethod } from './github-quota/github-door.js';
+import { appAuthFetch, appRestFetch, appRestLine, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
+import { withNetworkLane } from './network/network-call.js';
 import { runGh } from './github-quota/run-gh.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
 import { accessSatisfies, permissionsFor } from './github-app-requirements.js';
@@ -88,6 +90,7 @@ export interface GitHubPullRequestState extends GitHubPullRequestRef {
   baseBranch: string;
   checksPending: boolean;
   checksFailed: boolean;
+  mergedAt?: string;
 }
 
 export interface GitHubPullRequestForHead {
@@ -254,7 +257,7 @@ async function githubApiWithToken<T>(
 ): Promise<{ data: T; headers: Headers; status: number }> {
   const quotaCall = beginAppRestCall(path, init.method);
   return withGitHubTimeout(`${init.method || 'GET'} ${path}`, async (signal) => {
-    const response = await fetch(`https://api.github.com${path}`, {
+    const response = await gitHubFetch(fetch, `https://api.github.com${path}`, {
       ...init,
       headers: {
         'Authorization': `token ${token}`,
@@ -275,8 +278,11 @@ async function githubApiWithToken<T>(
 
     const data = response.status === 204 ? undefined as T : await response.json() as T;
     return { data, headers: response.headers, status: response.status };
-  });
+  }, { caller: quotaCall.caller, ledger: appRestLine(quotaCall) });
 }
+
+/** The token a write needs is fetched ahead of background work too, or low-data mode would drop the write (PAN-7396). */
+const forWrite = <T>(run: () => Promise<T>): Promise<T> => withNetworkLane('foreground', run);
 
 /** PAN-4264: the App installation's `/rate_limit` (free; recorded at cost 0). */
 export function getAppRateLimit(): Promise<unknown> {
@@ -288,7 +294,8 @@ export async function githubApi<T>(
   init: RequestInit = {},
   extraHeaders: Record<string, string> = {}
 ): Promise<T> {
-  const token = await installationTokenForApiPath(path);
+  const readToken = () => installationTokenForApiPath(path);
+  const token = await (isWriteMethod(init.method) ? forWrite(readToken) : readToken());
   const { data } = await githubApiWithToken<T>(token, path, init, extraHeaders);
   return data;
 }
@@ -455,6 +462,7 @@ export async function getPullRequestState(
     html_url?: string;
     state: 'open' | 'closed';
     merged?: boolean;
+    merged_at?: string | null;
     mergeable?: boolean | null;
     mergeable_state?: string | null;
     draft?: boolean;
@@ -480,6 +488,7 @@ export async function getPullRequestState(
     baseBranch: pull.base?.ref || 'main',
     checksPending: checkState.pending,
     checksFailed: checkState.failed,
+    ...(pull.merged_at ? { mergedAt: pull.merged_at } : {}),
   };
 }
 
@@ -550,6 +559,30 @@ export async function listOpenIssuesWithLabels(
     }));
 }
 
+/** PAN-7251: issues of any state changed at or after `since`, one page. `complete` is false when there are more. */
+export async function listIssuesChangedSince(
+  owner: string,
+  repo: string,
+  since: string,
+): Promise<{ issues: GitHubIssueLabels[]; complete: boolean }> {
+  const rows = await withDefaultGitHubCaller('pipeline-membership', () => githubApi<Array<{
+    number: number;
+    state: 'open' | 'closed';
+    pull_request?: unknown;
+    labels?: Array<string | { name?: string | null }>;
+  }>>(withPerPage(`/repos/${owner}/${repo}/issues?state=all&sort=updated&direction=asc&since=${encodeURIComponent(since)}`, 100)));
+  return {
+    complete: rows.length < 100,
+    issues: rows.filter((issue) => issue.pull_request == null).map((issue) => ({
+      number: issue.number,
+      state: issue.state,
+      labels: (issue.labels ?? [])
+        .map((label) => typeof label === 'string' ? label : label.name)
+        .filter((name): name is string => typeof name === 'string' && name.length > 0),
+    })),
+  };
+}
+
 export async function listIssuesWithAnyLabel(
   owner: string,
   repo: string,
@@ -605,7 +638,7 @@ export async function mergePullRequestWithApp(
   method: 'merge' | 'squash' | 'rebase' = 'squash',
   sha?: string,
 ): Promise<{ merged: boolean; message?: string }> {
-  const token = await installationTokenForApiPath(`/repos/${owner}/${repo}/pulls`);
+  const token = await forWrite(() => installationTokenForApiPath(`/repos/${owner}/${repo}/pulls`));
   const path = `/repos/${owner}/${repo}/pulls/${number}/merge`;
   return withGitHubTimeout(`PUT ${path}`, async (signal) => {
     const response = await withGitHubCaller('merge', () => appRestFetch(
@@ -782,7 +815,7 @@ export async function reportCommitStatus(
   context: string,
   description: string,
 ): Promise<void> {
-  const token = await getRepoInstallationToken(owner, repo);
+  const token = await forWrite(() => getRepoInstallationToken(owner, repo));
   if (!token) return; // No App, or the App is not installed on this repository
 
   const path = `/repos/${owner}/${repo}/statuses/${sha}`;

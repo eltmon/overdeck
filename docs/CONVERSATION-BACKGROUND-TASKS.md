@@ -129,11 +129,37 @@ changes.
 Each row joins a task to its Bash work-log entry by `toolUseId`. The description is
 `entry.detail`, else the first line of `entry.command`, else `Background command` when no entry
 is loaded; an unjoined row is not a button and reveals nothing. At most **3** rows show, newest
-launch first; a fourth line reads `+N more`. The running duration
-(`formatRunningDuration`) is seconds under a minute (`"12s"`), minutes and seconds under an
-hour (`"4m 12s"`), otherwise hours and zero-padded minutes (`"1h 05m"`); a non-finite or
-negative value reads as `0s`. One `setInterval(…, 1000)` ticks the displayed duration while the
-strip renders at least one row, clearing itself when it renders nothing or unmounts.
+launch first; a fourth line reads `+N more`. One `setInterval(…, 1000)` ticks the displayed time
+while the strip renders at least one row, clearing itself when it renders nothing or unmounts.
+
+### Time text
+
+`backgroundTaskTiming` (`messagesTimeline/backgroundTaskTiming.ts`) is the one source of a running
+task's time text; any surface that shows one calls it. Its durations come from
+`formatRunningDuration` in the same module: seconds under a minute (`"12s"`), minutes and seconds
+under an hour (`"4m 12s"`), otherwise hours and zero-padded minutes (`"1h 05m"`); a non-finite or
+negative value reads as `0s`.
+
+A **plain sleep** counts down (`6m 25s left`). After comments are removed, such a command is only
+`sleep` and one or more decimal durations on one line, each with an optional `s`, `m`, `h` or `d`;
+the durations add up. Compound commands, variables, loops and wrappers are not plain sleeps. The
+command is read from `entry.command ?? entry.toolInput.command` (the Claude parser fills only
+`toolInput`), and an entry with `bodyOmitted` is never a timer, because the server cut its text.
+
+The end is one of two start times plus the duration:
+
+- **Launched in the background** (`run_in_background: true`): `task.launchedAt`. Permission checks
+  and hooks run between the request and the launch, so `entry.createdAt` would end the timer early.
+- **Otherwise**, and when `launchedAt` is missing: `entry.createdAt`. A foreground command moved to
+  the background later started when it was asked for, not when it moved.
+
+Remaining time rounds up to a whole second. When none is left and the task still reads `running`,
+the row reads `finishing`. A timer row's tooltip, on the whole row, is
+`<description> · Ends at HH:MM` in local 24-hour time. Every other row reads `running 2m 35s`,
+counted from `entry.createdAt` (else `launchedAt`), or `running` when neither is known.
+
+A silent task reads `unknown` after 30 minutes (`BACKGROUND_TASK_IDLE_MS`), so a `sleep` longer
+than that counts down for 30 minutes and then leaves the strip.
 
 Clicking a row with a loaded entry calls `onReveal(toolUseId)` — the Reveal mechanism: a React
 context `WorkEntryRevealContext` (`messagesTimeline/backgroundTaskOutput.tsx`), owned per

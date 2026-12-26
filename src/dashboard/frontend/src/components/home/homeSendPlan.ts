@@ -4,12 +4,13 @@
  * plan out: it shows a refusal, writes a terminal hand-off, or posts the
  * create body and then navigates, hands off a /pan command, or schedules.
  *
- * Order: uploads in flight or failed refuse every route (FR-17); empty text
- * with nothing attached does nothing; the terminal route always takes the raw
- * text (attachments are left out, FR-4); a conversation-only command refuses
- * on the other routes (FR-16); a /pan command is handed to the new
- * conversation's composer (FR-2), never with attachments (FR-17) or a
- * schedule (FR-20); talk discusses the text, so a /pan text is discussed, not
+ * Order: the terminal route always takes the raw text (attachments are left
+ * out, FR-4), so uploads never hold it back; empty text with nothing attached
+ * does nothing; a conversation-only command refuses on the other routes
+ * (FR-16); a /pan command never carries attachments, uploaded or not (FR-17);
+ * then unfinished or failed uploads hand over to the caller's upload wait
+ * (PAN-7160). A /pan command is handed to the new conversation's composer
+ * (FR-2), never with a schedule (FR-20); talk discusses the text, so a /pan text is discussed, not
  * run. "When the limit resets" applies to the conversation and talk routes of
  * a harness that can schedule (FR-13, FR-14); codex and terminal send now.
  */
@@ -47,15 +48,15 @@ export interface HomeCreateBody {
 }
 
 export type HomeSendPlan =
-  | { kind: 'refuse'; toast?: string; error?: string }
+  | { kind: 'refuse'; error: string }
+  /** Some attachments are not uploaded: the caller runs `uploadsBeforeSend`, then plans again. */
+  | { kind: 'uploads' }
   | { kind: 'noop' }
   | { kind: 'terminal'; text: string }
   | { kind: 'create'; body: HomeCreateBody; then: 'navigate' }
   | { kind: 'create'; body: HomeCreateBody; then: 'handoff-command'; command: string }
   | { kind: 'create'; body: HomeCreateBody; then: 'schedule'; scheduleText: string };
 
-export const UPLOADS_IN_FLIGHT_TOAST = 'Please wait for uploads to finish';
-export const UPLOADS_FAILED_TOAST = 'Remove failed uploads before sending';
 export const COMMAND_WITH_ATTACHMENTS_ERROR = "A /pan command can't carry attachments. Remove them, or send a message instead.";
 export const COMMAND_NOT_SCHEDULABLE_ERROR = "/pan commands can't be scheduled";
 
@@ -68,15 +69,15 @@ export function conversationOnlyCommandError(text: string): string {
 
 export function planHomeSend(input: HomeSendInput): HomeSendPlan {
   const { route, sendMode, uploaded, uploading, failed, harness, picked, draftId } = input;
-  if (uploading > 0) return { kind: 'refuse', toast: UPLOADS_IN_FLIGHT_TOAST };
-  if (failed > 0) return { kind: 'refuse', toast: UPLOADS_FAILED_TOAST };
-
   const text = input.text.trim();
-  const hasAttachments = uploaded.length > 0;
+  const hasAttachments = uploaded.length + uploading + failed > 0;
   if (route === 'terminal') return text ? { kind: 'terminal', text } : { kind: 'noop' };
   if (!text && (!hasAttachments || route === 'talk')) return { kind: 'noop' };
 
   if (isConversationOnlyCommand(text)) return { kind: 'refuse', error: conversationOnlyCommandError(text) };
+  const isCommand = isPortableComposerCommand(text) && route !== 'talk';
+  if (isCommand && hasAttachments) return { kind: 'refuse', error: COMMAND_WITH_ATTACHMENTS_ERROR };
+  if (uploading > 0 || failed > 0) return { kind: 'uploads' };
 
   const selectedHarness: Harness = harness ?? 'claude-code';
   const targetHarness: Harness = route === 'codex' ? 'codex' : selectedHarness;
@@ -87,8 +88,7 @@ export function planHomeSend(input: HomeSendInput): HomeSendPlan {
     ...(hasAttachments ? { draftId, attachments: [...uploaded] } : {}),
   });
 
-  if (isPortableComposerCommand(text) && route !== 'talk') {
-    if (hasAttachments) return { kind: 'refuse', error: COMMAND_WITH_ATTACHMENTS_ERROR };
+  if (isCommand) {
     if (schedule) return { kind: 'refuse', error: COMMAND_NOT_SCHEDULABLE_ERROR };
     return { kind: 'create', body: body(undefined), then: 'handoff-command', command: text };
   }

@@ -103,6 +103,10 @@ export interface FlowStore {
   putCode(entry: CodeEntry): string | null;
   /** Single use: removes and returns a live entry; null for unknown, expired or used. */
   takeCode(code: string): CodeEntry | null;
+  /** Entries held in memory now, expired ones not yet swept included. */
+  size(): { flows: number; codes: number };
+  /** Stops the expiry sweep and drops every flow and code. */
+  close(): void;
 }
 
 export type GatewayBucket = 'register' | 'sign_in' | 'status' | 'token' | 'review_login' | 'mcp';

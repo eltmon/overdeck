@@ -21,6 +21,9 @@
  * (the frame cap never grows past it), `isLinkLive` (an unreachable machine is not a refusal) and
  * `resizeFor` (maps every `resize` this view sends, for the phone's Desktop site) and `sendsResize`
  * (false for the phone's mini player, which must never shrink the page to its box).
+ *
+ * PAN-6952: a click, tap or key on a page this viewer does not control shows `BrowserPausedPrompt`
+ * and sends nothing.
  */
 import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import {
@@ -48,7 +51,9 @@ import {
 import { hasExplorerMove, readExplorerMove } from '../../../../lib/explorer-drag-paths'
 import { NativeBrowserSlot } from './native/NativeBrowserSlot'
 import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
+import { BrowserPausedPrompt } from './BrowserPausedPrompt'
 import { createTouchInput, type TouchInput, type TouchPagePoint } from './browserTouchInput'
+import { pausedInputAnchor, type PausedInputAnchor } from './browserPausedInput'
 import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
 
@@ -179,6 +184,11 @@ export function BrowserStreamView({
   const interceptedKeyRef = useRef<string | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
   const editKeyRef = useRef<string | null>(null)
+  /** PAN-6952: the paused-input card, and whether its Take control was pressed with a key. */
+  const pausedRef = useRef<HTMLDivElement | null>(null)
+  const tookByKeyRef = useRef(false)
+  /** PAN-6952: the Enter that pressed Take control may still be down when focus reaches the page. */
+  const heldEnterRef = useRef(false)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const clientRef = useRef<BrowserStreamClient | null>(null)
   const controlRef = useRef<BrowserStreamControl | null>(null)
@@ -196,6 +206,8 @@ export function BrowserStreamView({
   const [cap, setCap] = useState<Viewport | null>(null)
   const [stalled, setStalled] = useState(false)
   const [pointer, setPointer] = useState<AgentPointer | null>(null)
+  /** PAN-6952: where the paused-input card is; null while it is closed. */
+  const [pausedAt, setPausedAt] = useState<PausedInputAnchor | null>(null)
 
   const send = (input: BrowserStreamInput) => clientRef.current?.send(input) ?? false
   const maxFrameWidth = maxFrameSize?.width
@@ -234,6 +246,15 @@ export function BrowserStreamView({
 
   const scheduleFlush = () => {
     if (inputFrameRef.current === null) inputFrameRef.current = requestAnimationFrame(flushInput)
+  }
+
+  /** PAN-6952: explains input this viewer's page ignores. It sends nothing, and the input is not kept. */
+  const showPaused = (point: { readonly x: number; readonly y: number } | null) => {
+    const stage = stageRef.current
+    if (!stage || controlRef.current?.controller === 'you') return
+    const anchor = pausedInputAnchor(point, stage.getBoundingClientRect())
+    // A key or paste keeps a card that is already open where it is.
+    setPausedAt((open) => (point === null && open !== null ? open : anchor))
   }
 
   /** The letterboxed image box inside the canvas element, in client px. */
@@ -389,6 +410,15 @@ export function BrowserStreamView({
       controlRef.current = next
       setControl(next)
       controlEvent(next)
+      if (next?.controller === 'you') {
+        // Focus goes back to the page only after a key press; after a tap it would raise a phone's keyboard.
+        if (tookByKeyRef.current && pausedRef.current?.contains(document.activeElement)) {
+          heldEnterRef.current = true
+          focusKeyboard()
+        }
+        tookByKeyRef.current = false
+        setPausedAt(null)
+      }
       if (next?.controller !== 'you') {
         clearInput()
         touchRef.current?.reset()
@@ -441,6 +471,7 @@ export function BrowserStreamView({
       if (clientRef.current === client) clientRef.current = null
       controlRef.current = null
       setControl(null)
+      setPausedAt(null)
       clearInput()
       touchRef.current?.reset()
     }
@@ -561,8 +592,35 @@ export function BrowserStreamView({
     send({ type: 'key', action: 'up', ...key, modifiers: 0 })
   }
 
+  /** PAN-6952: a key typed on a page this viewer only watches. Tab and shortcuts keep working. */
+  const explainKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'Escape' && pausedAt !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      setPausedAt(null)
+      return
+    }
+    if (event.key !== 'Enter' && [...event.key].length !== 1) return
+    event.preventDefault()
+    event.stopPropagation()
+    showPaused(null)
+  }
+
   const handleKey = (action: 'down' | 'up', event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (controlRef.current?.controller !== 'you') return
+    if (controlRef.current?.controller !== 'you') {
+      if (action === 'down') explainKey(event)
+      return
+    }
+    // PAN-6952: the Enter that pressed Take control is not input for the page.
+    if (heldEnterRef.current) {
+      const held = event.key === 'Enter' && (action === 'up' || event.repeat)
+      if (!held || action === 'up') heldEnterRef.current = false
+      if (held) {
+        event.preventDefault()
+        return
+      }
+    }
     keySentRef.current = false
     if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Unidentified') return
     // Shift+Escape leaves the page, so keyboard users are never trapped.
@@ -673,16 +731,21 @@ export function BrowserStreamView({
         onPointerCancel={handlePointer}
         onMouseDown={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
+        onClick={(event) => showPaused({ x: event.clientX, y: event.clientY })}
       />
       <textarea
         ref={inputRef}
         aria-label="Browser page"
-        aria-description="Press Shift+Escape to leave the browser page."
+        aria-description={
+          control?.controller === 'you'
+            ? 'Press Shift+Escape to leave the browser page.'
+            : 'Input to this page is paused. Press Enter to see why.'
+        }
         autoCapitalize="off"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        disabled={control?.controller !== 'you'}
+        readOnly={control?.controller !== 'you'}
         defaultValue={INPUT_SENTINEL}
         onFocus={(event) => {
           resetInput(event.currentTarget)
@@ -700,6 +763,7 @@ export function BrowserStreamView({
         }}
         onPaste={(event) => {
           event.preventDefault()
+          if (controlRef.current?.controller !== 'you') return showPaused(null)
           if (onRichPaste?.(event.clipboardData)) return
           const text = event.clipboardData.getData('text/plain')
           if (text) send({ type: 'text', text: text.slice(0, 10_000) })
@@ -714,6 +778,21 @@ export function BrowserStreamView({
             Reload
           </button>
         </div>
+      ) : null}
+      {pausedAt ? (
+        <BrowserPausedPrompt
+          ref={pausedRef}
+          control={control}
+          anchor={pausedAt}
+          onTake={(byKeyboard) => {
+            tookByKeyRef.current = byKeyboard
+            send({ type: 'takeControl' })
+          }}
+          onDismiss={(byKeyboard) => {
+            if (byKeyboard) focusKeyboard()
+            setPausedAt(null)
+          }}
+        />
       ) : null}
       <AgentBrowserCursor pointer={pointer} controller={cursorController(control)} label={control?.agent?.label ?? 'Agent'} />
       {overlay}

@@ -18,7 +18,8 @@ import type { OrderBook, OrderBookItem, ReleasePrereq } from '@overdeck/contract
 
 import type { ActiveBookEntry, ActiveOrderBookIndex } from '../../../../src/lib/cloister/flywheel.js';
 import type { BookStartDeps, ReleaseEvidenceResult } from '../../../../src/lib/orders/release-prereqs.js';
-import type { OrderBookProgress } from '../../../../src/lib/orders/types.js';
+import type { MergeLanding } from '../../../../src/lib/orders/merge-landing.js';
+import type { OrderBookProgress, OrderIssueState } from '../../../../src/lib/orders/types.js';
 
 const world = vi.hoisted(() => ({
   deps: {} as Record<string, unknown>,
@@ -166,6 +167,13 @@ function held(book: OrderBook, terminal: Record<string, boolean> = { 'LIB-7': tr
 }
 
 const readEvidence = vi.fn<NonNullable<BookStartDeps['readEvidence']>>();
+const readMerge = vi.fn<NonNullable<BookStartDeps['readMerge']>>();
+const readIssue = vi.fn<NonNullable<BookStartDeps['readIssue']>>();
+
+/** The live tracker row the door reads for a prerequisite its cache calls open. */
+function liveRow(issue: string, extra: Partial<OrderIssueState> = {}): OrderIssueState {
+  return { issue, open: true, parked: false, ...extra };
+}
 
 /** Issue states the door reads (it recomputes the book's progress from them): closed issues and open ones. */
 function lookupOf(closed: readonly string[], open: readonly string[] = ['SVC-42']): NonNullable<BookStartDeps['issueLookup']> {
@@ -181,6 +189,8 @@ function useWorld(index: ActiveOrderBookIndex | (() => Promise<ActiveOrderBookIn
     index: typeof index === 'function' ? index : async () => index,
     issueLookup: lookupOf(['LIB-7']),
     readEvidence,
+    readMerge,
+    readIssue,
     started: () => false,
     ...extra,
   } satisfies BookStartDeps;
@@ -188,6 +198,8 @@ function useWorld(index: ActiveOrderBookIndex | (() => Promise<ActiveOrderBookIn
 
 beforeEach(() => {
   readEvidence.mockReset().mockResolvedValue({ state: 'waiting', reason: 'refs/tags/v2.4.0 is not on origin yet' });
+  readMerge.mockReset().mockResolvedValue(null);
+  readIssue.mockReset().mockImplementation(async (id) => liveRow(id));
   useWorld(indexOf(held(libraryBook())));
 });
 
@@ -263,7 +275,9 @@ describe('bookStartRefusal', () => {
   it('refuses an unmet ordinary prerequisite, from fresh issue states', async () => {
     // The index's progress says LIB-7 landed; the fresh state says it is open again.
     useWorld(indexOf(held(libraryBook())), { issueLookup: lookupOf([], ['LIB-7', 'SVC-42']) });
-    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite LIB-7 has not landed or been parked');
+    expect(await bookStartRefusal('SVC-42')).toContain(
+      'prerequisite LIB-7 is still open in its tracker, which must close it first, and is not parked',
+    );
   });
 
   it('refuses with a read error, never a wait, when a prerequisite state cannot be read', async () => {
@@ -320,7 +334,7 @@ describe('bookStartRefusal', () => {
   it('reads a prerequisite outside the book from the issue states', async () => {
     const book = libraryBook({ svc: { prereqs: ['OPS-3'], releasePrereqs: [] } });
     useWorld(indexOf(held(book)), { issueLookup: lookupOf(['LIB-7'], ['OPS-3', 'SVC-42']) });
-    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite OPS-3 has not landed');
+    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite OPS-3 is still open in its tracker');
     useWorld(indexOf(held(book)), { issueLookup: lookupOf(['LIB-7', 'OPS-3']) });
     expect(await bookStartRefusal('SVC-42')).toBeNull();
   });
@@ -336,6 +350,129 @@ describe('bookStartRefusal', () => {
     useWorld(indexOf(held(libraryBook({ svc: { reVerify: true } }))));
     expect(await bookStartRefusal('SVC-42', { role: 'plan' })).toBeNull();
     expect(await bookStartRefusal('SVC-42', { role: 'work' })).toContain('until its PRD has been re-verified');
+  });
+});
+
+describe('a merged prerequisite (PAN-7353)', () => {
+  const inBook = () => libraryBook({ svc: { releasePrereqs: [] } });
+  const MERGED: MergeLanding = { state: 'merged', number: 5 };
+
+  /** LIB-7 is open in the cached tracker rows. */
+  function useOpenPrerequisite(book: OrderBook = inBook()): void {
+    useWorld(indexOf(held(book, {})), { issueLookup: lookupOf([], ['LIB-7', 'SVC-42']) });
+  }
+
+  beforeEach(() => {
+    readMerge.mockResolvedValue(MERGED);
+    useOpenPrerequisite();
+  });
+
+  it('starts the dependent of a merged, open prerequisite in the book', async () => {
+    expect(await bookStartRefusal('SVC-42', { role: 'work' })).toBeNull();
+    expect(readIssue).toHaveBeenCalledWith('LIB-7');
+    expect(readMerge).toHaveBeenCalledWith('LIB-7');
+  });
+
+  it('starts the dependent of a merged, open prerequisite outside the book', async () => {
+    const book = libraryBook({ svc: { prereqs: ['OPS-3'], releasePrereqs: [] } });
+    useWorld(indexOf(held(book, {})), { issueLookup: lookupOf([], ['LIB-7', 'OPS-3', 'SVC-42']) });
+    expect(await bookStartRefusal('SVC-42', { role: 'work' })).toBeNull();
+  });
+
+  it.each<[string, MergeLanding | null, string]>([
+    ['not merged', { state: 'not-merged', sourceBranch: 'feature/lib-7', defaultBranch: 'main' },
+      'is not merged yet (no merged pull request from feature/lib-7 into main) and is not parked'],
+    ['an open pull request', { state: 'open-pr', number: 9 },
+      'is not merged yet (pull request #9 is open) and is not parked'],
+    ['a merged and another open pull request', { state: 'open-pr', number: 9, mergedNumber: 5 },
+      'is not finished (pull request #5 is merged, but #9 is still open) and is not parked'],
+    ['a failed merge read', { state: 'unreadable', reason: 'gh: HTTP 504' },
+      'could not be checked (gh: HTTP 504) and is not parked'],
+    ['several repositories', null,
+      'is still open in its tracker, which must close it first, and is not parked'],
+  ])('refuses and names what is missing: %s', async (_case, merge, text) => {
+    readMerge.mockResolvedValue(merge);
+    expect(await bookStartRefusal('SVC-42')).toContain(`prerequisite LIB-7 ${text}`);
+  });
+
+  it('refuses when the merge read rejects', async () => {
+    readMerge.mockRejectedValue(new Error('spawn gh ENOENT'));
+    expect(await bookStartRefusal('SVC-42')).toContain('prerequisite LIB-7 could not be checked (spawn gh ENOENT)');
+  });
+
+  it.each([
+    ['gives no answer', () => readIssue.mockResolvedValue(null)],
+    ['rejects', () => readIssue.mockRejectedValue(new Error('tracker down'))],
+  ])('refuses when the live tracker read %s', async (_case, arrange) => {
+    arrange();
+    expect(await bookStartRefusal('SVC-42'))
+      .toContain('prerequisite LIB-7 could not be checked (its tracker did not answer) and is not parked');
+    expect(readMerge).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<OrderIssueState>, string]>([
+    ['an epic', { epic: true }, 'is an open epic, which lands when its issue is closed, and is not parked'],
+    ['reopened after its close-out', { closedOut: true }, 'was reopened after its close-out and is not parked'],
+  ])('refuses a cached ordinary row the tracker shows as %s, without a merge read', async (_case, flags, text) => {
+    readIssue.mockImplementation(async (id) => liveRow(id, flags));
+    expect(await bookStartRefusal('SVC-42')).toContain(`prerequisite LIB-7 ${text}`);
+    expect(readMerge).not.toHaveBeenCalled();
+  });
+
+  it('starts when the tracker reports a cached open prerequisite closed', async () => {
+    readIssue.mockImplementation(async (id) => liveRow(id, { open: false }));
+    expect(await bookStartRefusal('SVC-42')).toBeNull();
+    expect(readMerge).not.toHaveBeenCalled();
+  });
+
+  it('starts when the tracker reports a cached open prerequisite parked', async () => {
+    readIssue.mockImplementation(async (id) => liveRow(id, { parked: true }));
+    expect(await bookStartRefusal('SVC-42')).toBeNull();
+    expect(readMerge).not.toHaveBeenCalled();
+  });
+
+  it('refuses a spanning prerequisite the tracker reports closed without its full merge proof', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'door-live-spanning-'));
+    vi.stubEnv('OVERDECK_HOME', home);
+    try {
+      mkdirSync(join(home, 'issue-members'), { recursive: true });
+      const member = (key: string) => ({ key, repository: `github:acme/${key}`, defaultBranch: 'main', baseSha: 'a'.repeat(40), targetBranch: 'main', state: 'ready' });
+      writeFileSync(join(home, 'issue-members', 'lib-7.json'), JSON.stringify({ version: 1, issue: 'LIB-7', home: 'library', members: [member('library'), member('deploy')] }));
+      readIssue.mockImplementation(async (id) => liveRow(id, { open: false }));
+      useWorld(indexOf(held(inBook(), {})), {
+        issueLookup: lookupOf([], ['LIB-7', 'SVC-42']),
+        readLandings: async (ids, lookup) => new Map(lookup!(ids).get('LIB-7')?.open === false ? [['LIB-7', false]] : []),
+      });
+      expect(await bookStartRefusal('SVC-42'))
+        .toContain('prerequisite LIB-7 is closed, but not every pull request of its member projects is merged');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('releases the autonomous work start although the snapshot row is not terminal', async () => {
+    world.projectPath.value = mkdtempSync(join(tmpdir(), 'pan-7353-door-'));
+    try {
+      readEvidence.mockResolvedValue(SATISFIED);
+      useOpenPrerequisite(libraryBook());
+      expect(await reactiveWorkDecision()).toMatchObject({ allow: true, releaseSource: 'released-label' });
+    } finally {
+      rmSync(world.projectPath.value, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses the autonomous work start for an open in-book epic, without a merge read', async () => {
+    world.projectPath.value = mkdtempSync(join(tmpdir(), 'pan-7353-door-'));
+    try {
+      readIssue.mockImplementation(async (id) => liveRow(id, { epic: true }));
+      const decision = await reactiveWorkDecision();
+      expect(decision).toMatchObject({ allow: false, code: 'book-waiting' });
+      expect(decision.allow ? '' : decision.reason).toContain('LIB-7 is an open epic');
+      expect(readMerge).not.toHaveBeenCalled();
+    } finally {
+      rmSync(world.projectPath.value, { recursive: true, force: true });
+    }
   });
 });
 

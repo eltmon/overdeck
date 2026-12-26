@@ -4,6 +4,8 @@ import { Circle, CheckCircle2, Clock, List, GitFork, ListTodo, RefreshCw, Loader
 import { PlanMapViewer } from './xbrief/PlanMapViewer.js';
 import type { XBriefItem, XBriefDocument } from './xbrief/types.js';
 import { taskStatusBucket } from '../lib/taskStatus';
+import { usePlanQuery } from './xbrief/usePlanQuery.js';
+import { ReadFromLine, type DocumentPlace } from './xbrief/ReadFromLine';
 import { LoadingBoundary } from './primitives/LoadingBoundary';
 
 interface TaskTask {
@@ -23,6 +25,7 @@ interface TasksResponse {
   issueId: string;
   workspacePath: string;
   tasks: TaskTask[];
+  readFrom?: DocumentPlace;
 }
 
 interface TasksPanelProps {
@@ -53,15 +56,7 @@ export function TasksPanel({ issueId }: TasksPanelProps) {
   });
 
   // Fetch the xBRIEF plan (also used to check if plan exists)
-  const { data: planDoc } = useQuery<XBriefDocument | null>({
-    queryKey: ['plan', issueId],
-    queryFn: async () => {
-      const res = await fetch(`/api/workspaces/${issueId}/plan`);
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 60_000,
-  });
+  const { data: planDoc } = usePlanQuery(issueId);
   const planHasItems = planDoc != null && (planDoc.plan?.items?.length ?? 0) > 0;
 
   const openTasks = tasksData?.tasks?.filter(t => taskStatusBucket(t.status) !== 'done') || [];
@@ -151,6 +146,8 @@ export function TasksPanel({ issueId }: TasksPanelProps) {
         </div>
       </div>
 
+      <ReadFromLine readFrom={tasksData?.readFrom} />
+
       {/* Graph view */}
       {view === 'graph' && planHasItems && (
         <div className="space-y-2">
@@ -234,7 +231,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
       data-status-bucket={statusBucket}
       className={`rounded border text-xs ${
         statusBucket === 'working'
-          ? 'border-primary/40 bg-primary/5'
+          ? 'border-activity/40 bg-activity/5'
           : statusBucket === 'done'
             ? 'border-border bg-card/50 opacity-60'
             : 'border-border bg-card/50'
@@ -242,7 +239,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
     >
       <div className="flex items-start gap-2 p-2">
         {statusBucket === 'working' ? (
-          <Loader2 className="w-3.5 h-3.5 text-primary animate-spin mt-0.5 shrink-0" />
+          <Loader2 className="w-3.5 h-3.5 text-activity animate-spin mt-0.5 shrink-0" />
         ) : statusBucket === 'done' ? (
           <CheckCircle2 className="w-3.5 h-3.5 text-success mt-0.5 shrink-0" />
         ) : (

@@ -4,6 +4,7 @@
  * Todo and Backlog rows. Todo and Backlog are truncated with "Show <n> more";
  * Backlog has a text filter. Limits and the filter are component state only.
  */
+import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
@@ -25,6 +26,8 @@ const GROUPS: readonly { group: LoopIssueGroup; label: string; sub: string }[] =
 
 export interface LoopIssuesColumnProps {
   groups: Record<LoopIssueGroup, LoopIssueRow[]>;
+  /** PAN-7255: projects whose issues may be missing from the Needs you group. */
+  gaps?: IssueStateGaps;
   focused: boolean;
   selectedKey: string | null;
   onSelect(key: string): void;
@@ -52,7 +55,7 @@ function matchesFilter(row: LoopIssueRow, needle: string): boolean {
     || (issue.labels ?? []).some((label) => label.toLowerCase().includes(needle));
 }
 
-export function LoopIssuesColumn({ groups, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
+export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
   const [todoLimit, setTodoLimit] = useState(TODO_LIMIT);
   const [backlogLimit, setBacklogLimit] = useState(BACKLOG_LIMIT);
   const [filter, setFilter] = useState('');
@@ -121,7 +124,7 @@ export function LoopIssuesColumn({ groups, focused, selectedKey, onSelect, onOpe
           const limit = group === 'todo' ? todoLimit : group === 'backlog' ? backlogLimit : rows.length;
           return (
             <div key={group} data-testid={`loop-issue-group-${group}`}>
-              <LoopGroupBar label={label} count={groups[group].length} sub={sub} />
+              <LoopGroupBar label={label} count={group === 'needs' ? needsYouCount(groups.needs.length, gaps) : groups[group].length} sub={sub} />
               {group === 'backlog' && groups.backlog.length > 0 ? (
                 <label className="mx-3.5 my-2 flex h-7 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-muted-foreground">
                   <span aria-hidden>⌕</span>

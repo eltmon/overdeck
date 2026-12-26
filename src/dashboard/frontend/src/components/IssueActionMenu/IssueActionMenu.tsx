@@ -72,7 +72,7 @@ function actionButtonClass(view: IssueActionView, inline: boolean) {
     ? 'inline-flex items-center rounded-md px-2.5 py-1.5 text-xs transition-colors'
     : 'flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs transition-colors';
   if (!view.enabled) return `${base} cursor-not-allowed text-muted-foreground/55 opacity-60`;
-  if (view.action.kind === 'destructive') return `${base} text-destructive hover:bg-destructive hover:text-destructive-foreground`;
+  if (view.action.kind === 'destructive') return `${base} text-destructive hover:bg-destructive hover:text-[color:var(--destructive-ink,var(--destructive-foreground))]`;
   return `${base} text-foreground hover:bg-accent hover:text-accent-foreground`;
 }
 

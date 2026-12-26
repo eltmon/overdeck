@@ -74,6 +74,9 @@ import { listBooks } from '../../../lib/orders/resolver.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { memberWorktreePath } from '../../../lib/project-repos.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
+import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { ticketTracker, WORKFLOW_TRACKERS } from '../../../lib/tracker/ticket-status-owner.js';
+import { statusOwnerTracker } from '../../../lib/tracker/status-owner.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
@@ -107,6 +110,8 @@ export interface IssueMemberView extends Partial<MemberStatusFields> {
   head: string | null;
   state: IssueMemberState;
   prUrl: string | null;
+  /** PAN-6979: true when the member is an existing PR adopted on its own branch (PAN-6983). */
+  adopted: boolean;
 }
 
 export interface IssueMembersView {
@@ -116,6 +121,13 @@ export interface IssueMembersView {
   landedCount?: number;
   requiredCount?: number;
   blockers?: MemberBlocker[];
+  /**
+   * PAN-6979: true when the ticket was gathered from existing PRs and its
+   * tracker (Jira, Linear, Rally) runs its own workflow, so Overdeck writes no
+   * status for it (`trackerOwnsTicketStatus`). The page then shows the
+   * tracker's status beside the merge facts and promises no close.
+   */
+  trackerOwnsStatus?: boolean;
 }
 
 /** Who is asking to attach, as far as this route is concerned. */
@@ -263,8 +275,15 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   if (options.repo !== undefined) memberForRepo(issueId, options.repo, resolved ?? []);
   if (resolved === null) {
     let home: string | null = null;
-    try { home = deps.resolveHome(issueId).key; } catch { /* an issue no project owns has no home */ }
-    return { issueId, home, members: [] };
+    // PAN-7108: the project's own status_owner: tracker setting still applies
+    // here, so the workspace page never promises a close the setting forbids.
+    let trackerOwnsStatus = false;
+    try {
+      const resolvedHome = deps.resolveHome(issueId);
+      home = resolvedHome.key;
+      trackerOwnsStatus = resolvedHome.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null;
+    } catch { /* an issue no project owns has no home */ }
+    return { issueId, home, members: [], trackerOwnsStatus };
   }
   const home = resolved.find((member) => member.isHome) ?? resolved[0]!;
   const homeWs = homeWorkspacePath(home.config, issueId);
@@ -283,6 +302,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
       head: await deps.readHead(issueId, member.key, path),
       state: member.entry.state,
       prUrl: prs.get(member.key) ?? null,
+      adopted: member.entry.adopted !== undefined,
     };
   }));
   if (!deps.status) return { issueId, home: home.key, members };
@@ -301,6 +321,12 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
     landedCount: status.landedCount,
     requiredCount: status.requiredCount,
     blockers: status.blockers,
+    // PAN-7108/PAN-6979: one rule (trackerOwnsStatus's own OR, mirrored here over
+    // the members this route already resolved rather than a second tracker read) —
+    // true for a gathered ticket on these trackers, or when the project opted in
+    // with status_owner: tracker.
+    trackerOwnsStatus: (members.some((member) => member.adopted) && WORKFLOW_TRACKERS.includes(ticketTracker(issueId)))
+      || (home.config.status_owner === 'tracker' && statusOwnerTracker(resolveTrackerType(issueId)) !== null),
     members: members.map((member) => ({ ...member, ...status.members.get(member.key) })),
   };
 }

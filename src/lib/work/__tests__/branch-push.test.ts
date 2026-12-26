@@ -127,6 +127,29 @@ describe('pushIssueBranches (PAN-6131)', () => {
     expect(remoteHead(decoyRemote, 'feature/pan-1')).toBeNull();
   });
 
+  it('holds bookkeeping commits until a code commit goes with them (PAN-6114)', async () => {
+    const repo = fixtureRepo('api', 'feature/pan-1');
+    const commit = (folder: string, name: string) => {
+      mkdirSync(join(repo.dir, folder), { recursive: true });
+      writeFileSync(join(repo.dir, folder, name), name);
+      git(repo.dir, 'add', '-A');
+      git(repo.dir, 'commit', '-q', '-m', name);
+    };
+    // The first push of a branch is never held.
+    commit('.pan/continues', 'first.json');
+    expect((await pushIssueBranches('PAN-1', [repo]))[0]).not.toHaveProperty('held');
+    const pushed = remoteHead(repo.remote, 'feature/pan-1');
+    expect(pushed).toBe(git(repo.dir, 'rev-parse', 'HEAD'));
+
+    commit('.pan/continues', 'second.json');
+    expect((await pushIssueBranches('PAN-1', [repo]))[0]).toMatchObject({ ok: true, held: true });
+    expect(remoteHead(repo.remote, 'feature/pan-1')).toBe(pushed);
+
+    commit('src', 'next.ts');
+    expect((await pushIssueBranches('PAN-1', [repo]))[0]).not.toHaveProperty('held');
+    expect(remoteHead(repo.remote, 'feature/pan-1')).toBe(git(repo.dir, 'rev-parse', 'HEAD'));
+  });
+
   it('refuses a directory that is not a worktree of the registered checkout', async () => {
     const repo = fixtureRepo('a', 'feature/pan-1');
     const stranger = fixtureRepo('b', 'feature/pan-1');

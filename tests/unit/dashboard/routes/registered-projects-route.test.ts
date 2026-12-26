@@ -115,6 +115,7 @@ describe('GET /api/registered-projects', () => {
           owner: null,
           tracker: 'linear',
           linearProject: null,
+          trackerConflict: expect.stringContaining('linear-with-repo names Linear as its tracker'),
         },
         {
           key: 'gitlab-owned',
@@ -131,6 +132,16 @@ describe('GET /api/registered-projects', () => {
         },
       ],
     });
+  });
+
+  it('names the contradiction only for a project that says Linear while its issues are read from GitHub (PAN-7293)', async () => {
+    const config = { name: 'App', path: '/a', issue_prefix: 'LIN', tracker: 'linear', github_repo: 'acme/app' };
+    projectsMocks.listProjectsSync.mockReturnValueOnce([
+      { key: 'app', config }, { key: 'settled', config: { ...config, status_owner: 'tracker' } },
+    ] as never);
+
+    const { body } = await requestRegisteredProjects();
+    expect((body as Array<{ trackerConflict?: string }>).map((project) => project.trackerConflict)).toEqual([expect.stringContaining('app names Linear as its tracker'), undefined]);
   });
 
   it('lists every prefix once in upper case, else the one derived from the key (PAN-6887)', async () => {

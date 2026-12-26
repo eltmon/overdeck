@@ -13,7 +13,7 @@ routes, two-screen approval and the webhook inbox (sections below; the Worker is
 ## Running the two-machine smoke
 
 AC-1 of the release criteria runs in CI as
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts` (the `test-e2e` job, PAN-4774): two
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` (in the `test-browser` job, PAN-4774): two
 peer dashboards on free ports with a fake `claude`. The full smoke below stays a script (it binds
 two LAN-visible ports and needs a built tree). The whole release run, AC-1 to AC-15, is in the
 [release checklist](ANYWHERE-RELEASE-CHECKLIST.md).
@@ -614,7 +614,8 @@ agents are running. iOS draws the card from an APNs push with no app code in
 between, so the push cannot be sealed the way needs-you notifications are.
 
 The flow: the primary dashboard's `live-activity-service.ts` reads this
-machine's counts every 5 s (the Needs-You feed, and agents in the dashboard
+machine's counts every 5 s (the one Needs you list as a phone may read it, without
+linked machines' items (PAN-7283), and agents in the dashboard
 pill's running set) and `src/lib/push/live-activity-sender.ts` sends
 `push-activity { to, needsYou, running }` to the directory for each paired
 phone, on a change at most every 15 s and otherwise every 5 minutes. The
@@ -1009,9 +1010,13 @@ service, lingering, then one pairing link (`.pan/drafts/PAN-4656.md`).
   (`src/lib/anywhere/connect-runtime.ts`) runs `npm install --prefix <home>/runtime` of the
   exact running version (never `--global`, which needs sudo on a system Node).
 - **D-5 Re-exec.** `pan connect` then re-runs itself from the runtime with
-  `OVERDECK_CONNECT_REEXEC=1`, so the unit's `ExecStart`, its `WorkingDirectory`, the
-  dashboard bundle and the primary identity all point into the runtime and the watchdog
-  never sees the dashboard as foreign. A process with that variable never re-execs.
+  `OVERDECK_CONNECT_REEXEC=1`. That run is itself re-run from a dashboard copy of the runtime
+  (PAN-7119, `~/.overdeck/dashboard-copies/<version>-<fingerprint>/`), so the unit's bundle
+  path (`ExecStart`) and the dashboard bundle point into the dashboard copy, and
+  `OVERDECK_HOME` is recorded as the primary identity (`repoRoot`) and the unit's
+  `WorkingDirectory`. The identity is the same for every version, so the watchdog never sees
+  the dashboard as foreign after an update. A process with that variable never re-execs into
+  the runtime again. See "Dashboard copies (PAN-7119)" in `docs/DASHBOARD-ARCHITECTURE.md`.
 - **D-8 PATH for the user manager.** `persistUserManagerPath()`
   (`src/lib/systemd-user-session.ts`) writes `~/.config/environment.d/60-overdeck.conf`
   and runs `systemctl --user set-environment PATH=…` before the unit starts, minus any
@@ -1566,7 +1571,8 @@ same whole answer as a browser, `{ machines, unreachable }`; every other channel
 (a linked machine, a connector) is still refused.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
-token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
+token, with agent question and permission-request ids, and as `items` the one Needs you list for what
+that token may read (PAN-7283); `GET /api/machines/needs-you` stays
 machine-credential only and unchanged. A failed pending-input read (for example 503
 `liveness-unknown`) keeps the last successful conversation list, so a question does not
 leave the feed or change `needsYouHash` until a successful read drops it (PAN-5048).

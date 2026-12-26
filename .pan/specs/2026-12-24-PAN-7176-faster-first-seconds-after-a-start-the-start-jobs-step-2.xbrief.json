@@ -1,0 +1,291 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-24T16:32:41Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7176: the order of the start jobs (step 2)",
+    "updated": "2026-12-24T17:44:28.022Z"
+  },
+  "plan": {
+    "id": "pan-7176",
+    "title": "Faster first seconds after a start: the start jobs (step 2)",
+    "status": "proposed",
+    "uid": "c2935305-b8ed-459b-a6e2-2e1f8f0f04ec",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-24T16:32:41Z",
+    "updated": "2026-12-24T17:44:28.022Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7176",
+        "label": "PAN-7176",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "After a start of the dashboard the first rows take about 22 s; a running server needs 1.2 s. The main thread is busy nearly all of that time.",
+      "Proposal": "Make the start work that can be cut without changing any result cheaper: the runtime seed before listening (about half the time), the second parse of all agent state files (at least 400 ms), and the blocking search for verification workers (167 ms). With step 1 (#7358, 3.0 s) the first rows are expected after about 17 s instead of 22 s.",
+      "Limits": "The goal of 5 s is not reachable this way. Of the 15.5 recorded seconds, 3.0 go with step 1 and about 0.4 with this plan; the seed saves about 0.9 s before them. The rest is other own code 7.1 s (its callers are not known yet; #7369 takes that up), Node itself 1.5 s, garbage collection 1.4 s, module loading 0.1 s, not named 0.6 s, the activity feed 0.4 s and what remains of the agent files. Listening alone takes 4.1 to 6.2 s today. The table is in the PRD. The seconds to the first rows are measured after the deploy and posted on #7369; they are not a criterion here. Before listening, the session ids of 4,279 agents take at least 1.7 s; they are the next step of #7176, not part of this plan.",
+      "NonGoals": "- No general queue for all start jobs; most cost 0 to 3 ms\n- No later activity feed; the first page asks for it at every start\n- No change to the 60 s spread of the project scans; this plan only delivers the numbers\n- No delay for anything that rescues work: adoption of verification workers, restart recovery, message delivery, the Deacon\n- No feature flag and no setting\n- No change to what the runtime seed or the activity feed shows\n- No criterion that only a deploy can prove"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "runtime-seed",
+        "title": "Seed the agents' runtime from the events that decide it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-24T16:32:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7176",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "src/dashboard/server/services/runtime-seed.ts",
+            "src/dashboard/server/read-model.ts",
+            "src/dashboard/server/__tests__/read-model-runtime-seed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/read-model-runtime-seed.test.ts"
+          ],
+          "expected_outputs": [
+            "read-model-runtime-seed.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "queryRuntimeHistory returns every stored event of 14 types for every agent, and foldRuntimeSeed replays them before the server listens. For agent.activity_changed, agent.thinking_started, agent.waiting_cleared and agent.message_received return only the last event per agentId, type, activity, hookName and direction. Return every event of the other types. The PRD explains why this gives the same result. foldRuntimeSeed stays as it is."
+        },
+        "items": [
+          {
+            "id": "runtime-seed.ac1",
+            "title": "Given the real database, read-only, when the old and the new seed run in turn in fresh processes, then the measurement shows at most 60 % of the old median time, and the pull request shows both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runtime-seed.ac2",
+            "title": "Given the same database, when each seeded entry is compared field by field with a fold of all events, then the comparison shows 0 differences (today 812 entries)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runtime-seed.ac3",
+            "title": "Given a channel_reply of kind done followed by one of kind status, when the seed is built, then a test shows the resolution done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runtime-seed.ac4",
+            "title": "Given a message to the agent followed by one from the agent, when the seed is built, then a test shows no channel reply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runtime-seed.ac5",
+            "title": "Given 200 random event sequences of all 14 types, when each is seeded, then a test shows the same entries as a fold of every event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-state-cache",
+        "title": "Parse an agent's state file once at a start",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:32:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7176",
+          "files_scope": [
+            "src/lib/agents/agent-state-read.ts",
+            "tests/unit/lib/agents/agent-state-async-list.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/agent-state-async-list.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-state-async-list.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "listAgentStatesSync parses every state.json before the server listens. listAgentStatesAsync has its own cache and parses the same files again some seconds later. Let the synchronous read fill the cache that the asynchronous one checks by (mtimeMs, size). The cache keeps its own top-level object, never the one that a caller receives."
+        },
+        "items": [
+          {
+            "id": "agent-state-cache.ac1",
+            "title": "Given the real agents folder, read-only, when listAgentStatesAsync runs first after listAgentStatesSync, then the measurement shows at most 350 ms of CPU (today 767 ms), and the pull request shows both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-cache.ac2",
+            "title": "A test shows that the asynchronous list returns the new content of a file that changed after the synchronous read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-state-cache.ac3",
+            "title": "Given a state returned by listAgentStatesSync, when a caller changes one of its fields, then a test shows the unchanged value in the next listAgentStatesAsync",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-adoption-async",
+        "title": "Look for surviving verification workers without blocking",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:32:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7176",
+          "files_scope": [
+            "src/lib/cloister/verification-worker-supervisor.ts",
+            "src/lib/cloister/verification-boot-adoption.ts",
+            "src/lib/cloister/__tests__/verification-worker-supervisor-join.test.ts",
+            "src/lib/cloister/__tests__/verification-worker-scan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/verification-worker-scan.test.ts src/lib/cloister/__tests__/verification-worker-supervisor-join.test.ts"
+          ],
+          "expected_outputs": [
+            "the supervisor tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "listAdoptableVerificationWorkers reads every state file under verification-workers (1,655 today) twice and the results of finished workers once, all synchronously. Read each state file once, asynchronously, a few at a time; validate it from that read with the checks of readVerificationWorkerState, moved into a function that both use; read results asynchronously. Keep the check that the folder belongs to the issue. The function returns a promise, and its only caller, adoptSurvivingVerificationWorkers in verification-boot-adoption.ts, awaits it. Update the synchronous calls in the supervisor-join test. The call stays where it is in main.ts, because it rescues a running verification."
+        },
+        "items": [
+          {
+            "id": "worker-adoption-async.ac1",
+            "title": "Given a scan during which readFileSync, readdirSync and existsSync throw, when listAdoptableVerificationWorkers runs, then a test shows that it returns the same workers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-adoption-async.ac2",
+            "title": "Given a running worker, a finished one with an unconsumed result, a passed one that still owes its review and a consumed one, when the list is read, then a test shows the first three",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-adoption-async.ac3",
+            "title": "Given a state file whose issue does not belong to its folder, when the list is read, then a test shows that it is skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-docs",
+        "title": "Describe what a start does before and after listening",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-24T16:32:41Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7176",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7176.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Write down what runs before the server listens, how the runtime seed picks its events, and which jobs must never wait."
+        },
+        "items": [
+          {
+            "id": "start-docs.ac1",
+            "title": "When a reader opens docs/DASHBOARD-ARCHITECTURE.md, then a section on the start shows the rule of the runtime seed and lists the jobs that must never wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-docs.ac2",
+            "title": "changelog.d/pan-7176.md contains one entry on the faster start, with the measured seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-24-PAN-7176-faster-first-seconds-after-a-start-the-start-jobs-step-2.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

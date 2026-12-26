@@ -88,6 +88,7 @@ import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-excl
 import { getWorkspaceInfoForIssue } from '../routes/workspaces.js';
 import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-stack-gate.js';
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
+import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
 const CHAIN_PAYLOAD_LIMIT = 10;
@@ -510,7 +511,8 @@ export async function runUatTrainReconcileAllProjects(
         return { projectKey: key, result };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error(`[uat-train] project ${projectPath} failed to reconcile:`, msg);
+        // PAN-7396: a fetch that was not sent (offline or low-data mode) is no failure of the project.
+        if (!isNoAnswer(err)) console.error(`[uat-train] project ${projectPath} failed to reconcile:`, msg);
         return { projectKey: key, error: msg };
       }
     }),

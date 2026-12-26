@@ -126,7 +126,7 @@ export function BookIssueList({
   ];
 
   return (
-    <div className="grid gap-4" data-section="OrderBookIssueList">
+    <div className="@container/book-issues grid gap-4" data-section="OrderBookIssueList">
       {lanes.map(({ lane, heading, empty }) => {
         const items = book.items.filter((item) => item.lane === lane).sort((left, right) => left.order - right.order);
         const landed = items.filter((item) => isLanded(context, item));

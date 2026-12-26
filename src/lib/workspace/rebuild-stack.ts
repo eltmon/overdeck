@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
 
-import { recordDockerContainerLifecycleSnapshot, type DockerContainerLifecycle } from '../docker-stats.js';
+import type { DockerContainerLifecycle } from '../docker-stats.js';
 import { reserveDiskFloor } from '../disk-floor.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { isIssueClosed } from '../cloister/issue-closed.js';
@@ -43,6 +43,7 @@ import {
   collectDockerContainerLifecycleSnapshot,
   composeProjectNameForWorkspace,
   hasIssueToken,
+  listDockerContainersSince,
   requireComposeProjectNameForWorkspace,
 } from './stack-health.js';
 import { reconcileTraefikNetworks } from './traefik-connect.js';
@@ -318,10 +319,8 @@ export const rebuildWorkspaceStack = (
         invalidateWorkspaceDiskCostMemo(projectConfig.path);
       })),
     );
-    const containers = yield* collectDockerContainerLifecycleSnapshot().pipe(
-      Effect.orElseSucceed(() => [] as DockerContainerLifecycle[]),
-    );
-    recordDockerContainerLifecycleSnapshot(containers);
+    // Refresh the shared container snapshot; a failed listing leaves the old one (PAN-7059).
+    yield* Effect.promise(() => listDockerContainersSince(Date.now()).then(() => undefined, () => undefined));
 
     // Sweep corpses from any previous project naming for this issue so
     // token-based health checks and future rebuilds see only the fresh stack.

@@ -8,8 +8,10 @@ export function registerReviewCommands(program: Command): void {
 
   review
     .command('request <id>')
-    .description('Request re-review after fixing feedback')
+    .description('Request review, or re-review after fixing feedback')
     .option('-m, --message <text>', 'Message describing the fixes applied')
+    .option('--workspace <path>', 'Review an existing git worktree that pan start did not create (absolute path); later requests keep using it')
+    .option('--branch <name>', 'Branch expected in --workspace (default: the one checked out there)')
     .action(lazyAction(() => import('./request-review.js'), 'requestReviewCommand'));
 
   review
@@ -29,6 +31,12 @@ export function registerReviewCommands(program: Command): void {
     .option('--model <model>', 'Override model for all reviewers (e.g. gpt-5.4, claude-sonnet-5)')
     .option('--role <role>', 'Restart only a specific reviewer role (correctness/security/performance/requirements)')
     .action(lazyAction(() => import('./review-restart.js'), 'reviewRestartCommand'));
+
+  review
+    .command('discussion <ref>')
+    .description('Print the text of a GitHub issue or pull request (number, URL or issue id), only from accounts Overdeck trusts')
+    .option('--repo <owner/name>', "Repository of a bare number (default: this checkout's origin)")
+    .action(lazyAction(() => import('./review-discussion.js'), 'reviewDiscussionCommand'));
 
   // PAN-1048 R5: `pan review run` was removed. Review now runs as the role
   // primitive; this hidden command is only for convoy sub-role dispatch.

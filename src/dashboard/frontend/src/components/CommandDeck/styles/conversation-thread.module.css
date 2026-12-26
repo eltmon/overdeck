@@ -1,0 +1,274 @@
+/*
+ * PAN-7110: the conversation list drawn as threads (.pan/drafts/PAN-7110.md
+ * WI-6). Numbers come from mockup column B
+ * (docs/design/mockups/conversation-tree/source/rows.css at d8b0dccac13).
+ *
+ * Weights go through --thread-title-weight and --thread-strong-weight:
+ * Broadsheet sets 450 and 600 (index.css); Ledger keeps its 500 cap through
+ * the var() fallback, with no theme branch.
+ */
+
+.row {
+  --py: 5px;
+  --lh: 18px;
+  --cy: 14px;
+  --pad: 6px;
+  --line: color-mix(in srgb, var(--foreground) 36%, var(--card));
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--py) 8px var(--py) var(--pad);
+  font-size: 12px;
+  line-height: var(--lh);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.row:hover { background: var(--accent); }
+.selected {
+  background: var(--selection, color-mix(in srgb, var(--primary) 14%, var(--card)));
+  color: var(--selection-foreground, var(--foreground));
+  box-shadow: inset var(--selection-rail-width, 2px) 0 0 var(--selection-rail, var(--primary));
+}
+.selected:hover { background: var(--selection, var(--accent)); }
+.multi { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.selected, .multi { --muted-foreground: var(--body-foreground); }
+
+.chevron, .mark {
+  flex: none;
+  width: 14px;
+  height: var(--lh);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chevron { color: var(--muted-foreground); border-radius: 3px; }
+
+.main { flex: 1; min-width: 0; padding-left: 5px; display: flex; flex-direction: column; }
+.line1 { display: flex; align-items: center; gap: 5px; min-width: 0; height: var(--lh); }
+.title {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--thread-title-weight, 500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.older .title { color: var(--body-foreground); }
+.latest .title, .latestTag { font-weight: var(--thread-strong-weight, 500); }
+.latestTag { color: var(--foreground); }
+/* PAN-7135: something new. The dot carries the meaning; the weight only helps. */
+.unread { flex: none; position: relative; width: 6px; height: 6px; border-radius: 2px; background: var(--foreground); }
+.isUnread .title { font-weight: var(--thread-strong-weight, 500); }
+.muted .title { color: var(--muted-foreground); }
+.fav { flex: none; display: flex; color: var(--primary); }
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 15px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+/* An item that does not fit wraps onto a hidden second line: dropped whole, never cut (D-11). */
+.items { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; height: 15px; overflow: hidden; }
+.items > * { flex: none; }
+.lead { color: inherit; text-decoration: none; }
+.lead:hover { color: var(--foreground); text-decoration: underline; }
+.data { font-family: var(--font-mono-ui); font-variant-numeric: tabular-nums; }
+.leaving { display: inline-flex; align-items: center; gap: 4px; }
+.model { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; overflow: hidden; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 160px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.note { display: flex; align-items: flex-start; gap: 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
+.note > svg { flex: none; margin-top: 3px; }
+.note > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noteNeedsYou { color: var(--state-needs-you-foreground); }
+.noteStuck { color: var(--state-stuck-foreground); }
+
+.summary {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--body-foreground);
+}
+.summary:hover { text-decoration: underline; }
+
+/* The spine: the center of the mark is at --pad + 21px. */
+.lineUp::before, .lineDown::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--pad) + 20px);
+  width: 2px;
+  background: var(--line);
+}
+.lineUp::before { top: 0; height: calc(var(--cy) - 7px); }
+.lineDown::after { top: calc(var(--cy) + 7px); bottom: 0; }
+
+/* Lanes, side branches and archived rows. */
+.child { --py: 2px; --cy: 11px; padding-left: calc(var(--pad) + 33px + (var(--indent) - 1) * 14px); }
+.child .mark { margin-left: 6px; }
+.spine::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + 20px); width: 2px; background: var(--line); }
+.bar { position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + 33px); width: 1px; background: var(--line); }
+.barEnd { padding-bottom: 6px; }
+.barEnd .bar { bottom: 8px; }
+.branch { padding-right: 2px; }
+/* D-18 gives a side branch's title 6 px more room; its meta line still ends where every row's does. */
+.branch .meta { margin-right: 6px; }
+.familyStart { padding-top: 2px; }
+.familyEnd { padding-bottom: 2px; }
+
+/* The lane line: key, role and iteration, one badge, model. */
+.laneLine { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--lh); }
+.key { flex: 1 1 auto; min-width: 0; font: 11.5px var(--font-mono-ui); line-height: var(--lh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keyEditing { display: flex; overflow: visible; }
+.role { flex: none; font-size: 10px; color: var(--muted-foreground); }
+.laneLine .model { margin-left: 2px; font-size: 10px; color: var(--muted-foreground); }
+.badge {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid;
+  border-radius: var(--badge-radius);
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.badgeLink { text-decoration: none; }
+.badgeLink:hover { text-decoration: underline; }
+
+/* D-15: the hover group floats over the title's right end, so the text never moves. */
+.row { --rowbg: color-mix(in srgb, var(--foreground) 5%, var(--card)); }
+.selected { --rowbg: var(--selection, color-mix(in srgb, var(--primary) 14%, var(--card))); }
+.multi { --rowbg: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.acts {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  height: calc(var(--py) + var(--lh) - 2px);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 18px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--rowbg) 16px);
+}
+/* Keyboard focus only: a mouse click leaves focus on the row, and the group must not cover the title then. */
+.row:hover > .acts, .row:focus-visible > .acts, .acts:focus-within, .actsOpen { opacity: 1; }
+.row:hover > .acts > *, .row:focus-visible > .acts > *, .acts:focus-within > *, .actsOpen > * { pointer-events: auto; }
+.acts > button, .acts > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  color: var(--body-foreground);
+}
+.acts > button:hover { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); }
+.acts .on { color: var(--primary); }
+@media (hover: none) {
+  .acts { opacity: 1; background: none; }
+  .acts > .kebab { pointer-events: auto; }
+  .acts > :not(.kebab) { display: none; }
+}
+
+/* D-19: width steps on the rows element (container-type there, never on the list wrapper). */
+.rowsContainer { container-type: inline-size; }
+/* At 245 px or less, Settle, Favorite and Beside leave the hover group; the menu has them. */
+@container (max-width: 245px) {
+  .acts > .wide { display: none; }
+}
+@container (max-width: 400px) {
+  .laneLine { flex-wrap: wrap; gap: 0 6px; }
+  .key { flex: 1 0 calc(100% - 12px); order: -1; }
+  /* The model takes the rest of the second line and sits at the right edge, in line with every row. */
+  .laneLine .model { flex: 1 1 30px; justify-content: flex-end; }
+}
+
+/* Phone: larger targets. */
+.phone {
+  --py: 9px;
+  --lh: 20px;
+  --cy: 19px;
+  min-height: 44px;
+  font-size: 14px;
+  /* D-17: no menu button on the phone, so the right edge needs only 12 px. */
+  padding-right: 12px;
+}
+.phone.phoneArchiveLine { --py: 12px; --cy: 22px; font-size: 13px; }
+/* A 44 px tap target that keeps the 14 px chevron column, so the spine stays put. */
+.phoneChevron { height: 44px; min-width: 44px; margin: calc((var(--lh) - 44px) / 2) -15px; }
+.phone .meta, .phone .items { height: 18px; line-height: 18px; font-size: 12px; }
+.phone .note { line-height: 18px; font-size: 12px; }
+.phone .note > svg { margin-top: 4px; }
+.phone .role { font-size: 11.5px; }
+.phone .key { font-size: 13px; }
+.phone .summary { font-size: 12px; line-height: 20px; padding: 12px 0; margin: -12px 0; }
+.phone .badge { font-size: 10px; line-height: 16px; }
+.phone.child { --py: 8px; --cy: 18px; }
+/* The phone keeps its 12 px right padding on side branches too, so their meta line needs no margin. */
+.phone.branch .meta { margin-right: 0; }
+
+/* The status mark's spinner and pulse come from command-deck.module.css; stop them all here. */
+@media (prefers-reduced-motion: reduce) {
+  .row *, .row *::before, .row *::after { animation: none; }
+}
+
+/* PAN-7110 WI-9: the details card (mockup .details). */
+.details {
+  z-index: 1000;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--card));
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating, 0 4px 16px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.1));
+}
+.details strong { display: block; font-size: 13px; font-weight: var(--thread-strong-weight, 500); overflow-wrap: anywhere; }
+.path { list-style: none; margin: 8px 0 0; padding: 0; color: var(--body-foreground); }
+.path li { padding: 1px 0 1px 10px; border-left: 1.5px solid color-mix(in srgb, var(--foreground) 36%, var(--card)); }
+.pathMe { color: var(--muted-foreground); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 9px 0 0; }
+.facts > div { display: contents; }
+.facts dt { color: var(--muted-foreground); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* PAN-7110 WI-11: while a selection exists, every row moves right (mockup .picking .row), so a thread
+   keeps one edge and one spine; only roots draw the checkbox. The class sits on the rows element. */
+.pickingList .row { --pad: 28px; }
+.pick {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  height: calc(var(--cy) * 2);
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.multi .pick { color: var(--primary); }

@@ -5,10 +5,10 @@
  * retry-once) lives in ./github-graphql-run.ts (PAN-3924). Never import
  * disposable-state or sync-process modules here; see the import-graph test.
  */
-import { execFile } from 'node:child_process';
+import { isProvenComplete, listOpenIssuesKept } from './open-issue-list.js';
+import { forgetClosedIssue, noteIssueStates, stillClosedIssues, type OpenIssueListing } from './known-closed-issues.js';
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { MembershipUnavailableReason } from '@overdeck/contracts';
 import { Effect } from 'effect';
@@ -16,18 +16,24 @@ import { Effect } from 'effect';
 import type { ForgeType } from './forge.js';
 import { createAppFallbackIssueListers } from './pipeline-membership-app-fallback.js';
 import { isOwnRepository, type RepositoryRef } from './pr-head-repository.js';
+import { backgroundExecFile } from './background-exec.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from './concurrency.js';
+import { createRefStoreMemo } from './git/ref-store-memo.js';
 import { prListingActiveTtlMs } from './overdeck/pr-freshness.js';
 import { listOpenGitLabMergeRequests, listGitLabMergedMergeRequestHeads, type GitLabMergeRequestRow } from './gitlab-merge-requests.js';
 import { runGitHubGraphql } from './github-graphql-run.js';
 import { withGitHubCaller } from './github-quota/caller-context.js';
-import { GitHubQuotaPausedError, GitHubRateLimitedError } from './github-quota/pause-gate.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
 import { runGh } from './github-quota/run-gh.js';
+import { withNetworkLane } from './network/network-call.js';
+import { GitHubStateUnknownError, issueStatesPerChange, localOpenPullRequests, mergedHeadsPerChange, perIssueChange, type PullRequestRow } from './pipeline-membership-local.js';
 import { hasEpicLabel } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { loadConfigSync } from './config.js';
 import { listSpecs } from './pan-dir/specs.js';
 import type { IssueLensSignals } from './pipeline-membership.js';
+import { keepsIssueRow } from './tracker/foreign-github-issues.js';
+import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { getIssuePrefix, type ProjectConfig } from './projects.js';
 import { tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
@@ -35,8 +41,8 @@ import { parseIssueIdFromText } from './resource-utils.js';
 import { createTracker } from './tracker/factory.js';
 import type { Issue, TrackerType } from './tracker/interface.js';
 import { issueIdFromTrackerIssue } from './tracker/issue-id.js';
+import { execFileRead } from './spawn-helper/client.js';
 
-const execFileAsync = promisify(execFile);
 const GRAPHQL_ALIAS_CHUNK_SIZE = 50;
 /** PAN-4264: every batched query reports its real cost to the quota ledger. */
 const GRAPHQL_RATE_LIMIT_SELECTION = ' rateLimit { cost remaining resetAt limit }';
@@ -49,15 +55,7 @@ function chunksOf<T>(values: T[]): T[][] {
   return chunks;
 }
 
-export interface PullRequestRow {
-  headRefName: string;
-  number?: number;
-  title?: string;
-  url?: string;
-  state?: string;
-  isDraft?: boolean;
-  baseRefName?: string;
-}
+export type { PullRequestRow };
 
 interface GitHubPullRequestRow {
   number: number;
@@ -83,10 +81,22 @@ export function invalidateOpenPullRequestsSnapshot(owner: string, repo: string):
 }
 
 /**
- * Share one short-lived repository PR snapshot across dashboard consumers. A
- * fork's PR is left out: its branch name says nothing about an issue (PAN-6285).
+ * The repository's open PRs, without a fork's: its branch name says nothing
+ * about an issue (PAN-6285). From the local GitHub state (PAN-7396), or in a
+ * process without one from a short-lived listing its callers share. Rejects
+ * when the PRs are not known.
  */
-export function listOpenPullRequestsSnapshot(owner: string, repo: string): Promise<PullRequestRow[]> {
+export async function listOpenPullRequestsSnapshot(owner: string, repo: string): Promise<PullRequestRow[]> {
+  return localOpenPullRequests(owner, repo) ?? listOpenPullRequestsWithGh(owner, repo);
+}
+
+/** Asked from GitHub now, for a decision that cannot be taken back (PAN-7396). */
+export function listOpenPullRequestsNow(owner: string, repo: string): Promise<PullRequestRow[]> {
+  invalidateOpenPullRequestsSnapshot(owner, repo);
+  return withNetworkLane('foreground', () => listOpenPullRequestsWithGh(owner, repo));
+}
+
+function listOpenPullRequestsWithGh(owner: string, repo: string): Promise<PullRequestRow[]> {
   const key = `${owner}/${repo}`.toLowerCase();
   return cachedOpenPullRequests(key, () => runGh([
     'api', '--paginate', '--slurp', `repos/${owner}/${repo}/pulls?state=open&per_page=100`,
@@ -180,6 +190,14 @@ export async function listIssueStatesBatched(
   return states;
 }
 
+async function countOpenIssues(owner: string, repo: string): Promise<number> {
+  const query = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN) { totalCount } }${GRAPHQL_RATE_LIMIT_SELECTION} }`;
+  const response = JSON.parse(await runGitHubGraphql(query)) as { data?: { repository?: { issues?: { totalCount?: unknown } } } };
+  const total = response.data?.repository?.issues?.totalCount;
+  if (typeof total !== 'number') throw new Error('Incomplete open-issue count response');
+  return total;
+}
+
 /** PAN-5261: how long a GraphQL issue-state answer is reused across gathers. */
 export const ISSUE_STATE_CACHE_TTL_MS = 30 * 60_000;
 
@@ -208,6 +226,14 @@ export function invalidateCachedIssueState(owner: string, repo: string, number: 
   const key = issueStateKey(owner, repo, number);
   issueStateCache.delete(key);
   issueStateGeneration.set(key, (issueStateGeneration.get(key) ?? 0) + 1);
+  forgetClosedIssue(owner, repo, number);
+}
+
+function answersFor(numbers: readonly number[], states: ReadonlyMap<number, 'open' | 'closed'>): Array<{ number: number; state: 'open' | 'closed' }> {
+  return numbers.flatMap((number) => {
+    const state = states.get(number);
+    return state ? [{ number, state }] : [];
+  });
 }
 
 /**
@@ -217,6 +243,8 @@ export function invalidateCachedIssueState(owner: string, repo: string, number: 
  * number's answer only when that key's generation is unchanged — an
  * invalidation that landed mid-lookup means the answer may predate the
  * tracker change, so it is returned to this caller but never cached.
+ * `open` (PAN-7251): the open issues of the same gather. With it a number that GitHub named closed before is not
+ * asked again, see `known-closed-issues.ts`.
  */
 export async function listIssueStatesCached(
   owner: string,
@@ -224,11 +252,12 @@ export async function listIssueStatesCached(
   numbers: number[],
   list: PipelineMembershipGatherDeps['listIssueStates'],
   now: number = Date.now(),
+  open?: OpenIssueListing,
 ): Promise<Array<{ number: number; state: 'open' | 'closed' }>> {
   if (!issueStateCacheEnabled) return list(owner, repo, numbers);
 
   const results = new Map<number, 'open' | 'closed'>();
-  const missed: number[] = [];
+  let missed: number[] = [];
   for (const number of numbers) {
     const cached = issueStateCache.get(issueStateKey(owner, repo, number));
     if (cached && now - cached.at < ISSUE_STATE_CACHE_TTL_MS) {
@@ -242,22 +271,26 @@ export async function listIssueStatesCached(
     const generationsBeforeLookup = new Map(
       missed.map((number) => [number, issueStateGeneration.get(issueStateKey(owner, repo, number)) ?? 0]),
     );
+    const unchanged = (number: number): boolean =>
+      (issueStateGeneration.get(issueStateKey(owner, repo, number)) ?? 0) === generationsBeforeLookup.get(number);
+    for (const number of stillClosedIssues(owner, repo, missed, open)) {
+      results.set(number, 'closed');
+      issueStateCache.set(issueStateKey(owner, repo, number), { state: 'closed', at: now });
+    }
+    missed = missed.filter((number) => !results.has(number));
+    if (missed.length === 0) return answersFor(numbers, results);
     const answers = await list(owner, repo, missed);
     const answeredByNumber = new Map(answers.map((entry) => [entry.number, entry.state]));
     for (const number of missed) {
       const key = issueStateKey(owner, repo, number);
       const state = answeredByNumber.get(number) ?? null;
       if (state) results.set(number, state);
-      if ((issueStateGeneration.get(key) ?? 0) === generationsBeforeLookup.get(number)) {
-        issueStateCache.set(key, { state, at: now });
-      }
+      if (unchanged(number)) issueStateCache.set(key, { state, at: now });
     }
+    noteIssueStates(owner, repo, answers.filter(({ number }) => unchanged(number)));
   }
 
-  return numbers.flatMap((number) => {
-    const state = results.get(number);
-    return state ? [{ number, state }] : [];
-  });
+  return answersFor(numbers, results);
 }
 
 /**
@@ -387,7 +420,7 @@ const TRANSIENT_FORGE_FAILURE_PATTERNS: readonly RegExp[] = [
 
 /** PAN-3527: did this forge failure mean "ask again later" rather than "no"? */
 export function isTransientForgeFailure(error: unknown): boolean {
-  if (error instanceof GitHubRateLimitedError || error instanceof GitHubQuotaPausedError) return true;
+  if (error instanceof GitHubStateUnknownError || isNoAnswer(error)) return true;
   if (error instanceof Error && error.name === 'GitHubRequestTimeoutError') return true;
   const cause = error instanceof Error && error.cause instanceof Error ? ` ${error.cause.message}` : '';
   const text = `${error instanceof Error ? error.message : String(error)}${cause}`;
@@ -419,6 +452,8 @@ export interface PipelineMembershipGatherDeps {
   listMergedPullRequestHeads(owner: string, repo: string, heads: string[]): Promise<string[]>;
   listMergedMergeRequestHeads(repoPath: string, heads: string[]): Promise<string[]>;
   listIssueStates(owner: string, repo: string, numbers: number[]): Promise<Array<{ number: number; state: 'open' | 'closed' }>>;
+  /** Whether a list from `listOpenIssues` is proven complete; without it none is. */
+  isOpenListComplete?(issues: ReadonlyArray<{ number: number; labels: string[] }>): boolean;
   listTrackerIssues(project: ProjectConfig): Promise<ProjectTrackerIssueRow[]>;
   listSpecIssueIds(projectPath: string): Promise<string[]>;
   run(command: string, args: string[], cwd?: string): Promise<string>;
@@ -428,26 +463,27 @@ export interface PipelineMembershipGatherDeps {
 // repo where the App is not installed (a 404), and skip the App there for 6 h.
 const appFallbackListers = createAppFallbackIssueListers();
 
+const RUN_LIMITS = { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 };
+
+/** For a question about one issue, which close-out waits for: not behind the limit of the project-wide gather. */
+const runDirect: PipelineMembershipGatherDeps['run'] = async (command, args, cwd) =>
+  (await execFileRead(command, args, { cwd, encoding: 'utf-8', ...RUN_LIMITS })).stdout;
+
 const defaultDeps: PipelineMembershipGatherDeps = {
-  listOpenIssues: appFallbackListers.listOpenIssues,
-  listPhaseLabeledIssues: appFallbackListers.listPhaseLabeledIssues,
+  listOpenIssues: perIssueChange('open', (owner, repo) => listOpenIssuesKept(owner, repo, {
+    listAll: appFallbackListers.listOpenIssues, listChanged: appFallbackListers.listChangedIssues, count: countOpenIssues,
+  })),
+  listPhaseLabeledIssues: perIssueChange('labelled', appFallbackListers.listPhaseLabeledIssues),
   listOpenPullRequests: listOpenPullRequestsSnapshot,
   listOpenMergeRequests: listOpenGitLabMergeRequests,
-  listMergedPullRequestHeads: listMergedPullRequestHeadsBatched,
+  listMergedPullRequestHeads: mergedHeadsPerChange((owner, repo, heads) => listMergedPullRequestHeadsBatched(owner, repo, heads)),
   listMergedMergeRequestHeads: listGitLabMergedMergeRequestHeads,
-  listIssueStates: listIssueStatesBatched,
+  listIssueStates: issueStatesPerChange((owner, repo, numbers) => listIssueStatesBatched(owner, repo, numbers)),
+  isOpenListComplete: isProvenComplete,
   listTrackerIssues: listProjectTrackerIssues,
   listSpecIssueIds: async (projectPath) =>
     (await Effect.runPromise(listSpecs(projectPath))).map((entry) => entry.issueId),
-  run: async (command, args, cwd) => {
-    const { stdout } = await execFileAsync(command, args, {
-      cwd,
-      encoding: 'utf-8',
-      timeout: 15_000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    return stdout;
-  },
+  run: async (command, args, cwd) => (await backgroundExecFile(command, args, { cwd, ...RUN_LIMITS })).stdout,
 };
 
 function issueNumber(issueId: string): number {
@@ -477,6 +513,8 @@ export interface IssueBranchContainment {
 }
 
 export interface BranchRefSnapshot {
+  /** The branch the refs were compared with, as `resolveRepositoryDefaultBranch` found it. */
+  defaultBranch: string;
   refs: string;
   unmergedRefs: string;
   firstParentShas: string;
@@ -522,7 +560,7 @@ async function hasGitRef(
 export async function resolveRepositoryDefaultBranch(
   repoPath: string,
   configured: string | undefined,
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<string> {
   if (configured) {
     if (await hasGitRef(repoPath, configured, run)) return configured;
@@ -552,7 +590,7 @@ export async function snapshotBranchRefs(
   repoPath: string,
   defaultBranch: string,
   refPatterns: string[],
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<BranchRefSnapshot> {
   const unavailable = () => new PipelineMembershipUnavailableError(
     'repo_unavailable',
@@ -587,8 +625,17 @@ export async function snapshotBranchRefs(
     // non-PR merge evidence.
     run('git', ['rev-list', '--first-parent', resolvedDefaultBranch], repoPath),
   ]);
-  return { refs, unmergedRefs, firstParentShas };
+  return { defaultBranch: resolvedDefaultBranch, refs, unmergedRefs, firstParentShas };
 }
+
+/**
+ * PAN-5972: up to eight gits for each repository on every gather; now only after a branch moved. Merge
+ * eligibility reads this too: the ref store is checked on every call, so its answer is no older than git's.
+ * The memo watches no folder of a default branch such as `release/next`, so that answer is not kept.
+ */
+const projectBranchRefs = createRefStoreMemo<BranchRefSnapshot>({
+  keep: ({ defaultBranch }) => !defaultBranch.replace(/^origin\//, '').includes('/'),
+});
 
 function parseBranchRefLine(line: string): { tipSha: string | null; ref: string } {
   // "<objectname> <refname:short>"; tolerate refname-only lines (legacy fixtures).
@@ -613,7 +660,7 @@ function classifyBranchRefLine(
 export async function gatherIssueBranchContainment(
   project: ProjectConfig,
   issueId: string,
-  run: PipelineMembershipGatherDeps['run'] = defaultDeps.run,
+  run: PipelineMembershipGatherDeps['run'] = runDirect,
 ): Promise<IssueBranchContainment> {
   const normalizedIssueId = issueId.toLowerCase();
   const refPatterns = [
@@ -695,7 +742,8 @@ async function gatherProjectLensSignalsMetered(
     'refs/heads/strike/*', 'refs/remotes/origin/strike/*',
   ];
   const branchSnapshots = repositories.map((repository) =>
-    snapshotBranchRefs(repository.path, repository.defaultBranch, branchRefPatterns, deps.run));
+    projectBranchRefs(repository.path, repository.defaultBranch, () =>
+      snapshotBranchRefs(repository.path, repository.defaultBranch, branchRefPatterns, deps.run)));
 
   const [trackerIssues, openIssues, phaseLabeledIssues, openPrs, openMrs, branches, specIssueIds] = await Promise.all([
     usesGitHubIssueTracker
@@ -807,7 +855,8 @@ async function gatherProjectLensSignalsMetered(
     const issueStates = issueStateCandidates.length > 0
       ? await withUnavailableReason(
           'forge_unavailable',
-          () => listIssueStatesCached(owner, repo, issueStateCandidates.map(issueNumber), deps.listIssueStates),
+          () => listIssueStatesCached(owner, repo, issueStateCandidates.map(issueNumber), deps.listIssueStates, undefined,
+            { numbers: openIssues.map((issue) => issue.number), provenComplete: deps.isOpenListComplete?.(openIssues) ?? false }),
           trackerContext,
         )
       : [];
@@ -891,6 +940,24 @@ async function gatherProjectLensSignalsMetered(
     hasXbriefSpec: specIssues.has(id),
     explicitlyReady: labelsByIssue.get(id)?.includes('ready') ?? false,
     ...(hasEpicLabel(labelsByIssue.get(id)) ? { isEpic: true } : {}),
+    // PAN-7108: the one status-owner policy, never this file's own trackerType (D-3).
+    // mergedPrIssues alone (no unmergedBranchIssues guard) is deliberate: the
+    // default merge method is squash, which leaves the feature branch's own
+    // commits forever unreachable from the target even though the PR that
+    // carried them landed, and close_out.delete_feature_branch defaults to
+    // false, so that ref stays listed as "unmerged" for as long as it exists.
+    // Guarding this disjunct the same way as mergedBranchWorkIssues (tried in
+    // an earlier cycle, reverted — CodeRabbit thread 5039870514 vs the review's
+    // squash-merge blocker) reads every ordinary squash-merged, kept-branch
+    // ticket as still open. Work that genuinely resumes creates a workspace,
+    // which already makes overdeckClosedOut false on its own; a push with no
+    // workspace and no new PR is the one gap this leaves, and it is narrow.
+    // PAN-7293: the same for a ticket whose GitHub number is something else, closed out in Overdeck only.
+    ...(keepsIssueRow(id)
+      && (mergedPrIssues.has(id) || (mergedBranchWorkIssues.has(id) && !unmergedBranchIssues.has(id)))
+      && overdeckClosedOut(project.path, id)
+      ? { ticketClosedOut: true }
+      : {}),
   }));
 }
 

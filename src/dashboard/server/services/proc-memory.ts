@@ -1,13 +1,12 @@
 import { exec } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { freemem, platform, totalmem } from 'node:os';
+import { platform, totalmem } from 'node:os';
 import { promisify } from 'node:util';
 
 import {
   computeDarwinAvailableMemoryBytes,
   parseDarwinPressureLevel,
   parseDarwinSwapUsage,
-  parseDarwinVmStat,
   type DarwinMemoryPressureLevel,
 } from '../../../lib/system-health/darwin.js';
 
@@ -16,8 +15,8 @@ const KB = 1024;
 
 export interface ProcMemorySnapshot {
   memTotal: number;
-  memAvailable: number;
-  memFree: number;
+  /** PAN-7076: null when macOS gave no usable reading: unknown, neither none nor plenty. Linux always has a number. */
+  memAvailable: number | null;
   swapTotal: number;
   swapFree: number;
   committedAs: number;
@@ -69,7 +68,6 @@ async function readProcMemoryLinux(): Promise<ProcMemorySnapshot> {
   return {
     memTotal: values.get('MemTotal') ?? 0,
     memAvailable: values.get('MemAvailable') ?? values.get('MemFree') ?? 0,
-    memFree: values.get('MemFree') ?? 0,
     swapTotal: values.get('SwapTotal') ?? 0,
     swapFree: values.get('SwapFree') ?? 0,
     committedAs: values.get('Committed_AS') ?? 0,
@@ -81,62 +79,39 @@ async function readProcMemoryLinux(): Promise<ProcMemorySnapshot> {
   };
 }
 
+/** One macOS command's output, or null when it failed or did not answer in 5 s. */
+async function darwinOutput(command: string): Promise<string | null> {
+  try {
+    const { stdout } = await execAsync(command, { encoding: 'utf-8', timeout: 5_000, killSignal: 'SIGKILL' });
+    return stdout;
+  } catch {
+    return null;
+  }
+}
+
 async function readProcMemoryDarwin(): Promise<ProcMemorySnapshot> {
   const memTotal = totalmem();
-
-  let pressureOutput: string | null = null;
-  try {
-    const { stdout } = await execAsync('memory_pressure -Q', { encoding: 'utf-8', timeout: 5_000 });
-    pressureOutput = stdout;
-  } catch { /* memory_pressure is unavailable or timed out */ }
-
-  let vmStatOutput: string | null = null;
-  try {
-    const { stdout } = await execAsync('vm_stat', { encoding: 'utf-8', timeout: 5_000 });
-    vmStatOutput = stdout;
-  } catch { /* vm_stat is unavailable or timed out */ }
-
-  // PAN-4267: share the one available-memory calculation with the header
-  // collector (src/lib/system-health/darwin.ts) instead of a second formula.
-  const vmStat = vmStatOutput == null ? null : parseDarwinVmStat(vmStatOutput, memTotal);
-  const memAvailable = computeDarwinAvailableMemoryBytes({
-    pressureOutput,
-    vmStatOutput,
-    totalMemoryBytes: memTotal,
-  }) ?? freemem();
-  const memFree = vmStat?.availableMemoryBytes ?? freemem();
-
-  let swapTotal = 0;
-  let swapFree = 0;
-  try {
-    const { stdout } = await execAsync('sysctl -n vm.swapusage', { encoding: 'utf-8', timeout: 5_000 });
-    const swapUsage = parseDarwinSwapUsage(stdout);
-    if (swapUsage) {
-      swapTotal = swapUsage.totalBytes;
-      swapFree = swapUsage.freeBytes;
-    }
-  } catch { /* swap stats unavailable */ }
-
-  // PAN-4267: the kernel's own pressure level is the governor's macOS stall
-  // signal — macOS swap is allocated on demand, so a low free-swap share on
-  // its own is not pressure (see swapGrowsOnDemand in memory-governor.ts).
-  let macPressureLevel: DarwinMemoryPressureLevel | null = null;
-  try {
-    const { stdout } = await execAsync('sysctl -n kern.memorystatus_vm_pressure_level', { encoding: 'utf-8', timeout: 5_000 });
-    macPressureLevel = parseDarwinPressureLevel(stdout);
-  } catch { /* kern.memorystatus_vm_pressure_level is unavailable or timed out */ }
+  // PAN-7076: together, so a paging Mac delays one reading by 5 s, not 15.
+  const [vmStatOutput, swapOutput, pressureLevelOutput] = await Promise.all([
+    darwinOutput('vm_stat'),
+    darwinOutput('sysctl -n vm.swapusage'),
+    darwinOutput('sysctl -n kern.memorystatus_vm_pressure_level'),
+  ]);
+  const swapUsage = swapOutput == null ? null : parseDarwinSwapUsage(swapOutput);
 
   return {
     memTotal,
-    memAvailable,
-    memFree,
-    swapTotal,
-    swapFree,
+    memAvailable: computeDarwinAvailableMemoryBytes(vmStatOutput, memTotal),
+    swapTotal: swapUsage?.totalBytes ?? 0,
+    swapFree: swapUsage?.freeBytes ?? 0,
     committedAs: 0,
     commitLimit: 0,
     psiSomeAvg10: null,
     psiFullAvg10: null,
-    macPressureLevel,
+    // PAN-4267: the kernel's own pressure level is the governor's macOS stall
+    // signal — macOS swap is allocated on demand, so a low free-swap share on
+    // its own is not pressure (see swapGrowsOnDemand in memory-governor.ts).
+    macPressureLevel: pressureLevelOutput == null ? null : parseDarwinPressureLevel(pressureLevelOutput),
     swapGrowsOnDemand: true,
   };
 }

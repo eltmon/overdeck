@@ -48,6 +48,7 @@ import {
   deliverMessageWithTranscriptConfirmation,
   resilientDeliveryMethod,
 } from './delivery.js';
+import { inferMessageOrigin, runWithMessageOrigin } from './message-origin.js';
 import { formatMailFileContent } from './monitor-transport.js';
 import { getAgentRuntimeStateSync } from './runtime-state.js';
 import {
@@ -245,7 +246,8 @@ async function resumeThenDeliverKeyed(
   sender?: PromptSender,
 ): Promise<MessageDeliveryOutcome> {
   const { resumeAgent } = await import('../agents.js');
-  const result = await resumeAgent(normalizedId);
+  // PAN-7204: the resume prompt is Overdeck's own text; only the keyed message below has the sender's origin.
+  const result = await runWithMessageOrigin({ origin: 'system', senderId: null }, () => resumeAgent(normalizedId));
   if (!result.success) {
     throw new Error(`Failed to auto-resume agent: ${result.error}`);
   }
@@ -265,12 +267,21 @@ async function resumeThenDeliverKeyed(
   };
 }
 
-
 export async function messageAgent(
   agentId: string,
   message: string,
   caller = 'internal',
   opts: MessageAgentRedriveOptions = {},
+): Promise<MessageDeliveryOutcome> {
+  // PAN-7204: a stopped agent gets the message from `resumeAgent`, which does not know the sender.
+  return runWithMessageOrigin(inferMessageOrigin(caller, opts), () => messageAgentNow(agentId, message, caller, opts));
+}
+
+async function messageAgentNow(
+  agentId: string,
+  message: string,
+  caller: string,
+  opts: MessageAgentRedriveOptions,
 ): Promise<MessageDeliveryOutcome> {
   const normalizedId = normalizeAgentId(agentId);
   // `let`: a PAN-6360 account move below relaunches the pane and rewrites the state.

@@ -11,6 +11,8 @@
 import path from 'node:path';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 test.setTimeout(120_000);
 
@@ -25,7 +27,9 @@ const B = 'https://beta.atlassian.net';
 
 const grant = (id: string, site: string, name: string, status = 'active') => ({
   provider: 'jira', workspaceId: id.repeat(64), workspaceName: site, environmentId: 'env', status, installedAt: 1,
-  installer: { id: 'hash', name }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' },
+  installer: { id: 'hash', name: 'Jira user' }, allowlist: [], jira: { site, cloudId: 'cloud' }, target: { thisMachine: true, label: 'desk' },
+  // PAN-6978: a reconnect grant's live name is untested here.
+  ...(status === 'reconnect' ? {} : { jiraPerson: name }),
 });
 const bound = (id: string, site: string) => ({ site, state: 'selected', workspaceId: id.repeat(64) });
 const view = (over: Record<string, unknown> = {}) => ({
@@ -138,9 +142,11 @@ async function open(browser: Browser, viewport: Viewport, theme: Theme, state: S
     // The tab opens a blank page here instead of overdeck.ai.
     : route.fulfill({ json: { url: 'about:blank#jira', expiresAt: Date.now() + 900_000 } }));
   await page.route('**/api/account', (route) => route.fulfill({ json: ACCOUNT }));
+  await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', (route) => route.fulfill({
     json: { primary: 'linear', configured: state.jiraSites ? [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'JIRA_API_TOKEN', isPrimary: false, jiraSites: state.jiraSites }] : [] },
   }));
+  await seedEmptySnapshot(page);
   // A fresh context has no WS credential on the isolated server; close it so the page never waits on it.
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/settings#tracker-keys`, { waitUntil: 'domcontentloaded' });

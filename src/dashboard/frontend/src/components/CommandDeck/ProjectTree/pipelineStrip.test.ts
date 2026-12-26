@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { SessionNode } from '@overdeck/contracts';
 import { derivePipeline, describePipeline, type PipeSegState, type PipelineFeature } from './pipelineStrip';
 
 function makeFeature(overrides?: Partial<PipelineFeature>): PipelineFeature {
@@ -39,5 +40,24 @@ describe('derivePipeline', () => {
   it('returns all done + merged for a done feature', () => {
     const feature = makeFeature({ stateLabel: 'Done' });
     expect(derivePipeline(feature, [])).toEqual(['done', 'done', 'done', 'done', 'merged']);
+  });
+
+  // PAN-7198: the pips follow the rule of the phase rail.
+  it.each(['missing', 'unrecorded'] as const)('%s: plan is skipped, in a finished issue and in one at work', (plan) => {
+    const work = [{ type: 'work', status: 'running' } as SessionNode];
+    expect(derivePipeline(makeFeature({ stateLabel: 'Done' }), [], false, plan)).toEqual(['skipped', 'done', 'done', 'done', 'merged']);
+    const segments = derivePipeline(makeFeature(), work, false, plan);
+    expect(segments).toEqual(['skipped', 'working', 'none', 'none', 'none']);
+    expect(describePipeline(segments)).toBe(
+      'Step 2 of 5: work (running) — plan skipped (no plan) · work running · review pending · test pending · merge pending',
+    );
+  });
+
+  it('planning: plan is running until the plan is finalized', () => {
+    expect(derivePipeline(makeFeature({ hasPlanning: true }), [], false, 'planning')).toEqual(['working', 'none', 'none', 'none', 'none']);
+  });
+
+  it('leaves the pips alone when nothing has started', () => {
+    expect(derivePipeline(makeFeature(), [], false, 'missing')).toEqual(['none', 'none', 'none', 'none', 'none']);
   });
 });

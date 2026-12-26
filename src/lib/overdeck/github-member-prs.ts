@@ -11,7 +11,7 @@
  * A leaf of `derived-issue-state.ts`, which owns the row-to-PR mapping and
  * passes it in as {@link GitHubRowReaders}; this module must not import it.
  */
-import type { PrChecksState } from '@overdeck/contracts';
+import type { DerivedPrChecksState } from '@overdeck/contracts';
 
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
@@ -37,6 +37,8 @@ export interface GitHubMemberPrOptions {
   /** The per-branch merged read; `readMergedPullRequestForBranch` when omitted. */
   readonly readMergedPullRequest?: (repoPath: string, branch: string) => Promise<GhPrRow | null>;
   readonly resolveRepos?: (issueId: string) => readonly ResolvedProjectRepo[] | null;
+  /** Receives each issue without an answer because a member listing could not be read (PAN-7396). */
+  readonly unread?: Set<string>;
 }
 
 /** True when the project is a polyrepo wrapper, whose root no forge can list. */
@@ -65,7 +67,7 @@ export function gitHubPrSources(
   }));
 }
 
-const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
+const CHECKS_RANK: Record<DerivedPrChecksState, number> = { green: 0, pending: 1, unknown: 2, red: 3 };
 
 /**
  * The issue's open member PRs as one PR: the first one's identity, the worst
@@ -79,7 +81,7 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * a writable member's listing failed, so its PR's mergeability is unknown.
  */
 function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeads'], unread: boolean): LoadedPr {
-  const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
+  const checks = open.reduce<DerivedPrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = open.some((next) => next.mergeable === false)
     ? false
     : unread || open.some((next) => next.mergeable === null) ? null : true;
@@ -97,7 +99,8 @@ function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHead
  */
 export function withCiNone(pr: LoadedPr, row: GhPrRow | undefined, ciNone: boolean | undefined): LoadedPr {
   if (!ciNone || pr.merged || pr.checks !== 'pending') return pr;
-  return row && (row.statusCheckRollup ?? []).length === 0 ? { ...pr, checks: 'green' } : pr;
+  // Absent means that nobody read the checks, not that none ran (PAN-7396).
+  return row?.statusCheckRollup?.length === 0 ? { ...pr, checks: 'green' } : pr;
 }
 
 /**
@@ -168,7 +171,10 @@ export async function loadGitHubMemberPrsForIssues(
       out.set(issueId, combineOpenPrs(open, approvalHeads(heads), unreadWritable));
       continue;
     }
-    if (unread) continue;
+    if (unread) {
+      options.unread?.add(issueId);
+      continue;
+    }
     if (!merged && options.mergedReadIds?.has(issueId)) {
       for (const source of sources) {
         const row = await readMerged(source.repoPath, source.branch);

@@ -1837,7 +1837,7 @@ describe('dispatch failure reviewStatus regression', () => {
 
     expect(requestReviewBlock).toContain('requestReviewPipeline.isInFlight(canonicalIssueId)');
     expect(requestReviewBlock).toContain('requestReviewPipeline.start(canonicalIssueId');
-    expect(requestReviewBlock).toContain('verify: () => Effect.runPromise(runVerificationForIssue(');
+    expect(requestReviewBlock).toContain('verify: (onQuickChecksPassed) => Effect.runPromise(runVerificationForIssue(');
     expect(requestReviewBlock).not.toContain('yield* runVerificationForIssue(');
   });
 

@@ -13,6 +13,8 @@ import type { LifecycleContext, StepResult } from './types.js';
 import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
+import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 
 const MERGED_LABEL = 'merged';
 const MERGED_COLOR = '0e8a16'; // green
@@ -46,7 +48,13 @@ async function cleanupMergedLabelsImpl(ctx: LifecycleContext, addMerged: boolean
   const step = 'label-cleanup:merged';
 
   if (ctx.github) {
+    const refusal = await githubIssueWriteRefusal(ctx.issueId);
+    if (refusal) return stepSkipped(step, [refusal]);
     return cleanupLabelsGitHub(ctx, addMerged);
+  }
+
+  if (trackerOwnsStatus(ctx.issueId)) {
+    return stepSkipped(step, [`Ticket left as it is: ${ticketStatusKeptReason(ctx.issueId)}`]);
   }
 
   const linearApiKey = await getLinearApiKey();
@@ -119,8 +127,8 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
 async function cleanupLabelsLinear(ctx: LifecycleContext, apiKey: string, addMerged: boolean): Promise<StepResult> {
   const step = 'label-cleanup:merged';
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
 
     const issueNum = extractNumber(ctx.issueId);
     const teamKey = extractPrefix(ctx.issueId);

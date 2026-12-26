@@ -116,3 +116,25 @@ describe('forkConversationViaServer sender header (PAN-5849)', () => {
     expect(typeof postBody()['callerKind']).toBe('string');
   });
 });
+
+describe('forkConversationViaServer onCreated (PAN-6087)', () => {
+  it('reports the created conversation once, before the first poll, and never sends the callback', async () => {
+    const seen: Array<{ id: number; requestsSoFar: number }> = [];
+    await forkConversationViaServer(
+      'source',
+      { forkMode: 'handoff', onCreated: (conv) => { seen.push({ id: conv.id, requestsSoFar: fetchMock.mock.calls.length }); } },
+      { pollMs: 0, timeoutMs: 50 },
+    );
+    expect(seen).toEqual([{ id: 1, requestsSoFar: 1 }]);
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    expect(postBody()).not.toHaveProperty('onCreated');
+  });
+
+  it('does not call it when the server refuses the fork', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'already running' }) } as unknown as Response);
+    const onCreated = vi.fn();
+    await expect(forkConversationViaServer('source', { forkMode: 'handoff', onCreated }, { pollMs: 0, timeoutMs: 50 }))
+      .rejects.toThrow('Fork request rejected: already running');
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+});

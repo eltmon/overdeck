@@ -293,6 +293,7 @@ describe('conversation composer command routing', () => {
       message,
       'conversation-message',
       'auto',
+      { origin: 'system' },
     );
   });
 
@@ -424,6 +425,7 @@ describe('composer command authorization (PAN-6231)', () => {
       message,
       'conversation-message',
       'auto',
+      { origin: 'system' },
     );
     expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
     expect(mocks.runDetachedCommand).not.toHaveBeenCalled();

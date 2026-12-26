@@ -53,8 +53,13 @@ export const CHANNEL_POOL_IDLE_MS = 4_000;
 /** Methods a stale pooled channel may resend: they change nothing on the machine. */
 const RETRY_SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** Piece size of a request that reports its progress (PAN-7160). */
+const UPLOAD_CHUNK_BYTES = 64 * 1024;
+
 export interface ChannelRequestOptions {
   signal?: AbortSignal;
+  /** Bytes the channel has accepted, out of the whole request. Setting it writes the request in 64 KiB pieces. */
+  onUploadProgress?: (sent: number, total: number) => void;
 }
 
 export interface ChannelRequestResult {
@@ -82,7 +87,7 @@ export function requestOnChannel(
   req: HttpRequest,
   opts: ChannelRequestOptions = {},
 ): Promise<ChannelRequestResult> {
-  const { signal } = opts;
+  const { signal, onUploadProgress } = opts;
   return new Promise<ChannelRequestResult>((resolve, reject) => {
     const bytes = serializeRequest(req);
     if (signal?.aborted) {
@@ -96,6 +101,8 @@ export function requestOnChannel(
     }
     const parser = new ResponseParser({ method: req.method });
     let settled = false;
+    /** Request bytes handed to the stream. */
+    let written = 0;
 
     const cleanup = (): void => {
       settled = true;
@@ -103,6 +110,7 @@ export function requestOnChannel(
       stream.off('end', onEnd);
       stream.off('close', onEnd);
       stream.off('error', onError);
+      stream.off('drain', onDrain);
       signal?.removeEventListener('abort', onAbort);
     };
     const fail = (error: unknown, destroy: boolean): void => {
@@ -121,7 +129,8 @@ export function requestOnChannel(
         cleanup();
         resolve({
           response: step.response,
-          reusable: step.keepAlive && step.leftover.length === 0 && !stream.destroyed,
+          // An answer that came before the whole request was written leaves the connection mid-request.
+          reusable: step.keepAlive && step.leftover.length === 0 && !stream.destroyed && written >= bytes.byteLength,
           keepAliveTimeoutMs: step.keepAliveTimeoutMs,
         });
       } catch (error) {
@@ -156,13 +165,33 @@ export function requestOnChannel(
       if (settled || !signal) return;
       fail(abortReason(signal), true);
     }
+    function writeMore(): void {
+      while (!settled && written < bytes.byteLength) {
+        const end = Math.min(written + UPLOAD_CHUNK_BYTES, bytes.byteLength);
+        const accepted = stream.write(bytes.subarray(written, end));
+        written = end;
+        if (!accepted) return; // 'drain' reports these bytes and continues
+        onUploadProgress!(written, bytes.byteLength);
+      }
+    }
+    function onDrain(): void {
+      if (settled) return;
+      onUploadProgress!(written, bytes.byteLength);
+      writeMore();
+    }
 
     stream.on('data', onData);
     stream.on('end', onEnd);
     stream.on('close', onEnd);
     stream.on('error', onError);
     signal?.addEventListener('abort', onAbort, { once: true });
-    stream.write(bytes);
+    if (onUploadProgress) {
+      stream.on('drain', onDrain);
+      writeMore();
+    } else {
+      written = bytes.byteLength;
+      stream.write(bytes);
+    }
   });
 }
 
@@ -338,7 +367,7 @@ export function createChannelPool(options: ChannelPoolOptions): ChannelPool {
     let resent = false;
     for (;;) {
       try {
-        const result = await requestOnChannel(lease.channel.stream, req, { signal });
+        const result = await requestOnChannel(lease.channel.stream, req, opts);
         finish(lease.channel, result);
         return result.response;
       } catch (error) {

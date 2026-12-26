@@ -48,6 +48,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { getOverdeckHome } from '../paths.js';
 import type { ProjectConfig } from '../projects.js';
 import { memberWorktreePath } from '../project-repos.js';
 import { withFileLock } from '../vault/file-lock.js';
@@ -64,6 +65,7 @@ import {
   setIssueMemberEntry,
   homeWorkspacePath,
   defaultMemberBranch,
+  externalReviewCheckout,
   memberSourceBranch,
   type IssueMemberEntry,
 } from './issue-members.js';
@@ -246,6 +248,8 @@ export async function preflightMemberConfigs(
 ): Promise<void> {
   if (added.length === 0) return;
   const first = added[0]!;
+  const external = externalReviewCheckout(issueId); // PAN-7003
+  if (external) throw new MemberAttachError(first, `${issueId.toUpperCase()} is reviewed from the external worktree ${external.path}, so it cannot span projects`);
   if (options.remote) throw new MemberAttachError(first, 'member projects support local workspaces only, not remote workspaces');
   if (options.startDocker) throw new MemberAttachError(first, 'member projects support no Docker workspaces (startDocker)');
   for (const [key, config] of [[home.key, home.config] as const, ...added.map((key) => [key, requireMemberConfig(key, issueId)] as const)]) {
@@ -256,9 +260,19 @@ export async function preflightMemberConfigs(
     if (config.workspace?.type === 'polyrepo' || (config.workspace?.repos?.length ?? 0) > 1) {
       throw new MemberAttachError(key, `project ${key} is a polyrepo project; nested polyrepo members are not supported`);
     }
-    if (isMergeTrainEnabledForProject(config)) throw new MemberAttachError(key, `project ${key} merges through the merge train, which issues with member projects cannot use`);
+    if (isMergeTrainEnabledForProject(config)) throw new MemberAttachError(key, mergeTrainRefusal(key));
     if (config.auto_merge_default === 'hold') throw new MemberAttachError(key, `project ${key} holds merges for UAT batch promotion, which issues with member projects cannot use`);
   }
+}
+
+/**
+ * PAN-6979: the merge-train refusal names the setting that lifts it and the
+ * file that holds it, because with the merge train on globally every project
+ * joins it until it opts out.
+ */
+export function mergeTrainRefusal(key: string): string {
+  return `project ${key} merges through the merge train, which issues with member projects cannot use. `
+    + `To gather it, set merge_train: disabled under ${key} in ${join(getOverdeckHome(), 'projects.yaml')}`;
 }
 
 /** Refuse adding to a set that work has already used: a claimed task or a member PR freezes it. */
@@ -297,7 +311,7 @@ export async function invalidateFinishedPlan(homeWs: string, steps: string[]): P
     if (!doc.plan?.status || !FINISHED_PLAN_STATUSES.has(doc.plan.status)) continue;
     doc.plan.status = 'draft';
     await writeFile(path, `${JSON.stringify(doc, null, 2)}\n`);
-    steps.push(`Marked ${path} draft: run pan plan finalize again for the new member set`);
+    steps.push(`Marked ${path} draft: the plan must be finalized again for the new member set. A planner or the operator runs pan plan finalize; a work agent stops and asks for re-planning`);
   }
 }
 

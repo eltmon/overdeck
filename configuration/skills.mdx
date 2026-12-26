@@ -141,8 +141,9 @@ Every write is committed in the plan home on its checked-out branch
 (normally `main`) as `chore(workspace): skill overrides for <ISSUE>` (or
 `chore(workspace): pipeline for <ISSUE>`) and pushed to that branch's
 upstream, under the same [`commit_project_artifacts`](/configuration/projects)
-rule as order books: when it says no, the file is still written but stays
-uncommitted, and `pan skills set` prints the reason to stderr. When the push
+rule as order books: when it says no, the file is still written (or deleted,
+when you clear its last override) but that change stays uncommitted, and
+`pan skills set` prints the reason to stderr. When the push
 fails, the commit stays local and `pan skills set` prints `push pending:
 <reason>`.
 

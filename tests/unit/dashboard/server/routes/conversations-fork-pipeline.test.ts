@@ -7,12 +7,6 @@ import { sessionFilePath } from '../../../../../src/lib/runtimes/storage/claude-
 
 vi.mock('../../../../../src/lib/conversations/summary-fork.js', async () => {
   const { vi } = await import('vitest');
-  // PAN-3860: re-export the real HandoffAuthorModelNotConfiguredError class
-  // (not re-declared) so `error instanceof HandoffAuthorModelNotConfiguredError`
-  // in conversation-forks.ts keeps working against this mocked module.
-  const actual = await vi.importActual<typeof import('../../../../../src/lib/conversations/summary-fork.js')>(
-    '../../../../../src/lib/conversations/summary-fork.js',
-  );
   return {
     generateSummaryForFork: vi.fn(),
     generateFallbackSummary: vi.fn(),
@@ -30,7 +24,6 @@ vi.mock('../../../../../src/lib/conversations/summary-fork.js', async () => {
       if (!focus?.trim()) return summary;
       return `FOCUS:${focus}:${fallbackReason}\n${summary}`;
     }),
-    HandoffAuthorModelNotConfiguredError: actual.HandoffAuthorModelNotConfiguredError,
   };
 });
 
@@ -38,9 +31,9 @@ const {
   authorHandoffExternal,
   generateFallbackSummary,
   generateSummaryForFork,
-  HandoffAuthorModelNotConfiguredError,
   prependFallbackFocus,
 } = await import('../../../../../src/lib/conversations/summary-fork.js');
+const { HandoffAuthorModelError } = await import('../../../../../src/lib/conversations/handoff-author-model.js');
 
 const { runForkPipeline, buildForkRequest, handleForkPipelineFailure } = forksModule;
 
@@ -217,9 +210,9 @@ describe('runForkPipeline fallback resilience', () => {
     expect(fork.forkFallbackReason).toBeTruthy();
   });
 
-  it('does NOT fall back to a plain summary when no handoff author model is configured — propagates instead (PAN-3860)', async () => {
+  it('does NOT fall back to a plain summary when no handoff author model is usable — propagates instead (PAN-3860, PAN-7121)', async () => {
     const { parentConv } = await createParentAndFork();
-    vi.mocked(authorHandoffExternal).mockRejectedValue(new HandoffAuthorModelNotConfiguredError());
+    vi.mocked(authorHandoffExternal).mockRejectedValue(new HandoffAuthorModelError('No model can write the handoff document'));
     // These are plain vi.fn() module mocks (not vi.spyOn), so their call
     // history persists across `it` blocks in this describe — clear before
     // asserting "not called" so an earlier test's fallback call doesn't
@@ -241,7 +234,7 @@ describe('runForkPipeline fallback resilience', () => {
         'focus text',
         'external',
       ),
-    ).rejects.toThrow(HandoffAuthorModelNotConfiguredError);
+    ).rejects.toThrow(HandoffAuthorModelError);
 
     // A missing model config is an operator error, not a transient authoring
     // failure — the pipeline must never silently degrade to a plain summary.

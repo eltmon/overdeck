@@ -41,7 +41,8 @@ export const OWN_USAGE_REMAINING_FRACTION = 0.1;
 /** A sample older than this no longer describes the current window. */
 export const SAMPLE_FRESH_MS = 10 * 60_000;
 
-export type LedgerOutcome = 'ok' | 'error' | 'rate_limited' | 'secondary_limited' | 'unknown';
+/** `unreachable` (PAN-7396): the request was sent and got no answer, so it cost nothing. */
+export type LedgerOutcome = 'ok' | 'error' | 'rate_limited' | 'secondary_limited' | 'unreachable' | 'unknown';
 
 /**
  * One ledger line (FR-1). `unknown` outcomes come only from the agent shim,
@@ -96,6 +97,8 @@ export interface CallerAggregate {
   graphql: LedgerUsage;
   rest: LedgerUsage;
   estimated: boolean;
+  /** PAN-7396: requests that got no answer. They are not in `calls`. */
+  unreachable: number;
 }
 
 export interface LedgerAggregate {
@@ -262,10 +265,22 @@ function emptyUsage(): LedgerUsage {
 }
 
 /**
- * Sum call entries per caller and per pool, keep the latest sample per pool
- * and bucket, and count refusals. Every `kind: 'call'` entry counts at its
- * recorded cost whatever its outcome — a refused or `unknown` (agent shim)
- * call still reached GitHub.
+ * True for a line that says what is left of its bucket: a sample, or a call
+ * whose answer carried the headers of that same limit (PAN-7396). Without
+ * `resource` the line may describe another one, such as search's 30 a minute.
+ * An App call shows the budget of its own installation, and the pool holds all
+ * of them, so there only the sample of the home installation counts.
+ */
+function isLimitReading(entry: LedgerEntry): entry is LedgerEntry & { remaining: number; limit: number } {
+  if (typeof entry.remaining !== 'number' || typeof entry.limit !== 'number') return false;
+  return entry.kind === 'sample' || entry.pool !== 'app' && entry.resource === (entry.bucket === 'rest' ? 'core' : 'graphql');
+}
+
+/**
+ * Sum call entries per caller and per pool, keep the latest reading of each
+ * limit, and count refusals. Every `kind: 'call'` entry counts at its recorded
+ * cost whatever its outcome — a refused or `unknown` (agent shim) call still
+ * reached GitHub — except `unreachable`, which did not and is counted apart.
  */
 export function aggregateLedger(entries: readonly LedgerEntry[]): LedgerAggregate {
   const aggregate: LedgerAggregate = {
@@ -280,25 +295,30 @@ export function aggregateLedger(entries: readonly LedgerEntry[]): LedgerAggregat
   };
 
   for (const entry of entries) {
-    if (entry.kind === 'sample') {
-      if (typeof entry.remaining !== 'number' || typeof entry.limit !== 'number') continue;
+    if (isLimitReading(entry)) {
       const poolSamples = (aggregate.samples[entry.pool] ??= {});
       const previous = poolSamples[entry.bucket];
-      if (previous && Date.parse(previous.ts) > Date.parse(entry.ts)) continue;
-      poolSamples[entry.bucket] = {
-        ts: entry.ts,
-        remaining: entry.remaining,
-        limit: entry.limit,
-        ...(entry.resetAt ? { resetAt: entry.resetAt } : {}),
-      };
-      continue;
+      if (!previous || Date.parse(previous.ts) <= Date.parse(entry.ts)) {
+        poolSamples[entry.bucket] = {
+          ts: entry.ts,
+          remaining: entry.remaining,
+          limit: entry.limit,
+          ...(entry.resetAt ? { resetAt: entry.resetAt } : {}),
+        };
+      }
     }
+    if (entry.kind === 'sample') continue;
 
     const callerUsage = (aggregate.byCaller[entry.caller] ??= {
       graphql: emptyUsage(),
       rest: emptyUsage(),
       estimated: false,
+      unreachable: 0,
     });
+    if (entry.outcome === 'unreachable') {
+      callerUsage.unreachable += 1;
+      continue;
+    }
     callerUsage[entry.bucket].points += entry.cost;
     callerUsage[entry.bucket].calls += 1;
     if (entry.estimated) callerUsage.estimated = true;

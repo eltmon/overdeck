@@ -9,6 +9,7 @@ import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } fro
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
+import { extractNumber } from '../../../lib/issue-id.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
@@ -183,11 +184,18 @@ const getBacklogSequenceRoute = HttpRouter.add(
             effectiveZones: details.get(r.issue)?.effectiveZones ?? [],
             suggestedZones: details.get(r.issue)?.suggestedZones ?? [],
             verdict: details.get(r.issue)?.verdict ?? { kind: 'not-ready' },
+            place: details.get(r.issue)?.place ?? null,
+            line: details.get(r.issue)?.line ?? null,
+            wait: details.get(r.issue)?.wait ?? null,
+            bookHeld: details.get(r.issue)?.bookHeld ?? false,
+            frees: details.get(r.issue)?.frees ?? [],
+            blockers: details.get(r.issue)?.blockers ?? [],
+            heldZones: details.get(r.issue)?.heldZones ?? [],
           };
         });
 
         // PAN-6981: open issues the sequence has not ranked yet, newest first.
-        const issueNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1)) || 0;
+        const issueNumber = (id: string): number => extractNumber(id) ?? 0;
         const unranked = openUnranked
           .map((issue) => {
             const issueUpper = issue.ref.toUpperCase();
@@ -205,7 +213,10 @@ const getBacklogSequenceRoute = HttpRouter.add(
           })
           .sort((a, b) => issueNumber(b.issueId) - issueNumber(a.issueId));
 
-        return jsonResponse({ nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
+        return jsonResponse({
+          nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key,
+          slots: { inUse: pickup.inFlight, free: pickup.slots },
+        });
       },
       catch: (err) => new Error(String(err)),
     });

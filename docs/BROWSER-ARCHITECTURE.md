@@ -280,6 +280,7 @@ P11 (PAN-6047) routes:
 | Method and path | Scope | Answer |
 | --- | --- | --- |
 | `GET /api/browser/dev-servers?issue=&conversation=&all=1` | `read:state` | `BrowserDevServerList`. The operator may ask for any owner (no filter = all); an agent only for owners in its scopes (`all` is 403 `browser_no_scope`). At most one filter (400). |
+| `GET /api/browser/dev-servers?issues=PAN-1,PAN-2` | `read:state` | The lists of 1 to 10 issues in one `BrowserDevServerList`, each row with its issue as `owner` and each unreachable machine once. Operator only (403 `browser_no_scope`); 400 for a bad list or another filter beside it (PAN-7369). |
 | `POST /api/browser/dev-servers/stop` | `admin` | 204; 400 `bad_request`, 404 `not-found`, 409 `shared-group`, 501 `unsupported`, 502 `signal-failed`; with `environmentId` it forwards to that machine (503 `machine-offline`) |
 | `GET /api/machines/dev-servers` | `read:state` | Machine credential only (403 `machine-only`): this machine's rows with `machine: null` |
 | `POST /api/machines/dev-servers/stop` | `operate` | Machine credential with operator access only (403 `machine-access-insufficient`); same answers as the local stop |
@@ -485,7 +486,9 @@ fallback route or main-world script was added.
 Every live tab has a `SessionControl` (`session-control.ts`). Its controller is a viewer id, or nobody; an agent assigned with `setAgent` acts while no viewer controls the tab. Every handoff bumps `generation`, and work queued under an older generation fails with `BrowserControlInterrupted`.
 
 - **Lanes (D-5):** viewer input runs on `human`; P6 agent tools will run on `agent`; REST and CLI mutations (`navigate`, `reload`, `history`, `load` of a live tab) run on `system` through `runOnSystemLane`, so they never overtake viewer input queued before them (FR-14); reads use `observe` and skip the queue. Hover moves and same-direction wheel ticks waiting in the queue merge (`humanLatest`).
-- **Auto-take (D-6):** the first operating viewer of an unclaimed tab takes control on attach; later viewers watch. Any viewer may take control from another viewer or an agent (last taker wins; t3code refuses a takeover from another viewer). A controller that disconnects leaves the tab unclaimed, after its held keys and buttons are lifted.
+- **Auto-take (D-6):** the first operating viewer of an unclaimed tab takes control on attach; later viewers watch. Any viewer may take control from another viewer or an agent (last taker wins; t3code refuses a takeover from another viewer). A controller that disconnects leaves the tab unclaimed at once, and its held keys and buttons are lifted before anyone else's input runs.
+- **Restore after a disconnect (PAN-6951):** `disconnectViewer` waits `CONTROL_RESTORE_DELAY_MS` (5 s), then gives control to the sole operating viewer still attached. The delay lets a pane that reloads or is enlarged reconnect and take its own tab back on attach. Nothing is restored when an agent is assigned, when two or more operating viewers remain (the delay starts again when departures leave one), or when any take, release or claim changed the generation meanwhile. `releaseControl` is deliberate and never starts a restore. The restore does not wait for the drain, because a running click may be blocked on a dialog the new controller must answer; the lane still runs the drain before the new controller's input. Input sent while the tab was unclaimed is dropped, never replayed.
+- **Paused input (PAN-6952):** `BrowserStreamView` shows `BrowserPausedPrompt` on a canvas click, on a key and on a paste while this viewer is not the controller. `pausedInputOf` gives one of five reasons (`connecting`, `read-only`, `agent`, `another-viewer`, `unclaimed`); `read-only` (`!canOperate`) wins over the controller. The prompt sends only `takeControl`, on its own button, and closes once a `control` message says `controller: 'you'`. The sentinel is `readOnly`, not `disabled`, for a watcher, so a keyboard user can still Tab to it. Native tabs and the phone's mini player never show it.
 - **Agents (D-7):** `claimForAgent` sets the agent and its label and broadcasts `controller: 'agent'` with `agent: {id, label}`; it is refused with `BrowserControlBusyError` while a viewer controls the tab.
 
 ## Page prompts
@@ -543,7 +546,8 @@ tray and Draw. Nothing is injected into a tab until Design Mode starts on it.
   same `human` lane, so a command never overtakes an earlier click. The `<select>` guard is skipped
   while Design Mode is on.
 - **Lifecycle (FR-14).** The controller's disconnect starts a 30 s grace; a viewer that takes control
-  during it resumes Design Mode with the selection and receives the current state. Another viewer
+  during it resumes Design Mode with the selection and receives the current state; so does a viewer
+  that control is restored to (PAN-6951). Another viewer
   taking control ends it (`control-lost-viewer`), as do an agent's claim (`control-lost-agent`), the
   controller's release (`released`) and the grace running out (`disconnected`). A main-frame
   navigation re-injects the overlay only when its context is gone (a new document gets a new

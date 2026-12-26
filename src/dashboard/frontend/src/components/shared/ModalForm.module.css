@@ -217,7 +217,7 @@
 }
 
 .destructiveButton {
-  color: var(--destructive-foreground, var(--primary-foreground));
+  color: var(--destructive-ink, var(--destructive-foreground, var(--primary-foreground)));
   background: var(--destructive);
   border: 1px solid var(--destructive);
 }

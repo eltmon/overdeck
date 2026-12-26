@@ -2,7 +2,7 @@
  * PAN-5342 WI-11 — the safe-shutdown status banner. The snapshot is set on the
  * dashboard store directly; fetch is stubbed, so no test reaches a real route.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShutdownSnapshot } from '@overdeck/contracts';
 
@@ -13,7 +13,7 @@ vi.mock('../lib/wsTransport', () => ({
 }));
 
 import { useDashboardStore } from '../lib/store';
-import { HiddenWhenShutDown, ShutdownBanner } from './ShutdownBanner';
+import { ShutdownBanner, useIsShutDown } from './ShutdownBanner';
 
 const NOW = Date.parse('2026-11-15T12:00:00.000Z');
 
@@ -192,16 +192,14 @@ describe('ShutdownBanner', () => {
   });
 });
 
-describe('HiddenWhenShutDown', () => {
-  it('hides its children only when the shutdown is complete', () => {
+describe('useIsShutDown', () => {
+  it('is true only when the shutdown is complete', () => {
     setShutdown(null);
-    render(<HiddenWhenShutDown><span data-testid="child" /></HiddenWhenShutDown>);
-    expect(screen.getByTestId('child')).toBeInTheDocument();
-
+    const { result } = renderHook(() => useIsShutDown());
+    expect(result.current).toBe(false);
     setShutdown(snapshot());
-    expect(screen.getByTestId('child')).toBeInTheDocument();
-
+    expect(result.current).toBe(false);
     setShutdown(snapshot({ phase: 'complete' }));
-    expect(screen.queryByTestId('child')).toBeNull();
+    expect(result.current).toBe(true);
   });
 });

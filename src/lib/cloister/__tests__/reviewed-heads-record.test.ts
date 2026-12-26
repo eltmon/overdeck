@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({ snapshotWorkspaceHeads: vi.fn(), workspacePath
 // The issue's workspace resolves, so a reader that looked at its journal would find it.
 vi.mock('../../overdeck/issue-projects.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../overdeck/issue-projects.js')>(),
-  getIssueWorkspacePath: () => mocks.workspacePath.current,
+  getReviewWorkspacePath: () => mocks.workspacePath.current,
 }));
 vi.mock('../../git-utils.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../git-utils.js')>(),

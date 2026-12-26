@@ -12,7 +12,7 @@
  */
 import { useState, type Ref } from 'react';
 import { BacklogRowContextMenu } from '../backlog/BacklogRowContextMenu';
-import type { SequenceNode } from '../backlog/BacklogDAG';
+import type { SequenceNode } from '../backlog/sequence';
 import { IssueRow } from '../backlog/list/IssueRow';
 import {
   compareSortable,
@@ -35,6 +35,7 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
+import { keptWords, SCAN_WORDS } from './projectScan';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -50,6 +51,10 @@ export interface PipelineSectionProps {
   inReviewRef?: Ref<HTMLDivElement>;
   /** FR-15: the session trees have not answered yet. */
   agentsPending: boolean;
+  /** PAN-7251: the list may miss issues, so an empty one does not mean that none is in flight. */
+  scan?: 'waiting' | 'failed';
+  /** With `scan`: when the rows from before the server's start were read. */
+  keptAt?: string;
   filter: string;
   sort: IssueSort;
   /** Sequence nodes by upper-cased issue id: the rank and size columns. */
@@ -57,6 +62,8 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
+  /** The issue the page's side panel shows (the Backlog page). */
+  selectedIssueId?: string | null;
 }
 
 interface LaneRow {
@@ -65,6 +72,7 @@ interface LaneRow {
   status: ReturnType<typeof pipelineRowStatus>;
   rank: number | null;
   size: string | null;
+  score: number | null;
   last: number;
 }
 
@@ -74,11 +82,14 @@ export function PipelineSection({
   needsYouIssueIds = NO_NEEDS_YOU,
   inReviewRef,
   agentsPending,
+  scan,
+  keptAt,
   filter,
   sort,
   nodeById,
   onOpenIssue,
   onStartIssue,
+  selectedIssueId = null,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
@@ -102,8 +113,10 @@ export function PipelineSection({
             entry,
             needsYou,
             status: pipelineRowStatus(entry, needsYou, options),
-            rank: node && Number.isFinite(node.rank) ? node.rank : null,
+            // An issue in flight has left the line, so it has no number (PAN-6396).
+            rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
             size: node?.size || null,
+            score: node?.score ?? null,
             last: lastActivityAt(entry),
           };
         });
@@ -116,6 +129,7 @@ export function PipelineSection({
           headline: row.status.headline,
           sizeOrder: sizeOrderOf(row.size),
           ageMs: row.last > 0 ? Math.max(0, now - row.last) : null,
+          score: row.score,
         });
         rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
       }
@@ -134,6 +148,8 @@ export function PipelineSection({
       <div ref={inReviewRef} className={styles.empty} data-testid="pipeline-empty">
         {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
+        ) : scan ? (
+          keptAt ? `No issue in flight ${keptWords(scan, keptAt)}.` : SCAN_WORDS[scan].line
         ) : (
           <>
             {NO_ISSUES_IN_FLIGHT}{' '}
@@ -169,7 +185,7 @@ export function PipelineSection({
               {group.rows.map(({ entry, needsYou, status, rank, size, last }) => {
                 const { feature } = entry;
                 const cost = issueCosts[feature.issueId];
-                const tooltip = cost === undefined ? sublineFor(entry) : `${sublineFor(entry)} · spent ${formatCost(cost)}`;
+                const tooltip = cost === undefined ? sublineFor(entry, options) : `${sublineFor(entry, options)} · spent ${formatCost(cost)}`;
                 return (
                   <IssueRow
                     key={feature.issueId}
@@ -182,6 +198,7 @@ export function PipelineSection({
                     status={status}
                     filter={text}
                     testId="pipeline-row"
+                    selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
                     dataAttrs={{
                       'data-issue-id': feature.issueId,

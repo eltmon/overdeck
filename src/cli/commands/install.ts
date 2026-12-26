@@ -43,20 +43,23 @@ import { setupFileManagerIntegrationForInstall } from './install-file-manager.js
 import { setupGitHubForInstall } from './install-github.js';
 import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
 import { checkCodingAgents } from '../../lib/coding-agent-readiness.js';
-import { findExecutableOnPath, writePanCliShims } from '../../lib/pan-cli-shim.js';
+import { writePanCliShims } from '../../lib/pan-cli-shim.js';
+import { ensurePanOnShellPath } from '../../lib/pan-shell-path.js';
+import { logPanShellPath } from '../pan-path-step.js';
 
-/** PAN-2630: writes the pan/overdeck PATH shim and hints at the PATH line when pan is missing. */
+/** PAN-2630/PAN-7056: writes the pan/overdeck PATH shim, then adds it to the shell's own PATH. */
 export async function installPanCliShimStep(deps: {
   write: typeof writePanCliShims;
-  pathEnv: string | undefined;
-  find: typeof findExecutableOnPath;
+  ensurePath: typeof ensurePanOnShellPath;
   log: (line: string) => void;
 }): Promise<void> {
   const result = await deps.write();
   if (result.status === 'written') {
     deps.log(chalk.green(`✓ pan shim written to ${result.dir}`));
-    if (deps.find('pan', deps.pathEnv) === null) {
-      deps.log(chalk.yellow(`pan is not on your PATH. Add this to your shell profile: export PATH="${result.dir}:$PATH"`));
+    try {
+      logPanShellPath(await deps.ensurePath(), deps.log);
+    } catch (err) {
+      deps.log(chalk.yellow(`pan PATH setup failed: ${err instanceof Error ? err.message : String(err)}`));
     }
     return;
   }
@@ -328,8 +331,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
 
   await installPanCliShimStep({
     write: writePanCliShims,
-    pathEnv: process.env.PATH,
-    find: findExecutableOnPath,
+    ensurePath: ensurePanOnShellPath,
     log: (line) => console.log(line),
   });
 

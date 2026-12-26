@@ -181,7 +181,6 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
   it('strip-routing.ac5: holds the app-wide question modal while mounted with the drawer closed, keeps a typed draft as a second question arrives, and releases on drawer-open and on unmount', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
     qc.setQueryData(['conv-ask-user-question'], []);
-    qc.setQueryData(['confirmations'], []);
 
     const questionFor = (agentId: string, issueId: string) => ({
       toolUseId: `tool-${agentId}`,

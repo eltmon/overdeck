@@ -72,7 +72,7 @@ export function SubagentTranscript({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {transcript.isLoading ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 size={14} className="animate-spin text-primary" />
+            <Loader2 size={14} className="animate-spin text-activity" />
             Loading transcript…
           </div>
         ) : transcript.isError ? (

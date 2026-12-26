@@ -10,6 +10,7 @@
 import { linksSnapshot, type MachineLink } from '../../../lib/anywhere/link-store.js';
 import { readEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { stampChangeTotals, type ConversationChangesDependencies } from '../../../lib/overdeck/conversation-changes.js';
+import { stampApprovalWaits } from '../../../lib/overdeck/conversation-approval-waits.js';
 import { getConversationListWithVaultCopies } from '../../../lib/overdeck/conversation-list.js';
 import { getCachedMessages, peekCachedMessages, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { listConversations } from '../../../lib/overdeck/conversations.js';
@@ -17,6 +18,7 @@ import { listLinkedConversations } from '../../../lib/overdeck/linked-conversati
 import { laneFieldsByRun, type LaneListFields } from '../../../lib/lanes/lane-list-fields.js';
 import { listRemoteLanes, type RemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { type LinkPresence, mergeConversationRows, remoteLaneKey, type RemoteLaneEntry } from '../../../lib/overdeck/linked-conversations-merge.js';
+import { linkedApprovalWaits } from './linked-needs-you-sync.js';
 import { projectNameMap } from '../../../lib/projects/display-name.js';
 
 const conversationChangesDependencies: ConversationChangesDependencies = {
@@ -61,7 +63,7 @@ export async function getMergedConversationList(limit: number, offset: number, p
   const linked = listLinkedConversations();
   if (linked.length === 0) return rows;
   const { selfEnvironmentId, remoteLanes } = await currentMergeContext();
-  return mergeConversationRows({
+  const merged = mergeConversationRows({
     local: rows.filter((row) => row.origin !== 'vault'),
     vaultCopies: rows.filter((row) => row.origin === 'vault'),
     linked,
@@ -70,6 +72,7 @@ export async function getMergedConversationList(limit: number, offset: number, p
     presence: presenceOf,
     remoteLanes,
   });
+  return stampApprovalWaits(merged, linkedApprovalWaits(new Set(linked.map((record) => record.environmentId))));
 }
 
 /**

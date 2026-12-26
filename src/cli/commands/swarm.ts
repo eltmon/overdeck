@@ -9,6 +9,7 @@ import { worktreeAdminDir } from '../../lib/git/worktree-admin.js';
 import { hostGitEnv } from '../../lib/git/folder-git.js';
 import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { refusedForOperatorPush } from './swarm-push-policy.js';
 import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { createWorkspace } from '../../lib/workspace-manager.js';
 import { findSpecByIssue } from '../../lib/pan-dir/specs.js';
@@ -178,6 +179,7 @@ export async function swarmCommand(
   deps: SwarmCommandDeps = defaultDeps,
 ): Promise<SwarmCommandResult> {
   const issue = issueId.toUpperCase();
+  if (refusedForOperatorPush(issue, deps.console)) return { ok: false, actions: [] };
   const loaded = await loadSwarmPlan(issue, deps);
   if (!loaded.ok) {
     deps.console.error(chalk.red(loaded.error));
@@ -530,6 +532,7 @@ export async function swarmResetCommand(
 ): Promise<{ ok: boolean }> {
   const issue = issueId.toUpperCase();
   const issueLower = issue.toLowerCase();
+  if (refusedForOperatorPush(issue, deps.console)) return { ok: false };
 
   const project = deps.resolveProjectFromIssueSync(issue);
   if (!project) {

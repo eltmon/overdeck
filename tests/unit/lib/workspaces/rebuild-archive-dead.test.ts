@@ -4,7 +4,8 @@
  * skipping rows too young to have finished `git worktree add` yet, and
  * mutates nothing under --dry-run.
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,10 +27,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-import { archiveDeadIssueWorkspaces } from '../../../../src/lib/workspaces/rebuild.js';
+import { archiveDeadIssueWorkspaces, reconcileWorkspacesAtBoot } from '../../../../src/lib/workspaces/rebuild.js';
 import { archiveWorkspace, createWorkspace, upsertProjectFromConfig } from '../../../../src/lib/workspaces/writer.js';
 import { getWorkspaceById } from '../../../../src/lib/workspaces/resolver.js';
 import { closeMemoryFtsDatabases } from '../../../../src/lib/memory/fts-db.js';
+import { resolveMemoryRoot } from '../../../../src/lib/memory/paths.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 
 let odb: OverdeckTestDb;
@@ -106,12 +108,63 @@ describe('archiveDeadIssueWorkspaces (PAN-5233 FR-10)', () => {
     expect(result.archived).toBe(0);
   });
 
+  it('skips a dead row whose parent directory is also missing, as from an unmounted disk (PAN-7130)', async () => {
+    const path = join(workspaceDir, 'unmounted-volume', 'feature-pan-dead');
+    const dead = await createWorkspace({
+      projectId: 'overdeck', kind: 'issue', name: 'feature-pan-dead', path, issueId: 'PAN-DEAD', createdAt: NOW - 20 * 60 * 1000,
+    });
+
+    const result = await archiveDeadIssueWorkspaces({ now: NOW });
+
+    expect(result.archived).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(getWorkspaceById(dead)?.isArchived).toBe(false);
+  });
+
   it('rethrows a permission error from stat instead of treating it as absence (CodeRabbit)', async () => {
     const guarded = await createWorkspace({
       projectId: 'overdeck', kind: 'issue', name: 'feature-pan-guarded', path: EACCES_PATH, issueId: 'PAN-GUARDED', createdAt: NOW - 20 * 60 * 1000,
     });
 
     await expect(archiveDeadIssueWorkspaces({ now: NOW })).rejects.toThrow(/EACCES/);
+    expect(getWorkspaceById(guarded)?.isArchived).toBe(false);
+  });
+});
+
+describe('reconcileWorkspacesAtBoot (PAN-7130)', () => {
+  const REAL_DEAD_AGE_MS = 20 * 60 * 1000;
+
+  it('archives a dead row older than 10 minutes with an existing parent (ac2)', async () => {
+    const dead = await seedIssueWorkspace('feature-pan-dead', 'PAN-DEAD', Date.now() - REAL_DEAD_AGE_MS, false);
+
+    await reconcileWorkspacesAtBoot();
+
+    expect(getWorkspaceById(dead)?.isArchived).toBe(true);
+  });
+
+  it('moves a legacy issue-keyed memory home to the workspace id and archives the dead row (ac3)', async () => {
+    const dead = await createWorkspace({
+      projectId: 'overdeck', kind: 'issue', name: 'feature-pan-5500', path: join(workspaceDir, 'feature-pan-5500'), issueId: 'PAN-5500', createdAt: Date.now() - REAL_DEAD_AGE_MS,
+    });
+    const legacyDir = join(resolveMemoryRoot('overdeck'), 'PAN-5500');
+    await mkdir(legacyDir, { recursive: true });
+
+    await reconcileWorkspacesAtBoot();
+
+    expect(existsSync(legacyDir)).toBe(false);
+    expect(existsSync(join(resolveMemoryRoot('overdeck'), dead))).toBe(true);
+    expect(getWorkspaceById(dead)?.isArchived).toBe(true);
+  });
+
+  it('logs a warning and resolves when the archive pass throws (ac4)', async () => {
+    const guarded = await createWorkspace({
+      projectId: 'overdeck', kind: 'issue', name: 'feature-pan-guarded', path: EACCES_PATH, issueId: 'PAN-GUARDED-2', createdAt: Date.now() - REAL_DEAD_AGE_MS,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(reconcileWorkspacesAtBoot()).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith('[workspaces] dead-row archive pass failed:', expect.stringContaining('EACCES'));
     expect(getWorkspaceById(guarded)?.isArchived).toBe(false);
   });
 });

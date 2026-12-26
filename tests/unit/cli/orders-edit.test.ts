@@ -16,6 +16,8 @@ import {
   runOrdersSet,
 } from '../../../src/cli/commands/orders-edit.js';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
+import { createBook } from '../../../src/lib/orders/writer.js';
+import type { ProjectConfig } from '../../../src/lib/projects.js';
 
 const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun, mockFindProjectByPath } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
@@ -96,6 +98,23 @@ describe('pan orders rename, set, pause, resume (PAN-5598 WI-7)', () => {
     const renamed = await runOrdersRename(created.id, 'New Name', deps);
     expect(renamed.name).toBe('New Name');
     expect(git(['log', '-1', '--format=%s'], dirname(panDir))).toBe(`chore(orders): rename order book ${created.id}`);
+  });
+
+  it('PAN-6961: keeps rename local and names the resolved project when the plan home is registered as another project with commit true', async () => {
+    const panDir = gitFixture();
+    const home = dirname(panDir);
+    const book = await createBook(panDir, { id: '2026-07-18-owner', name: 'Owner', createdAt: at });
+    mockGetProjectSync.mockImplementation((key: string) =>
+      (key === 'app' ? ({ name: 'app', path: '/fake/app', commit_project_artifacts: false } as ProjectConfig) : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockFindProjectByPath.mockReturnValue({ name: 'infra', path: home, commit_project_artifacts: true } as ProjectConfig);
+    const beforeHead = git(['rev-parse', 'HEAD'], home);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runOrdersRename(book.id, 'Renamed', { projectKey: 'app', now: () => new Date(at) });
+
+    expect(git(['rev-parse', 'HEAD'], home)).toBe(beforeHead);
+    expect(errorSpy.mock.calls.some((call) => String(call[0]).includes('commit_project_artifacts is false for project app'))).toBe(true);
   });
 
   it('set --parallel 3 writes laneAConcurrency', async () => {

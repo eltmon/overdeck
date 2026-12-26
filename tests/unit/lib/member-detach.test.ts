@@ -141,7 +141,7 @@ describe('member detach (PAN-6944)', () => {
     expect(readIssueMembersSync('SVC-42')!.members.map((member) => member.key)).toEqual(['service', 'billing']);
     expect(JSON.parse(readFileSync(specPath(), 'utf-8')).plan.status).toBe('draft');
     expect(bookMembers()).toEqual(['billing']);
-    expect(result.steps.join('\n')).toMatch(/run pan plan finalize again/);
+    expect(result.steps.join('\n')).toMatch(/must be finalized again/);
   }, 60_000);
 
   it('refuses a member with one commit, an untracked file or an open PR and changes nothing', async () => {

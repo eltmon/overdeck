@@ -12,6 +12,7 @@ import { listRunningAgents } from '../agents/queries.js';
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { getAgentRuntimeStateSync } from '../agents/runtime-state.js';
+import { logDeaconEvent } from '../persistent-logger.js';
 import { setAgentPaused, GOVERNOR_SLOT_PAUSE_REASON_PREFIX } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
 import {
@@ -109,7 +110,7 @@ let psiCalmSinceMs: number | null = null;
 
 export interface GovernorTriggerSeed {
   kind: GovernorTriggerKind;
-  readingBytes: number;
+  readingBytes: number | null;
   thresholdBytes: number;
   cpuSignal?: 'psi-some-avg60' | 'load-per-core';
   cpuReading?: number;
@@ -284,6 +285,46 @@ function bandForGovernorMode(mode: GovernorMode): MemoryPressureBand {
 }
 
 /**
+ * PAN-7076: the verdict when macOS gave no usable available-memory reading. The
+ * hysteresis does not step, so an unknown reading neither starts nor ends a hold.
+ * The kernel's own critical level still sheds, because it needs no reading.
+ */
+function unknownMemoryVerdict(
+  snapshot: Awaited<ReturnType<typeof readProcMemory>>,
+  reserves: GovernorReserves,
+  reading: { loadPerCore: number; cpuPsi: Awaited<ReturnType<typeof readCpuPsi>>; now: number },
+): MemoryVerdict {
+  if (snapshot.macPressureLevel === 'critical') {
+    if (governorTrigger?.kind !== 'mac-pressure-critical') {
+      governorTrigger = { kind: 'mac-pressure-critical', readingBytes: null, thresholdBytes: reserves.hardBytes, at: reading.now };
+    }
+    governorMode = 'shedding';
+  }
+  psiCalmSinceMs = null;
+  const verdict: MemoryVerdict = {
+    band: bandForGovernorMode(governorMode),
+    availableBytes: null,
+    thresholds: { warningBytes: reserves.softBytes, criticalBytes: reserves.hardBytes },
+    swapTotalBytes: snapshot.swapTotal,
+    swapFreeBytes: snapshot.swapFree,
+    psiSomeAvg10: snapshot.psiSomeAvg10,
+    psiFullAvg10: snapshot.psiFullAvg10,
+    loadPerCore: reading.loadPerCore,
+    psiCpuSomeAvg10: reading.cpuPsi.someAvg10,
+    psiCpuSomeAvg60: reading.cpuPsi.someAvg60,
+    trigger: governorTrigger,
+    macPressureLevel: snapshot.macPressureLevel,
+  };
+  setCachedMemoryVerdict(verdict);
+  return verdict;
+}
+
+/** What an automatic resume may act on: unknown memory is not a yes, so the caller waits and asks again. */
+export function automaticResumeBand(verdict: Pick<MemoryVerdict, 'band' | 'availableBytes'>): MemoryPressureBand | 'unknown' {
+  return verdict.availableBytes === null ? 'unknown' : verdict.band;
+}
+
+/**
  * Read live MemAvailable via the existing async /proc parser and run it
  * through the governor's hysteresis state machine. `band` mirrors the mode
  * ('admitting'->'ok', 'holding'->'soft', 'shedding'->'hard') so existing
@@ -298,6 +339,9 @@ export async function assessMemoryPressure(): Promise<MemoryVerdict> {
   const loadPerCore = loadavg()[0] / Math.max(1, cpus().length);
   const cpuPsi = await readCpuPsi();
   const now = Date.now();
+  if (snapshot.memAvailable === null) {
+    return unknownMemoryVerdict(snapshot, reserves, { loadPerCore, cpuPsi, now });
+  }
   const psiIsCalm = (snapshot.psiFullAvg10 != null && snapshot.psiFullAvg10 < psiCalmConfig.readmitAvg10)
     || snapshot.macPressureLevel === 'normal';
   const previousMode = governorMode;
@@ -465,13 +509,28 @@ async function stopStackContainers(stack: ResourceStack): Promise<void> {
   }
 }
 
+/** PAN-7055: one deacon log line for each thing shed: what, why, and the memory before. */
+function logShed(what: string, why: string, availableBytes: number | null | undefined): void {
+  const before = availableBytes == null ? 'unknown' : `${(availableBytes / GIB).toFixed(1)} GiB`;
+  logDeaconEvent(`[deacon] memory-shed: ${what}: ${why} (${before} available before)`);
+}
+
 /**
  * Reclaim under HARD pressure. Stops ALL merged/closed stacks unconditionally
  * (pure reclaim, cheap), then — only if still HARD afterward — pauses idle
  * work agents one at a time, re-checking memory pressure after each pause,
  * until it clears HARD or no eligible idle agent remains.
+ * Logs every action, or one line when it stopped nothing (PAN-7055).
  */
 export async function shed(): Promise<ShedResult> {
+  const result = await shedUnderPressure();
+  if (result.stoppedStacks.length === 0 && result.pausedAgents.length === 0) {
+    logShed('nothing', 'no merged stack and no idle session was eligible', getCachedMemoryVerdict()?.availableBytes);
+  }
+  return result;
+}
+
+async function shedUnderPressure(): Promise<ShedResult> {
   const result: ShedResult = { stoppedStacks: [], pausedAgents: [] };
 
   const containers = getDockerStatsCollector().getStats() as unknown as StackContainerResource[];
@@ -500,6 +559,8 @@ export async function shed(): Promise<ShedResult> {
   const runningAgents = liveIds === null ? [] : allAgents.filter((a) => liveIds.has(a.id));
 
   for (const stack of selectStackShedCandidates(stacks, agentsLike)) {
+    // No reading is taken between stacks: this is the reading that led to the shed.
+    logShed(`stopping the Docker stack of ${stack.issueId}`, 'its issue is merged', getCachedMemoryVerdict()?.availableBytes);
     await stopStackContainers(stack);
     if (stack.issueId) result.stoppedStacks.push(stack.issueId);
   }
@@ -525,7 +586,7 @@ export async function shed(): Promise<ShedResult> {
       try {
         await Effect.runPromise(killSession(session));
         result.pausedAgents.push(session);
-        console.log(`[memory-governor] Shed warm-idle advancing session ${session} under HARD pressure (PAN-2579; resumable with context)`);
+        logShed(`stopped session ${session}`, 'it was idle and resumes with its context', verdict.availableBytes);
       } catch (err) {
         console.warn(`[memory-governor] Failed to shed warm-idle session ${session}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -551,6 +612,7 @@ export async function shed(): Promise<ShedResult> {
     if (!next) break;
     await Effect.runPromise(setAgentPaused(next.id, `${GOVERNOR_SLOT_PAUSE_REASON_PREFIX} memory pressure — shed under HARD reserve`, true));
     await Effect.runPromise(stopAgent(next.id));
+    logShed(`paused ${next.id}`, 'it was the next idle work agent', verdict.availableBytes);
     paused.add(next.id);
     result.pausedAgents.push(next.id);
     verdict = await assessMemoryPressure();

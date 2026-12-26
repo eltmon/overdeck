@@ -45,3 +45,23 @@ describe('a refused review request for a merged issue', () => {
     expect(printed()).toContain('✓ Verification started for PAN-5698');
   });
 });
+
+describe('pan review request --workspace (PAN-7003)', () => {
+  const sent = () => {
+    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+    return { body: JSON.parse(String(init?.body)), headers: init?.headers as Record<string, string> };
+  };
+
+  it('sends the worktree and branch with a credential', async () => {
+    answer({ success: true, queued: true, message: 'started' }, 202);
+    await requestReviewCommand('pan-9', { workspace: '/work/login', branch: 'PAN-9-login' });
+    expect(sent().body).toMatchObject({ workspace: '/work/login', branch: 'PAN-9-login' });
+    expect(Object.keys(sent().headers).length).toBeGreaterThan(1);
+  });
+
+  it('a plain request sends neither, as before', async () => {
+    answer({ success: true, queued: true, message: 'started' }, 202);
+    await requestReviewCommand('pan-9', {});
+    expect(sent()).toEqual({ body: { source: 'pan-review-request' }, headers: { 'Content-Type': 'application/json' } });
+  });
+});

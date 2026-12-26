@@ -12,9 +12,9 @@ spend to issues and projects, and where to read it from the dashboard and the te
 
 ## How Overdeck counts cost
 
-Claude Code sessions record a cost event after each tool call: a `PostToolUse` hook
-(`heartbeat-hook`) reads new assistant messages from the session transcript and prices their
-tokens. It also reads the transcripts of the session's subagents and workflow agents
+Claude Code sessions record cost while they work: a `PostToolUse` hook (`heartbeat-hook`)
+starts a recording run within 10 seconds of a tool call. The run reads the new assistant messages
+from the session transcript and prices their tokens, so one run covers a burst of tool calls. It also reads the transcripts of the session's subagents and workflow agents
 (`<session>/subagents/`), so their requests are recorded as they run, under the session that
 started them. A `SubagentStop` hook (`subagent-stop-hook`) records each subagent's final reply
 when it finishes. Pi and Codex sessions do not run this hook, so Overdeck sweeps their transcripts instead,
@@ -185,6 +185,15 @@ The issue drawer's **Details** tab lists each pipeline phase's agent with its co
 row for the whole issue, including agents not listed above. A **Cost breakdown** expands two
 tables, **By stage** and **By model** (see
 [Dashboard views](/features/dashboard-views#issue-drawer-and-full-issue-view)).
+
+An agent row in the sidebar shows what that agent has cost in its whole life, not only its current
+run. The cost takes the place of the running time; hover it to see how long a live agent has been
+running. A row with no recorded cost shows the time. The figure can be a minute behind, and up to
+five more minutes for a harness whose usage Overdeck collects in sweeps, such as Pi or Codex.
+
+The **Costs** tab also counts the issue's sessions, each one once, even when two agents share it.
+Background calls and memory extraction are not sessions. Their cost is still in the total and in
+**By stage**.
 
 On the board, hovering a card that has recorded cost shows a cost badge; clicking it opens the
 same cost breakdown. The breakdown, the Costs tab and the cockpit cost card each have **Open in

@@ -30,6 +30,11 @@ vi.mock('../../../src/lib/terminal-backends/select.js', () => ({
   probeHerdrAvailability: () => mockProbeHerdrAvailability(),
 }));
 
+const mockConnectHerdrSocket = vi.fn();
+vi.mock('../../../src/lib/herdr-setup/server-probe.js', () => ({
+  connectHerdrSocket: (path: string) => mockConnectHerdrSocket(path),
+}));
+
 import {
   checkClaudeLogin,
   checkGhLogin,
@@ -65,6 +70,7 @@ describe('first-run-checks', () => {
     mockGetClaudeAuthStatus.mockReset();
     mockHostTerminalBackendName.mockReset();
     mockProbeHerdrAvailability.mockReset();
+    mockConnectHerdrSocket.mockReset().mockResolvedValue('accepts');
   });
 
   afterEach(() => {
@@ -137,6 +143,15 @@ describe('first-run-checks', () => {
   });
 
   describe('checkHostBackend', () => {
+    it('reports a left-over socket that refuses connections as unavailable (PAN-7052)', async () => {
+      mockHostTerminalBackendName.mockResolvedValue('herdr');
+      mockProbeHerdrAvailability.mockResolvedValue({ available: true, socket: '/s/herdr.sock' });
+      mockConnectHerdrSocket.mockResolvedValue('refused');
+      const result = await checkHostBackend();
+      expect(result.available).toBe(false);
+      expect(result.reason).toContain('/s/herdr.sock refuses connections');
+    });
+
     it('copies available and reason from probeHerdrAvailability under herdr', async () => {
       mockHostTerminalBackendName.mockResolvedValue('herdr');
       mockProbeHerdrAvailability.mockResolvedValue({

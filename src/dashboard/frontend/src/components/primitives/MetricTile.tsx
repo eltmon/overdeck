@@ -34,7 +34,7 @@ const SIGNAL_ICON_CLASSES = {
 } satisfies Record<MetricSignal, string>;
 
 const TILE_PADDING_CLASSES = {
-  pipeline: 'px-[16px] py-[14px]',
+  pipeline: 'px-[12px] py-[10px] @[1100px]:px-[16px] @[1100px]:py-[14px]',
   agents: 'px-[14px] py-[12px]',
 } satisfies Record<MetricTileVariant, string>;
 
@@ -71,7 +71,7 @@ export default function MetricTile({
       data-variant={variant}
       title={title}
       className={cn(
-        'rounded-[18px] border border-border bg-card',
+        'grow shrink-0 rounded-[18px] border border-border bg-card',
         TILE_PADDING_CLASSES[variant],
         className,
       )}
@@ -114,7 +114,7 @@ export default function MetricTile({
       {sub && (
         <div
           data-component="metric-tile-sub"
-          className={cn('mt-[8px] truncate leading-none text-muted-foreground', SUB_SIZE_CLASSES[variant])}
+          className={cn('mt-[8px] hidden truncate leading-none text-muted-foreground @[1100px]:block', SUB_SIZE_CLASSES[variant])}
         >
           {sub}
         </div>

@@ -13,7 +13,8 @@
 # npm view answers E404 for the package name the script prints a ::warning::
 # and exits 0 instead of publishing; any other npm view error fails the step.
 #
-# --secondary (PAN-6997): for @overdeck/okf and @overdeck/timelapse. A publish
+# --secondary (PAN-6997): for @overdeck/okf, @overdeck/timelapse and
+# @overdeck/xbrief. A publish
 # that npm refuses with ENEEDAUTH, E401 or E404 records "failed <code>"; any
 # other publish error records "unconfirmed <code>" unless npm then lists the
 # version. Either way the script prints a ::warning:: with the cause and the

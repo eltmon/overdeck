@@ -119,6 +119,8 @@ export const OVERDECK_HOOK_REGISTRATIONS: readonly HookRegistration[] = [
   // top-level `error` field instead (PAN-2997 review cycle 2).
   { hookType: 'PostToolUseFailure', scriptName: 'linear-mcp-auth-hook', matcher: 'mcp__linear__.*' },
   { hookType: 'PostToolUse', scriptName: 'permission-event-hook' },
+  // PAN-7057: a call that failed after a long wait for permission is told so too.
+  { hookType: 'PostToolUseFailure', scriptName: 'permission-event-hook' },
   { hookType: 'Stop', scriptName: 'stop-hook' },
   { hookType: 'Stop', scriptName: 'permission-event-hook' },
   { hookType: 'SubagentStop', scriptName: 'subagent-stop-hook' },

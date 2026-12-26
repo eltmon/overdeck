@@ -9,11 +9,11 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
-import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
 import { AskUserQuestionDialog } from '../components/AskUserQuestionDialog';
 import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
+import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useDashboardStore } from '../lib/store';
 import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
 import { useNotificationPauseSync } from '../lib/notificationPause';
@@ -50,7 +50,7 @@ function useRebuildStackInvalidation(): void {
       if (!id || !issueId || seenWorkspaceActivityIds.current.has(id)) continue;
       if (!/^Rebuild stack for\b/.test(message)) continue;
       seenWorkspaceActivityIds.current.add(id);
-      void queryClient.invalidateQueries({ queryKey: ['workspace', issueId] });
+      refetchWhenShown(queryClient, { queryKey: ['workspace', issueId] });
     }
   }, [queryClient, recentActivity]);
 }
@@ -71,10 +71,6 @@ export function AppLiveStoreHost() {
     handleApprovePlan,
     handleRequestPlanChanges,
     handleDismissPlanApproval,
-    currentConfirmation,
-    handleConfirm,
-    handleDeny,
-    handleCloseConfirmation,
   } = usePendingInputDialogs();
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
@@ -113,15 +109,6 @@ export function AppLiveStoreHost() {
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}
         onDismiss={handleDismissPlanApproval}
-      />
-
-      {/* Confirmation Dialog */}
-      <ConfirmationDialog
-        request={currentConfirmation}
-        isOpen={!!currentConfirmation}
-        onConfirm={handleConfirm}
-        onDeny={handleDeny}
-        onClose={handleCloseConfirmation}
       />
     </>
   );

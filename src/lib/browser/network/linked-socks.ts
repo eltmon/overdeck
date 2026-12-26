@@ -27,6 +27,7 @@ import { createWebSocketStream, WebSocket } from 'ws';
 import { LINK_ACTOR_HEADER } from '../../anywhere/link-actor.js';
 import { LinkUnavailableError, openLinkSocket } from '../../anywhere/link-client.js';
 import { getLink, linksSnapshot } from '../../anywhere/link-store.js';
+import { guardSocket } from '../../connection-guard.js';
 import { readBrowserConfig } from '../config.js';
 import { linkedFailureMessage, peerUnsupportedMessage, type LinkedFailure, type LinkedFailureCode } from './linked-failures.js';
 import { parseSocksRequest, SOCKS_VERSION } from './socks-request.js';
@@ -164,7 +165,9 @@ function requestDestination(ws: WebSocket, destination: { host: string; port: nu
         return;
       }
       // Synchronously: bytes can follow the answer in the same chunk.
-      resolve(createWebSocketStream(ws));
+      const stream = createWebSocketStream(ws);
+      guardSocket(stream); // PAN-7249
+      resolve(stream);
     });
     ws.send(JSON.stringify({ v: 1, ...destination }));
   });

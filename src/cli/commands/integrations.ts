@@ -56,6 +56,8 @@ export interface InstallRow {
   readonly installer: User;
   readonly allowlist: readonly User[];
   readonly target: { readonly thisMachine: boolean; readonly label: string | null };
+  /** PAN-6978: who a Jira sign-in of this machine belongs to, as Jira says now. Absent when not known. */
+  readonly jiraPerson?: string;
 }
 
 interface RequestRow {
@@ -110,7 +112,8 @@ function targetText(install: InstallRow): string {
 function jiraLines(install: InstallRow): string[] {
   const status = install.status === 'active' ? 'Active' : 'Needs reconnect';
   const machine = install.target.thisMachine ? 'this machine' : (install.target.label ?? 'another machine');
-  return [`${install.workspaceName} · ${status} · Jira sign-in of ${install.installer.name} on ${machine}`, '  Manage it under Settings → Tracker Keys on that machine.'];
+  const signIn = install.jiraPerson === undefined ? `Jira sign-in on ${machine}` : `Jira sign-in of ${install.jiraPerson} on ${machine}`;
+  return [`${install.workspaceName} · ${status} · ${signIn}`, '  Manage it under Settings → Tracker Keys on that machine.'];
 }
 
 function installLines(install: InstallRow): string[] {

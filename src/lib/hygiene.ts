@@ -1,4 +1,6 @@
 /** Read-only orchestration hygiene audit, with explicitly requested safe fixes. */
+import { confirmClosedForRemoval } from './cloister/issue-closed.js';
+import { workLostByRemoval } from './workspaces/removal-guard.js';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { statSync } from 'fs';
@@ -13,6 +15,7 @@ import { listSessionsSync } from './tmux.js';
 import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
 import { getOverdeckHome } from './paths.js';
 import { ownRepositoryRows } from './pr-head-repository.js';
+import { isExternalReviewWorktree } from './workspace-manager/issue-members.js';
 
 const execFileAsync = promisify(execFile);
 const BACKUP_RE = /(?:\.backup-[^/]*|\.bak|\.orig)$/i;
@@ -31,6 +34,8 @@ export interface HygieneRunner {
   run(command: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string>;
   agents(): Array<{ id: string; role?: string; status: string; paused?: boolean; troubled?: boolean }>;
   sessions(): Array<{ name: string }>;
+  /** PAN-7304: why an issue workspace must stay although its branch or GitHub's list says it is finished, or null. */
+  keepWorkspace?(path: string, root: string): Promise<string | null>;
 }
 
 interface PullRequestRow {
@@ -61,6 +66,11 @@ export const defaultHygieneRunner: HygieneRunner = {
   },
   agents: () => listAgentStates(),
   sessions: () => listSessionsSync(),
+  keepWorkspace: async (path, root) => {
+    const issueId = /\/feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i.exec(path)?.[1]?.toUpperCase();
+    if (!issueId) return null;
+    return await workLostByRemoval(path, issueId, { projectPath: root }) ?? await confirmClosedForRemoval(issueId);
+  },
 };
 
 async function safely(runner: HygieneRunner, command: string, args: string[], cwd: string): Promise<string> {
@@ -186,7 +196,7 @@ export async function collectHygieneReport(
   let closedNumbers = new Set<number>();
   try { closedNumbers = new Set((JSON.parse(closedRaw || '[]') as Array<{ number: number }>).map((issue) => issue.number)); } catch { /* empty */ }
   const staleWorktreeRows = worktreeRows.filter((worktree) => {
-    if (!worktree.branch?.startsWith('feature/')) return false;
+    if (!worktree.branch?.startsWith('feature/') || isExternalReviewWorktree(worktree.path)) return false; // PAN-7003
     const issueNumber = issueNumberFromBranch(worktree.branch);
     const terminal = mergedBranches.has(worktree.branch) || (issueNumber !== null && closedNumbers.has(issueNumber));
     const oldEnough = (() => { try { return statSync(worktree.path).mtimeMs <= cutoff; } catch { return false; } })();
@@ -230,6 +240,11 @@ export async function collectHygieneReport(
         // Not `safely`: a status that failed or was refused is no clean worktree.
         const dirty = await runner.run('git', ['status', '--porcelain', '--ignore-submodules=dirty'], worktree.path);
         if (dirty.trim()) continue;
+        const keep = await runner.keepWorkspace?.(worktree.path, root);
+        if (keep) {
+          fixes.errors.push(`${worktree.path}: kept, ${keep}`);
+          continue;
+        }
         const du = await safely(runner, 'du', ['-sk', worktree.path], root);
         const freedBytes = Number(du.trim().split(/\s+/)[0] ?? 0) * 1024;
         await runner.run('git', ['worktree', 'remove', worktree.path], await worktreeAdminDir(root), await cleanRemovalEnv(worktree.path));

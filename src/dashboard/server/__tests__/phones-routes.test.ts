@@ -264,6 +264,20 @@ describe('capabilities.phoneApp (PAN-4835 WI-11)', () => {
   });
 });
 
+describe('capabilities.tokenRate (PAN-7208)', () => {
+  it('buildEnvironmentDescriptor reports tokenRate: true, and a descriptor without it still decodes', async () => {
+    const { buildEnvironmentDescriptor } = await import('../routes/environment.js');
+    const descriptor = await buildEnvironmentDescriptor();
+    expect(descriptor.capabilities.tokenRate).toBe(true);
+
+    const { EnvironmentDescriptor } = await import('@overdeck/contracts');
+    const { Schema } = await import('effect');
+    const { tokenRate: _absent, ...older } = descriptor.capabilities;
+    const decoded = Schema.decodeUnknownSync(EnvironmentDescriptor)({ ...descriptor, capabilities: older });
+    expect(decoded.capabilities.tokenRate).toBeUndefined();
+  });
+});
+
 describe('phone telemetry (PAN-5016 WI-6)', () => {
   it('a first exchange records phone_paired(false); a re-pair of the same phone records phone_paired(true)', async () => {
     expect((await read(await handlePhonesExchange(body(), PAIRING))).status).toBe(200);

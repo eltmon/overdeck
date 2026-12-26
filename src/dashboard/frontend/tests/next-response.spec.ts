@@ -7,7 +7,7 @@
  */
 import { test, expect } from '@playwright/test';
 
-import { nextResponse } from './fixtures/next-response.js';
+import { nextResponse, nextLoadResponse, isGet } from './fixtures/next-response.js';
 
 const ORIGIN = 'http://next-response.test';
 
@@ -105,5 +105,21 @@ test.describe('nextResponse (PAN-7016)', () => {
 
     const response = await answered;
     expect((await response.json()).n).toBe(2);
+  });
+
+  test('nextLoadResponse skips a read the old page sends after the call', async ({ page }) => {
+    let reads = 0;
+    await page.route(`${ORIGIN}/read`, (route) => {
+      reads += 1;
+      return route.fulfill({ json: { read: reads } });
+    });
+    await page.route(`${ORIGIN}/next`, (route) =>
+      route.fulfill({ contentType: 'text/html', body: "<script>fetch('/read')</script>" }));
+
+    const loaded = nextLoadResponse(page, isGet('/read'));
+    await fetchPath(page, '/read');
+    await page.goto(`${ORIGIN}/next`);
+
+    expect(await (await loaded).json()).toEqual({ read: 2 });
   });
 });

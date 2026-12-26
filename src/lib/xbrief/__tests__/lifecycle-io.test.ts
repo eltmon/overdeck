@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 
 import {
   findXBriefByIssueSync,
+  listXBriefsByIssueSync,
   transitionIssueXBrief,
   updatePlanStatus,
 } from '../lifecycle-io.js';
@@ -13,6 +14,7 @@ import {
   generateXBriefFilename,
   resolveXBriefDir,
 } from '../lifecycle.js';
+import { PAN_DIRNAME, PAN_SPECS_DIRNAME } from '../../pan-dir/types.js';
 import type { XBriefDocument } from '../types.js';
 
 let TEST_DIR: string;
@@ -116,6 +118,58 @@ describe('findXBriefByIssue', () => {
     );
     const found = findXBriefByIssueSync(TEST_DIR, 'PAN-1');
     expect(found?.lifecycleDir).toBe('active');
+  });
+});
+
+describe('listXBriefsByIssueSync', () => {
+  function specsDirFor(root: string): string {
+    return join(root, PAN_DIRNAME, PAN_SPECS_DIRNAME);
+  }
+
+  function writeSpecInSpecsDir(
+    root: string,
+    issueId: string,
+    slug: string,
+    date: string,
+    status: string = 'proposed',
+  ): string {
+    const dir = specsDirFor(root);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, generateXBriefFilename(issueId, slug, date));
+    writeFileSync(path, JSON.stringify({ ...makePlan(issueId, slug, status), status }, undefined, 2), 'utf-8');
+    return path;
+  }
+
+  it('returns both specs oldest filename first, and findXBriefByIssueSync returns entry 0', () => {
+    const older = writeSpecInSpecsDir(TEST_DIR, 'PAN-1', 'old', '2026-12-01');
+    const newer = writeSpecInSpecsDir(TEST_DIR, 'PAN-1', 'new', '2026-12-20');
+    const specs = listXBriefsByIssueSync(TEST_DIR, 'PAN-1');
+    expect(specs.map((spec) => spec.path)).toEqual([older, newer]);
+    expect(findXBriefByIssueSync(TEST_DIR, 'PAN-1')?.path).toBe(specs[0].path);
+  });
+
+  it('leaves out a file that is not valid JSON', () => {
+    const dir = specsDirFor(TEST_DIR);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, generateXBriefFilename('PAN-1', 'corrupt', '2026-12-01')), 'not valid json', 'utf-8');
+    const good = writeSpecInSpecsDir(TEST_DIR, 'PAN-1', 'good', '2026-12-20');
+    const specs = listXBriefsByIssueSync(TEST_DIR, 'PAN-1');
+    expect(specs.map((spec) => spec.path)).toEqual([good]);
+  });
+
+  it('returns the one legacy file when .pan/specs has no match', () => {
+    ensureXBriefDirs(TEST_DIR);
+    const legacyPath = writePlan(
+      resolveXBriefDir(TEST_DIR, 'active'),
+      generateXBriefFilename('PAN-1', 'legacy', '2026-05-03'),
+      makePlan('PAN-1', 'legacy', 'approved'),
+    );
+    const specs = listXBriefsByIssueSync(TEST_DIR, 'PAN-1');
+    expect(specs.map((spec) => spec.path)).toEqual([legacyPath]);
+  });
+
+  it('returns an empty array when nothing matches', () => {
+    expect(listXBriefsByIssueSync(TEST_DIR, 'PAN-999')).toEqual([]);
   });
 });
 

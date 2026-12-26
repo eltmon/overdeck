@@ -181,11 +181,13 @@ describe('PAN-5847 resource history store', () => {
       psiCpuSomeAvg10: 99,
       psiCpuSomeAvg60: 7,
       costUsdPerHour: 8,
+      memoryAvailableGib: 9,
+      swapUsedGib: 10,
     }, T0);
 
     const { points } = store.series('1h', T0);
 
-    expect(HISTORY_METRICS.map((metric) => points[metric][0]?.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(HISTORY_METRICS.map((metric) => points[metric][0]?.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it('loadBuckets merges persisted buckets and keeps the in-memory slot', () => {
@@ -206,6 +208,48 @@ describe('PAN-5847 resource history store', () => {
       [T0, 50],
     ]);
     expect(store.series('24h', T0 + 5 * MINUTE_MS).points.cpu.map((point) => point.value)).toEqual([1, 2, 50, 50]);
+  });
+
+  it('keeps the low of available memory in every range (PAN-7055)', () => {
+    const store = createResourceHistoryStore();
+    store.record({ memoryAvailableGib: 20 }, T0);
+    store.record({ memoryAvailableGib: 0.7 }, T0 + 15_000);
+    store.record({ cpuPercent: 5 }, T0 + 30_000);
+    store.record({ memoryAvailableGib: 21.3 }, T0 + 45_000);
+
+    for (const range of ['1h', '24h', '7d'] as const) {
+      expect(store.series(range, T0 + MINUTE_MS).points.memAvailable).toEqual([
+        expect.objectContaining({ value: 14, max: 21.3, min: 0.7 }),
+      ]);
+    }
+    expect(store.series('24h', T0 + MINUTE_MS).points.cpu[0]).not.toHaveProperty('min');
+  });
+
+  it('hands out the open bucket at most once a minute (PAN-7055)', () => {
+    const progress: HistoryBucket[] = [];
+    const store = createResourceHistoryStore({ onBucketProgress: (bucket) => progress.push(bucket) });
+    for (let ts = T0; ts < T0 + 5 * MINUTE_MS; ts += 15_000) store.record({ memoryAvailableGib: 1 }, ts);
+
+    expect(progress.map((bucket) => [bucket.t, bucket.n])).toEqual([[T0, 5], [T0, 9], [T0, 13], [T0, 17]]);
+  });
+
+  it('a restart inside a slot continues the persisted part, whichever comes first (PAN-7055)', () => {
+    const persisted: HistoryBucket = {
+      t: T0, n: 3, avg: { cpu: 10, memAvailable: 1 }, max: { cpu: 90, memAvailable: 2 }, min: { memAvailable: 0.5 },
+    };
+    const merged = { t: T0, n: 4, avg: { cpu: 15, memAvailable: 2 }, max: { cpu: 90, memAvailable: 5 }, min: { memAvailable: 0.5 } };
+    const sample = { cpuPercent: 30, memoryAvailableGib: 5 };
+
+    for (const loadFirst of [true, false]) {
+      const closed: HistoryBucket[] = [];
+      const store = createResourceHistoryStore({ onBucketClosed: (bucket) => closed.push(bucket) });
+      if (loadFirst) store.loadBuckets([persisted]);
+      store.record(sample, T0 + 2 * MINUTE_MS);
+      if (!loadFirst) store.loadBuckets([persisted]);
+      store.record(sample, T0 + 5 * MINUTE_MS);
+      expect(closed).toEqual([merged]);
+      expect(store.closedBuckets()).toEqual([merged]);
+    }
   });
 
   it('reset clears samples, buckets and bootedAt', () => {

@@ -12,8 +12,9 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
   return { ...actual, getInstallationAccessToken: getInstallationAccessTokenMock };
 });
 
+import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
+import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
-  APP_INSTALLATION_TTL_MS,
   appCoversRepo,
   getRepoInstallationToken,
   repoFromApiPath,
@@ -32,6 +33,8 @@ describe('repo installation lookup (PAN-5153)', () => {
   const originalHome = process.env.OVERDECK_HOME;
   let home: string;
   const fetchImpl = vi.fn();
+  let installations: unknown[] = [];
+  const isListing = (url: string) => url.includes('/app/installations');
 
   function deps(overrides: Partial<RepoInstallationDeps> = {}): RepoInstallationDeps {
     return {
@@ -44,8 +47,13 @@ describe('repo installation lookup (PAN-5153)', () => {
   }
 
   function respondWith(status: number, body: unknown = {}): void {
-    fetchImpl.mockImplementation(async () => new Response(JSON.stringify(body), { status }));
+    fetchImpl.mockImplementation(async (url: string) => isListing(url)
+      ? new Response(JSON.stringify(installations), { status: 200 })
+      : new Response(JSON.stringify(body), { status }));
   }
+
+  /** The requests about one repository, without the App's own listing. */
+  const repoRequests = () => fetchImpl.mock.calls.filter(([url]) => !isListing(String(url)));
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -54,7 +62,9 @@ describe('repo installation lookup (PAN-5153)', () => {
     process.env.OVERDECK_HOME = home;
     resetRepoNotesForTests();
     resetRepoInstallationCache();
+    resetBreakersForTests();
     fetchImpl.mockReset();
+    installations = [];
     getInstallationAccessTokenMock.mockClear();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -76,8 +86,8 @@ describe('repo installation lookup (PAN-5153)', () => {
   it('requests the repository installation with the App JWT', async () => {
     respondWith(200, { id: 222 });
     await resolveRepoInstallationId('a', 'b', deps());
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(repoRequests()).toHaveLength(1);
+    const [url, init] = repoRequests()[0] as [string, RequestInit];
     expect(url).toBe('https://api.github.com/repos/a/b/installation');
     expect(init.headers).toMatchObject({
       Authorization: 'Bearer jwt',
@@ -95,18 +105,18 @@ describe('repo installation lookup (PAN-5153)', () => {
     expect(first).toBe('222');
     expect(second).toBe('222');
     await expect(resolveRepoInstallationId('A', 'B', deps())).resolves.toBe('222');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(repoRequests()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(APP_INSTALLATION_TTL_MS + 1);
     await expect(resolveRepoInstallationId('a', 'b', deps())).resolves.toBe('222');
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(repoRequests()).toHaveLength(2);
   });
 
   it('marks a 404 in repo notes and does not ask again', async () => {
     respondWith(404, { message: 'Not Found' });
     await expect(appCoversRepo('a', 'b', deps())).resolves.toBe(false);
     await expect(appCoversRepo('a', 'b', deps())).resolves.toBe(false);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(repoRequests()).toHaveLength(1);
     await vi.waitFor(() => expect(readAppMissingRepos().map((r) => r.repo)).toEqual(['a/b']));
   });
 
@@ -116,7 +126,7 @@ describe('repo installation lookup (PAN-5153)', () => {
     clearAppNotInstalled('a', 'b');
     respondWith(200, { id: 222 });
     await expect(resolveRepoInstallationId('a', 'b', deps())).resolves.toBe('222');
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(repoRequests()).toHaveLength(2);
   });
 
   it('treats a 500 as a failure: resolve rejects, coverage is assumed, the home token is used', async () => {
@@ -128,7 +138,7 @@ describe('repo installation lookup (PAN-5153)', () => {
     await expect(getRepoInstallationToken('a', 'b', deps())).resolves.toBe('token-home');
     expect(getInstallationAccessTokenMock).toHaveBeenCalledWith();
     // A rejected lookup is not cached: every call above asked again.
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(repoRequests()).toHaveLength(3);
   });
 
   it('mints for the covering installation and returns null where the App is not installed', async () => {
@@ -145,5 +155,53 @@ describe('repo installation lookup (PAN-5153)', () => {
     await expect(getRepoInstallationToken('a', 'b', off)).resolves.toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(getInstallationAccessTokenMock).not.toHaveBeenCalled();
+  });
+
+  // PAN-7396: one listing in place of a lookup per repository, and an answer that survives a restart.
+  it('settles every repository of an account that gave the App all of them with one listing', async () => {
+    respondWith(404);
+    installations = [
+      { id: 7, account: { login: 'Octo' }, repository_selection: 'all' },
+      { id: 8, account: { login: 'picky' }, repository_selection: 'selected' },
+      { id: 9, account: { login: 'paused' }, repository_selection: 'all', suspended_at: '2026-01-01T00:00:00Z' },
+    ];
+    const ids = await Promise.all(['a', 'b', 'c'].map((repo) => resolveRepoInstallationId('octo', repo, deps())));
+    expect(ids).toEqual(['7', '7', '7']);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await expect(resolveRepoInstallationId('picky', 'x', deps())).resolves.toBeNull();
+    await expect(resolveRepoInstallationId('paused', 'x', deps())).resolves.toBeNull();
+    expect(repoRequests()).toHaveLength(2);
+  });
+
+  it('answers from disk in a new process, but not for another App', async () => {
+    respondWith(200, { id: 222 });
+    await resolveRepoInstallationId('a', 'b', deps());
+    vi.resetModules();
+    const fresh = await import('../../../src/lib/github-app-installations.js');
+    fetchImpl.mockClear();
+    await expect(fresh.resolveRepoInstallationId('a', 'b', deps())).resolves.toBe('222');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    respondWith(200, { id: 333 });
+    const other = deps({ loadConfig: () => ({ appId: '2', installationId: '111', privateKey: 'k' }) });
+    await expect(fresh.resolveRepoInstallationId('a', 'b', other)).resolves.toBe('333');
+  });
+
+  it('stores nothing without an answer', async () => {
+    fetchImpl.mockRejectedValue(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }));
+    await expect(resolveRepoInstallationId('a', 'b', deps())).rejects.toThrow();
+    await expect(getRepoInstallationToken('a', 'b', deps())).rejects.toThrow();
+    expect(readAppMissingRepos()).toEqual([]);
+    expect(getInstallationAccessTokenMock).not.toHaveBeenCalled();
+    resetBreakersForTests();
+    respondWith(200, { id: 222 });
+    await expect(resolveRepoInstallationId('a', 'b', deps())).resolves.toBe('222');
+  });
+
+  it('looks again when GitHub no longer knows the stored installation', async () => {
+    respondWith(200, { id: 222 });
+    await resolveRepoInstallationId('a', 'b', deps());
+    respondWith(200, { id: 333 });
+    getInstallationAccessTokenMock.mockRejectedValueOnce(new Error('Failed to generate installation token: 404 Not Found'));
+    await expect(getRepoInstallationToken('a', 'b', deps())).resolves.toBe('token-333');
   });
 });

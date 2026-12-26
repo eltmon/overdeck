@@ -17,6 +17,7 @@ import { deliverAgentMessage, injectPiConversationMemory } from '../agents.js';
 import { getPendingQuestions } from '../agent-enrichment.js';
 import { noteOperatorAnswer } from '../push/operator-answers.js';
 import type { DeliverAgentMessageOptions, DeliveryResult } from '../agents/delivery.js';
+import { originOfSender, withMessageOrigin, type MessageOrigin } from '../agents/message-origin.js';
 import { ensureMainInputTarget, type EnsureMainResult } from '../agents/input-target.js';
 import { isOperatorSender, senderRefusalOf } from '../terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../terminal-backends/types.js';
@@ -214,6 +215,8 @@ export interface ConversationMessageDependencies {
   authorizeComposerCommand?: ComposerCommandAuthorizer;
   /** PAN-6286: who the HTTP request's credential speaks for; absent = Overdeck's own delivery. */
   sender?: PromptSender;
+  /** PAN-7204: who wrote the text, when there is no `sender`; absent = Overdeck itself. */
+  origin?: MessageOrigin;
   /** PAN-6360: move a conversation still on the old Claude account before the message; default is the shared seam. */
   ensureOnCurrentClaudeAccount?: typeof ensureOnCurrentClaudeAccount;
 }
@@ -625,12 +628,15 @@ async function deliverConversationMessage(
 
   let switchedFromSubagent: string | undefined;
   let steerDegraded: string | undefined;
+  // PAN-7204: a missing sender is Overdeck itself, never the operator.
+  const origin: MessageOrigin = deps.origin ?? (deps.sender ? originOfSender(deps.sender) : 'system');
   if (isPiControlChannelHarness(harness)) {
     if (!gate.commit()) return cancelledBeforeDeliveryResponse();
-    await deliverConversationViaControlChannel(conv, deliveredMessage, {
-      source: deps.sender && !isOperatorSender(deps.sender) ? 'orchestrator' : 'operator',
-      deliverAs: pickDeliverAs(body['deliverAs']),
-    });
+    await withMessageOrigin(conv.tmuxSession, deliveredMessage, { origin, senderId: deps.sender?.id ?? null }, () =>
+      deliverConversationViaControlChannel(conv, deliveredMessage, {
+        source: deps.sender && !isOperatorSender(deps.sender) ? 'orchestrator' : 'operator',
+        deliverAs: pickDeliverAs(body['deliverAs']),
+      }));
   } else {
     // PAN-6360 trigger 1: a conversation still on the old Claude account moves
     // now, before any pane work, then gets this message. A failed move keeps
@@ -707,12 +713,10 @@ async function deliverConversationMessage(
       // PAN-5237: the commit point for pane delivery, right before the paste.
       if (!gate.commit()) return cancelledBeforeDeliveryResponse();
       const options: DeliverAgentMessageOptions = {
-        ...(deps.sender ? { sender: deps.sender } : {}),
+        ...(deps.sender ? { sender: deps.sender } : { origin }),
         ...(kimiSessionId ? { kimiContext: { workspace: conv.cwd, sessionId: kimiSessionId } } : steer ? { submit: 'steer' as const } : {}),
       };
-      delivery = Object.keys(options).length > 0
-        ? await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method, options)
-        : await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method);
+      delivery = await deliver(conv.tmuxSession, deliveredMessage, 'conversation-message', method, options);
     } catch (deliveryErr: unknown) {
       const errMsg = deliveryErr instanceof Error ? deliveryErr.message : String(deliveryErr);
       if (errMsg.includes('MessageDeliveryFailed')) {
@@ -748,7 +752,7 @@ async function deliverConversationMessage(
         message: deliveredMessage,
         deliveryMethod: resolveConversationDeliveryMethod(conv),
         ...(steer ? { submit: 'steer' as const } : {}),
-        ...(deps.sender ? { sender: deps.sender } : {}),
+        ...(deps.sender ? { sender: deps.sender } : { origin }),
         fromByteOffset: watchFromByteOffset,
       }).then((outcome) => {
         if (outcome === 'redelivered') {

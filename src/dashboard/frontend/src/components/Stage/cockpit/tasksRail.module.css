@@ -87,7 +87,7 @@
 
 /* done */
 .taskDone .taskTitle { color: var(--muted-foreground); }
-.taskDone .node { background: var(--success); border-color: var(--success); }
+.taskDone .node { color: var(--success-ink, #fff); background: var(--success); border-color: var(--success); }
 
 /* upcoming */
 .taskOpen:hover { background: var(--accent); }

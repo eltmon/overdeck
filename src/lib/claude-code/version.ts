@@ -5,14 +5,11 @@
  * table data instead of a real binary.
  */
 
-import { execFile } from 'node:child_process';
 import { access, constants as fsConstants, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { promisify } from 'node:util';
 import { extractSemver } from '../herdr-setup/binary.js';
-
-const execFileAsync = promisify(execFile);
+import { execFileRead } from '../spawn-helper/client.js';
 
 /** A launch pays at most one `claude --version` per binary per this window (NFR-2). */
 const VERSION_CACHE_TTL_MS = 60_000;
@@ -41,11 +38,11 @@ export interface VersionExecResult {
   readonly stderr: string;
 }
 
-/** The subprocess seam for `readClaudeCodeVersion` — always `execFile`, never a blocking exec. */
+/** The subprocess seam for `readClaudeCodeVersion` — never a blocking exec. */
 export type VersionExec = (binaryPath: string) => Promise<VersionExecResult>;
 
 const defaultVersionExec: VersionExec = async (binaryPath) => {
-  const { stdout, stderr } = await execFileAsync(binaryPath, ['--version'], {
+  const { stdout, stderr } = await execFileRead(binaryPath, ['--version'], {
     encoding: 'utf-8',
     timeout: VERSION_EXEC_TIMEOUT_MS,
   });

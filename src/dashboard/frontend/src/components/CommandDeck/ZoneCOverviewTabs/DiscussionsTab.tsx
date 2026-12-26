@@ -235,7 +235,7 @@ export function DiscussionsTab({ issueId }: DiscussionsTabProps) {
     );
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <div
         data-testid="discussions-tab-error"
@@ -310,7 +310,7 @@ export function DiscussionsTab({ issueId }: DiscussionsTabProps) {
             color: 'var(--muted-foreground)',
           }}
         >
-          No discussions yet for {issueId}.
+          {errors.length > 0 ? `Not all discussions of ${issueId} could be read.` : `No discussions yet for ${issueId}.`}
         </div>
       ) : (
         <ul

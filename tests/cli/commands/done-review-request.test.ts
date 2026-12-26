@@ -30,6 +30,10 @@ const {
   emitTtsMock: vi.fn(),
   exitCliMock: vi.fn(),
 }));
+const trackerMocks = vi.hoisted(() => ({
+  adoptedKeys: vi.fn((): string[] => []),
+  getLinearApiKey: vi.fn(),
+}));
 
 vi.mock('../../../src/cli/commands/request-review.js', () => ({
   requestReviewViaDashboard: requestReviewMock,
@@ -65,7 +69,11 @@ vi.mock('../../../src/lib/activity-logger.js', () => ({
   emitActivityTts: emitTtsMock,
 }));
 vi.mock('../../../src/lib/shadow-utils.js', () => ({
-  getLinearApiKey: () => Effect.succeed(null),
+  getLinearApiKey: trackerMocks.getLinearApiKey,
+}));
+vi.mock('../../../src/lib/workspace-manager/issue-members.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/workspace-manager/issue-members.js')>()),
+  adoptedMemberKeys: trackerMocks.adoptedKeys,
 }));
 // The mocked existsSync reports every path as present, so the real tracker
 // resolver would try to read a ~/.overdeck.env that does not exist. MIN-1 is
@@ -124,6 +132,8 @@ describe('pan done → review request (PAN-3917 W12)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
+    trackerMocks.adoptedKeys.mockReturnValue([]);
+    trackerMocks.getLinearApiKey.mockReturnValue(Effect.succeed(null));
     resolveProjectMock.mockReturnValue({ projectKey: 'min', projectPath: '/project' });
     findWorkspacePathMock.mockReturnValue('/project/workspaces/feature-min-1');
     mergeSetMock.mockReturnValue(null);
@@ -148,6 +158,24 @@ describe('pan done → review request (PAN-3917 W12)', () => {
     expect(requestReviewMock).toHaveBeenCalledTimes(1);
     expect(requestReviewMock.mock.calls[0]![0]).toBe('MIN-1');
     expect(exitCliMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves a gathered Linear ticket at the status its own workflow gave it (PAN-6979)', async () => {
+    trackerMocks.adoptedKeys.mockReturnValue(['web']);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await doneCommand('MIN-1', { force: true });
+
+    const output = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    logSpy.mockRestore();
+    expect(trackerMocks.getLinearApiKey).not.toHaveBeenCalled();
+    expect(output).toContain('left its status unchanged');
+    expect(requestReviewMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves an ordinary Linear ticket through the tracker step', async () => {
+    await doneCommand('MIN-1', { force: true });
+    expect(trackerMocks.getLinearApiKey).toHaveBeenCalled();
   });
 
   it('an unreachable dashboard prints the hint and still exits 0', async () => {

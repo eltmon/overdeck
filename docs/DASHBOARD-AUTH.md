@@ -599,6 +599,23 @@ is **400** `bad-body`, a bad field is **400** `bad-request`, a bad argv piece
 is **400** `bad-job-arg`, and a full job store is **429** `too-many-jobs`. The
 MCP tools over these routes are `memory_add` and `memory_search`.
 
+### Agent questions (`/api/questions`, PAN-7201)
+
+An agent asks the operator a question and carries on
+(`src/dashboard/server/services/agent-questions.ts`).
+
+- `POST /api/questions` and `POST /api/questions/:id/resolve` need `tell`. An
+  agent token acts for its own agent or conversation; the internal token names
+  it in `from`. Every other credential is **403** `not-an-agent-token`.
+- `GET /api/questions` needs `read:conversations`. An agent token, isolated or
+  not, gets only its own questions.
+- `POST /api/questions/:id/answer` and `/dismiss` need `approve`, and the
+  handler accepts only a person's own credential: the root session, a paired
+  device or a paired phone. Everything else is **403** `operator-only`. An
+  answer is a message in the operator's name, a conversation's agent token
+  holds `approve`, and every unisolated agent on this machine can read the
+  internal token, so none of those may answer.
+
 ### Agent requests (`/api/agent-requests`)
 
 The operator answers agent requests here
@@ -642,20 +659,23 @@ credentials, or revoke a device other than the caller's own (D-11). A device or
 token credential gets 403 on those operations, even with `admin`.
 
 A Bearer-borne access token skips the CSRF check in
-`rejectUnsafeDashboardMutationRequest`, and a non-GET request carrying
-`Authorization: Bearer odk_…` with no `Origin` and no `Referer` passes origin
-validation (FR-9). A browser cannot attach an `Authorization` header to a
-cross-site request without a CORS preflight the server does not grant. Device
+`rejectUnsafeDashboardMutationRequest`, and a non-GET request with no `Origin`
+and no `Referer` passes origin validation when it carries
+`Authorization: Bearer odk_…` (FR-9) or a valid internal token in
+`x-overdeck-internal-token` (PAN-6087). A browser cannot attach either header to
+a cross-site request without a CORS preflight the server does not grant. Device
 and root-session requests keep both checks.
 
 A route that calls `validateOrigin(request)` directly (for example the
-`/api/conversations/:name/move`, `clear-fork-state`, `pull-requests`,
-`triage` and `schedules` routes) does not exempt the internal token. A CLI
-verb that writes to such a route sends `Origin: getDashboardApiUrl()`, as
-`plan-finalize.ts` and `lane.ts` do. Without it the route answers 403
-`Missing origin` (PAN-5610). Routes behind
-`rejectUnsafeDashboardMutationRequest` or `crossSiteWriteRefusal` accept the
-internal token instead, which `callDashboard` sends.
+`/api/conversations/:name/archive`, `unarchive`, `pane-choice`, `move` and
+`schedules` routes) accepts the internal token that `callDashboard` sends, so a
+CLI verb that uses it needs no `Origin` (PAN-6087). The token never overrides a
+header that is present: a write with an untrusted `Origin`, or with no `Origin`
+and an untrusted `Referer`, is still 403. A CLI verb that uses raw `fetch`
+without a credential still needs one of the two, usually
+`Origin: getDashboardApiUrl()`; without it the route answers 403
+`Missing origin`. The origin check is not authentication: authentication and
+scope checks run separately.
 
 ## Session mint
 
@@ -717,6 +737,13 @@ the proxy, so narrowing to Traefik would not protect that dashboard. Other
 containers on the stack's networks are therefore still trusted by that stack's
 dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
 host dashboard.
+
+The MCP sign-in card does not use that wider rule (PAN-7030). On a dashboard in
+a container, `signInOriginOf` (`src/dashboard/server/routes/mcp-oauth.ts`)
+records a peer on an attached network as another device with no address
+(`peerIsOnContainerNetwork`), because the peer may forward for a client on any
+machine. The operator's own browser therefore also shows as another device on a
+dev or UAT stack.
 
 The Traefik peer must also forward a local client (PAN-4299): Traefik connects
 from its own address for every client it forwards, LAN clients and other
@@ -997,6 +1024,9 @@ Machines and `pan machines`. Rules:
   restricted RPC group: every tag whose `RPC_METHOD_SCOPES` entry is outside the
   credential's scopes is omitted at upgrade (`ws-rpc-auth.ts`, D-4645-14).
   Revocation closes the socket with 4401 (D-4645-15).
+  `pan.deliverConversationMessage` (PAN-7164) takes only the operator's own browser session
+  (`root-session`), whatever scopes another credential has, and runs the origin, session and
+  `tell` check again at every send, because a session can end while its socket stays open.
 - Scopes for a machine: `read:events`, `read:state`, `read:conversations`,
   `read:costs`, `read:settings`, `tell`, `operate`, plus `forward` at operator
   level. An agent-fenced link stamps `x-overdeck-link-actor: agent:<id>` and
@@ -1166,7 +1196,8 @@ again. `DELETE …/team/dashboard-access/:tokenId` revokes at once (actor
 
 **Audit log.** `${OVERDECK_HOME}/logs/team-audit.jsonl`, written only through
 `appendTeamAudit` (`src/lib/teams/team-audit.ts`): append-only, one line per
-event, `seq` strictly increasing, no rotation, never rewritten. A line is
+event, `seq` strictly increasing, no rotation (the hourly log rotation,
+`src/lib/cloister/log-rotation.ts`, leaves it out), never rewritten. A line is
 `{ v: 1, seq, at, requestId?, actor, action, method?, path?, projectKey,
 issueId?, agentId?, tokenId?, outcome, status?, reason? }` with `outcome`
 `pending`, `allowed`, `denied` or `failed`. It never holds a token, a pairing
@@ -1636,7 +1667,8 @@ reach any route at all:
    satisfy the route-scope table (see "Scopes"), else **403**
    `insufficient_scope`. This rule never falls back to peer trust. `GET
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
-   variable is set, so remote SSE consumers keep working.
+   variable is set, so remote SSE consumers keep working, except from an isolated
+   agent (PAN-7023).
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
    entry is not a loopback address counts as remote, whatever the toggle says
@@ -1644,8 +1676,8 @@ reach any route at all:
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
    Agent isolation (PAN-5754) narrows this rule twice:
-   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
-     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+   - **Peer rule (D-10).** On Linux, for a request with no credential from
+     loopback or any of this machine's own addresses, `ensurePeerIdentityFresh` resolves once per connection whether
      a process in a live isolated launcher's tree owns the connection
      (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
      roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a

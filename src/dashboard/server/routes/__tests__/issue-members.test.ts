@@ -223,8 +223,8 @@ describe('GET /api/issues/:id/members (PAN-6944)', () => {
         issueId: 'WEB-1',
         home: 'web',
         members: [
-          { key: 'web', isHome: true, path: '/repos/web/workspaces/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: 'base-web', head: 'head-web', state: 'ready', prUrl: 'https://github.com/acme/web/pull/7' },
-          { key: 'service', isHome: false, path: '/repos/web/workspaces/.members/service/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: null, head: null, state: 'preparing', prUrl: null },
+          { key: 'web', isHome: true, path: '/repos/web/workspaces/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: 'base-web', head: 'head-web', state: 'ready', prUrl: 'https://github.com/acme/web/pull/7', adopted: false },
+          { key: 'service', isHome: false, path: '/repos/web/workspaces/.members/service/feature-web-1', branch: 'feature/web-1', defaultBranch: 'main', targetBranch: 'main', baseSha: null, head: null, state: 'preparing', prUrl: null, adopted: false },
         ],
       },
     });
@@ -233,7 +233,7 @@ describe('GET /api/issues/:id/members (PAN-6944)', () => {
   it('returns no members for an ordinary issue and 409 for a corrupt record', async () => {
     expect(await call(fakeDeps(), 'GET', '/api/issues/WEB-9/members', operator)).toEqual({
       status: 200,
-      body: { issueId: 'WEB-9', home: 'web', members: [] },
+      body: { issueId: 'WEB-9', home: 'web', members: [], trackerOwnsStatus: false },
     });
     const corrupt = fakeDeps({ resolveMembers: () => { throw new IncompleteMembershipError('WEB-1', 'member service is listed twice'); } });
     const get = await call(corrupt, 'GET', '/api/issues/WEB-1/members', operator);

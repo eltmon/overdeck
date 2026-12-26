@@ -11,14 +11,15 @@ import { useDashboardStore } from '../../lib/store';
 
 
 vi.mock('../CommandDeck/ZoneCOverviewTabs/queries', () => ({
+  useWorkspacePlanFileQuery: () => ({ data: { source: '{}', statuses: {}, criticalPath: [] } }),
 }));
 
 vi.mock('./StartAgentCta', () => ({
   StartAgentCta: ({ density }: { density: IssueViewDensity }) => <span data-section="StartAgentCta">start {density}</span>,
 }));
 
-vi.mock('../xbrief/XBriefViewer', () => ({
-  XBriefViewer: () => <div data-testid="embedded-xbrief-viewer">plan viewer</div>,
+vi.mock('../xbrief/IssuePlanDocument', () => ({
+  default: ({ mode, initialPage }: { mode: string; initialPage: string }) => <div data-testid="embedded-xbrief-viewer">{mode} {initialPage}</div>,
 }));
 
 vi.mock('../xbrief/PlanMapViewer', () => ({
@@ -73,13 +74,11 @@ describe('IssueView', () => {
   });
 
   it('opens the full-screen xBRIEF from the drawer Plan panel', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      xBRIEFInfo: { version: '0.8', created: '2026-07-29T00:00:00Z' },
-      plan: { id: 'pan-3231', title: 'Artifact viewers', status: 'running', items: [], edges: [] },
-    })));
     render(<DrawerPlanPanel issueId="PAN-3231" />, { wrapper: queryWrapper });
 
-    await screen.findByTestId('embedded-xbrief-viewer');
+    const panel = screen.getByTestId('drawer-tab-panel-plan');
+    expect(panel).toContainElement(await screen.findByTestId('embedded-xbrief-viewer'));
+    expect(panel).toHaveTextContent('read map');
     fireEvent.click(screen.getByRole('button', { name: 'Expand xBRIEF full screen' }));
 
     expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-3231');

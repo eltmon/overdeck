@@ -3,13 +3,16 @@
  * Async only (it runs in the dashboard server): `execFile` for git, `access`/`stat` for files.
  */
 import { execFile } from 'node:child_process';
-import { access, lstat, readdir, unlink } from 'node:fs/promises';
+import { access, lstat, readdir, realpath, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { loadGlobalConfig } from '../config-yaml/load.js';
 import type { YamlConfig } from '../config-yaml/schema.js';
-import { getOverdeckHome } from '../paths.js';
+import { getCanonicalOverdeckHome, getOverdeckHome } from '../paths.js';
+import { claudeProjectDir, claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
+import { HOME_TRANSCRIPT_ENTRIES } from '../runtimes/storage/home-transcripts.js';
 import { herdrSocketPath } from '../terminal-backends/select.js';
 import { readAgentIsolationConfig } from './config.js';
 import { agentCacheDir } from './paths.js';
@@ -157,6 +160,18 @@ async function existingHomeEntries(root: string, entries: readonly string[]): Pr
   return found;
 }
 
+/**
+ * The conversation search index and its journal files, at the default path and where
+ * `conversationSearch.dbPath` puts it (PAN-7023). The default is in `~/.overdeck` even when
+ * OVERDECK_HOME names another directory (PAN-7048; `conversationSearch` in config-yaml/defaults.ts).
+ */
+async function searchIndexPaths(config: YamlConfig | null): Promise<string[]> {
+  const paths = [join(getCanonicalOverdeckHome(), 'conversations', 'embeddings.db')];
+  const dbPath = config?.conversationSearch?.dbPath;
+  if (dbPath && isAbsolute(dbPath)) paths.push(dbPath);
+  return (await Promise.all(paths.map((path) => existingHomeEntries(dirname(path), [`${basename(path)}*`])))).flat();
+}
+
 export async function resolveIsolationPolicyInput(
   owner: { kind: 'agent' | 'conversation'; id: string },
   workspace: string,
@@ -169,6 +184,9 @@ export async function resolveIsolationPolicyInput(
   const repoRoots = await findRepoRoots(workspace);
   const gitDirs = (await Promise.all(repoRoots.map(gitDirsOf))).filter((dirs): dirs is IsolationGitDir => dirs !== null);
   const overdeckHome = getOverdeckHome();
+  const claudeProjectsDir = claudeProjectsRoot(homeDir);
+  // Claude Code names the directory after its working directory, which the kernel may report resolved.
+  const realWorkspace = await realpath(workspace).catch(() => workspace);
 
   return {
     overdeckHome,
@@ -186,6 +204,12 @@ export async function resolveIsolationPolicyInput(
     homeSecretPaths: await existingHomeEntries(homeDir, HOME_SECRET_ENTRIES),
     overdeckSecretPaths: await existingHomeEntries(overdeckHome, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT),
     homeAllowReadPaths: await existingHomeEntries(homeDir, HOME_ALLOW_READ_ENTRIES),
+    homeTranscriptPaths: [
+      ...await existingHomeEntries(homeDir, HOME_TRANSCRIPT_ENTRIES),
+      ...await searchIndexPaths(globalConfig === undefined ? loadGlobalConfig() : globalConfig),
+    ],
+    claudeProjectsDir,
+    ownClaudeProjectDirs: [...new Set([workspace, realWorkspace])].map((cwd) => claudeProjectDir(cwd, claudeProjectsDir)),
     projectConfigPaths: await findProjectConfigPaths([workspace, ...repoRoots, ...config.allowWrite]),
   };
 }

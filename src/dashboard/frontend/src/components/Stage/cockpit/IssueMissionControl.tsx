@@ -106,9 +106,10 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
               target="_blank"
               rel="noreferrer"
               title={`Open ${issueId} on its tracker`}
+              aria-label={`Open ${issueId} on its tracker`}
               className="inline-flex h-[26px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ExternalLink aria-hidden className="h-[14px] w-[14px]" />Tracker
+              <ExternalLink aria-hidden className="h-[14px] w-[14px]" /><span className="hidden @[420px]:inline">Tracker</span>
             </a>
           ) : null}
         />

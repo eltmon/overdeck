@@ -113,6 +113,43 @@ describe('deriveNarrative', () => {
     const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
     expect(model.headline).toBe('Shipped — this change is on main')
   })
+
+  it('says why a merged issue stays open, and still names a waiting question (PAN-7259)', () => {
+    const held = { hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' as const }, ci: undefined, plan: undefined, workRunning: false, closeOutHold: { text: 'Held: #7 merged without closing it', details: 'Run pan close.' } }
+    expect(deriveNarrative(held)).toEqual({ headline: 'Merged, but the issue is not finished', next: 'Held: #7 merged without closing it. Run pan close.', needsYou: false })
+    expect(deriveNarrative({ ...held, asked: true })).toMatchObject({ next: 'Held: #7 merged without closing it. Run pan close. A question is waiting for you.', needsYou: true })
+  })
+
+  // PAN-7108 (WI-14, issue-page-both-facts.ac2/ac4): the merged branch names
+  // the ticket's own status instead of assuming Overdeck will close it.
+  it('ac2: names the ticket and says nothing needs you once Overdeck closed it out', () => {
+    const model = deriveNarrative({
+      hasPlan: true,
+      issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: true } },
+      ci: undefined,
+      plan: undefined,
+      workRunning: false,
+    })
+    expect(model.headline).toBe('Shipped — this change is on main')
+    expect(model.next).toBe('The ticket is QA in Jira. Nothing needs you.')
+    expect(model.needsYou).toBe(false)
+  })
+
+  it('names the ticket and points at close-out before Overdeck has closed it out', () => {
+    const model = deriveNarrative({
+      hasPlan: true,
+      issue: { issueId: 'PAN-1', state: 'merged', ticket: { tracker: 'jira', status: 'QA', closedOut: false } },
+      ci: undefined,
+      plan: undefined,
+      workRunning: false,
+    })
+    expect(model.next).toBe('The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.')
+  })
+
+  it('ac4: renders the same next text as before when there is no ticket field', () => {
+    const model = deriveNarrative({ hasPlan: true, issue: { issueId: 'PAN-1', state: 'merged' }, ci: undefined, plan: undefined, workRunning: false })
+    expect(model.next).toBe('Wrapping up: closing the issue out. Nothing needs you yet.')
+  })
 })
 
 describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () => {
@@ -143,5 +180,27 @@ describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () 
 
   it('keeps the reviewer sentence for a PR inside the pipeline', () => {
     expect(narrative().headline).toBe('The reviewer is checking the finished work')
+  })
+})
+
+describe('deriveNarrative for an operator-push wait (PAN-7128)', () => {
+  const narrative = (status: NonNullable<DerivedIssueState['operatorPush']>['status'], fix: string) => deriveNarrative({
+    hasPlan: true,
+    issue: { issueId: 'PAN-7', state: 'working', attention: 'awaiting-push', operatorPush: { status, at: '2026-12-23T00:00:00Z', fix, repos: [] } },
+    ci: undefined,
+    plan: { done: 3, total: 3 },
+    workRunning: true,
+  })
+
+  it('says the work is ready and the next line names the branch (ac1)', () => {
+    const model = narrative('push', 'Ready, waiting for your push: 2 commit(s) on feature/pan-7 in /ws.')
+    expect(model.headline).toBe('Ready, waiting for your push')
+    expect(model.next).toContain('feature/pan-7')
+    expect(model.needsYou).toBe(true)
+  })
+
+  it('says the push arrived and the pull request is next (ac4)', () => {
+    expect(narrative('pull-request', 'Your push of feature/pan-7 arrived.').headline).toBe('Pushed, waiting for the pull request')
+    expect(narrative('nothing-to-push', 'Every item is closed with evidence.').headline).toBe('Finished, nothing to push')
   })
 })

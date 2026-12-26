@@ -3,75 +3,14 @@ import { mkdirSync, writeFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import {
-  evaluateReviewConvergence,
-  countBlockingFindingsForRun,
+  blockingFindingsForRun,
   findLatestReviewRunDir,
-  REVIEW_CONVERGENCE_MIN_CYCLES,
 } from '../review-convergence.js';
 
 describe('review-convergence', () => {
-  describe('evaluateReviewConvergence', () => {
-    it('returns converging for strictly decreasing series', () => {
-      const counts = [12, 7, 5, 4, 2];
-      expect(evaluateReviewConvergence(counts)).toBe('converging');
-    });
+  const countBlockingFindingsForRun = (runDir: string) => blockingFindingsForRun(runDir)?.length ?? null;
 
-    it('returns not-converging when series shows reversal at n>=3', () => {
-      // [12, 7, 5, 4, 12]: last value 12 > previous 4, so it reversed
-      const counts = [12, 7, 5, 4, 12];
-      expect(evaluateReviewConvergence(counts)).toBe('not-converging');
-    });
-
-    it('returns not-converging for two consecutive non-decreases', () => {
-      const counts = [12, 7, 5, 5, 5];
-      expect(evaluateReviewConvergence(counts)).toBe('not-converging');
-    });
-
-    it('returns not-converging for flat series [5,5,5]', () => {
-      const counts = [5, 5, 5];
-      expect(evaluateReviewConvergence(counts)).toBe('not-converging');
-    });
-
-    it('returns converging for short series < 3', () => {
-      expect(evaluateReviewConvergence([12, 13])).toBe('converging');
-      expect(evaluateReviewConvergence([12])).toBe('converging');
-      expect(evaluateReviewConvergence([])).toBe('converging');
-    });
-
-    it('returns converging for three-item decreasing series', () => {
-      const counts = [12, 7, 5];
-      expect(evaluateReviewConvergence(counts)).toBe('converging');
-    });
-
-    it('returns not-converging for three-item flat series', () => {
-      const counts = [5, 5, 5];
-      expect(evaluateReviewConvergence(counts)).toBe('not-converging');
-    });
-
-    it('returns converging for three-item series with one non-decrease', () => {
-      const counts = [5, 5, 4];
-      expect(evaluateReviewConvergence(counts)).toBe('converging');
-    });
-
-    it('returns converging when the latest round has zero blockers, even on a flat series', () => {
-      expect(evaluateReviewConvergence([0, 0, 0])).toBe('converging');
-      expect(evaluateReviewConvergence([3, 0, 0])).toBe('converging');
-    });
-
-    it('judges only the rounds after the last 0-blocker round (PAN-4993)', () => {
-      // Blockers after an approved round come from new code, not a reversal.
-      expect(evaluateReviewConvergence([0, 0, 2])).toBe('converging');
-      expect(evaluateReviewConvergence([0, 0, 2, 2])).toBe('converging');
-      expect(evaluateReviewConvergence([3, 0, 2, 2])).toBe('converging');
-      // A non-converging episode is still caught.
-      expect(evaluateReviewConvergence([3, 4, 5])).toBe('not-converging');
-      expect(evaluateReviewConvergence([0, 2, 3, 4])).toBe('not-converging');
-      expect(evaluateReviewConvergence([0, 5, 3, 4])).toBe('not-converging');
-      expect(evaluateReviewConvergence([0, 2, 2, 2])).toBe('not-converging');
-    });
-  });
-
-  describe('countBlockingFindingsForRun', () => {
+  describe('blockingFindingsForRun', () => {
     let tempDir: string;
 
     beforeEach(() => {

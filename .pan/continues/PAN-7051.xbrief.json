@@ -1,0 +1,171 @@
+{
+  "version": "1",
+  "issueId": "PAN-7051",
+  "created": "2026-12-23T06:05:51.359Z",
+  "updated": "2026-12-23T07:00:46.403Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "list-issue-specs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:05:51.359Z",
+      "doneAt": "2026-12-23T06:12:10.413Z"
+    },
+    "list-issue-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:12:10.413Z"
+    },
+    "list-issue-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:12:10.413Z"
+    },
+    "list-issue-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:12:10.413Z"
+    },
+    "list-issue-specs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:12:10.413Z"
+    },
+    "project-option-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:12:21.279Z",
+      "doneAt": "2026-12-23T06:18:12.475Z"
+    },
+    "one-line-errors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:18:20.968Z",
+      "doneAt": "2026-12-23T06:22:13.171Z"
+    },
+    "wire-project-option": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:22:20.897Z",
+      "doneAt": "2026-12-23T06:28:08.947Z"
+    },
+    "warn-duplicates-issue-verbs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:28:15.381Z",
+      "doneAt": "2026-12-23T06:35:45.795Z"
+    },
+    "warn-duplicates-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:35:50.480Z",
+      "doneAt": "2026-12-23T06:42:24.882Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7051",
+      "claimedAt": "2026-12-23T06:42:30.456Z",
+      "doneAt": "2026-12-23T06:53:03.383Z"
+    },
+    "project-option-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:59:54.723Z"
+    },
+    "project-option-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:59:54.723Z"
+    },
+    "project-option-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:59:54.723Z"
+    },
+    "project-option-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:59:54.723Z"
+    },
+    "project-option-resolver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T06:59:54.723Z"
+    },
+    "one-line-errors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:10.804Z"
+    },
+    "one-line-errors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:10.804Z"
+    },
+    "one-line-errors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:10.804Z"
+    },
+    "one-line-errors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:10.804Z"
+    },
+    "wire-project-option.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:19.767Z"
+    },
+    "wire-project-option.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:19.767Z"
+    },
+    "wire-project-option.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:19.767Z"
+    },
+    "wire-project-option.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:19.767Z"
+    },
+    "wire-project-option.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:19.767Z"
+    },
+    "warn-duplicates-issue-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:28.544Z"
+    },
+    "warn-duplicates-issue-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:28.544Z"
+    },
+    "warn-duplicates-issue-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:28.544Z"
+    },
+    "warn-duplicates-issue-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:28.544Z"
+    },
+    "warn-duplicates-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
+    },
+    "warn-duplicates-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
+    },
+    "warn-duplicates-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:36.859Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:46.402Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:46.402Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:46.402Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:00:46.402Z"
+    }
+  }
+}

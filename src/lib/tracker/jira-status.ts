@@ -41,7 +41,8 @@ export type JiraTransitionOutcome =
   | { kind: 'transitioned'; message: string }
   | { kind: 'already'; message: string }
   | { kind: 'no-transition'; message: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string }
+  | { kind: 'kept'; message: string }; // PAN-7108: status_owner: tracker — no request was made
 
 const CATEGORY_TO_CANONICAL: Record<string, CanonicalState> = {
   new: 'todo',

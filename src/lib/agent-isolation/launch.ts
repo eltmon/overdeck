@@ -21,6 +21,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
 import type { LaunchIsolation } from './launcher-lines.js';
+import { overdeckEnvSettings } from '../env-loader.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
@@ -102,7 +103,7 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
       ...workspaceEnvForLaunch(owner.cwd),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
-    }, await overdeckClaudeSettings(owner.cwd))
+    }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())
     : undefined;
   // PAN-6284: no project settings source, so Claude Code reads no project CLAUDE.md either.
   const projectInstructionsFile = isClaudeCode
@@ -132,7 +133,8 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
         NODE_USE_ENV_PROXY: '1',
         ...(written ? { CLAUDE_ENV_FILE: written.bashEnvFile } : {}),
       },
-      unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
+      // The events token opens the event stream for whoever holds it (PAN-7023).
+      unsetEnv: ['OVERDECK_INTERNAL_TOKEN', 'OVERDECK_EVENTS_TOKEN'],
       ...(isClaudeCode ? { pathFilterRoots } : {}),
       ...(pathPrepend.length > 0 ? { pathPrepend } : {}),
       mkdirs: policy.mkdirBeforeLaunch,

@@ -10,7 +10,7 @@
  * two minutes while one refresh runs. `loadGitLabPrsForIssues` resolves a
  * whole batch of issues from one listing read per member repo.
  */
-import type { DerivedPrState, PrChecksState } from '@overdeck/contracts';
+import type { DerivedPrChecksState, DerivedPrState, PrChecksState } from '@overdeck/contracts';
 
 import { checksPass } from '../cloister/member-ci.js';
 import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
@@ -50,6 +50,8 @@ export interface LoadedPr extends DerivedPrState {
 /** Shares one read in flight and keeps a failure for a while; `gitlab-mr-rows.ts` caches the rows themselves. */
 const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(
   PR_CACHE_TTL_MS, () => Date.now(), (rows) => (rows === null ? PR_CACHE_TTL_MS : 0),
+  // Above the two listings' own limits and a merge's three-minute wait for GitLab's rate limit.
+  { step: 'MR listing', onLimit: () => null },
 );
 
 /** PAN-6480: the last settled non-null listing per repo, for the stale-while-revalidate read. */
@@ -118,6 +120,11 @@ export async function readRepoMergeRequests(
       return null;
     }
   });
+}
+
+/** PAN-7353: the rows of the last settled listing, or null when none has settled. No I/O. */
+export function peekRepoMergeRequests(projectPath: string): readonly GlabMrRow[] | null {
+  return lastRepoMergeRequests.get(projectPath)?.rows ?? null;
 }
 
 /** The repo's MR listing; empty when the read failed. */
@@ -193,7 +200,7 @@ interface OpenMr {
   readonly readOnly?: boolean;
 }
 
-const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
+const CHECKS_RANK: Record<DerivedPrChecksState, number> = { green: 0, pending: 1, unknown: 2, red: 3 };
 
 /**
  * #5792: the MR's checks and mergeability from its own facts. GitLab's list
@@ -205,7 +212,7 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * listing's; derived `ready` uses the merge gate's own answer for the head.
  * A failed read, or one that saw a newer head, keeps the row's values.
  */
-async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFactsReader): Promise<{ checks: PrChecksState; mergeable: boolean | null }> {
+async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFactsReader): Promise<{ checks: DerivedPrChecksState; mergeable: boolean | null }> {
   const fallback = { checks: mr.pr.checks, mergeable: mr.pr.mergeable };
   let facts;
   try {
@@ -232,7 +239,7 @@ async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFac
  */
 async function combineOpenMrs(issueId: string, open: readonly OpenMr[], unread: boolean, readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
   const own = await Promise.all(open.map((mr) => withOwnFacts(issueId, mr, readFacts)));
-  const checks = own.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
+  const checks = own.reduce<DerivedPrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = own.some((next) => next.mergeable === false)
     ? false
     : unread || own.some((next) => next.mergeable === null) ? null : true;

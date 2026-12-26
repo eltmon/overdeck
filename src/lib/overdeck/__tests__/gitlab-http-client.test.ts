@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _resetGitLabHttpClientForTests,
   parseGitLabRemoteUrl,
+  REQUEST_TIMEOUT_MS,
   readGlabHostConfig,
   resolveGitLabAuth,
   resolveGitLabRepoTarget,
@@ -105,6 +106,28 @@ describe('glab config', () => {
 });
 
 describe('tryGitLabSlugApi', () => {
+  // PAN-7164. The step that was lost: `fetch` gives the headers, then `json()` never settles, abort or not.
+  // Reproduced on Node 22.22.0 (undici 6.23) with a loopback server, not simulated: when the abort fired
+  // within about 1 ms of a gzip response finishing, 11 of 1740 reads hung for ever; 0 with a plain body.
+  // That race needs real sockets and real time, so this test puts the same dead body in place directly.
+  it('fails at the time limit when the body never settles, though the abort signal fired', async () => {
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation(async (_url: URL, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return { ok: true, status: 200, statusText: 'OK', headers: new Headers(), json: () => new Promise(() => {}) };
+    });
+
+    const failed = expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).rejects.toThrow('did not finish within');
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    await failed;
+    expect(signal?.aborted).toBe(true);
+    fetchMock.mockResolvedValue(jsonResponse({ iid: 7 }));
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
+  });
+
   it('sends Authorization Bearer to the configured host over https', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
 
@@ -226,10 +249,16 @@ describe('tryGitLabSlugApi', () => {
     expect(lastRequest().auth).toBe('Bearer test-token-b');
   });
 
-  it('falls back and skips the host for 60 s after a transport failure', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+  it('throws when the host does not answer, and does not ask glab to try (PAN-7396)', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).rejects.toThrow('fetch failed');
+  });
+
+  it('falls back and skips the host for 60 s after a certificate failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed', { cause: { code: 'SELF_SIGNED_CERT_IN_CHAIN' } }));
 
     await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: false });
     vi.advanceTimersByTime(59_000);

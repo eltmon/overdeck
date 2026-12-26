@@ -12,8 +12,10 @@ vi.mock('../../../../lib/agent-enrichment.js', () => ({
   getAgentPendingQuestions: vi.fn(),
 }));
 
-vi.mock('../../services/conversation-service.js', () => ({
-  parseEntireConversation: vi.fn(async () => ({
+vi.mock('../../services/conversation-service.js', () => ({}));
+vi.mock('../../services/conversation/claude-transcript-reader.js', () => ({
+  withOpenToolCalls: (result: unknown) => result,
+  readCachedClaudeTranscript: vi.fn(async () => ({
     messages: [{ id: 'm1', role: 'assistant' }], workLog: [], streaming: true, totalCost: 0.25, byteOffset: 10,
   })),
 }));

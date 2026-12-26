@@ -1,11 +1,13 @@
 import React from 'react';
+import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES } from '@overdeck/contracts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { AppearanceSection } from '../sections/AppearanceSection';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
-import { type UIPreferences } from '../../../hooks/useUIPreferences';
+import { useUIPreferences, type UIPreferences } from '../../../hooks/useUIPreferences';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -13,7 +15,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })) }));
 
-const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true };
+const DEFAULT_UI_PREFERENCES: UIPreferences = { readyToMergeShimmer: true, tokenRate: true };
 
 function renderSection(uiPrefs: UIPreferences, updateUIPrefs = vi.fn()) {
   return render(<AppearanceSection uiPrefs={uiPrefs} updateUIPrefs={updateUIPrefs} />);
@@ -56,18 +58,42 @@ describe('AppearanceSection', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('renders both theme cards with name, description, and a self-themed specimen', () => {
+  it('renders a card with name, description and a self-themed specimen for every registered theme', () => {
     renderSection(DEFAULT_UI_PREFERENCES);
 
-    expect(screen.getByText('Ledger')).toBeInTheDocument();
-    expect(screen.getByText('The classic dense monitoring style')).toBeInTheDocument();
-    expect(screen.getByText('Broadsheet')).toBeInTheDocument();
-    expect(screen.getByText('The new editorial style — Geist type, display scale, chips, soft cards')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^theme-card-/)).toHaveLength(DESIGN_LANGUAGE_IDS.length);
+    for (const id of DESIGN_LANGUAGE_IDS) {
+      const card = screen.getByTestId(`theme-card-${id}`);
+      expect(within(card).getByText(DESIGN_LANGUAGES[id].name)).toBeInTheDocument();
+      expect(within(card).getByText(DESIGN_LANGUAGES[id].description)).toBeInTheDocument();
+      const specimen = within(card).getByTestId(`theme-specimen-${id}`);
+      expect(specimen).toHaveAttribute('data-theme', id);
+      expect(within(specimen).getByTestId(`theme-specimen-header-${id}`)).toHaveClass('bg-chrome', 'border-chrome-border');
+      expect(within(specimen).getByText('Selected')).toHaveClass('selected-row');
+    }
+  });
 
-    const ledgerSpecimen = screen.getByTestId('theme-specimen-ledger');
-    const broadsheetSpecimen = screen.getByTestId('theme-specimen-broadsheet');
-    expect(ledgerSpecimen).toHaveAttribute('data-theme', 'ledger');
-    expect(broadsheetSpecimen).toHaveAttribute('data-theme', 'broadsheet');
+  it.each(DESIGN_LANGUAGE_IDS)('saves and applies %s without a reload', async (id) => {
+    const user = userEvent.setup();
+    renderSection(DEFAULT_UI_PREFERENCES);
+    await user.click(screen.getByTestId(`theme-card-${id}`));
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe(id));
+    const puts = fetchControl.fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT');
+    expect(puts.map(([url, init]) => [url, JSON.parse(String((init as RequestInit).body))])).toEqual([['/api/settings/design-language', { theme: id }]]);
+    expect(screen.getByTestId(`theme-card-${id}`)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows an error and keeps the previous theme when the save fails', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) =>
+      (method === 'PUT' && url === '/api/settings/design-language' ? Response.json({ error: 'disk full' }, { status: 500 }) : undefined));
+    const user = userEvent.setup();
+    renderSection(DEFAULT_UI_PREFERENCES);
+    await user.click(screen.getByTestId('theme-card-blueprint'));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Failed to save Overdeck Theme')));
+    expect(document.documentElement.dataset.theme).toBe('broadsheet');
+    expect(screen.getByTestId('theme-card-broadsheet')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('flips documentElement.dataset.theme immediately and persists the mirror when Broadsheet is clicked', async () => {
@@ -112,5 +138,19 @@ describe('AppearanceSection', () => {
     await user.click(toggle);
 
     expect(updateUIPrefs).toHaveBeenCalledWith({ readyToMergeShimmer: false });
+  });
+
+  it('shows the token use switch on by default and turns it off (PAN-7208)', async () => {
+    const updateUIPrefs = vi.fn();
+    const user = userEvent.setup();
+    const { result } = renderHook(() => useUIPreferences());
+    renderSection(result.current.prefs, updateUIPrefs);
+
+    const toggle = screen.getByRole('switch', { name: 'Toggle token use in the top bar' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(toggle);
+
+    expect(updateUIPrefs).toHaveBeenCalledWith({ tokenRate: false });
   });
 });

@@ -16,7 +16,7 @@
  * `review.stale-approval-rerequested` entry naming the head is written when the
  * door answers `started` or `already-running`. Any other answer (a refusal,
  * `already-passed` on a transient forge read, `tests-requeued`) started no
- * review, so it latches nothing and the next scheduler tick asks again.
+ * review, so it latches nothing and the scheduler asks again ten minutes later.
  * Nothing else is stored.
  */
 import { existsSync } from 'node:fs';
@@ -33,12 +33,16 @@ import {
   getGuardedReviewRequester,
   type GuardedReviewRequestOutcome,
 } from '../../../lib/cloister/request-review-pipeline.js';
+import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 
 const SOURCE = 'stale-approval';
 /** Door answers that mean a review is running for the head; only these latch it. */
 const LATCHING_OUTCOMES: ReadonlySet<GuardedReviewRequestOutcome['kind']> = new Set(['started', 'already-running']);
 export const STALE_APPROVAL_ENTRY = 'review.stale-approval-rerequested' as const;
+
+/** PAN-7396: the door reads GitHub, so a refusal for a head stands this long. */
+const refused = createLookAgain(10 * 60_000);
 
 export type StaleApprovalFacts = Partial<Pick<PrFacts,
   'forge' | 'open' | 'draft' | 'changesRequested' | 'approved' | 'approvedAtHead' | 'checks' | 'mergeable' | 'headSha'>>;
@@ -99,6 +103,8 @@ export async function rereviewStaleApproval(
   if (isReviewInFlightEntry(lastPipelineStep(entries))) {
     return `approval is stale at ${short}; a review is already running`;
   }
+  if (!refused.due(issueId.toUpperCase(), head)) return `approval is stale at ${short}; review not started, will ask again`;
+  refused.looked(issueId.toUpperCase(), head);
   const outcome = await (deps.requestReview ?? defaultRequestReview)(
     issueId,
     `the approval is stale: head ${short} was pushed after the approving review`,

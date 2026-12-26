@@ -9,7 +9,7 @@ import { type GatewayServer, createGatewayServer } from '../../../../../services
 import type { LogEvent, LogFields } from '../../../../../services/mcp-relay/src/log.ts';
 import type { Scheduler } from '../../../../../services/mcp-relay/src/tunnels.ts';
 import { type IssuedCert, makeTestCa, type TestCa } from '../../../../../services/mcp-relay/test-support/test-ca.ts';
-import { CLIENT, HOST_LABEL, ORIGIN, makeDeps } from './harness.ts';
+import { CLIENT, HOST_LABEL, ORIGIN, makeDeps, timedScheduler } from './harness.ts';
 
 let ca: TestCa;
 let cert: IssuedCert;
@@ -217,5 +217,26 @@ describe('gateway server (PAN-6243 WI-18)', () => {
     const running = await run(makeDeps({ scheduler }));
     const answer = await running.get('/.well-known/oauth-authorization-server');
     expect(answer.status).toBe(200);
+  });
+
+  it('close() stops the flow sweep and drops sign-ins in progress (PAN-7122)', async () => {
+    const scheduler = timedScheduler();
+    const deps = makeDeps({ scheduler });
+    const gateway = createGatewayServer(deps, () => {});
+    deps.flows.create({
+      clientId: 'odgc_x.y',
+      clientName: 'ChatGPT',
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      clientState: null,
+      codeChallenge: 'c'.repeat(43),
+      levels: 'read',
+      openid: true,
+      nonce: null,
+      accountVerifier: 'a'.repeat(64),
+    });
+    expect(scheduler.pending()).toBe(1);
+    await gateway.close();
+    expect(scheduler.pending()).toBe(0);
+    expect(deps.flows.size()).toEqual({ flows: 0, codes: 0 });
   });
 });

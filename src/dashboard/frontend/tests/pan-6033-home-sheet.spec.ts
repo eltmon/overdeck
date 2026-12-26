@@ -97,7 +97,7 @@ async function installFixtures(page: Page, mode: 'simple' | 'advanced', theme: '
 
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({
     json: [
       { key: 'overdeck', name: 'overdeck', path: '/home/user/Projects/overdeck' },

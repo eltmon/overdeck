@@ -1,0 +1,724 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T02:23:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7056: put pan on the user's shell PATH",
+    "updated": "2026-12-23T02:25:05.151Z"
+  },
+  "plan": {
+    "id": "pan-7056",
+    "title": "pan CLI is not on the shell PATH: ~/.overdeck/cli-bin is never added, so 'pan doctor' is 'command not found'",
+    "status": "running",
+    "uid": "ec0df3c1-15cb-499d-8c50-92764d3c2cc3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T02:23:25Z",
+    "updated": "2026-12-23T02:25:05.151Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7056",
+        "label": "PAN-7056",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "install",
+      "path",
+      "npx"
+    ],
+    "metadata": {
+      "sizeJustification": "The behavior is one library module and one shared step with four short call sites and the doctor check. The file count comes from one test file per call site and from ten docs and skill files that each need a few changed sentences about the same behavior. Split issues would ship docs that contradict the code.",
+      "canonicalFilename": "2026-12-23-PAN-7056-pan-cli-is-not-on-the-shell-path-overdeck-cli-bin-is-never-added-so-pan-doctor-is-command-not-found.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck writes the pan and overdeck shims to ~/.overdeck/cli-bin but never adds that directory to the user's shell PATH. Under npx the existing hint and doctor check are also wrong, because npm puts its own temporary pan on PATH for that one process.",
+      "Proposal": "Ignore temporary node_modules/.bin PATH entries. When pan is not reachable, append one guarded line to the shell startup file from pan install, pan sync, pan up and pan serve, and say which file changed. Print the manual line when Overdeck cannot write. Make pan doctor report the real state.",
+      "NonGoals": "- A dashboard or Home warning about PATH\n- Links in ~/.local/bin, /usr/local/bin or any other shared directory\n- A flag, environment variable, config key or prompt for this behavior\n- Any rewrite, reorder or removal of existing startup-file content\n- Changes to the shim content, its absolute node path, or the agent launcher PATH order\n- Starting the user's shell to test PATH\n- Changes to pan init aliases, scripts/install.sh, the desktop-app path check (#5557) or Windows"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Append a guarded PATH line to the startup file instead of linking into ~/.local/bin",
+        "rationale": "macOS lacks ~/.local/bin on PATH, a foreign ~/.local/bin/pan makes npm install -g fail with EEXIST, and pan up on Linux treats ~/.local/bin/overdeck as the desktop app (#5557)."
+      },
+      {
+        "summary": "Add the line without a prompt or flag, and print what changed",
+        "rationale": "The curl installer already does this, and the operator wants the fewest user actions and no unrequested switches. This replaces PAN-2630 decision D-8."
+      },
+      {
+        "summary": "Put the shim directory last on PATH",
+        "rationale": "A global npm install, npm link or system jq keeps priority, so an unneeded line does no harm."
+      },
+      {
+        "summary": "Use ~/.zshenv for zsh",
+        "rationale": "Every zsh reads it, including non-interactive shells that agents and SSH start; rustup sets the same precedent."
+      },
+      {
+        "summary": "Fix the PATH instead of also adding a dashboard warning",
+        "rationale": "The issue asks for the fix or a warning; failures print the manual line in the terminal."
+      },
+      {
+        "summary": "Correct wrong npm package names in four skills",
+        "rationale": "They answer the same missing-command problem and point to packages that are not Overdeck."
+      }
+    ],
+    "items": [
+      {
+        "id": "shell-path-lib",
+        "title": "Add src/lib/pan-shell-path.ts, which appends the PATH line to startup files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pan-shell-path.ts",
+            "src/lib/shell.ts",
+            "tests/unit/lib/pan-shell-path.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/pan-shell-path.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/pan-shell-path.test.ts passes",
+            "lint:changed and typecheck exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "path-step",
+            "install-step",
+            "sync-step",
+            "doctor-check"
+          ]
+        },
+        "narrative": {
+          "Action": "Create persistentPathEnv, manualPathLine, findPanPathLine and ensurePanOnShellPath with the exact signatures, step order, file table (D-4) and appended block in WI-1, and give detectShell an optional shell argument. Follow PRD .pan/drafts/PAN-7056.md, WI-1 and D-1 to D-8."
+        },
+        "items": [
+          {
+            "id": "shell-path-lib.ac1",
+            "title": "Given PATH where only a node_modules/.bin segment holds pan and an empty zsh home, when ensurePanOnShellPath runs, then it returns added and ~/.zshenv contains the guarded PATH line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-path-lib.ac2",
+            "title": "Given a startup file that mentions /cli-bin, active or commented out, when ensurePanOnShellPath runs, then it returns configured and preserves every startup file byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-path-lib.ac3",
+            "title": "Given a bash home after an added result, when a real bash sources ~/.bashrc twice, then command -v pan prints the shim path and PATH contains the shim directory once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-path-lib.ac4",
+            "title": "Given a non-default Overdeck home, SUDO_UID, an unknown shell or a failed append, when ensurePanOnShellPath runs, then it returns manual with a reason and the export line and creates no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-path-lib.ac5",
+            "title": "Given pan in a persistent directory other than the shim directory, when ensurePanOnShellPath runs, then it returns reachable and creates no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "path-step",
+        "title": "Add src/cli/pan-path-step.ts, the shared printer and launch-time step",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/pan-path-step.ts",
+            "tests/unit/cli/pan-path-step.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/pan-path-step.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/pan-path-step.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create logPanShellPath and ensurePanCommandForLaunch with injectable write, ensurePath and log deps and the exact message texts. Follow PRD .pan/drafts/PAN-7056.md, WI-2."
+        },
+        "items": [
+          {
+            "id": "path-step.ac1",
+            "title": "Given an added result, when logPanShellPath runs, then it prints each changed file with ~ for the home directory and says to open a new terminal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-step.ac2",
+            "title": "Given a manual result, when logPanShellPath runs, then it prints the reason and the exact line to add",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-step.ac3",
+            "title": "Given a reachable, configured or unsupported result, when logPanShellPath runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-step.ac4",
+            "title": "Given a failed shim write, when ensurePanCommandForLaunch runs, then it logs the reason and never calls ensurePath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-step.ac5",
+            "title": "Given an ensurePath that rejects, when ensurePanCommandForLaunch runs, then it resolves and logs one warning line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-step",
+        "title": "pan install adds the shim directory to the shell PATH",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/install.ts",
+            "tests/unit/cli/install-pan-shim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/install-pan-shim.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/install-pan-shim.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In installPanCliShimStep replace the pathEnv and find deps with an ensurePath dep and print its result through logPanShellPath; wire ensurePanOnShellPath at the call site and drop the unused import. Follow PRD .pan/drafts/PAN-7056.md, WI-3."
+        },
+        "items": [
+          {
+            "id": "install-step.ac1",
+            "title": "Given an added result, when installPanCliShimStep runs, then it logs the shim directory and the changed startup file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac2",
+            "title": "Given a manual result, when installPanCliShimStep runs, then it logs the export line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac3",
+            "title": "Given a failed shim write, when installPanCliShimStep runs, then it resolves, logs the reason and never calls ensurePath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sync-step",
+        "title": "pan sync adds the shim directory to the shell PATH",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/sync.ts",
+            "tests/unit/cli/sync-pan-shim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/sync-pan-shim.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/sync-pan-shim.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Give syncPanCliShimStep an ensurePath dep, call it after a successful shim write, print through logPanShellPath, and keep the call inside the existing dry-run guard. Follow PRD .pan/drafts/PAN-7056.md, WI-4."
+        },
+        "items": [
+          {
+            "id": "sync-step.ac1",
+            "title": "Given an added result, when syncPanCliShimStep runs, then it logs the shim line and the changed startup file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-step.ac2",
+            "title": "Given a failed shim write, when syncPanCliShimStep runs, then it resolves, logs the reason and never calls ensurePath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "serve-step",
+        "title": "pan serve (npx @overdeck/core) adds the shim directory to the shell PATH",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/serve.ts",
+            "tests/unit/cli/serve.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/serve.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/serve.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add an ensurePanCommand dep to ServeDeps that defaults to ensurePanCommandForLaunch, start it after the server error handler is attached, and await it at both exits; inject a no-op in the existing fake-timer tests. Follow PRD .pan/drafts/PAN-7056.md, WI-5."
+        },
+        "items": [
+          {
+            "id": "serve-step.ac1",
+            "title": "Given serveCommand with a browser, when it runs, then it spawns the server first, calls ensurePanCommand once and still opens the browser after openDelayMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "serve-step.ac2",
+            "title": "Given serveCommand with open false, when it resolves, then ensurePanCommand has been called once and the URL was printed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "up-step",
+        "title": "pan up adds the shim directory to the shell PATH",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/up-sidecars.ts",
+            "tests/unit/cli/up-sidecars.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/up-sidecars.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/up-sidecars.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Call ensurePanCommandForLaunch as the first statement of startPostLaunchSidecars, before the CLIProxy and TTS steps, and do not edit src/cli/index.ts. Follow PRD .pan/drafts/PAN-7056.md, WI-6."
+        },
+        "items": [
+          {
+            "id": "up-step.ac1",
+            "title": "Given startPostLaunchSidecars with mocked sidecars, when it runs, then it calls ensurePanCommandForLaunch exactly once, before startCliproxy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "up-step.ac2",
+            "title": "Given the finished item, when git diff origin/main -- src/cli/index.ts runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-check",
+        "title": "pan doctor ignores temporary npx PATH entries and reads startup files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-pan-path.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-pan-path.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-pan-path.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/cli/doctor-pan-path.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Make checkPanOnPath async with a findLine dep, apply the four ordered rules and message texts, and await it at its one call in doctor.ts without growing that file. Follow PRD .pan/drafts/PAN-7056.md, WI-7."
+        },
+        "items": [
+          {
+            "id": "doctor-check.ac1",
+            "title": "Given pan only in a node_modules/.bin segment and no startup line, when checkPanOnPath runs, then it returns warn, names the temporary copy and gives npx @overdeck/core install as a fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-check.ac2",
+            "title": "Given an active startup line and an existing shim, when checkPanOnPath runs, then it returns ok, names the file, and adds the open-a-new-terminal note when the current PATH lacks the shim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-check.ac3",
+            "title": "Given a commented startup line and no pan on PATH, when checkPanOnPath runs, then it returns warn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-check.ac4",
+            "title": "Given pan in another persistent directory, when checkPanOnPath runs, then it returns ok with that path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the automatic PATH setup, the opt-out and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/troubleshooting.mdx",
+            "quickstart.mdx",
+            "cli/core-commands.mdx",
+            "docs/USAGE.md",
+            "docs/BUILD.md",
+            "changelog.d/pan-7056.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Rewrite the pan command-not-found section and adjust the other named pages to state which commands add the PATH line, which files change, and how to opt out. Follow PRD .pan/drafts/PAN-7056.md, WI-8."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a reader opens the pan: command not found section of reference/troubleshooting.mdx, then it shows the startup file for zsh (~/.zshenv), bash and fish, the opt-out and the manual line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When a reader opens quickstart.mdx, cli/core-commands.mdx, docs/USAGE.md or docs/BUILD.md, then each page shows a sentence that Overdeck adds ~/.overdeck/cli-bin to the end of the shell PATH, and no page gives a manual profile edit as the normal step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-7056.md contains one Fixed bullet that links issue 7056, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "title": "Correct the missing-pan advice in four pan skills",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-install/SKILL.md",
+            "sync-sources/skills/pan-diagnose/SKILL.md",
+            "sync-sources/skills/pan-help/SKILL.md",
+            "sync-sources/skills/pan-quickstart/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Replace the wrong npm package names and manual PATH steps with npx @overdeck/core install, a new terminal, and npm install -g @overdeck/core. Follow PRD .pan/drafts/PAN-7056.md, WI-9."
+        },
+        "items": [
+          {
+            "id": "skills.ac1",
+            "title": "When git grep -nE 'npx pan |npx overdeck |install -g overdeck|list -g overdeck' runs on the four skill directories, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills.ac2",
+            "title": "Each of the four skills shows npx @overdeck/core install as the first fix for a missing pan command, and npm run lint:skills exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "postinstall-hint",
+        "title": "Point the source-checkout postinstall hint at the install command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T02:23:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-7056",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/postinstall.mjs",
+            "tests/unit/scripts/postinstall-pan-hint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/postinstall-pan-hint.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/scripts/postinstall-pan-hint.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "acJustification": "One message string changes; the existing test already covers the case where the hint is omitted."
+        },
+        "narrative": {
+          "Action": "Change only the message in hintMissingPan so it names node dist/cli/index.js install, which now adds pan to the shell PATH. Follow PRD .pan/drafts/PAN-7056.md, WI-10."
+        },
+        "items": [
+          {
+            "id": "postinstall-hint.ac1",
+            "title": "Given no pan on PATH in a source checkout, when postinstall.mjs runs, then it prints a hint that contains node dist/cli/index.js install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shell-path-lib",
+        "to": "path-step",
+        "type": "blocks"
+      },
+      {
+        "from": "shell-path-lib",
+        "to": "doctor-check",
+        "type": "blocks"
+      },
+      {
+        "from": "path-step",
+        "to": "install-step",
+        "type": "blocks"
+      },
+      {
+        "from": "path-step",
+        "to": "sync-step",
+        "type": "blocks"
+      },
+      {
+        "from": "path-step",
+        "to": "serve-step",
+        "type": "blocks"
+      },
+      {
+        "from": "path-step",
+        "to": "up-step",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

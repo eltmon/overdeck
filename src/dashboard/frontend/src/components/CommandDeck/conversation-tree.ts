@@ -30,6 +30,8 @@ export interface TreeConversation {
   criticOfConversationId?: number | null;
   laneKey?: string | null;
   laneReport?: unknown;
+  /** PAN-7135: something new since the operator last looked. */
+  unread?: boolean;
 }
 
 export interface ConversationTreeNode<C extends TreeConversation = TreeConversation> {
@@ -53,6 +55,16 @@ export interface ConversationGroupSummary {
   working: number;
   needsYou: number;
   reported: number;
+}
+
+/** PAN-7135: unread, and a row that draws the mark. Lanes and critics never do. */
+export function showsUnread(conv: TreeConversation): boolean {
+  return conv.unread === true && !conv.laneKey && !conv.criticOfConversationId;
+}
+
+/** PAN-7135: the root or any row under it shows as unread. */
+export function groupHasUnread(node: ConversationTreeNode): boolean {
+  return showsUnread(node.conv) || node.descendants.some(({ conv }) => showsUnread(conv));
 }
 
 /** The flat list's live predicate (ConversationList `isActive`). */
@@ -173,9 +185,10 @@ export function conversationNeedsYou(conv: TreeConversation): boolean {
   return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true;
 }
 
-export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+/** PAN-7110: the group counts over any set of rows (a whole group, or what a closed member hides). */
+export function summarizeConversations(convs: readonly TreeConversation[]): ConversationGroupSummary {
   const summary: ConversationGroupSummary = { lanes: 0, successors: 0, working: 0, needsYou: 0, reported: 0 };
-  for (const { conv } of node.descendants) {
+  for (const conv of convs) {
     if (conv.laneKey) {
       summary.lanes += 1;
       if (conv.laneReport) summary.reported += 1;
@@ -188,12 +201,14 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
   return summary;
 }
 
-/** One preferred continuation per displayed group, without changing row order. */
-export function preferredSuccessorId(node: ConversationTreeNode): number | null {
-  const candidates = node.descendants.map(({ conv }) => conv)
-    .filter((conv) => !conv.laneKey && !conv.criticOfConversationId);
-  const preference = (conv: TreeConversation) => isConversationActive(conv) ? 0 : conv.forkStatus === 'failed' ? 2 : 1;
-  candidates.sort((a, b) => preference(a) - preference(b)
-    || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
-  return candidates[0]?.id ?? null;
+export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
+  return summarizeConversations(node.descendants.map(({ conv }) => conv));
+}
+
+/**
+ * PAN-7107: whether a group starts open. A group with a successor always does;
+ * a group of lanes only does while a lane needs the operator (PAN-5335).
+ */
+export function groupStartsOpen(node: ConversationTreeNode): boolean {
+  return node.descendants.some(({ conv }) => !conv.laneKey || conversationNeedsYou(conv));
 }

@@ -8,6 +8,7 @@
  * `jira-oauth-types.ts`. Nothing is ever sent twice: a write whose answer was lost says its outcome is
  * unknown.
  */
+import { RequestTimeLimitError, withRequestLimit } from '../time-limit.js';
 import type { JiraOAuthErrorCode, JiraOAuthReply, JiraOAuthRequest } from './jira-oauth-types.js';
 
 export interface JiraDashboardFailure {
@@ -31,27 +32,25 @@ const down: JiraDashboardFailure = {
 
 export async function requestJiraThroughDashboard(request: JiraOAuthRequest): Promise<JiraOAuthReply | JiraDashboardFailure> {
   const { AgentCredentialError, dashboardFetch } = await import('../dashboard-client/agent-credential.js');
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), JIRA_DASHBOARD_TIMEOUT_MS);
   try {
-    const response = await dashboardFetch(ROUTE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: abort.signal,
+    return await withRequestLimit('Jira request through the dashboard', JIRA_DASHBOARD_TIMEOUT_MS, async (signal) => {
+      const response = await dashboardFetch(ROUTE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal,
+      });
+      const body = parse(await response.text());
+      return response.status === 200 ? replyOf(body) : failureOf(response.status, body);
     });
-    const body = parse(await response.text());
-    return response.status === 200 ? replyOf(body) : failureOf(response.status, body);
   } catch (error) {
     if (error instanceof AgentCredentialError) return notAllowed;
-    if (abort.signal.aborted) return { code: 'timeout', message: `The dashboard did not answer within ${JIRA_DASHBOARD_TIMEOUT_MS / 1000} s.` };
+    if (error instanceof RequestTimeLimitError) return { code: 'timeout', message: `The dashboard did not answer within ${JIRA_DASHBOARD_TIMEOUT_MS / 1000} s.` };
     if (request.method === 'GET' || NOT_SENT.includes(codeOf(error))) return down;
     return {
       code: 'unavailable',
       message: 'The connection to the dashboard was lost, so it is not known whether the change was made. It was not sent again; check the issue in Jira first.',
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

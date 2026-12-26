@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
 import type { XBriefDocument } from '../../../../src/lib/xbrief/types.js';
 import type { CoordinateSwarmSlotsDeps } from '../../../../src/lib/cloister/deacon-swarm.js';
+// PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
+import '../../../../src/lib/cloister/deacon-swarm.js';
 
 const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),

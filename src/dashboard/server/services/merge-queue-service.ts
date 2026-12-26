@@ -1,4 +1,6 @@
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { getAllActiveQueues } from '../../../lib/overdeck/merge-sync.js';
+import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 
 /** Advance one project's merge queue — drop entries that cannot start, trigger the first that can. */
 export type MergeQueueAdvanceHandler = (projectKey: string) => void;
@@ -33,6 +35,8 @@ export interface MergeRun {
   /** Operator-facing explanation, usually of a failure. */
   readonly notes?: string;
   readonly updatedAt: string;
+  /** PAN-7238: this merge request gave its slot back once to wait for new checks; kept until it merges or fails. */
+  readonly gaveSlotBack?: true;
 }
 
 /** A partial update to the run. `notes: null` clears the note. */
@@ -40,6 +44,7 @@ export interface MergeRunPatch {
   phase?: MergeRunPhase;
   step?: string;
   notes?: string | null;
+  gaveSlotBack?: true;
 }
 
 const mergeRuns = new Map<string, MergeRun>();
@@ -48,12 +53,15 @@ const mergeRuns = new Map<string, MergeRun>();
 export function setMergeRun(issueId: string, patch: MergeRunPatch): MergeRun {
   const key = issueId.toUpperCase();
   const previous = mergeRuns.get(key);
+  const phase = patch.phase ?? previous?.phase ?? 'merging';
+  const ended = phase === 'merged' || phase === 'failed';
   const next: MergeRun = {
     issueId: key,
-    phase: patch.phase ?? previous?.phase ?? 'merging',
+    phase,
     updatedAt: new Date().toISOString(),
     ...(patch.step !== undefined ? { step: patch.step } : previous?.step !== undefined ? { step: previous.step } : {}),
     ...(patch.notes === null ? {} : patch.notes !== undefined ? { notes: patch.notes } : previous?.notes !== undefined ? { notes: previous.notes } : {}),
+    ...(!ended && (patch.gaveSlotBack ?? previous?.gaveSlotBack) ? { gaveSlotBack: true as const } : {}),
   };
   mergeRuns.set(key, next);
   return next;
@@ -95,7 +103,7 @@ export function _resetMergeRunsForTests(): void {
 }
 
 /**
- * Boot recovery: restart every project queue that holds entries with nothing processing.
+ * Advance every project queue that holds entries with nothing processing.
  *
  * PAN-3328: this used to hand `queue[0]` straight to `triggerMerge()`, which rejects an
  * issue whose PR is not approved-green-mergeable before it ever touches the queue. A dead
@@ -110,7 +118,32 @@ export async function resumeQueuedMerges(): Promise<void> {
 
   for (const queue of getAllActiveQueues()) {
     if (queue.current || queue.queue.length === 0) continue;
-    console.log(`[overdeck] Resuming merge queue for ${queue.projectKey} (${queue.queue.length} queued)`);
     mergeQueueAdvanceHandler(queue.projectKey);
   }
+}
+
+export const MERGE_QUEUE_TICK_MS = 30_000;
+let queueTick: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * PAN-7238: walk the queues at boot and every 30 seconds, so an entry never
+ * waits for the next `pan merge` to be noticed. A queue whose walk already runs
+ * is left alone (`advanceMergeQueue` is single-flight per project). A peer
+ * dashboard merges nothing, and nothing starts while `pan shutdown` drains.
+ */
+export async function startMergeQueueTick(): Promise<boolean> {
+  if (queueTick || isPeerDashboardProcess()) return false;
+  queueTick = setInterval(() => {
+    if (isShutdownDrainingSync()) return;
+    resumeQueuedMerges().catch((err: unknown) =>
+      console.warn(`[overdeck] Merge queue tick failed: ${err instanceof Error ? err.message : String(err)}`));
+  }, MERGE_QUEUE_TICK_MS);
+  queueTick.unref?.();
+  await resumeQueuedMerges();
+  return true;
+}
+
+export function stopMergeQueueTick(): void {
+  if (queueTick) clearInterval(queueTick);
+  queueTick = null;
 }

@@ -26,7 +26,7 @@ export function StaleBuildChip() {
   ].join(' · ');
 
   return (
-    <span className="text-[11px] font-medium text-warning-foreground" title={title} data-testid="stale-build-chip">
+    <span className="chrome-control text-[11px] font-medium text-warning-foreground" title={title} data-testid="stale-build-chip">
       Build behind main
     </span>
   );

@@ -156,6 +156,17 @@ describe('lintPlanQuality dispatch metadata', () => {
     ]));
   });
 
+  it('allows files_scope [] for a decision item but not for a backend item (PAN-7128)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ id: 'decide', metadata: { files_scope: [], kind: 'decision' } }),
+      item({ id: 'build', metadata: { files_scope: [], kind: 'backend' } }),
+      item({ id: 'unset', metadata: { files_scope: undefined, kind: 'research' } }),
+    ]));
+
+    const missing = issues.filter(issue => issue.rule === 'files-scope-missing').map(issue => issue.itemId);
+    expect(missing).toEqual(['build', 'unset']);
+  });
+
   it('errors on broad files_scope declarations', () => {
     const issues = lintPlanQuality(doc([
       item({ metadata: { files_scope: ['src/**', 'src', '*.ts'] } }),
@@ -166,6 +177,72 @@ describe('lintPlanQuality dispatch metadata', () => {
       expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
       expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
     ]);
+  });
+
+  it('accepts known extensionless names without a scopeKind lookup (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['Makefile', 'docker/x/Dockerfile'] } }),
+    ]));
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+  });
+
+  it('accepts an unknown extensionless name when the lookup says file (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['hooks/stop-hook'] } }),
+    ]), { scopeKind: () => 'file' });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+  });
+
+  it('errors when the lookup says directory, even for a known name (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['src', 'BUILD'] } }),
+    ]), { scopeKind: () => 'directory' });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
+      expect.objectContaining({ itemId: 'item-1', severity: 'error' }),
+    ]);
+  });
+
+  it('names the glob to write for a missing unknown-name entry (PAN-6955)', () => {
+    const nested = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['hooks/new-hook'] } }),
+    ]));
+    expect(nested.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', message: expect.stringContaining('hooks/new-hook*') }),
+    ]);
+
+    const rootLevel = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['new-hook'] } }),
+    ]));
+    expect(rootLevel.filter(issue => issue.rule === 'files-scope-broad')).toEqual([
+      expect.objectContaining({ itemId: 'item-1', message: expect.stringContaining('./new-hook*') }),
+    ]);
+  });
+
+  it('passes the item repo to the scopeKind lookup (PAN-6955)', () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const issues = lintPlanQuality(doc([
+      item({ repo: 'member-a', metadata: { files_scope: ['hooks/stop-hook'] } }),
+    ]), {
+      scopeKind: (scope, repo) => {
+        calls.push([scope, repo]);
+        return 'file';
+      },
+    });
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
+    expect(calls).toEqual([['hooks/stop-hook', 'member-a']]);
+  });
+
+  it('still accepts a dotted directory and an existing-file glob without calling scopeKind (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ metadata: { files_scope: ['.husky', './Makefile*'] } }),
+    ]));
+
+    expect(issues.filter(issue => issue.rule === 'files-scope-broad')).toEqual([]);
   });
 
   it('errors when readiness ready uses low confidence scope', () => {
@@ -421,6 +498,58 @@ describe('lintPlanQuality requirement traces', () => {
 
     expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
   });
+
+  it.each([
+    '- **FR-3** Retired 2026-12-21 (revision item 11: no enable flag).',
+    '- **FR-3** — *Retired in revision 2.* It added a flag.',
+    '- **FR-3 (retired in revision 4).** It added a flag.',
+    '- FR-3. *(Retired here, moved to PAN-1.)*',
+    '- NFR-3 _Retired_: no longer measured.',
+  ])('does not warn on a retired requirement: %s', (line) => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: ['## Requirements', line].join('\n'),
+    });
+
+    expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
+  });
+
+  it.each([
+    '- **FR-3** Lists every retired id in the report',
+    '- **FR-3** Retired-hook entries are pruned at sync',
+    '- **FR-3** *(Revised. The navigation clause is retired.)* The roster works with the keyboard',
+  ])('still warns on a live requirement: %s', (line) => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: ['## Requirements', line].join('\n'),
+    });
+
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: 'trace-uncovered', message: expect.stringContaining('FR-3') }),
+    ]));
+  });
+
+  it('warns only on the live requirement when a PRD also has a retired one', () => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: [
+        '- FR-1 The command returns success',
+        '- FR-2 Retired 2026-12-21: dropped',
+      ].join('\n'),
+    });
+
+    const traceIssues = issues.filter(issue => issue.rule === 'trace-uncovered');
+    expect(traceIssues).toHaveLength(1);
+    expect(traceIssues[0].message).toContain('FR-1');
+  });
+
+  it('keeps a requirement retired when a later line repeats its ID without the marker', () => {
+    const issues = lintPlanQuality(doc([item()]), {
+      prdText: [
+        '- **FR-2** — retired (critique round 1).',
+        '- FR-2 (upper-median estimate) is gone, and its work item is removed.',
+      ].join('\n'),
+    });
+
+    expect(issues.map(issue => issue.rule)).not.toContain('trace-uncovered');
+  });
 });
 
 describe('lintPlanQuality observable-term tuning (PAN-1796)', () => {
@@ -560,5 +689,62 @@ describe('lintPlanQuality projected-surface (PAN-3151)', () => {
     const issues = lintPlanQuality(doc(items));
     // 26 files (not counting the cancelled one), so should error
     expect(issues.map(i => i.rule)).toContain('projected-surface');
+  });
+
+  it('counts all root-level files as one subsystem, so 8 root files plus one package pass (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', 'README', 'LICENSE', 'VERSION', 'CHANGELOG', 'go.mod', 'package.json', 'tsconfig.json', 'src/lib/a.ts'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    expect(issues.map(i => i.rule)).not.toContain('projected-surface');
+  });
+
+  it('fails at 7 subsystems when root files are counted alongside 6 others, and the message says 7 (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', 'a/file.ts', 'b/file.ts', 'c/file.ts', 'd/file.ts', 'e/file.ts', 'f/file.ts'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    const projectedSurface = issues.find(i => i.rule === 'projected-surface');
+    expect(projectedSurface?.message).toContain('7 subsystems');
+  });
+
+  it('still fails on 7 glob directory entries (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([item({
+      metadata: {
+        requiresInspection: false,
+        files_scope: Array.from({ length: 7 }, (_, i) => `dir-${i}/*`),
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      },
+    })]));
+    expect(issues.map(i => i.rule)).toContain('projected-surface');
+  });
+
+  it('counts Makefile and ./Makefile as one file (PAN-6955)', () => {
+    const issues = lintPlanQuality(doc([
+      item({ id: 'item-0', metadata: {
+        requiresInspection: false,
+        // Three segments so every entry shares the 'src/pkg' subsystem (first two segments).
+        files_scope: Array.from({ length: 24 }, (_, i) => `src/pkg/file-${i}.ts`),
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      } }),
+      item({ id: 'item-1', metadata: {
+        requiresInspection: false,
+        files_scope: ['Makefile', './Makefile'],
+        files_scope_confidence: 'high',
+        readiness: 'sequential',
+      } }),
+    ]));
+    // 24 + 1 deduplicated file = 25, at the limit but not over it.
+    expect(issues.map(i => i.rule)).not.toContain('projected-surface');
   });
 });

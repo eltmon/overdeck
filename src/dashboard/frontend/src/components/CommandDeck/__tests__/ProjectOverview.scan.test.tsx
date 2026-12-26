@@ -1,0 +1,78 @@
+/** PAN-7251: before the server's first scan of a project, its Pipeline never says that nothing is in flight. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+vi.mock('../../merge-train/train/MergeTrainLine', () => ({ MergeTrainLine: () => null }));
+
+import { NO_ISSUES_IN_FLIGHT } from '../PipelineSection';
+import { ProjectOverview } from '../ProjectOverview';
+import type { ProjectFeature } from '../ProjectTree/ProjectNode';
+
+const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', branch: 'feature/pan-7', status: 'running',
+  stateLabel: 'In Progress', agentStatus: 'working', hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature;
+
+/** 06:12 today, in the zone of the test machine. */
+const KEPT_AT = new Date(new Date().setHours(6, 12, 0, 0)).toISOString();
+
+function show(scan: 'waiting' | 'failed' | undefined, features: ProjectFeature[] = [], keptAt?: string) {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nodes: [], edges: [], books: [], totalCost: 0 })));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={features} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} scan={scan} keptAt={keptAt} />
+    </QueryClientProvider>,
+  );
+  return { summary: screen.getByTestId('pipeline-summary').textContent, empty: screen.queryByTestId('pipeline-empty')?.textContent ?? null };
+}
+
+describe('ProjectOverview before the first scan', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it('says that issues are loading', () => {
+    const { summary, empty } = show('waiting');
+    expect(summary).toBe('loading');
+    expect(empty).toMatch(/^Loading issues\./);
+  });
+
+  it('says that the issues could not be read when the scan failed', () => {
+    const { summary, empty } = show('failed');
+    expect(summary).toBe('not known');
+    expect(empty).toMatch(/could not be read/);
+  });
+
+  it('counts what is known and says that it is not all', () => {
+    const { summary, empty } = show('waiting', [feature]);
+    expect(summary).toMatch(/^1 building.* · more may be loading$/);
+    expect(empty).toBeNull();
+  });
+
+  it('shows the list from before the start with its time, and claims nothing about now', () => {
+    const old = { ...feature, agentStatus: null, status: 'idle', kept: true as const };
+    // The old row of an issue whose plan waited for approval: no decision follows from it.
+    const plan = { ...old, issueId: 'PAN-8', stateLabel: 'In Review', pipelineBucket: 'planned_backlog' as const, hasPrd: true };
+    const { summary, empty } = show('waiting', [old, plan], KEPT_AT);
+    expect(summary).toBe('1 building · 1 in review · as of 06:12, being checked');
+    expect(empty).toBeNull();
+    const rows = screen.getAllByTestId('pipeline-row');
+    expect(rows.map((row) => row.getAttribute('data-needs-you'))).toEqual(['false', 'false']);
+    for (const row of rows) {
+      expect(row).toHaveTextContent('not checked yet');
+      expect(row).not.toHaveTextContent(/no agent|Stalled|Needs you/);
+      expect(row.getAttribute('title')).toBe('in progress before the server started; not checked yet');
+    }
+  });
+
+  it('says so when the old list could not be checked, or had no issue', () => {
+    expect(show('failed', [{ ...feature, agentStatus: null, kept: true }], KEPT_AT).summary).toMatch(/ · as of 06:12, could not be checked$/);
+    cleanup();
+    expect(show('waiting', [], KEPT_AT)).toEqual({
+      summary: 'nothing in flight · as of 06:12, being checked', empty: 'No issue in flight as of 06:12, being checked.',
+    });
+  });
+
+  it('says that nothing is in flight only after a scan', () => {
+    const { summary, empty } = show(undefined);
+    expect(summary).toBe('nothing in flight');
+    expect(empty).toContain(NO_ISSUES_IN_FLIGHT);
+  });
+});

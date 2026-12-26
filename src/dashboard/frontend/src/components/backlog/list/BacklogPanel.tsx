@@ -4,15 +4,17 @@
  * of the rows that pass the filter, Taller/Shorter list, Backlog page), the
  * "will not start" note, and a virtualized region that scrolls in place.
  * One context menu serves every row: the Pickup items, then the shared issue
- * menu. Props only, so #6396 can mount it on /backlog.
+ * menu. Props only. The Backlog page mounts it with `variant="page"`: the rows
+ * scroll with the page, and the note and the links are left out, because the
+ * page's facts row says the same (PAN-6396).
  */
 import { useRef, useState } from 'react';
-import { useVirtualList } from '../../../lib/useVirtualList';
+import { findScrollParent, useVirtualList } from '../../../lib/useVirtualList';
 import { BacklogRowContextMenu } from '../BacklogRowContextMenu';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../shared/ContextMenu';
 import { BacklogPickupMenuItems } from './BacklogPickupMenuItems';
 import { IssueRow } from './IssueRow';
-import { groupCounts, matchesFilter, regionItems, willNotStartCount, type BacklogRow, type IssueSort, type RegionItem } from './backlogRows';
+import { groupCounts, matchesFilter, regionItems, willNotStartCount, type BacklogRow, type BacklogSectionKey, type IssueSort, type RegionItem } from './backlogRows';
 import { BACKLOG_GROUPS, type BacklogGroupKey, type RowAction } from './rowStatus';
 import styles from './issueTable.module.css';
 
@@ -25,6 +27,14 @@ export interface BacklogPanelProps {
   onRowAction: (row: BacklogRow, action: RowAction) => void;
   /** Opens the /backlog page; the "Backlog page" link shows only when given. */
   onOpenBacklogPage?: () => void;
+  variant?: 'home' | 'page';
+  /** The status group on show, when the page controls it. */
+  chip?: BacklogGroupKey | 'all';
+  onChip?: (chip: BacklogGroupKey | 'all') => void;
+  /** A short sentence at the right end of a section's header. */
+  sectionNotes?: Partial<Record<BacklogSectionKey, string>>;
+  /** The issue the page's side panel shows. */
+  selectedIssueId?: string | null;
 }
 
 const GROUP_ROW_HEIGHT = 28;
@@ -45,8 +55,14 @@ function itemKey(item: RegionItem): string {
   return item.kind === 'group' ? `group:${item.key}` : item.row.issueId;
 }
 
-export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, onRowAction, onOpenBacklogPage }: BacklogPanelProps) {
-  const [chip, setChip] = useState<BacklogGroupKey | 'all'>('all');
+export function BacklogPanel({
+  rows, filter, onClearFilter, sort, onOpenIssue, onRowAction, onOpenBacklogPage,
+  variant = 'home', chip: chipProp, onChip, sectionNotes, selectedIssueId = null,
+}: BacklogPanelProps) {
+  const [ownChip, setOwnChip] = useState<BacklogGroupKey | 'all'>('all');
+  const chip = chipProp ?? ownChip;
+  const setChip = onChip ?? setOwnChip;
+  const onPage = variant === 'page';
   const [tall, setTall] = useState(false);
   // The last right-clicked row stays the menu's owner after the menu closes:
   // a dialog-backed item (Plan…, Message agent, …) keeps its dialog state in
@@ -62,7 +78,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
   const counts = groupCounts(passing);
   const items = regionItems(passing, { sort, chip });
   const notReleased = willNotStartCount(rows);
-  const showNote = notReleased > 0 && !text && chip !== 'notReleased';
+  const showNote = !onPage && notReleased > 0 && !text && chip !== 'notReleased';
   const openMenuFor = (issueId: string) => {
     const row = rows.find((candidate) => candidate.issueId === issueId);
     if (row) setMenuRow(row);
@@ -72,7 +88,8 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
   // it measures each row, so two-line rows (58 px) size themselves.
   const list = useVirtualList({
     count: items.length,
-    getScrollElement: () => regionRef.current,
+    getScrollElement: () => (onPage ? findScrollParent(regionRef.current) : regionRef.current),
+    getListElement: onPage ? () => regionRef.current : undefined,
     estimateSize: (index) => (items[index]?.kind === 'group' ? GROUP_ROW_HEIGHT : ROW_HEIGHT),
     getItemKey: (index) => (items[index] ? itemKey(items[index]) : index),
     overscan: 10,
@@ -99,7 +116,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
         <h3>Backlog <span>{passing.length}</span></h3>
         {chipButton('all', 'All', passing.length)}
         {BACKLOG_GROUPS.map((group) => chipButton(group.key, group.label, counts[group.key]))}
-        <span className={styles.barLinks}>
+        {!onPage && <span className={styles.barLinks}>
           <button type="button" className={styles.lnk} data-testid="backlog-taller" onClick={() => setTall((v) => !v)}>
             {tall ? 'Shorter list' : 'Taller list'}
           </button>
@@ -108,7 +125,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
               Backlog page
             </button>
           )}
-        </span>
+        </span>}
       </div>
 
       {showNote && (
@@ -139,7 +156,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
           <ContextMenuTrigger asChild>
             <div
               ref={regionRef}
-              className={`${styles.region}${tall ? ` ${styles.regionTall}` : ''}`}
+              className={onPage ? undefined : `${styles.region}${tall ? ` ${styles.regionTall}` : ''}`}
               data-testid="backlog-region"
               data-tall={tall ? 'true' : 'false'}
             >
@@ -157,6 +174,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
                       {item.kind === 'group' ? (
                         <div className={styles.lane} data-testid="backlog-group" data-group={item.key}>
                           <b>{item.label}</b> · {item.count}
+                          {sectionNotes?.[item.key] && <span className={styles.laneNote}>{sectionNotes[item.key]}</span>}
                         </div>
                       ) : (
                         <IssueRow
@@ -169,6 +187,7 @@ export function BacklogPanel({ rows, filter, onClearFilter, sort, onOpenIssue, o
                           status={item.row.status}
                           filter={text}
                           testId="backlog-row"
+                          selected={item.row.issueId === selectedIssueId}
                           tooltip={item.row.why || undefined}
                           dataAttrs={{ 'data-issue-id': item.row.issueId, 'data-group': item.row.group, 'data-menu-open': String(menuOpen && menuRow?.issueId === item.row.issueId) }}
                           onOpen={onOpenIssue}

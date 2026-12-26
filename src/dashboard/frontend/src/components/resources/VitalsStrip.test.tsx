@@ -33,6 +33,15 @@ describe('VitalsStrip CPU cell (PAN-5843)', () => {
   });
 });
 
+describe('VitalsStrip memory cell (PAN-7076)', () => {
+  it('says unknown, never 0, when the host gave no usable reading', () => {
+    render(<VitalsStrip hostVitals={hostVitalsFixture({ mem: { usedBytes: null, availableBytes: null, swapUsedBytes: 0, swapTotalBytes: 0 } })} />);
+
+    expect(screen.getByText('unknown')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+  });
+});
+
 function hostVitalsFixture(overrides: Partial<HostVitalsSnapshot> = {}): HostVitalsSnapshot {
   return {
     stale: false,

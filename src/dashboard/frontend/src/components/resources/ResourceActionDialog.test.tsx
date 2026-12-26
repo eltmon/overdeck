@@ -141,11 +141,11 @@ describe('ResourceActionDialog', () => {
 });
 
 describe('RESOURCE_ACTIONS (FR-11)', () => {
-  it('the catalog holds the three agent ids and the seven reclaim ids, each verb one word after resources (PAN-5846)', () => {
+  it('the catalog holds the three agent ids the seven reclaim ids and the kept volume, each verb one word after resources (PAN-5846)', () => {
     expect([...RESOURCE_ACTION_IDS]).toEqual([
       'agent-stop', 'agent-release', 'finished-release-all',
       'reclaim-docker-volumes', 'reclaim-docker-images', 'reclaim-docker-build-cache',
-      'reclaim-venv', 'reclaim-cache-npm', 'reclaim-cache-bun', 'reclaim-cache-uv',
+      'reclaim-venv', 'remove-kept-volume', 'reclaim-cache-npm', 'reclaim-cache-bun', 'reclaim-cache-uv',
     ]);
     for (const id of RESOURCE_ACTION_IDS) expect(RESOURCE_ACTION_CATALOG[id].panVerb).toMatch(/^resources [a-z-]+$/);
   });

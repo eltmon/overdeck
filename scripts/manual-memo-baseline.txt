@@ -15,7 +15,7 @@
 2 src/dashboard/frontend/src/components/CommandDeck/ActivityFeedSidebar.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx
 4 src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx
-14 src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx
+13 src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx
 9 src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ConversationTerminal.tsx
 5 src/dashboard/frontend/src/components/CommandDeck/FeatureMetadata/TranscriptUpload.tsx
@@ -99,7 +99,6 @@
 1 src/dashboard/frontend/src/components/UpdateDialog.tsx
 14 src/dashboard/frontend/src/components/XTerminal.tsx
 7 src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx
-3 src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx
 6 src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx
 8 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx
 8 src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx
@@ -173,7 +172,6 @@
 1 src/dashboard/frontend/src/components/frame/LeftNav.tsx
 3 src/dashboard/frontend/src/components/frame/NewConversationButton.tsx
 1 src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx
-1 src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx
 1 src/dashboard/frontend/src/components/frame/deck/deckNavigation.tsx
 3 src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts
 3 src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts
@@ -224,7 +222,6 @@
 4 src/dashboard/frontend/src/components/workspace/new/useWorkspaceCreateIntent.ts
 1 src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts
 2 src/dashboard/frontend/src/components/xbrief/DagRenderer.tsx
-1 src/dashboard/frontend/src/components/xbrief/XBriefFullscreen.tsx
 4 src/dashboard/frontend/src/hooks/useAutoPresoWebSocket.ts
 7 src/dashboard/frontend/src/hooks/useBulkSelection.ts
 2 src/dashboard/frontend/src/hooks/useConversationUiState.ts
@@ -238,6 +235,5 @@
 1 src/dashboard/frontend/src/lib/selectors/projectOf.ts
 2 src/dashboard/frontend/src/lib/useConversationPaneChoice.ts
 3 src/dashboard/frontend/src/lib/useDecisions.ts
-10 src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx
 3 src/dashboard/frontend/src/pages/FlywheelPage.tsx
 3 src/dashboard/frontend/src/pages/NewWorkspacePage.tsx

@@ -101,6 +101,13 @@ export default {
         'body-foreground': 'var(--body-foreground)',
         'faint-foreground': 'var(--faint-foreground)',
         wash: 'var(--wash)',
+        // PAN-7134 — header, navigation surface and "a machine is working".
+        chrome: 'var(--chrome)',
+        'chrome-border': 'var(--chrome-border)',
+        'chrome-field': 'var(--chrome-field)',
+        'chrome-phone': 'var(--chrome-phone)',
+        nav: 'var(--nav)',
+        activity: 'var(--activity)',
       },
       fontFamily: {
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],

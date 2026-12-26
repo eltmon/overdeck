@@ -173,6 +173,40 @@ describe('MCP write tools (PAN-4649 W-6)', () => {
     expect(api.calls).toEqual([{ method: 'POST', path: '/api/conversations/%40desk%2Fconv-a/message', body: { message: 'hi' } }]);
   });
 
+  it('send-message-tool-forms.ac1: send_message with conversation 76 sends exactly one POST to /api/conversations/76/message', async () => {
+    const api = fakeApi({ 'POST /api/conversations/76/message': { status: 200, json: { ok: true } } });
+    const client = await connectClient(api, SCOPES);
+    expect((await callTool(client, 'send_message', { conversation: '76', message: 'hi' })).isError).toBeFalsy();
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/conversations/76/message', body: { message: 'hi' } }]);
+  });
+
+  it('send-message-tool-forms.ac2: a Conversation not found 404 is turned into a hint naming every accepted form', async () => {
+    const api = fakeApi({ 'POST /api/conversations/999999/message': { status: 404, json: { error: 'Conversation not found' } } });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'send_message', { conversation: '999999', message: 'hi' });
+    expect(result.isError).toBe(true);
+    const text = resultText(result);
+    expect(text).toContain('numeric id');
+    expect(text).toContain('/conv/<id>');
+    expect(text).toContain('@<machine>/<name>');
+  });
+
+  it('send-message-tool-forms.ac3: an Unknown command 404 passes through unchanged with no added hint', async () => {
+    const api = fakeApi({ 'POST /api/conversations/conv-a/message': { status: 404, json: { error: 'Unknown command' } } });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'send_message', { conversation: 'conv-a', message: '/pan nope' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('HTTP 404: Unknown command');
+  });
+
+  it('send-message-tool-forms.ac4: the conversation property of send_message, stop_conversation and interrupt_conversation names the /conv/<id> form', () => {
+    for (const name of ['send_message', 'stop_conversation', 'interrupt_conversation']) {
+      const tool = WRITE_TOOLS.find((candidate) => candidate.name === name)!;
+      const schema = tool.inputSchema as { properties: Record<string, { description?: string }> };
+      expect(schema.properties['conversation']?.description).toContain('/conv/<id>');
+    }
+  });
+
   it('start_conversation posts only the given fields to the fleet route and never sends cwd', async () => {
     const api = fakeApi({ 'POST /api/fleet/conversations': { status: 201, json: { conversation: 'conv-new', machine: { label: 'desk' }, reason: null } } });
     const client = await connectClient(api, SCOPES);

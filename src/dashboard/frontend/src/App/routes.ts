@@ -31,8 +31,10 @@ export const TAB_PATHS: Record<Tab, string> = {
   sessions: '/sessions',
   'awaiting-merge': '/awaiting-merge',
   'workspace-new': '/workspaces/new',
+  workspaces: '/workspaces',
   'project-new': '/projects/new',
   workspace: '/workspace',
+  epic: '/epics',
 };
 
 const PATH_TO_TAB: Record<string, Tab> = {
@@ -65,6 +67,8 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/command-deck/')) return 'command-deck';
   // PAN-1990: /workspace/<id> deep-link into the Workspace view.
   if (path.startsWith('/workspace/')) return 'workspace';
+  // PAN-7139: /epics/<key> is the page of one epic.
+  if (path.startsWith('/epics/')) return 'epic';
   const tab = PATH_TO_TAB[path];
   if (tab) return tab;
   // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
@@ -131,6 +135,17 @@ export function getWorkspaceRouteFromPath(path = window.location.pathname): stri
     return decodeURIComponent(m[1] ?? '');
   } catch {
     return m[1] ?? null;
+  }
+}
+
+/** The ticket key of `/epics/<key>` (PAN-7139), upper case; null for another path and for `/epics` itself. */
+export function getEpicRouteFromPath(path = window.location.pathname): string | null {
+  const m = path.match(/^\/epics\/([^/]+)$/);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1] ?? '').toUpperCase();
+  } catch {
+    return (m[1] ?? '').toUpperCase();
   }
 }
 

@@ -141,10 +141,16 @@ such as the directory at `wss://connect.overdeck.ai`, reaches the original `fetc
 with `TypeError('Failed to fetch')`, as a browser network failure does. With no machine
 selected the `cause` is `No machine is selected`.
 
+`fetch` accepts one extra option, `onUploadProgress(sent, total)` (`ChannelRequestInit`). With it
+the request is written in 64 KiB pieces, and the callback hears how many bytes the channel has
+accepted out of the whole request, head included. The bytes are then in the send buffer, not yet
+at the machine: `RTC_HIGH_WATER_BYTES` (256 KiB) bounds the difference on a WebRTC route.
+
 ## CP-2: direct URL loads
 
 An element that loads its own URL, such as `<img src>`, `<a href>` or `EventSource`, bypasses
-`fetch` and therefore the shims. The audit, run from `src/dashboard/frontend/src`:
+`fetch` and therefore the shims. `XMLHttpRequest` bypasses them too, so shared frontend code must
+use `fetch` when `isNativeShell()` (`lib/attachmentUpload.ts` does). The audit, run from `src/dashboard/frontend/src`:
 
 ```bash
 grep -rn --include=*.tsx --include=*.ts -E "src=\{?[\"'\`]/api|href=\{?[\"'\`]/api|url\(/api|new EventSource|EventSource\(|\.body\.getReader|\.body\?\.getReader|navigator\.sendBeacon|new Image\(" . | grep -v __tests__

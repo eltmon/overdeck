@@ -26,10 +26,10 @@ import {
   observationFromCheckSuite,
   resolveProjectForRepo,
 } from './ci/project-ci-observation.js';
-import { resolveCiHead } from './ci/project-ci-github.js';
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
+import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
 export { ADVISORY_CHECK_NAMES, isAdvisoryCheckName };
 
@@ -188,6 +188,9 @@ async function resolvePullRequestsForHead(
     console.log(`[webhook] ${label}: no pull_requests and no issue branch (head_branch=${headBranch ?? 'null'}); skipping`);
     return [];
   }
+  const known = repository?.full_name ? knownPullRequestAtHead(repository.full_name, headBranch!, headSha) : undefined;
+  if (known === 'finished') return [];
+  if (known) return [{ number: known.key.number, head: { ref: known.headBranch ?? headBranch!, sha: headSha, repo: repository } }];
   try {
     const { fetchIssuePullRequest } = await import('./overdeck/pull-requests.js');
     const facts = await getPrFacts(issueId, { fetchGitHubPr: fetchIssuePullRequest });
@@ -252,10 +255,9 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
     && projectSuite.id != null
   ) {
     try {
-      const authoritativeHead = await resolveCiHead(
-        project.repo,
-        project.branch,
-      );
+      const authoritativeHead = await ciHeadForSuite(project.repo, project.branch, {
+        id: projectSuite.id, sha: projectSuite.head_sha, completed: projectSuite.status === 'completed',
+      });
       const observation = observationFromCheckSuite(
         payload,
         new Date().toISOString(),
@@ -408,8 +410,72 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
       // PAN-3965: a green CI test job resets the verification attempt count
       // for a `verification.tests: ci` project (a no-op for any other project,
       // and for a strike or bypass PR, whose head is not the feature branch).
+      if (otherTestChecksRun(repo, pr.number, pr.head.sha)) continue;
       await recordCiTestGatePass({ issueId, headSha: pr.head.sha, headRef: pr.head.ref, source: sourceKey });
     }
+  }
+}
+
+type WebhookPr = NonNullable<WebhookPayload['pull_request']>;
+const outsidePrOf = (pr: WebhookPr, repo: string) => ({ repo, number: pr.number!, branch: pr.head.ref, ...(pr.head.sha ? { headSha: pr.head.sha } : {}) });
+
+/**
+ * PAN-7222: a pull request that is not on `feature/<issue>` is a follow-up of
+ * its issue, or it is told why nothing reviews it. Not awaited: the review
+ * starter can take a while. Never throws.
+ */
+async function routeOutsidePr(payload: WebhookPayload, pr: WebhookPr, repo: string): Promise<void> {
+  try {
+    if (pr.number == null || pr.draft === true || !['opened', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) return;
+    const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
+    const startReview = getRequestReviewStarter();
+    if (startReview) await (await import('./cloister/follow-up-pr.js')).handleOutsidePr(outsidePrOf(pr, repo), { startReview });
+  } catch (err: any) {
+    console.warn(`[webhook] Could not route PR ${repo}#${pr.number}: ${err?.message ?? err}`);
+  }
+}
+
+/**
+ * PAN-7222: a pull request of an issue ended, so the next one of the issue is
+ * reviewed. After a merge this waits for `settled`, the post-merge lifecycle,
+ * which closes the issue's agents, a new reviewer included. Never throws.
+ */
+async function continueWithNextPr(pr: WebhookPr, repo: string, settled: Promise<unknown> | null): Promise<void> {
+  try {
+    const { followUpIssue, startNextFollowUp } = await import('./cloister/follow-up-pr.js');
+    const issueId = /^feature\//i.test(pr.head.ref) ? issueIdFromBranch(pr.head.ref) ?? followUpIssue(pr.head.ref) : null;
+    if (!issueId) return;
+    await settled?.catch(() => undefined);
+    const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
+    const startReview = getRequestReviewStarter();
+    if (!startReview) return;
+    await startNextFollowUp(repo, issueId, pr.head.ref, {
+      startReview,
+      startOwnPr: (own) => startOwnPrReview(issueId, { number: own.number, headRef: own.branch, headSha: own.headSha }, repo, `follow-up on ${pr.head.ref} ended`),
+    });
+  } catch (err: any) {
+    console.warn(`[webhook] Could not continue after PR ${repo}#${pr.number}: ${err?.message ?? err}`);
+  }
+}
+
+/** Start the pipeline for the pull request on `feature/<issue>`, and adopt its branch when it has no workspace. */
+async function startOwnPrReview(issueId: string, pr: { number: number | undefined; headRef: string; headSha: string | undefined }, repo: string, why: string): Promise<void> {
+  const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
+  const startReview = getRequestReviewStarter();
+  if (!startReview) {
+    console.warn(`[webhook] No review starter registered — not starting review for ${issueId}`);
+    return;
+  }
+  const outcome = await startReview(issueId, { note: `PR ${why} on ${repo}#${pr.number} — starting verification`, source: 'webhook' });
+  if (!outcome.started && outcome.reason === 'no-workspace' && pr.number != null) {
+    // PAN-4605: a PR opened outside a pipeline workspace (a handoff
+    // worktree). Adopt its branch into a workspace, then start review;
+    // a refusal is announced and shows under Needs you.
+    const { adoptPrAndStartReview } = await import('./cloister/pr-adoption-review.js');
+    const adopted = await adoptPrAndStartReview({ issueId, number: pr.number, headRef: pr.headRef, headSha: pr.headSha, repo }, { source: 'webhook', startReview });
+    console.log(`[webhook] PR #${pr.number} for ${issueId} had no workspace: ${adopted.kind}`);
+  } else if (!outcome.started) {
+    console.log(`[webhook] Review not started for ${issueId}: ${outcome.reason}`);
   }
 }
 
@@ -427,6 +493,10 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
   }
   if (tracked && !issueId && issueIdFromBranch(pr.head.ref)) {
     console.log(`[webhook] PR ${repo}#${pr.number} ${payload.action ?? 'event'} ignored: its branch ${pr.head.ref} is in ${pr.head.repo?.full_name ?? 'a deleted fork'}, not ${repo}`);
+  }
+  if (tracked && !issueId && isOwnRepository(pr.head.repo, payload.repository)) {
+    if (payload.action === 'closed') void continueWithNextPr(pr, repo, null);
+    else void routeOutsidePr(payload, pr, repo);
   }
   if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
@@ -480,27 +550,10 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
     try {
       const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
       const startReview = getRequestReviewStarter();
-      if (!startReview) {
-        console.warn(`[webhook] No review starter registered — not starting review for ${issueId}`);
-      } else {
-        const outcome = await startReview(issueId, {
-          note: `PR ${payload.action} on ${repo}#${pr.number} — starting verification`,
-          source: 'webhook',
-        });
-        if (!outcome.started && outcome.reason === 'no-workspace' && pr.number != null) {
-          // PAN-4605: a PR opened outside a pipeline workspace (a handoff
-          // worktree). Adopt its branch into a workspace, then start review;
-          // a refusal is announced and shows under Needs you.
-          const { adoptPrAndStartReview } = await import('./cloister/pr-adoption-review.js');
-          const adopted = await adoptPrAndStartReview(
-            { issueId, number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha, repo },
-            { source: 'webhook', startReview },
-          );
-          console.log(`[webhook] PR #${pr.number} for ${issueId} had no workspace: ${adopted.kind}`);
-        } else if (!outcome.started) {
-          console.log(`[webhook] Review not started for ${issueId}: ${outcome.reason}`);
-        }
-      }
+      // PAN-7222: reviews of the issue read a follow-up's worktree now, so this one waits its turn.
+      const waits = startReview && pr.number != null
+        && await (await import('./cloister/follow-up-pr.js')).ownPrWaits(outsidePrOf(pr, repo), issueId, { startReview });
+      if (!waits) await startOwnPrReview(issueId, { number: pr.number, headRef: pr.head.ref, headSha: pr.head.sha }, repo, payload.action);
     } catch (err: any) {
       console.warn(`[webhook] Failed to start the review pipeline for ${issueId}: ${err?.message ?? err}`);
     }
@@ -512,6 +565,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
   // sessions, and worktrees orphaned. postMergeLifecycle has its own
   // single-flight guard (specialists.ts L116) and _completedPostMerge marker,
   // so duplicate webhook deliveries are idempotent.
+  let lifecycle: Promise<unknown> | null = null;
   if (payload.action === 'closed' && pr.merged === true) {
     try {
       const { postMergeLifecycle } = await import('./cloister/merge-agent.js');
@@ -519,7 +573,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       const project = resolveProjectFromIssueSync(issueId);
       if (project) {
         const branchName = pr.head.ref;
-        postMergeLifecycle(issueId, project.projectPath, branchName).catch(err =>
+        lifecycle = postMergeLifecycle(issueId, project.projectPath, branchName).catch(err =>
           console.warn(`[webhook] postMergeLifecycle failed for ${issueId} (${branchName}): ${err?.message ?? err}`),
         );
         // PAN-3981: a merged strike cleans up after itself — stop the strike
@@ -540,6 +594,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
       console.warn(`[webhook] Failed to dispatch postMergeLifecycle for ${issueId}: ${err?.message ?? err}`);
     }
   }
+  if (payload.action === 'closed') void continueWithNextPr(pr, repo, lifecycle);
 
 }
 
@@ -592,6 +647,7 @@ export async function handlePullRequestReviewThread(payload: WebhookPayload): Pr
   if (!isTrackedRepository(payload.repository?.full_name)) return;
   const pr = payload.pull_request;
   if (!pr || !payload.thread) return;
+  (await import('./cloister/unresolved-threads.js')).noteReviewThreadEvent(payload.repository!.full_name);
   const issueId = issueIdForPayloadPr(payload, pr);
   if (!issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
@@ -642,7 +698,15 @@ export async function handleStatus(payload: WebhookPayload): Promise<void> {
     if (state !== 'failure' && state !== 'error') continue;
     if (!payload.sha) continue;
 
-    // A commit status carries no PR identity. The forge does.
+    // A commit status carries no PR identity. The local state or the forge does.
+    const known = knownPullRequestAtHead(repo, branch.name, payload.sha);
+    if (known === 'finished') continue;
+    if (known) {
+      await relayCiFailureFeedback({
+        issueId, repo, prNumber: known.key.number, headSha: payload.sha, headRef: branch.name, prUrl: prUrlFor(repo, known.key.number), source: sourceKey,
+      });
+      continue;
+    }
     const facts = await getPrFacts(issueId);
     if (!facts.open || facts.number == null || !facts.url) continue;
     await relayCiFailureFeedback({

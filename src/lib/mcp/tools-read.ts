@@ -36,6 +36,9 @@ const CONVERSATION_KEYS = [
   'isWorking',
   'lastActivityAt',
   'pendingInputCount',
+  'pendingInputKinds',
+  'approvalWaitingSince',
+  'parentConversationName',
   'firstMessageUnsent',
   'environmentId',
   'machineLabel',
@@ -66,7 +69,7 @@ const listMachines: OverdeckTool = {
 const listConversations: OverdeckTool = {
   name: 'list_conversations',
   title: 'List conversations',
-  description: 'List recent Overdeck conversations on this machine and its linked machines (named @<machine>/<name>) with their status, harness, model and pending input.',
+  description: 'List recent Overdeck conversations on this machine and its linked machines (named @<machine>/<name>) with their status, harness, model, parent and pending input. approvalWaitingSince: a tool call has waited for permission since then, so the conversation is mid-turn, not finished.',
   scope: 'read:conversations',
   audience: 'any',
   inputSchema: {
@@ -164,7 +167,7 @@ const READ_CONVERSATION_FORMS = 'read_conversation accepts a conversation name (
 const readConversation: OverdeckTool = {
   name: 'read_conversation',
   title: 'Read conversation',
-  description: 'Read the messages of one conversation, in chronological order. Pass `limit` for only the newest N rows on the first read (a row is one message or one run of tool calls); pass the returned `window.cursor` as `before` to read older rows.',
+  description: 'Read the messages of one conversation, in chronological order. Pass `limit` for only the newest N rows on the first read (a row is one message or one run of tool calls); pass the returned `window.cursor` as `before` to read older rows. `approvalWaitingSince` in the answer means a tool call has waited for permission since then: the conversation is mid-turn, whatever its last message says.',
   scope: 'read:conversations',
   audience: 'any',
   inputSchema: {

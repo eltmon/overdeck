@@ -46,6 +46,8 @@ export interface MemberMergeAggregate {
    * never derives `ready`.
    */
   readonly primaryPr: LoadedPr | null;
+  /** No member showed a PR and one member's listing could not be read, so there may be one (PAN-7396). */
+  readonly prUnknown?: true;
 }
 
 /** How the member reads get each forge's listing; the derived read passes its own. */
@@ -81,6 +83,7 @@ export function aggregateMemberPrs(facts: readonly MemberPrFact[]): MemberMergeA
     landedCount,
     requiredCount: facts.length,
     primaryPr: primary && primary.merged && !prMerged ? { ...primary, merged: false, mergeable: null } : primary,
+    ...(!primary && facts.some((fact) => fact.pr === undefined) ? { prUnknown: true as const } : {}),
   };
 }
 

@@ -109,48 +109,51 @@ export function IssueRow({
       onDrop={readOnly ? undefined : (event) => onDrop?.(event, item.lane, item.order)}
       className={`list-row group border-l-2 border-t border-t-border first:border-t-0 ${LEFT_BORDER[status.kind] ?? 'border-l-transparent'}`}
     >
-      <div className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-xs">
-        {!readOnly && <GripVertical className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-faint-foreground sm:block" aria-hidden="true" />}
-        <span className="hidden w-7 shrink-0 font-mono text-[11px] text-faint-foreground sm:inline">{item.lane}{item.order}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 text-xs @[640px]/book-issues:flex-nowrap">
+        {!readOnly && <GripVertical className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-faint-foreground @[640px]/book-issues:block" aria-hidden="true" />}
+        <span className="hidden w-7 shrink-0 font-mono text-[11px] text-faint-foreground @[640px]/book-issues:inline">{item.lane}{item.order}</span>
         {url
           ? <a href={url} target="_blank" rel="noreferrer" onClick={openFromLink} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</a>
           : <button type="button" onClick={open} className="w-[4.75rem] shrink-0 text-left font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</button>}
-        <div className="min-w-0 flex-1">
+        <div className="order-1 min-w-0 basis-full @[640px]/book-issues:order-none @[640px]/book-issues:flex-1">
           <button type="button" onClick={open} className={`block max-w-full cursor-pointer truncate text-left hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</button>
           {!landed && notes.length > 0 && <div className="truncate text-[11px] text-muted-foreground">{notes.join(' · ')}</div>}
         </div>
-        {!readOnly && !landed && (
-          // Zero width until hover or keyboard focus, so the hidden actions take no room from
-          // the title and never cover the status tag; the buttons stay in the tab order.
-          <div className="flex max-w-0 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap opacity-0 transition-opacity group-hover:max-w-none group-hover:opacity-100 group-focus-within:max-w-none group-focus-within:opacity-100">
-            <button
-              type="button"
-              onClick={() => onSwapLane?.(item)}
-              className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-              aria-label={`${item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}: ${item.issue}`}
-            >
-              {item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}
-            </button>
-            <button
-              type="button"
-              onClick={() => (editing ? setEditing(false) : openOptions())}
-              aria-expanded={editing}
-              className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-              aria-label={`Options: ${item.issue}`}
-            >
-              Options
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove?.(item.issue)}
-              className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-destructive"
-              aria-label={`Remove: ${item.issue}`}
-            >
-              Remove
-            </button>
-          </div>
-        )}
-        <span title={status.label} className={`max-w-[45%] shrink-0 truncate whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] sm:max-w-none ${STATUS_TAG_CLASSES[status.tone]}`}>{status.label}</span>
+        {/* PAN-7060: the actions hang from the status tag and are drawn over the title, so they
+            take no room and never cover the tag: left of it on a one-line row, under it on a
+            two-line row. */}
+        <div className="relative ml-auto flex max-w-[60%] shrink-0 @[640px]/book-issues:max-w-[210px] @[760px]/book-issues:max-w-[45%]">
+          {!readOnly && !landed && (
+            <div className="pointer-events-none absolute right-0 top-full z-[1] flex items-center gap-1 whitespace-nowrap bg-card py-0.5 pl-2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 @[640px]/book-issues:right-full @[640px]/book-issues:top-1/2 @[640px]/book-issues:-translate-y-1/2 @[640px]/book-issues:pr-2">
+              <button
+                type="button"
+                onClick={() => onSwapLane?.(item)}
+                className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                aria-label={`${item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}: ${item.issue}`}
+              >
+                {item.lane === 'A' ? 'Run one at a time' : 'Run in parallel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => (editing ? setEditing(false) : openOptions())}
+                aria-expanded={editing}
+                className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                aria-label={`Options: ${item.issue}`}
+              >
+                Options
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove?.(item.issue)}
+                className="rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-destructive"
+                aria-label={`Remove: ${item.issue}`}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+          <span title={status.label} className={`min-w-0 truncate whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] ${STATUS_TAG_CLASSES[status.tone]}`}>{status.label}</span>
+        </div>
       </div>
       {editing && (
         <div className="list-meta grid gap-2.5 border-t border-border px-3 py-3 text-[11px]" aria-label={`Options for ${item.issue}`}>

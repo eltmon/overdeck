@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   findDraftPrd: vi.fn(),
   findSpecByIssue: vi.fn(),
   getPipelineMembershipForProjects: vi.fn(),
+  membershipGatherFailed: false as boolean | string,
   membershipSnapshotResults: [] as Array<{ project: { name: string; path: string }; memberships: unknown[] }>,
   getAgentRuntimeState: vi.fn(),
   getRuntimeCensus: vi.fn(),
@@ -47,11 +48,12 @@ vi.mock('../../../../../src/dashboard/server/services/pipeline-membership.js', (
       }
     } catch {
       // Preserve the prior snapshot, or remain cold when no gather succeeded.
+      mocks.membershipGatherFailed = true;
     }
   },
   readPipelineMembershipSnapshotsForProjects: (configs: Array<{ name: string; path: string }>) =>
     configs.map((project) => mocks.membershipSnapshotResults.find((result) => result.project.path === project.path)
-      ?? { project, error: new Error('Pipeline membership snapshot is loading') }),
+      ?? { project, error: new Error('Pipeline membership snapshot is loading'), unavailableReason: mocks.membershipGatherFailed === true ? 'gather_failed' : mocks.membershipGatherFailed || undefined }),
 }));
 
 vi.mock('../../../../../src/lib/pipeline-membership-gather.js', () => ({
@@ -112,7 +114,7 @@ vi.mock('../../../../../src/lib/pan-dir/specs.js', () => ({
 }));
 
 vi.mock('../../../../../src/lib/prd-locations.js', () => ({
-  findDraftPrd: mocks.findDraftPrd,
+  createDraftPrdFinder: () => mocks.findDraftPrd,
 }));
 
 vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
@@ -120,12 +122,16 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
 }));
 
 import type { ResourceAllocatedIssue } from '../../../../../src/dashboard/server/services/resource-discovery.js';
+import { setKeptListStore } from '../../../../../src/dashboard/server/services/resource-kept-list.js';
 import {
   discoverResourceAllocatedIssues,
   getCachedResourceAllocatedIssues,
   getResourceDetailIdentifiers,
+  getResourceScan,
   groupResourceAllocatedIssuesByProject,
   isDiscoverableAgentSession,
+  loadFirstResourceList,
+  readProjectTree,
   refreshResourceAllocatedProjects,
   resetResourceAllocatedIssuesCacheForTests,
   sanitizeResourceAllocatedIssues,
@@ -168,6 +174,7 @@ beforeEach(() => {
   mocks.findSpecByIssue.mockReturnValue(Effect.fail('no spec'));
   mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
   mocks.membershipSnapshotResults = [];
+  mocks.membershipGatherFailed = false;
   mocks.resolveAgentGitInfo.mockResolvedValue({
     actualBranch: null,
     branchDrifted: false,
@@ -243,6 +250,193 @@ describe('resource-discovery snapshot ownership', () => {
 
     await refreshResourceAllocatedProjects([mynProject]);
     expect((await getCachedResourceAllocatedIssues()).map((issue) => issue.issueId)).toEqual(['MIN-1', 'PAN-1']);
+  });
+});
+
+describe('resource-discovery before, during and after the first scan (PAN-7251)', () => {
+  const overdeck = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+  const other = { name: 'other', path: '/tmp/other', issue_prefix: 'OTH', github_repo: 'eltmon/other' };
+
+  beforeEach(() => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: overdeck }, { key: 'other', config: other }]);
+    mocks.resolveProjectFromIssueSync.mockImplementation((id: string) => id.startsWith('PAN-')
+      ? { projectKey: 'overdeck', projectPath: overdeck.path }
+      : { projectKey: 'other', projectPath: other.path });
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1', 'agent-oth-2']));
+  });
+  const ids = async () => (await getCachedResourceAllocatedIssues()).map((issue) => issue.issueId);
+
+  it('lists live agents first, then each project\'s own scan, and says which projects were scanned', async () => {
+    expect(await ids()).toEqual([]);
+    expect(getResourceScan()).toMatchObject({ complete: false, projects: { overdeck: { state: 'waiting' }, other: { state: 'waiting' } } });
+
+    expect([...await loadFirstResourceList()].sort()).toEqual(['/tmp/other', '/tmp/overdeck']);
+    expect((await ids()).sort()).toEqual(['OTH-2', 'PAN-1']);
+    expect(getResourceScan().complete).toBe(false);
+    expect(await getResourceDetailIdentifiers('PAN-1')).toBeNull();
+
+    // The scan finds nothing in the pipeline for overdeck: its early row goes, the other project keeps its own.
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await ids()).toEqual(['OTH-2']);
+    expect(getResourceScan()).toMatchObject({ complete: false, projects: { overdeck: { state: 'ready' }, other: { state: 'waiting' } } });
+
+    await refreshResourceAllocatedProjects([other]);
+    expect(await ids()).toEqual([]);
+    expect(getResourceScan().complete).toBe(true);
+  });
+
+  it('is not ready after a scan that could not read the pipeline data, but keeps the live agents', async () => {
+    mocks.getPipelineMembershipForProjects.mockRejectedValue(new Error('tracker down'));
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await ids()).toEqual(['PAN-1']);
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'failed', scannedAt: null });
+
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([]);
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
+  });
+
+  it.each(['missing_issue_prefix', 'tracker_unconfigured'])('is ready when the project cannot have pipeline issues (%s)', async (reason) => {
+    mocks.membershipGatherFailed = reason;
+    await refreshResourceAllocatedProjects([overdeck], { refreshMembership: false });
+    expect(getResourceScan().projects['overdeck']!.state).toBe('ready');
+  });
+
+  it('is not ready without `issue_prefix` when the project has several prefixes, whose issues it cannot list', async () => {
+    mocks.membershipGatherFailed = 'missing_issue_prefix';
+    await refreshResourceAllocatedProjects([{ ...overdeck, issue_prefix: undefined, issue_prefixes: ['F', 'US'] }], { refreshMembership: false });
+    expect(getResourceScan().projects['overdeck']!.state).toBe('failed');
+  });
+
+  it('still waits after a scan that came before anything read the pipeline data', async () => {
+    await refreshResourceAllocatedProjects([overdeck], { refreshMembership: false });
+    expect(getResourceScan().projects['overdeck']).toEqual({ state: 'waiting', scannedAt: null });
+  });
+
+  it('gives the list by project with the scan state when asked, else the plain list (PAN-7255)', async () => {
+    await loadFirstResourceList();
+    const plain = await readProjectTree(false) as Array<{ features: Array<{ issueId: string }> }>;
+    expect(plain.flatMap((project) => project.features.map((feature) => feature.issueId)).sort()).toEqual(['OTH-2', 'PAN-1']);
+    expect(await readProjectTree(true)).toMatchObject({ projects: plain, scan: { complete: false, projects: { overdeck: { state: 'waiting' } } } });
+  });
+
+  it('keeps the live agents and says so when the first scan of a project fails', async () => {
+    await loadFirstResourceList();
+    mocks.getRuntimeCensus.mockResolvedValue({ sessionNames: new Set() });
+    mocks.listWorkspaces.mockImplementation(() => { throw new Error('unreadable'); });
+    await expect(refreshResourceAllocatedProjects([overdeck], { refreshMembership: false })).rejects.toThrow();
+    expect(getResourceScan().projects).toMatchObject({ overdeck: { state: 'failed' }, other: { state: 'waiting' } });
+    expect(await ids()).toContain('PAN-1');
+  });
+});
+
+describe('resource-discovery with the list from before the start (PAN-7251)', () => {
+  const overdeck = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+  const other = { name: 'other', path: '/tmp/other', issue_prefix: 'OTH', github_repo: 'eltmon/other' };
+  const entries = new Map<string, { data: unknown; lastUpdatedAt: string }>();
+  const store = {
+    getStale: (_tracker: string, key: string) => entries.get(key) ?? null,
+    // As cache.db does it: text, so nothing is shared with the live rows.
+    set: (_tracker: string, key: string, data: unknown) => { entries.set(key, { data: JSON.parse(JSON.stringify(data)), lastUpdatedAt: '2026-12-24T11:12:00.000Z' }); },
+  };
+  const restart = () => {
+    resetResourceAllocatedIssuesCacheForTests();
+    mocks.membershipSnapshotResults = []; // In memory too: a new process has read no pipeline data.
+    setKeptListStore(store);
+  };
+  const inPipeline = (...issueIds: string[]) => mocks.getPipelineMembershipForProjects.mockImplementation(async (configs: Array<{ path: string }>) =>
+    issueIds.filter((id) => id.startsWith(configs[0]?.path === other.path ? 'OTH-' : 'PAN-')).map((id) => membership(id)));
+  const shown = async () => (await getCachedResourceAllocatedIssues(true)).map((issue) => `${issue.issueId}${issue.kept ? ' old' : ''}`);
+
+  beforeEach(async () => {
+    entries.clear();
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: overdeck }, { key: 'other', config: other }]);
+    mocks.resolveProjectFromIssueSync.mockImplementation((id: string) => id.startsWith('PAN-')
+      ? { projectKey: 'overdeck', projectName: 'overdeck', projectPath: overdeck.path }
+      : { projectKey: 'other', projectName: 'other', projectPath: other.path });
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1', 'agent-pan-2', 'agent-oth-3']));
+    inPipeline('PAN-1', 'PAN-2', 'OTH-3');
+    setKeptListStore(store);
+    await refreshResourceAllocatedProjects([overdeck, other]);
+    restart();
+  });
+
+  it('shows every project at once as old, and replaces it project by project', async () => {
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
+    expect(getResourceScan(true)).toEqual({ complete: false, projects: {
+      overdeck: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
+      other: { state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z' },
+    } });
+
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1']));
+    inPipeline('PAN-1', 'OTH-3');
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1']);
+    expect(getResourceScan(true).projects['overdeck']).not.toHaveProperty('keptAt');
+  });
+
+  it('gives an old row only to a reader that asks for them: a tab from before the update sends `scan=1` alone', async () => {
+    expect(await getCachedResourceAllocatedIssues()).toEqual([]);
+    expect(await readProjectTree(false)).toEqual([]);
+    expect(await getResourceDetailIdentifiers('PAN-1')).toBeNull();
+    expect(await getCachedResourceAllocatedIssues(true)).toHaveLength(3);
+    expect(JSON.stringify([await readProjectTree(true), getResourceScan()])).not.toContain('kept');
+  });
+
+  it('says nothing about now in an old row', async () => {
+    const [stored] = entries.get(overdeck.path)!.data as Array<Record<string, unknown>>;
+    Object.assign(stored!, { state: 'ready', agentStatus: 'active', status: 'running' });
+    Object.assign(stored!['resourceDetails'] as object, { tmuxSessionCount: 2, dockerContainerCount: 3, conversations: [{ id: 1, name: 'c', title: null, status: 'active' }], remoteAgent: { vmName: 'v', status: 'running', model: 'm', startedAt: '' } });
+    const row = (await getCachedResourceAllocatedIssues(true)).find((issue) => issue.issueId === 'PAN-1');
+    expect(row).toMatchObject({
+      kept: true, state: null, agentStatus: null, status: 'idle',
+      resourceDetails: { tmuxSessionCount: 0, dockerContainerCount: 0, conversations: [], remoteAgent: null },
+    });
+  });
+
+  it('lists an old row under the name its project has now', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { ...overdeck, name: 'renamed' } }]);
+    expect((await getCachedResourceAllocatedIssues(true)).map((issue) => issue.projectName)).toEqual(['renamed', 'renamed']);
+  });
+
+  it('prefers the row of a live agent to the old one', async () => {
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-2']));
+    await loadFirstResourceList();
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2']);
+  });
+
+  it('keeps the old list, here and for the next start, while the pipeline data cannot be read', async () => {
+    mocks.getPipelineMembershipForProjects.mockRejectedValue(new Error('tracker down'));
+    mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1']));
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1', 'PAN-2 old']);
+    expect(getResourceScan(true).projects['overdeck']).toMatchObject({ state: 'failed', keptAt: '2026-12-24T11:12:00.000Z' });
+    restart();
+    expect(await shown()).toEqual(['OTH-3 old', 'PAN-1 old', 'PAN-2 old']);
+  });
+
+  it('works without a stored list, with a broken one, and when the store fails', async () => {
+    entries.set(overdeck.path, { data: [{ issueId: 5 }], lastUpdatedAt: 'x' });
+    entries.delete(other.path);
+    restart();
+    expect(await shown()).toEqual([]);
+    setKeptListStore({ getStale: () => { throw new Error('locked'); }, set: () => { throw new Error('locked'); } });
+    expect(await shown()).toEqual([]);
+    await refreshResourceAllocatedProjects([overdeck]);
+    expect(await shown()).toEqual(['PAN-1', 'PAN-2']);
+  });
+});
+
+describe('resource-discovery first scan (PAN-7251)', () => {
+  it('logs what a project\'s first scan waited for, and only the first', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const project = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+    await refreshResourceAllocatedProjects([project]);
+    await refreshResourceAllocatedProjects([project]);
+    const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('first scan of'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[resource-discovery\] first scan of overdeck: [\d.]+ s \(pipeline data [\d.]+ s, the rest [\d.]+ s\); \d+ children waited [\d.]+ s and ran [\d.]+ s in all, ended at \+[\d.]+ s$/);
+    log.mockRestore();
   });
 });
 
@@ -862,6 +1056,23 @@ describe('resource-discovery branch-ahead signal', () => {
     expect(issue).toBeDefined();
     expect(issue!.resourceSources).toContain('branch');
     expect(issue!.resourceDetails.branchAheadOfMain).toBe(true);
+  });
+
+  // PAN-7130 ac3: with no tracker answer (this file's issueService mock has no
+  // getTrackerIssue, so every derived state is trackerUnknown), a derived
+  // backlog state is not provable as "open issue with no plan yet" — null
+  // reads as "could not be read", same as every other unresolved case.
+  it('(ac3) an unknown-tracker issue that derives backlog gets a null state, not backlog', async () => {
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-9001')]);
+    mocks.issueService.getIssues.mockReturnValue([
+      { identifier: 'PAN-9001', title: 'Merged', state: 'in_progress', rawTrackerState: 'In Progress' },
+    ]);
+
+    const discovered = await discoverResourceAllocatedIssues();
+    const issue = discovered.find((entry) => entry.issueId === 'PAN-9001');
+
+    expect(issue).toBeDefined();
+    expect(issue!.state).toBeNull();
   });
 });
 

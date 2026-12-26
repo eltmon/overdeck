@@ -118,9 +118,18 @@ export interface HarnessCapabilities {
    * harness's own sandbox, not configured by Overdeck; none = only the agent token is used.
    */
   readonly agentIsolation: HarnessAgentIsolation
+  /** How soon this harness's token use reaches the cost ledger (PAN-7208). */
+  readonly tokenReporting: HarnessTokenReporting
   /** PAN-7020: the harness's own transcript can carry background Bash task launch/notification records (Claude Code only). */
   readonly supportsBackgroundTasks: boolean
 }
+
+/**
+ * per-request = each model request is recorded as it ends; swept = each request keeps its own time
+ * but the cost sweep records it up to 5 minutes later; not-live = recorded once at the end of a
+ * turn, or never, so a working session can look as if it writes nothing.
+ */
+export type HarnessTokenReporting = "per-request" | "swept" | "not-live"
 
 export type HarnessAgentIsolation = "os-sandbox" | "write-sandbox" | "harness-default" | "none"
 
@@ -155,6 +164,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "planAccountRoute",
   "servedModelProviders",
   "agentIsolation",
+  "tokenReporting",
   "supportsBackgroundTasks",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
@@ -189,6 +199,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: "by-model",
   servedModelProviders: null,
   agentIsolation: "os-sandbox",
+  tokenReporting: "per-request",
   supportsBackgroundTasks: true,
 }
 
@@ -223,6 +234,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  tokenReporting: "swept",
   supportsBackgroundTasks: false,
 }
 
@@ -274,6 +286,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: "codex-native",
   servedModelProviders: ["openai"],
   agentIsolation: "write-sandbox",
+  tokenReporting: "swept",
   supportsBackgroundTasks: false,
 }
 
@@ -308,6 +321,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  tokenReporting: "not-live",
   supportsBackgroundTasks: false,
 }
 
@@ -344,6 +358,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  tokenReporting: "not-live",
   supportsBackgroundTasks: false,
 }
 
@@ -378,6 +393,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  tokenReporting: "not-live",
   supportsBackgroundTasks: false,
 }
 
@@ -428,6 +444,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "harness-default",
+  tokenReporting: "not-live",
   supportsBackgroundTasks: false,
 }
 
@@ -462,5 +479,6 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   planAccountRoute: null,
   servedModelProviders: null,
   agentIsolation: "none",
+  tokenReporting: "not-live",
   supportsBackgroundTasks: false,
 }

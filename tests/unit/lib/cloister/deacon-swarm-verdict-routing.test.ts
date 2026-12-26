@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { XBriefDocument, XBriefItem } from '../../../../src/lib/xbrief/types.js';
+import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const {
   mockMessageAgent,
@@ -154,7 +155,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-2',
       expect.stringContaining('MUST READ: /tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md'),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -189,7 +190,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-2',
       expect.any(String),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -225,7 +226,7 @@ describe('swarm verdict feedback routing', () => {
     expect(mockMessageAgent).toHaveBeenCalledWith(
       'agent-pan-2203-slot-1',
       expect.stringContaining('MUST READ: /tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md'),
-      'internal',
+      'review-verdict',
       {
         owesRework: true,
         feedbackRedelivery: true,
@@ -238,7 +239,7 @@ describe('swarm verdict feedback routing', () => {
     );
   });
 
-  it('surfaces needs-you instead of falling back silently when no target is resolved', async () => {
+  it('reports undelivered feedback instead of falling back silently when no target is resolved', async () => {
     const workspacePath = await writePlan(plan([
       slotItem('wi-a'),
       slotItem('wi-b'),
@@ -260,10 +261,11 @@ describe('swarm verdict feedback routing', () => {
 
     expect(result.agentMessageSent).toBe(false);
     expect(mockMessageAgent).not.toHaveBeenCalled();
-    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith('PAN-2203', 'No live feedback target for PAN-2203 for item wi-c', {
-      specialist: 'review-agent',
-      feedbackPath: '/tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md',
-      slotItemId: 'wi-c',
+    // PAN-7274: journaled; the undelivered-feedback patrol raises the row from it.
+    expect(mockSurfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'feedback.undelivered',
+      data: { kind: 'review', reason: 'No live feedback target for PAN-2203 for item wi-c', feedbackPath: '/tmp/workspace/.pan/feedback/001-review-agent-changes-requested.md' },
     });
   });
 });

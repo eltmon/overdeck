@@ -9,6 +9,7 @@ import { DashboardSessionUnauthorizedError } from '../lib/dashboardSessionError'
 import { BUILTIN_COLOR_THEMES, type ColorTheme } from '@overdeck/contracts';
 import { useTheme } from '../hooks/useTheme';
 import { useColorTheme } from '../hooks/useColorTheme';
+import { useDesignLanguage } from '../hooks/useDesignLanguage';
 import { XTerminal } from './XTerminal';
 
 // XTerminal awaits the session mint before opening a socket (PAN-1166 W8).
@@ -1083,6 +1084,41 @@ describe('XTerminal - patient reconnect', () => {
     expect(MockWebSocket.instances).toHaveLength(2);
   });
 
+  it('stops saying "reconnecting" once the session is gone, and can reconnect by hand (PAN-7053)', async () => {
+    render(<XTerminal sessionName="test-session" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4404, reason: 'missing' }));
+    expect(screen.getByRole('status')).toHaveTextContent('reconnecting');
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    act(() => MockWebSocket.instances[1].onclose?.({ code: 4404, reason: 'missing' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('This session has ended.');
+    expect(screen.getByRole('status')).not.toHaveTextContent('reconnecting');
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(MockWebSocket.instances).toHaveLength(3);
+
+    // A manual attempt gets its own one retry.
+    act(() => MockWebSocket.instances[2].onclose?.({ code: 4404, reason: 'missing' }));
+    expect(screen.getByRole('status')).toHaveTextContent('reconnecting');
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(MockWebSocket.instances).toHaveLength(4);
+  });
+
+  it('names Herdr and keeps retrying while the terminal backend is down (PAN-7053)', async () => {
+    const onDisconnect = vi.fn();
+    render(<XTerminal sessionName="test-session" onDisconnect={onDisconnect} />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+
+    act(() => MockWebSocket.instances[0].onclose?.({ code: 4504, reason: 'terminal-backend-down' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Herdr, the terminal backend, is not answering');
+    expect(onDisconnect).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
   it('a heartbeat ping does not reset the one-shot 4404 retry latch (PAN-4434)', async () => {
     const onDisconnect = vi.fn();
     render(<XTerminal sessionName="test-session" onDisconnect={onDisconnect} />);
@@ -1281,5 +1317,22 @@ describe('XTerminal color theme palette (PAN-4644)', () => {
       expect(terminalMock.instances[0].options.theme?.background).toBe('#222222');
     });
     expect(terminalMock.instances).toHaveLength(1);
+  });
+
+  it('a change to Blueprint recolors a live terminal without remounting (PAN-7134)', async () => {
+    vi.mocked(localStorageMock.getItem).mockReturnValue(null);
+    useTheme.setState({ theme: 'dark', resolvedTheme: 'dark' });
+    useDesignLanguage.setState({ designLanguage: 'broadsheet' });
+
+    render(<XTerminal sessionName="blueprint-session" />);
+
+    const terminalMock = Terminal as unknown as { instances: Array<{ options: { theme?: { background?: string } } }> };
+    await waitFor(() => expect(terminalMock.instances[0]?.options.theme?.background).toBe('#1a1a2e'));
+
+    act(() => useDesignLanguage.setState({ designLanguage: 'blueprint' }));
+
+    await waitFor(() => expect(terminalMock.instances[0].options.theme?.background).toBe('#0f1d28'));
+    expect(terminalMock.instances).toHaveLength(1);
+    act(() => useDesignLanguage.setState({ designLanguage: 'broadsheet' }));
   });
 });

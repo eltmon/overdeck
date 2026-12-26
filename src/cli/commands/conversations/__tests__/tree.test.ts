@@ -59,6 +59,7 @@ function deps(overrides: Partial<TreeCliDeps> = {}): TreeCliDeps & { out: string
     launches: async () => [],
     agentExists: () => false,
     isAlive: async () => ({ alive: false, reason: 'no-session' }),
+    approvalWaits: async () => new Map(),
     log: (line) => out.push(line),
     error: (line) => err.push(line),
     out,
@@ -172,6 +173,14 @@ describe('pan conversations tree', () => {
     expect(result.json?.pullRequests).toEqual([
       { conversation: 'P', url: 'https://github.com/eltmon/overdeck/pull/2', repository: 'eltmon/overdeck', number: 2, source: 'created', state: 'open' },
     ]);
+  });
+
+  it('marks a child conversation that waits for approval, with its age (PAN-7057)', async () => {
+    seed('P');
+    seed('C', { parentName: 'P' });
+    const d = deps({ approvalWaits: async () => new Map([['C', 'waiting for approval, 22 h']]) });
+    const result = await buildTreeOutput('P', d);
+    expect(result.json?.conversations.map((conv) => [conv.name, conv.approvalWait])).toEqual([['P', null], ['C', 'waiting for approval, 22 h']]);
   });
 
   it('lists remote lanes and stand-in workers of the tree as linked entries', async () => {

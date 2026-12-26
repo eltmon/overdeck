@@ -43,7 +43,8 @@ import {
 } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { conversationSessionsForProject } from './project-spend.js';
-import { getUsageLedger, type UsageLedger } from './usage-ledger.js';
+import { getUsageLedger } from './shared-usage-ledger.js';
+import type { UsageLedger } from './usage-ledger.js';
 
 const HEATMAP_DAYS = 42;
 

@@ -184,6 +184,17 @@ describe('keptLocalMessage', () => {
       'Order book saved in /x/.pan/orders; not committed: commit_project_artifacts is false for project acme.',
     );
   });
+
+  it('PAN-6961: reports a deletion when change is "deleted"', () => {
+    const message = keptLocalMessage('Skill overrides', '/x/APP-1.yaml', {
+      commit: false,
+      basis: 'config',
+      reason: 'commit_project_artifacts is false for project acme',
+    }, 'deleted');
+    expect(message).toBe(
+      'Skill overrides cleared: /x/APP-1.yaml deleted; deletion not committed: commit_project_artifacts is false for project acme.',
+    );
+  });
 });
 
 describe('committedMessage', () => {

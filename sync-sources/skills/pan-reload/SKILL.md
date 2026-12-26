@@ -51,7 +51,7 @@ Three outcomes:
 
 - **A green commit newer than the running build exists:** it is built and restart approval is requested as usual. Exit 0.
 - **None exists, or the dashboard already runs the tip:** nothing is built or restarted; it prints why and exits 0. Run it again on a later tick.
-- **The answer is unknown** (an older dashboard without `greenCommits`, the dashboard unreachable or a peer, the running build is not on `origin/main`, or GitHub's CI state for `main` has not been read yet): nothing is built, a failed reload is recorded, it prints the reason and exits 1.
+- **The answer is unknown** (an older dashboard without `greenCommits`, the dashboard unreachable or a peer, the running build is not on `origin/main`, or GitHub's CI state for `main` has not been read yet): nothing is built, a failed reload is recorded, it prints the reason and exits 1. The dashboard's version is read up to three times (8 s limit each, 5 s pause; a JSON answer without a version is not read again), and the activity feed shows the row "No green build was deployed".
 
 A waiting reload of a commit at least as new as the one `--green` would pick covers it (PAN-4888): the second `--green` exits 0 without building. `pan dev` has no commit that passed CI to compare against its own working tree, so `--green` is refused while it owns the dashboard; plain `pan reload` still hot-restarts it.
 

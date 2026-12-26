@@ -302,6 +302,43 @@ describe('showCommand', () => {
       expect(payload.prOutsidePipeline).toEqual(prOutsidePipeline);
     });
 
+    it('prints the ticket line and the closed-out line for a kept, merged, closed-out ticket (PAN-7108, derived-ticket-facts.ac4)', async () => {
+      derivedIssueStateMock.mockResolvedValue({
+        issueId: 'JIR-6',
+        state: 'merged',
+        attention: undefined,
+        ticket: { tracker: 'jira', status: 'QA', closedOut: true },
+      });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('JIR-6');
+      const text = logSpy.mock.calls.map(call => String(call[0])).join('\n');
+      logSpy.mockClear();
+      await showCommand('JIR-6', { json: true });
+      const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+      logSpy.mockRestore();
+
+      expect(text).toContain('Ticket: QA in Jira (status owned by the tracker)');
+      expect(text).toContain('Closed out in Overdeck');
+      expect(payload.ticket).toEqual({ tracker: 'jira', status: 'QA', closedOut: true });
+    });
+
+    it('prints no ticket line when derived state carries no ticket', async () => {
+      derivedIssueStateMock.mockResolvedValue({
+        issueId: 'PAN-6',
+        state: 'merged',
+        attention: undefined,
+      });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6');
+      const text = logSpy.mock.calls.map(call => String(call[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(text).not.toContain('Ticket:');
+      expect(text).not.toContain('Closed out in Overdeck');
+    });
+
     it('output stays at or below 25 lines (PRD compact-summary requirement)', async () => {
       // Populate every field so the summary is in its longest form —
       // attention present + healthy + stats + 3 recent work entries.

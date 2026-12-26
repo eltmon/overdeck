@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY, harnessUpdateRetryText } from '../../../lib/harnessAutoUpdate';
+import { usePageStatusPolling } from '../../../lib/pageStatusPush';
 
 /** PAN-6906: every failed CLI update under Coding Agents, absent when none have failed. */
 export function HarnessUpdateFailures() {
   const { data } = useQuery({
     queryKey: HARNESS_AUTO_UPDATE_QUERY_KEY,
     queryFn: ({ signal }) => fetchHarnessAutoUpdate(signal),
-    refetchInterval: 60_000,
+    ...usePageStatusPolling('harnessAutoUpdate', 60_000),
     retry: false,
   });
 

@@ -325,7 +325,7 @@ describe('AgentState role persistence', () => {
     });
   });
 
-  it('blocks spawnAgent from cached stack health before side effects', async () => {
+  it('blocks spawnAgent from cached stack health, confirmed by a new listing, before side effects', async () => {
     const workspace = mkdtempSync(join(tmpdir(), 'pan-stack-cache-gate-'));
     const createSessionAsync = vi.fn();
     const emitActivityEntry = vi.fn();
@@ -371,6 +371,11 @@ describe('AgentState role persistence', () => {
       state: 'exited',
       createdAt: '2026-05-16T00:00:00.000Z',
     }], '2026-05-16T00:00:00.000Z');
+    // PAN-7059: the gate confirms the cached reading with a new `docker ps` before it rebuilds.
+    const fakeDocker = join(workspace, 'docker');
+    writeFileSync(fakeDocker, `#!/bin/sh\necho '${JSON.stringify({ ID: 'abc123', Names: 'overdeck-feature-pan-1140-init-1', Status: 'Exited (1) 5 minutes ago', State: 'exited' })}'\n`, { mode: 0o755 });
+    const { setHostToolFinderForTests } = await import('../host-tools.js');
+    setHostToolFinderForTests(() => fakeDocker);
 
     const { spawnAgent } = await import('../agents.js');
 

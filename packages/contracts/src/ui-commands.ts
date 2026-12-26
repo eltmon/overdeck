@@ -70,6 +70,18 @@ export const UiOpenPathCommand = Schema.Struct({
 export type UiOpenPathCommand = typeof UiOpenPathCommand.Type
 
 /**
+ * Open an xBRIEF plan that lies outside every explorer root in the plan viewer
+ * (PAN-7058). The command names the file only: the tab reads it through
+ * `pan.readFileAtPath`, which applies the file-access limits.
+ */
+export const UiOpenXbriefCommand = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literal("open-xbrief"),
+  path: Schema.String,
+})
+export type UiOpenXbriefCommand = typeof UiOpenXbriefCommand.Type
+
+/**
  * Show a browser tab an agent opened (PAN-6042 D-16). The dashboard opens or
  * retargets the owner's browser pane without focusing the window; `deckKey`
  * null means the active deck.
@@ -85,5 +97,5 @@ export const UiRevealBrowserTabCommand = Schema.Struct({
 export type UiRevealBrowserTabCommand = typeof UiRevealBrowserTabCommand.Type
 
 /** One UI command. `id` is a random UUID that tabs use to dedupe handling. */
-export const UiCommand = Schema.Union([UiOpenPathCommand, UiRevealBrowserTabCommand])
+export const UiCommand = Schema.Union([UiOpenPathCommand, UiOpenXbriefCommand, UiRevealBrowserTabCommand])
 export type UiCommand = typeof UiCommand.Type

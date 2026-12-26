@@ -37,9 +37,17 @@ export interface MemberPr {
   number?: string;
   state: 'open' | 'merged' | 'closed' | 'unknown';
   checks: 'passing' | 'failing' | 'pending' | 'unknown';
+  /** PAN-6979: the PR's review decision; `unknown` for a merge-set-only row. */
+  review?: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none' | 'unknown';
+  /** PAN-6979: forge mergeability; null when not computed or not read. */
+  mergeable?: boolean | null;
+  /** PAN-6979: a draft PR is never offered for merge. */
+  isDraft?: boolean;
 }
 
 export interface MemberChangesRow extends IssueMemberRow {
+  /** PAN-6979: the member is an existing PR adopted on its own branch (PAN-6983). */
+  adopted?: boolean;
   repo?: string;
   head?: string | null;
   prUrl?: string | null;
@@ -53,6 +61,8 @@ export interface MemberChangesResponse extends IssueMembersResponse {
   members?: MemberChangesRow[];
   landedCount?: number;
   requiredCount?: number;
+  /** PAN-6979: the tracker's own workflow owns this gathered ticket's status; Overdeck never moves or closes it. */
+  trackerOwnsStatus?: boolean;
   blockers?: MemberBlocker[];
 }
 
@@ -141,7 +151,8 @@ function FilePatch({ member, repo, file }: { member: MemberChangesRow; repo: str
   );
 }
 
-function MemberDiff({ member, repo }: { member: MemberChangesRow; repo: string }) {
+/** The member's changed files against its target, each expandable to its diff (PAN-6979 reuses it on the ticket workspace page). */
+export function MemberDiff({ member, repo }: { member: MemberChangesRow; repo: string }) {
   const list = useQuery({
     queryKey: ['issue-member-compare', repo, member.targetBranch, member.head || member.branch],
     queryFn: () => readCompare(compareUrl(member, repo)),

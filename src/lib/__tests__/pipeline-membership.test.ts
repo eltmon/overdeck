@@ -133,6 +133,32 @@ describe('resolvePipelineMembership (PAN-1980)', () => {
     expect(resolvePipelineMembership(sig({ issueOpen: false, isEpic: true, hasMergedPr: true })).bucket).toBe('clean_terminal');
   });
 
+  // PAN-7108 (WI-12, membership-closed-out): a closed-out kept ticket leaves the pipeline.
+  describe('ticketClosedOut', () => {
+    it('ac1: clean_terminal and inPipeline false for an open kept ticket Overdeck already closed out', () => {
+      const r = resolvePipelineMembership(sig({ issueOpen: true, hasMergedPr: true, ticketClosedOut: true }));
+      expect(r.bucket).toBe('clean_terminal');
+      expect(r.inPipeline).toBe(false);
+    });
+
+    it('ac2: post_merge_limbo for the same ticket while its workspace is still present (ticketClosedOut false)', () => {
+      const r = resolvePipelineMembership(sig({ issueOpen: true, hasMergedPr: true, ticketClosedOut: false }));
+      expect(r.bucket).toBe('post_merge_limbo');
+      expect(r.inPipeline).toBe(true);
+    });
+
+    it('ac3: an open PR still wins — in_flight even though the ticket is closed out', () => {
+      const r = resolvePipelineMembership(sig({ issueOpen: true, hasOpenPr: true, hasMergedPr: true, ticketClosedOut: true }));
+      expect(r.bucket).toBe('in_flight');
+    });
+
+    it('ac4: a merged open ticket with the lens unset still returns post_merge_limbo', () => {
+      const r = resolvePipelineMembership(sig({ issueOpen: true, hasMergedPr: true }));
+      expect(r.bucket).toBe('post_merge_limbo');
+      expect(r.inPipeline).toBe(true);
+    });
+  });
+
   it('post_merge_limbo: open issue whose branch WORK is contained in main (non-PR path, positive evidence), no merged PR', () => {
     const r = resolvePipelineMembership(sig({
       issueOpen: true, hasConventionBranch: true, branchUnmerged: false, hasMergedBranchWork: true,

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNeedsYouPolling } from '../../lib/needsYouPush';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
-import type { ConfirmationRequest } from '../../components/ConfirmationDialog';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
 import { usePermissionNotifications } from './usePermissionNotifications';
@@ -22,11 +22,7 @@ import { usePermissionDismissals } from '../../lib/permissionDismissals';
 import { showDeliveredToast } from '../../lib/deliveredToast';
 import { buildPendingAnswerRequest, parseCodexOptionNumber, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
 import { issueTitlesByIdentifier } from '../../lib/selectors/issueTitlesByIdentifier';
-import {
-  fetchConfirmations,
-  respondToChannelPermission,
-  respondToConfirmation,
-} from '../api';
+import { respondToChannelPermission } from '../api';
 
 export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
@@ -59,7 +55,6 @@ export function usePendingInputDialogs() {
   const [optimisticallyResolvedChannelPermissionRequestIds, setOptimisticallyResolvedChannelPermissionRequestIds] =
     useState<Set<string>>(new Set());
   const [focusedAskUserQuestionId, setFocusedAskUserQuestionId] = useState<string | null>(null);
-  const [currentConfirmation, setCurrentConfirmation] = useState<ConfirmationRequest | null>(null);
   // Latest pending-input feed rows, readable from the reopen effect without
   // re-running it on every 4s poll (FR-5 routing needs the conv rows).
   const convAskUserQuestionRowsRef = useRef<ConvAskUserQuestionRow[]>([]);
@@ -164,8 +159,9 @@ export function usePendingInputDialogs() {
     channelPermissionAgentId ? s.agentsById[channelPermissionAgentId]?.issueId : undefined);
   const currentChannelPermissionIssueId = currentChannelPermissionRequest?.issueId ?? channelPermissionAgentIssueId;
 
-  // PAN-1520 / PAN-1705: poll only the dedicated pending-input feed for
-  // conversation AskUserQuestion rows.
+  // PAN-1520 / PAN-1705: only the dedicated pending-input feed for conversation
+  // AskUserQuestion rows, polled while the server does not push it (PAN-7177).
+  const polling = useNeedsYouPolling(4000);
   const { data: convAskUserQuestionRows = [] } = useQuery({
     queryKey: ['conv-ask-user-question'],
     queryFn: async ({ signal }): Promise<ConvAskUserQuestionRow[]> => {
@@ -173,7 +169,7 @@ export function usePendingInputDialogs() {
       if (!res.ok) throw new Error(`pending-input fetch failed: ${res.status}`);
       return res.json();
     },
-    refetchInterval: 4000,
+    ...polling,
     refetchIntervalInBackground: true,
   });
   convAskUserQuestionRowsRef.current = convAskUserQuestionRows;
@@ -299,18 +295,6 @@ export function usePendingInputDialogs() {
       return next;
     });
   }, [channelPermissionRequests]);
-
-  const { data: confirmations = [] } = useQuery({
-    queryKey: ['confirmations'],
-    queryFn: fetchConfirmations,
-    refetchInterval: 10000,
-  });
-
-  useEffect(() => {
-    if (confirmations.length > 0 && !currentConfirmation) {
-      setCurrentConfirmation(confirmations[0]);
-    }
-  }, [confirmations, currentConfirmation]);
 
   // PAN-1520 — desktop-notification permission grant on first interaction.
   useEffect(() => {
@@ -562,26 +546,6 @@ export function usePendingInputDialogs() {
     },
   });
 
-  const handleConfirm = useCallback(async () => {
-    if (!currentConfirmation) return;
-    try {
-      await respondToConfirmation(currentConfirmation.id, true);
-      setCurrentConfirmation(null);
-    } catch (error) {
-      console.error('Failed to confirm:', error);
-    }
-  }, [currentConfirmation]);
-
-  const handleDeny = useCallback(async () => {
-    if (!currentConfirmation) return;
-    try {
-      await respondToConfirmation(currentConfirmation.id, false);
-      setCurrentConfirmation(null);
-    } catch (error) {
-      console.error('Failed to deny:', error);
-    }
-  }, [currentConfirmation]);
-
   const handleAllowChannelPermission = useCallback(() => {
     if (!currentChannelPermissionRequest) return;
     channelPermissionResponseMutation.mutate({
@@ -600,10 +564,6 @@ export function usePendingInputDialogs() {
     });
   }, [channelPermissionResponseMutation, currentChannelPermissionRequest]);
 
-  const handleCloseConfirmation = useCallback(() => {
-    setCurrentConfirmation(null);
-  }, []);
-
   return {
     currentChannelPermissionRequest,
     currentChannelPermissionIssueId,
@@ -619,9 +579,5 @@ export function usePendingInputDialogs() {
     handleApprovePlan,
     handleRequestPlanChanges,
     handleDismissPlanApproval,
-    currentConfirmation,
-    handleConfirm,
-    handleDeny,
-    handleCloseConfirmation,
   };
 }

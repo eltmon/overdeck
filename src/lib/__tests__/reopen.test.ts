@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type SqliteDatabase } from '../database/driver.js';
+import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 
 const mocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
@@ -91,5 +95,36 @@ describe('reopenWorkspaceState', () => {
     expect(result).toEqual({ continueFileUpdated: true, reason: 'again' });
     expect(warn).toHaveBeenCalledWith('[delivery-facts] could not record reopened for PAN-1');
     warn.mockRestore();
+  });
+
+  // CodeRabbit (thread 5039870494): reopening must invalidate a prior close-out
+  // completion when the workspace (and its journal) still exists to record it.
+  describe('with a real workspace (close_out.remove_workspace: false)', () => {
+    let workspacePath: string;
+
+    beforeEach(() => {
+      workspacePath = mkdtempSync(join(tmpdir(), 'reopen-reset-'));
+    });
+
+    afterEach(() => {
+      rmSync(workspacePath, { recursive: true, force: true });
+    });
+
+    it('appends a reopen.reset journal entry', async () => {
+      mocks.appendContinueSessionEntryForIssue.mockReturnValue(true);
+
+      await reopenWorkspaceState('PAN-7108', workspacePath, { reason: 'ready-again' });
+
+      const entries = readPipelineJournal(workspacePath);
+      expect(entries.some((e) => e.type === 'reopen.reset' && e.issueId === 'PAN-7108')).toBe(true);
+    });
+
+    it('appends no journal entry when there is no workspace', async () => {
+      mocks.appendContinueSessionEntryForIssue.mockReturnValue(true);
+
+      await reopenWorkspaceState('PAN-7108', null, { reason: 'ready-again' });
+
+      expect(readPipelineJournal(workspacePath)).toEqual([]);
+    });
   });
 });

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   resolveBundledServerPath: vi.fn(),
   resolvePrimaryDashboardIdentity: vi.fn(),
   spawnDashboardDetached: vi.fn(),
+  findBuildLauncher: vi.fn(),
+  startWithBuildLauncher: vi.fn(),
   exec: vi.fn(),
   spawn: vi.fn(),
   statSync: vi.fn(),
@@ -140,6 +142,11 @@ vi.mock('../../../lib/restart-gate-client.js', () => ({
   waitForRestartApproval: mocks.waitForRestartApproval,
 }));
 
+vi.mock('../build-launcher.js', () => ({
+  findBuildLauncher: mocks.findBuildLauncher,
+  startWithBuildLauncher: mocks.startWithBuildLauncher,
+}));
+
 vi.mock('../restart.js', () => ({
   refuseNonPrimaryDashboardCwd: mocks.refuseNonPrimaryDashboardCwd,
   resolveBundledServerPath: mocks.resolveBundledServerPath,
@@ -234,6 +241,7 @@ function restoreEnv(): void {
 describe('reloadCommand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.findBuildLauncher.mockResolvedValue(null);
     process.exitCode = undefined;
     delete process.env.OVERDECK_AGENT_ID;
     delete process.env.OVERDECK_RESTART_INITIATOR;
@@ -897,6 +905,36 @@ describe('reloadCommand', () => {
       repoRoot,
     });
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it('lets the new build start its server, and finds its launcher before the old server stops (PAN-7253)', async () => {
+    const repoRoot = '/repo';
+    const buildWorktree = DEFAULT_BUILD_WORKTREE;
+    const serverPath = `${buildWorktree}/dist/dashboard/server.js`;
+    mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+    mocks.findBuildLauncher.mockResolvedValue(`${buildWorktree}/dist/dashboard-launcher.js`);
+    mockExecByCommand({
+      "git 'rev-parse' '--show-toplevel'": [{ stdout: `${repoRoot}\n` }],
+      "git 'fetch' 'origin' 'main'": [{ stdout: '' }],
+      "git 'status' '--porcelain'": [{ stdout: '' }],
+      "git 'rev-parse' 'HEAD'": [{ stdout: '2222222222222222222222222222222222222222\n' }],
+      "git 'rev-parse' 'origin/main'": [{ stdout: '0973c8c0973c8c0973c8c0973c8c0973c8c097\n' }],
+      "git 'worktree' 'prune'": [{ stdout: '' }],
+      [`git 'worktree' 'add' '--detach' '${buildWorktree}' '0973c8c0973c8c0973c8c0973c8c0973c8c097'`]: [{ stdout: '' }],
+    });
+    mockSpawnExits();
+
+    await reloadCommand({ resume: false });
+
+    expect(mocks.findBuildLauncher).toHaveBeenCalledWith(serverPath);
+    expect(mocks.findBuildLauncher.mock.invocationCallOrder[0]!).toBeLessThan(mocks.restartDashboard.mock.invocationCallOrder[0]!);
+    (mocks.restartDashboard.mock.calls[0][1] as () => unknown)();
+    expect(mocks.startWithBuildLauncher).toHaveBeenCalledWith(`${buildWorktree}/dist/dashboard-launcher.js`, {
+      bootGates: { deacon: { enabled: true, source: 'default' }, resume: { enabled: false, source: 'flag' } },
+      serverPath,
+      repoRoot,
+    });
+    expect(mocks.spawnDashboardDetached).not.toHaveBeenCalled();
   });
 
   describe('boot gates (PAN-3899)', () => {

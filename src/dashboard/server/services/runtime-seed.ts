@@ -20,6 +20,17 @@ export const RUNTIME_SEED_EVENT_TYPES: readonly string[] = [
 ];
 
 /**
+ * The types that make up nearly all stored runtime events (PAN-7176). Which fields such an event sets,
+ * clears or leaves depends only on its type, `activity`, `hookName` and `direction`, so the last one per
+ * agent of each combination replaces the earlier ones. Before a type is added here, or a reducer case of
+ * these types reads another payload field, check that this still holds. `agent.model_set` and
+ * `agent.channel_reply` carry fields forward and must stay whole.
+ */
+export const RUNTIME_SEED_LAST_ONLY_TYPES: readonly string[] = [
+  'agent.activity_changed', 'agent.thinking_started', 'agent.waiting_cleared', 'agent.message_received',
+];
+
+/**
  * Replay stored runtime events into a runtime map for the agents in `agentsById`.
  * Each agent folds against its own scratch state and only its runtime entry is
  * kept: `agent.stopped` and `agent.heartbeat_dead` also rewrite agent rows, and a

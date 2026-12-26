@@ -1,0 +1,1011 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-23T14:52:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7060: Resources, Order books, Flywheel and the issue tab lay out for the window, not for their own width beside the side panels",
+    "updated": "2026-12-23T15:05:41.362Z"
+  },
+  "plan": {
+    "id": "pan-7060",
+    "title": "Resources, Order books, Flywheel and the issue tab lay out for the window, not for their own width beside the side panels",
+    "status": "running",
+    "uid": "b252e76b-7083-4afb-9169-fbe929f112c2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-23T14:52:07Z",
+    "updated": "2026-12-23T15:05:41.362Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7060",
+        "label": "PAN-7060",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7111",
+        "label": "PAN-7111",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7112",
+        "label": "PAN-7112",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "responsive",
+      "container-queries",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "Order books, Flywheel, the issue tab and Health choose their layout from the window width. Between the side panels a wide window can leave the page 480 px, and the page still draws its wide layout, so it scrolls sideways and clips controls.",
+      "Proposal": "Give each page a named size container and replace its window breakpoints with container variants, narrow layout first. Prove each page in CI with a browser spec that sweeps the page's own width inside a 2256 px window. The exact classes were compiled and tested on the live pages from 360 to 1656 px, except the issue drawer, which a browser spec covers.",
+      "NonGoals": "- Resources (PAN-7111)\n- Backlog, Work Loop, Conversations, Usage and global Home (PAN-7112)\n- Work's Board and List (PAN-7061)\n- Any change to the side panels, their widths or their overlay rule\n- A More menu for the issue tabs\n- A new stacking order for narrow Order books\n- Window breakpoints inside other issue-tab bodies, none of which overflowed\n- The live output tail of a running command, which clips long lines on purpose\n- Any new request, poll, server route, feature flag or setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: this plan holds Order books, Flywheel, the issue tab and Health; PAN-7111 holds Resources; PAN-7112 holds Backlog, Work Loop, Conversations, Usage and Home",
+        "rationale": "All pages touch about 45 files against the 25-file plan limit, and they ship independently. Both sibling issues are filed with measurements and tested CSS."
+      },
+      {
+        "summary": "Issue tabs wrap to a second line, which reverses the PAN-5246 pin that they scroll",
+        "rationale": "The issue lists the tab scroll as a fault, and PAN-5246 gave no reason for the pin. A More menu would need measuring code because the number of tabs varies per issue."
+      },
+      {
+        "summary": "Flywheel stacks under 840 px of page width and caps the rail so the conversation keeps 420 px",
+        "rationale": "414 px rail, 6 px handle and 420 px conversation fit exactly; a saved 560 px split no longer squeezes the conversation."
+      },
+      {
+        "summary": "Order books keeps its layouts at 900 px of page width and opens the third column at 1280 px instead of 1440 px",
+        "rationale": "A 1440 px window never gives the page 1440 px. At 1280 px the book still gets more room than in the two-column layout at 900 px."
+      },
+      {
+        "summary": "Row hover actions are drawn over the title, anchored to the status tag",
+        "rationale": "They need 240 px more than a narrow row has, and the existing rule says they must never cover the status."
+      }
+    ],
+    "items": [
+      {
+        "id": "page-sweep-helper",
+        "title": "Add the page-width sweep helper",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7060",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/page-sweep.ts",
+            "src/dashboard/frontend/tests/page-sweep.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/page-sweep.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "page-sweep.spec.ts passes: four planted faults reported, a fitting page returns []"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ],
+          "foundationFor": [
+            "orders-width-spec",
+            "flywheel-width-spec",
+            "issue-tab-width-spec",
+            "health-width"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create tests/fixtures/page-sweep.ts with PAGE_WIDTHS, SWEEP_VIEWPORT, setPageWidth, pageProblems and sweepPage, using the six rules in the PRD. pageProblems must be self-contained, because it runs inside page.evaluate. Poll for an empty list with expect.poll; never use a fixed delay. Prove it with page.setContent cases in tests/page-sweep.spec.ts. pageProblems takes an optional root selector, main by default, so a spec can check the issue drawer."
+        },
+        "items": [
+          {
+            "id": "page-sweep-helper.ac1",
+            "title": "Given a 480 px main with a 600 px child, when pageProblems runs, then it returns a sideways-scroll problem for an overflow:auto box and a clip problem for an overflow:hidden box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-sweep-helper.ac2",
+            "title": "Given an ellipsis span 10 px wide with text, pageProblems returns a squeezed-text problem for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-sweep-helper.ac3",
+            "title": "Given a button 20 px past the right edge of main, pageProblems returns a problem that contains the button's name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-sweep-helper.ac4",
+            "title": "Given a page whose content fits, sweepPage returns an empty list at every width in PAGE_WIDTHS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-page-columns",
+        "title": "Lay out the Order books page by its own width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/components/orders/BookHeader.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx src/dashboard/frontend/src/components/orders/__tests__/BookHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "OrderBookPage.test.tsx and BookHeader.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the orders container to the page root and replace every sm: and min-[Npx]: class with the named container variant from the PRD table (600, 900 and 1280 px). Give the page heading and the book name a minimum width so the controls beside them wrap first. Anchor the book's menu with anchorRef={menuTrigger}, anchorSide=\"bottom-end\" and the class `fixed z-[1000] w-[220px]`."
+        },
+        "items": [
+          {
+            "id": "orders-page-columns.ac1",
+            "title": "When a page width of 736 px is set in a 2256 px window, the page renders the book list above the book in one column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-page-columns.ac2",
+            "title": "When the page is 976 px wide, it renders the 250 px book list left of the book, and at 1280 px an open Add issues panel renders as a third column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-page-columns.ac3",
+            "title": "A search of pages/OrderBookPage.tsx for sm:, md:, lg:, xl: and min-[Npx]: variants returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-page-columns.ac4",
+            "title": "Given a 480 px page, when the book's More actions menu opens, then the whole menu renders inside the window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order-issue-rows",
+        "title": "Lay out order book issue rows by the list's width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BookIssueList.test.tsx passes with the new case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Make the BookIssueList root the book-issues container, because the list also renders in the Flywheel rail. Under 640 px the title takes its own line below the ID and the status. Move the hover actions into a relative wrapper around the status tag: left of the tag on a one-line row, under it on a two-line row. Keep every handler, aria-label and title. Cap the status at 210 px from a 640 px list and at 45% from 760 px, so the 240 px of actions never reach the ID."
+        },
+        "items": [
+          {
+            "id": "order-issue-rows.ac1",
+            "title": "Given a list under 640 px wide, each row renders its ID and status on the first line and its title on the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-issue-rows.ac2",
+            "title": "Given a list 640 px or wider, each row renders on one line with its grip and lane number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-issue-rows.ac3",
+            "title": "When an open row is hovered or holds keyboard focus, it shows its three actions without covering the ID or the status tag and without changing the row's height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-issue-rows.ac4",
+            "title": "The new unit case passes: the Options button precedes the status text in the DOM and a readOnly list renders no actions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-width-spec",
+        "title": "Prove Order books at every page width in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7060-orders-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7060-orders-width.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-7060-orders-width.spec.ts passes",
+            "the commit body records the failure seen with the page's source restored to origin/main"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Seed four books and six open issues with titles of 90 characters or more, a parallel limit of 1, one working issue and one issue with five unmet prerequisites, against an isolated dashboard with /ws/rpc closed. Write the four tests in the PRD: the sweep with Add issues closed and open, two hovered rows, the opened menu, and one run with the real side panels at a 1024 px window."
+        },
+        "items": [
+          {
+            "id": "orders-width-spec.ac1",
+            "title": "When the spec sweeps Order books at 360, 375, 480, 736, 976 and 1656 px, with Add issues closed and open, sweepPage returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-width-spec.ac2",
+            "title": "When the free-slot row and the five-prerequisite row are hovered at 1656, 976, 900, 736, 700, 620, 480 and 360 px, the spec passes its checks that the actions stay in the lane card, clear of the status and the ID, and that the title is at least 150 px wide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-width-spec.ac3",
+            "title": "Given a 1024 px window with the left column and a 280 px Activity feed open, main is 480 px wide and pageProblems returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orders-width-spec.ac4",
+            "title": "With the Order books source restored to origin/main, the spec fails at 480 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-split",
+        "title": "Split Flywheel only when both columns fit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatsPanel.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "FlywheelPage.test.tsx passes with the new drag case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add the flywheel container to the page root and replace every md: class with the @[840px]/flywheel variant. Cap the rail's CSS width at 100cqw minus 426 px, set SPLIT_MIN_RIGHT to 426, and start a drag from the rail's rendered width through a new railRef. Never rewrite the saved width except on a drag. Make the stats grid auto-fit at 220 px."
+        },
+        "items": [
+          {
+            "id": "flywheel-split.ac1",
+            "title": "Given a page under 840 px wide, the conversation renders below the rail at full page width",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-split.ac2",
+            "title": "Given a saved 560 px split on a 900 px page, the conversation column renders at least 420 px wide and the saved value stays 560",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-split.ac3",
+            "title": "Given a rail rendered at 474 px on a 900 px page, when the handle is dragged 20 px left, then the saved split records 454",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-split.ac4",
+            "title": "A search of pages/FlywheelPage.tsx for sm:, md:, lg: and xl: variants returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-width-spec",
+        "title": "Prove Flywheel at every page width in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7060-flywheel-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7060-flywheel-width.spec.ts tests/pan-5283-flywheel-board.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-7060-flywheel-width.spec.ts and pan-5283-flywheel-board.spec.ts pass",
+            "the commit body records the failure seen with the page's source restored to origin/main"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Seed the page as openBoard does in tests/pan-5283-flywheel-board.spec.ts and add one active order book of three issues so the rail shows its card. Save 560 as the split. Sweep eight widths, then check the two-column and stacked positions."
+        },
+        "items": [
+          {
+            "id": "flywheel-width-spec.ac1",
+            "title": "When the spec sweeps Flywheel at 1656, 976, 900, 840, 736, 480, 375 and 360 px with a saved 560 px split, sweepPage returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-width-spec.ac2",
+            "title": "At 840 and 900 px the conversation column renders right of the rail and at least 419.5 px wide, and at 736 px it renders below the rail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-width-spec.ac3",
+            "title": "With FlywheelPage.tsx restored to origin/main, the spec fails at 480 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-details-row",
+        "title": "Wrap the agent details row and its header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DrawerAgentSession.test.tsx passes with the new separator case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-8",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Replace the two copies of the drawer-agent-meta row with one AgentMetaRow component in the same file. Facts wrap as whole units and a separator stays with the fact before it. Let both drawer-agent-header rows wrap, so Tools moves down before the agent's name shrinks."
+        },
+        "items": [
+          {
+            "id": "agent-details-row.ac1",
+            "title": "Given a 480 px pane, the details row shows every fact, continuing on a second line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-details-row.ac2",
+            "title": "The row renders one separator fewer than it has facts, with none at the start or the end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-details-row.ac3",
+            "title": "Given a 360 px pane, the agent's name renders in full beside the Conversation and Terminal switch, with no overlap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-tabs-wrap",
+        "title": "Wrap the issue tabs instead of scrolling them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssueDetail.test.tsx passes with the renamed case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Change the tab row's class from overflow-x-auto to flex-wrap, and reverse the PAN-5246 pin in IssueDetail.test.tsx at 'the tab strip scrolls instead of wrapping' (decision D-8). The issue drawer uses the same row and gets the same behaviour."
+        },
+        "items": [
+          {
+            "id": "issue-tabs-wrap.ac1",
+            "title": "Given a 480 px pane, the tab row shows all its tabs on two lines with no sideways scroll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tabs-wrap.ac2",
+            "title": "Given a 976 px pane, the tab row renders on one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tabs-wrap.ac3",
+            "title": "The renamed test case passes: the tab row has the class flex-wrap and not overflow-x-auto",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-steps-compact",
+        "title": "Fit the six pipeline steps in a narrow pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssuePipelineStrip.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Make the PipelineStripView root the strip container. Under 480 px hide the connector lines, tighten the step padding and gap, and let the steps wrap. From 480 px keep today's single line."
+        },
+        "items": [
+          {
+            "id": "pipeline-steps-compact.ac1",
+            "title": "Given a 360 px pane, all six step buttons render inside the pane and the pane does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-steps-compact.ac2",
+            "title": "Given a strip 480 px or wider, the steps render on one line with their connector lines, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-title-row-narrow",
+        "title": "Fit the issue title row in a narrow pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-view/IssueTitleRow.test.tsx src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssueTitleRow.test.tsx and IssueMissionControl.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Let the title row's meta line wrap. In the issue tab, hide the word Tracker when the row is under 420 px and keep the icon, with an aria-label that names the issue."
+        },
+        "items": [
+          {
+            "id": "issue-title-row-narrow.ac1",
+            "title": "Given a title row under 420 px, the tracker link renders as an icon whose accessible name contains the issue ID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-row-narrow.ac2",
+            "title": "Given a title row 420 px or wider, the tracker link shows the word Tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-title-row-narrow.ac3",
+            "title": "When the ID, state, cost and actions do not fit on one line, the row renders them on two lines inside the pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-tab-width-spec",
+        "title": "Prove the issue tab at every page width in CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7060-issue-tab-width.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7060-issue-tab-width.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-7060-issue-tab-width.spec.ts passes",
+            "the commit body records the failure seen with the issue tab's source restored to origin/main"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Seed with openSeededHome, then open /command-deck/overdeck/PAN-101. Checkpoint: if drawer-agent-meta does not appear, answer the missing route in the spec from the same seeded agent; never change product code for the test. Sweep the Conversation and Overview tabs, then check the tabs, steps and agent name. Lengthen the agent ID and model facts in the DOM first, because the seeded facts fit even on the old code. Add one drawer test at 1600 and 375 px windows."
+        },
+        "items": [
+          {
+            "id": "issue-tab-width-spec.ac1",
+            "title": "When the spec sweeps the issue tab on tab=conversation and tab=overview, sweepPage returns an empty list for both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tab-width-spec.ac2",
+            "title": "Given a 480 or 360 px page, the issue tab shows every tab and all six step buttons inside the page, with the tabs on two lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tab-width-spec.ac3",
+            "title": "Given a 1656 px page, the issue tab shows the tabs on one line and the steps on one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tab-width-spec.ac4",
+            "title": "With the issue tab's source restored to origin/main, the spec fails at 480 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tab-width-spec.ac5",
+            "title": "Given the issue drawer in a 1600 px window its tabs and steps each render on one line, and in a 375 px window pageProblems on the drawer returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "health-width",
+        "title": "Lay out Health by its own width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/HealthDashboard.tsx",
+            "src/dashboard/frontend/tests/pan-7060-health-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/HealthDashboard.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7060-health-width.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HealthDashboard.test.tsx and pan-7060-health-width.spec.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-10",
+            "FR-11",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add the health container to the dashboard root and replace the md:, lg: and xl: grids with container variants: status tiles in 2, 4 (720 px) and 8 (1360 px) columns, cards in 1, 2 (600 px) and 3 (1000 px). Shrink tile padding and icon under 400 px. Prove it with a seeded sweep spec."
+        },
+        "items": [
+          {
+            "id": "health-width.ac1",
+            "title": "When the spec sweeps Health at 360, 375, 480, 736, 976 and 1656 px, sweepPage returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-width.ac2",
+            "title": "At every swept width each of the eight status tiles contains its label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-width.ac3",
+            "title": "A search of components/HealthDashboard.tsx for sm:, md:, lg: and xl: variants returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-page-width",
+        "title": "Document the page-width rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-23T14:52:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7060",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7060.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add the section 'Pages lay out for their own width (PAN-7060)' before 'Left column (PAN-5293)' in docs/DASHBOARD-ARCHITECTURE.md with the rule, the container table and how to write a sweep spec. Correct the two sentences that say a size container traps position: fixed children (lines 338 and 5563). State in features/flywheel.mdx when the conversation sits below the rail. Add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs-page-width.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a table of the orders, book-issues, flywheel, strip and health containers with their breakpoints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-page-width.ac4",
+            "title": "The composer toolbar and Project home Popovers paragraphs: each contains the tested finding that Chromium 153 and WebKit 26.6 do not trap position: fixed children in a size container",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-page-width.ac2",
+            "title": "features/flywheel.mdx contains the statement that the conversation sits below the rail when the page is narrower than 840 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-page-width.ac3",
+            "title": "changelog.d/pan-7060.md contains a Fixed heading, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "page-sweep-helper",
+        "to": "orders-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "orders-page-columns",
+        "to": "orders-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "order-issue-rows",
+        "to": "orders-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "page-sweep-helper",
+        "to": "flywheel-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "flywheel-split",
+        "to": "flywheel-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "order-issue-rows",
+        "to": "flywheel-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "page-sweep-helper",
+        "to": "issue-tab-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-details-row",
+        "to": "issue-tab-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-tabs-wrap",
+        "to": "issue-tab-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-steps-compact",
+        "to": "issue-tab-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-title-row-narrow",
+        "to": "issue-tab-width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "page-sweep-helper",
+        "to": "health-width",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-23-PAN-7060-resources-order-books-flywheel-and-the-issue-tab-lay-out-for-the-window-not-for-their-own-width-beside-the-side-panels.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

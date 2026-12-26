@@ -17,12 +17,13 @@
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import type { OrderBookProgress, OrderIssueLookup } from '../orders/types.js';
 import type { SpanningLandingDeps } from '../orders/resolver.js';
-import { getProjectPanPaths, resolvePlanHome } from '../pan-dir/paths.js';
+import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { listProjectsSync } from '../projects.js';
 import { currentOrderBook, isBookFinished } from '../orders/phase.js';
 import { computeBookProgress, liveOrderIssueLookup, listBooks, readBookSpanningLandings } from '../orders/resolver.js';
 
 export interface ActiveOrderBookIssuesDeps {
+  /** The `.pan/` directory that holds `orders/`; defaults to `getProjectPanPaths(projectRoot).panDir`. */
   planHome?: (projectRoot: string) => string | null;
   listBooks?: typeof listBooks;
   issueLookup?: OrderIssueLookup;
@@ -37,16 +38,18 @@ export interface ActiveOrderBookIssuesDeps {
  * records deleted the queue answers it directly: the running book, else the
  * next ready one that is not finished (PAN-5599). No run id, no stored
  * pointer. A draft book is never the current one — drafts are not
- * dispatchable, which is the whole reason callers ask. No backfill: the only
- * production caller runs in the deacon child, whose label gate refuses before
- * any book is read (D7), so this keeps the plain lookup.
+ * dispatchable, which is the whole reason callers ask.
+ *
+ * Two production callers: `GET /api/backlog/issue-state` in the dashboard, and
+ * autonomous work dispatch in the deacon child, whose label gate refuses before
+ * any book is read (D7). No backfill: this keeps the plain lookup.
  */
 export async function activeOrderBookIssues(
   projectRoot: string,
   deps: ActiveOrderBookIssuesDeps = {},
 ): Promise<ReadonlySet<string>> {
-  // PAN-3917: order books live in the repo's plan home, not a state worktree.
-  const planHome = deps.planHome?.(projectRoot) ?? resolvePlanHome(projectRoot);
+  // PAN-6965: `listBooks` reads `<panDir>/orders`, so it needs the plan home's `.pan/`, not its checkout root.
+  const planHome = deps.planHome?.(projectRoot) ?? getProjectPanPaths(projectRoot).panDir;
   if (!planHome) return new Set();
   const lookup = deps.issueLookup ?? liveOrderIssueLookup;
   const books = (deps.listBooks ?? listBooks)(planHome);

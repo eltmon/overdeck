@@ -32,9 +32,11 @@ let resolvedModels: Record<string, string | null> = {};
 const fixedNow = new Date('2026-05-06T12:00:00.000Z');
 
 vi.mock('../../../lib/store', () => ({
-  useDashboardStore: (selector: (state: { agentRuntimeById: typeof runtimeById }) => unknown) => (
-    selector({ agentRuntimeById: runtimeById })
+  useDashboardStore: (selector: (state: { agentRuntimeById: typeof runtimeById; agentsById: Record<string, never> }) => unknown) => (
+    selector({ agentRuntimeById: runtimeById, agentsById: {} })
   ),
+  // PAN-4290: the outcome hook of an ended row reads the derived issue state.
+  useDerivedIssueState: () => undefined,
 }));
 
 vi.mock('../../../lib/useResolvedModels', () => ({
@@ -64,8 +66,11 @@ vi.mock('../../shared/ModelPicker/ModelPicker', () => ({
 }));
 
 vi.mock('../ZoneCOverviewTabs/queries', () => ({
-  useIssueCostsQuery: () => ({ data: { sessions: [] } }),
   useWorkspaceQuery: () => ({ data: null }),
+}));
+
+vi.mock('../../frame/deck/issueCostRows', () => ({
+  useAgentCost: () => undefined,
 }));
 
 vi.mock('../../shared/ContextMenu', () => ({
@@ -386,16 +391,16 @@ describe('SessionNode', () => {
       <SessionNode
         session={makeSession({
           sessionId: 'review-err',
-          type: 'review',
+          type: 'work',
           status: 'error',
           presence: 'ended',
         })}
       />,
     );
 
-    expect(screen.getByText('error')).toHaveAttribute(
+    expect(screen.getByText('Ended unexpectedly')).toHaveAttribute(
       'title',
-      'Session hit an error and has ended. Last heard: 5m ago.',
+      expect.stringContaining('The session recorded an error before it ended.'),
     );
   });
 

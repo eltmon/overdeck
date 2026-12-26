@@ -30,6 +30,8 @@ export interface EvaluateOrderDispatchInput {
   issueId: string;
   inFlightIssues: ReadonlySet<string>;
   prerequisiteTerminal?: ReadonlyMap<string, boolean>;
+  /** PAN-7353: what each unmet prerequisite still waits for, keyed by upper-case id, for the refusal. */
+  prerequisiteWaits?: ReadonlyMap<string, string>;
   /**
    * PAN-6944: the release-evidence read for each release triple, keyed by `releasePrereqKey`.
    * A triple with no entry is waiting. `readReleaseEvidence` results fit this type as they are.
@@ -100,12 +102,15 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
     };
   }
 
-  const terminalByIssue = new Map(input.progress.items.map((progress) => [progress.issue.toUpperCase(), progress.terminal]));
+  const terminalByIssue = new Map(input.progress.items.map(
+    (progress) => [progress.issue.toUpperCase(), progress.terminal || progress.merged === true],
+  ));
   for (const [issue, terminal] of input.prerequisiteTerminal ?? []) {
     if (!terminalByIssue.has(issue.toUpperCase())) terminalByIssue.set(issue.toUpperCase(), terminal);
   }
   const unmetPrereq = item.prereqs.find((prereq) => terminalByIssue.get(prereq.toUpperCase()) !== true);
   const prereqsMet = unmetPrereq === undefined;
+  const wait = unmetPrereq ? input.prerequisiteWaits?.get(unmetPrereq.toUpperCase()) : undefined;
   const hasReleasePrereqs = (item.releasePrereqs?.length ?? 0) > 0;
   const releaseUnmet = hasReleasePrereqs ? unmetRelease(item.releasePrereqs, input.releaseStates) : undefined;
   const otherInFlight = input.book.items.filter((candidate) =>
@@ -139,7 +144,9 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
     {
       key: 'prerequisites',
       met: prereqsMet,
-      detail: unmetPrereq ? `Prerequisite ${unmetPrereq.toUpperCase()} is not terminal.` : 'Every prerequisite is landed or parked.',
+      detail: unmetPrereq
+        ? `Prerequisite ${unmetPrereq.toUpperCase()} ${wait ?? 'is not terminal'}.`
+        : 'Every prerequisite is landed or parked.',
     },
     ...(hasReleasePrereqs ? [{
       key: 'release-prerequisites' as const,
@@ -167,7 +174,7 @@ export function evaluateOrderDispatchEligibility(input: EvaluateOrderDispatchInp
       eligible: false,
       overrideUsed: false,
       code: 'prerequisite-unmet',
-      message: `Issue ${issueId} cannot start because prerequisite ${unmetPrereq.toUpperCase()} has not landed or been parked.`,
+      message: `Issue ${issueId} cannot start because prerequisite ${unmetPrereq.toUpperCase()} ${wait ?? 'has not landed or been parked'}.`,
       conditions,
     };
   }

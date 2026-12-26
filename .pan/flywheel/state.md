@@ -1230,3 +1230,170 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - 2026-12-22 06:26 UTC: deployed f9b437f1 (code 9b05243b): PAN-6285 and PAN-6287. PAN-6284 (e498817) merged after the build was pinned, so it goes out next. When PAN-6286 deploys, test message delivery at once: `pan tell` from this loop to a work agent and to a conversation.
 - 2026-12-22 07:15 UTC, ROOT CAUSE (PAN-7044): `database is locked` 500s come from transactions that begin deferred, read, then write. In WAL mode a commit from another process in between makes SQLite refuse at once (errcode 517), and busy_timeout does not apply. Seen as a main CI failure at cc4ffaa2 (pan-6365-bot-tasks); reproduced with two connections. New `db.transaction` code that reads before it writes must pass 'immediate'. The failed CI job was re-run once.
 - Merged and not yet deployed: PAN-6284, 7024, 6286, 7036, 7028 (tip 96775d27). After the deploy test `pan tell` (PAN-6286), and from then on deploy with the green-target option PAN-7036 added (see its docs in docs/MERGE-WORKFLOW.md).
+- 2026-12-22: never `gh run rerun` an older main commit's CI while a newer commit's run is queued: they share one concurrency group, so the re-run cancels the queued newer run. Re-run only the tip.
+- 2026-12-22 07:36 UTC: deployed fccb49a5 (code 96775d27): PAN-6284, 7024, 6286, 7036, 7028. `pan tell` from this loop to a work agent (turn confirmed) and to a conversation works after PAN-6286. The security book `2026-12-22-security-fixes-second-pass` is fully merged and deployed.
+- From now on deploy with `(cd /home/eltmon/Projects/overdeck && pan reload --green)`: it builds the newest commit whose CI passed, so auto-merges no longer need holding. With nothing newer it does nothing and exits.
+- 2026-12-22 07:41 UTC: both books are drained apart from PAN-6979 (operator), PAN-6698 (epic) and PAN-6396 (needs design). Prepared a DRAFT book `2026-12-22-faster-ci-tests-and-dashboard` (PAN-6112, 6111, 6115, 6116, 6114, 6128, 4544, 5972) for the operator to start or change. It is a draft: do not start its items until the operator does.
+- 2026-12-22 08:55 UTC: deployed bddf2d27 with `pan reload --green` (first real use, worked): PAN-7023 and PAN-7044. All 12 security book issues are closed. `transaction()` now takes the write lock first by default; if the dashboard starts to stall on writes, look there.
+- 2026-12-23 02:20 UTC (operator asked): added the 31 recent open issues (opened Dec 21-22) to the active December book, with PAN-7058 (opening an .xbrief.json file must use the xBRIEF viewer). Left out: PAN-6976 (epic), PAN-6953 (needs design), PAN-6698 (epic). Order: PAN-6949+7058 (handoff in workspaces/feature-pan-6949) and PAN-7052+7053+7054 (handoff ~/Projects/hoff-pan-7052) first, then PAN-7048, 7056, 6948 with `pan start`. Supervised handoffs still to launch, one at a time: PAN-7055 (deacon memory shedding), 7057 (late tool call), 7003 (review pipeline), 6965 (flywheel book release).
+- Mistake to avoid: PAN-6949 was reported as "not started" although `feature/pan-6949` held a finished, unmerged implementation from Dec 20. "No agent running" in the status only says there is no agent. Check the workspace and branch (`git log origin/main..`) before saying an issue is unstarted.
+- Claude weekly usage was 81% at 02:15 UTC, reset 2026-12-24 19:00 UTC. The previous night used about 13%. Launch in order of value.
+
+## 2026-12-23 05:00 UTC
+
+- PAN-7059 filed: a work agent start is refused right after its own stack rebuild, because the health re-check reads the shared cached container list. Three issues planned at the same moment hit it together; the retry two minutes later worked.
+- `pan merge cancel <id>` blocks automatic merging for the whole issue on every later head (`auto-merge-rearm.ts`). Release it with `pan merge <id>`. GitHub keeps showing APPROVED after a push, so compare the `review.verdict` headSha with the PR head first. Holding PR #7062 this way let a second review catch a test that started real dashboard units on the host.
+- An order book prerequisite counts as done only when its issue is closed, not merged. Close-out runs 60 minutes after the deploy, so a dependent issue waits about that long.
+- Read the output of a background `pan start`: exit code 0 also covers "cannot start because prerequisite ...". I reported PAN-6952 as started when it was not.
+- `/api/restart-gate` lists waiting restarts; there is no `pan restart status`.
+
+## 2026-12-23 10:05 UTC
+
+- A release needs the operator's "go" each time. Every past release had one; there is no standing approval. Prepare it, then ask.
+- Automatic merging does not look at `main`. With a real failure on `main`, hold the merges by hand (`pan merge cancel <id>`). Noted on PAN-3554.
+- `/api/plan-usage` and `gh run list` each returned one stale answer tonight (67% used; commits from the day before). Read again before acting on a surprising value.
+- `pan ci wait --commit` needs the commit to exist in this checkout: run `git fetch` first. A dashboard restart ends the wait with exit 3.
+- WebKit had disappeared from the Playwright cache. `npx playwright install webkit`, then copy the libraries from `~/.local/webkit-libs`, brings it back; it found a real 360 px overflow in PAN-6977.
+
+## 2026-12-23 14:20 UTC — release 0.100.0 and the connect deploy
+
+- Operator said "go release" at about 13:40 UTC. Cut from ~/Projects/release-overdeck: commit b6baf9b8bcc, tag v0.100.0, release.yml run 51346883981. TODO when it ends: all six packages at 0.100.0, GitHub Release v0.100.0, clean-install check.
+- The operator published @overdeck/xbrief@0.100.0 by hand (first publish). Its Trusted Publisher is NOT set: npm wants one publish through a new one within 48 hours. Just before the next release tag, the operator runs `npm login`, then `npx --yes npm@latest trust github @overdeck/xbrief --file release.yml --repo eltmon/overdeck --allow-publish`. Without it that package is skipped with a warning; the release still goes ahead.
+- The operator approved deploying PAN-6972 only. connect.overdeck.ai runs Worker c57b04a6 from f24dc4cf276 (worktree ~/Projects/ops-connect-6972), which leaves PAN-6978 out. PAN-6978 waits for its own yes; it must be deployed before Jira sign-in is unpaused.
+
+## 2026-12-23 14:35 UTC
+
+- connect.overdeck.ai now runs Worker fc04aa05 from v0.100.0: PAN-6972 and PAN-6978 are both live there. Jira sign-in stays paused; sharing still waits on a privacy policy page (overdeck-landing#18).
+- Operator (2026-12-23): don't ration Claude usage; they will use a usage reset at 100%. The 93% limit is gone.
+- Operator approved PAN-6979's live check with three private throwaway repos (overdeck-ticket-check-a, -b, -c). Do not delete them; list them for the operator.
+- Operator idea, undecided: "Workstreams", a group above ticket workspaces for several tickets or work without a ticket. I proposed a thin layer after PAN-6979 ships, and asked how often they need it.
+- PAN-6953 design pass started on request (conv 5508); PAN-7107 opens successors by default.
+
+## 2026-12-23 15:40 UTC
+
+- Release 0.100.0 is complete: run 51346883981 green, all six packages at 0.100.0 (xbrief first published by hand), GitHub Release v0.100.0, and a clean install of @overdeck/core prints 0.100.0. The full test step took longer than for 0.99.0; about 110 minutes from tag to npm.
+- PAN-6953: the operator chose tree design B ("Thread") with the archive icon on archived children; the build is PAN-7110. Theme and unread mark: undecided. PAN-7109: I recommend the epic page (A) over a named group; undecided.
+- PAN-7108 (let the tracker own a ticket's status) matters for the operator's work machine; start it when a slot frees.
+
+## 2026-12-23 18:20 UTC
+
+- Deployed here: main ff1822961 (PAN-7107, 7074, 7076, 7099). Merged since, not deployed: PAN-7061, PAN-7088 (text only). Deploy them together with PAN-7110.
+- PAN-6979 live check: search, adopt, member merges and one merge.completed all worked; the GitHub ticket did not close. Causes and design are in PAN-7123: hand it to conv-20261221-5fed after PR #7125 merges. Keep the three overdeck-ticket-check-* test projects and OTC-1 until PAN-7123 is live-tested; then tell the operator the repo names, never delete them.
+- PAN-7108 overlaps PAN-6979 in close-out and status-write code: after PR #7125 merges, tell PAN-7108 to merge main and keep one owner rule.
+- PAN-7088 corrected the text instead of deleting sooner, so it needs no account-service deploy. PAN-7122 (abandoned sign-ins stay in relay memory) starts when a slot frees; its relay deploy needs the operator's yes.
+- PR #7113 (PAN-6953 mockups) is approved and held open on purpose until the operator decides on the theme and the unread mark.
+- Learning: with about 10 GB free, the 10 GB gate reserve makes tests run one at a time after a 5 minute wait. Agents should collect browser specs into one run and go on with other items meanwhile. Reading what a PR changes before calling it "the fix" would have avoided a wrong promise on PAN-7088.
+- Next release (0.101.0): ask the operator once PAN-7110, PAN-6979 and PAN-7108 are merged. The @overdeck/xbrief trusted publisher must be set just before the tag.
+
+## 2026-12-23 20:35 UTC, operator decisions
+
+- PAN-7109: A, the epic page. Attachments stay on one machine at first. "Waits for" never blocks a merge. conv-20261223-0b66 records this, files three issues (Read, Store, Show), opens a docs PR and reports the numbers; put them in the order book in that order.
+- PAN-6953: build both extras. The theme gets its own name because it is a third Overdeck theme: PAN-7134 "Blueprint" (my name, the operator may change it). The unread mark is PAN-7135. Both wait for PAN-7110. PR #7113 with the mockups is merged.
+- From the work laptop: PAN-7119 (npx replaced a running dashboard's files) and PAN-7121 (handoff needs an author model after 0.100.0) are started and belong in 0.101.0. PAN-7128 (close items without a push) is next when a slot frees.
+- PAN-7123: a gathered ticket whose home repository provably has no CI skips "verified on main" (Flywheel decision; the operator was told).
+- The weekly limit stopped every agent at once and none came back by itself after the reset; each needed a pan tell.
+
+## 2026-12-23 22:40 UTC
+
+- PAN-7144 is urgent: PAN-6979's Workspaces section took 40 % of the left column and listed every ordinary issue. The operator: a workspace in that list is something made on purpose, for work that spans repositories. Rule: only spanning or gathered tickets and the operator's own workspaces; conversations are the largest block; every line can be dragged. No release before it is in. PAN-7130 keeps the server side (finished tickets that read as "working").
+- PAN-7123 passed its live test: OTC-1 closed once. The three overdeck-ticket-check-* GitHub repositories are the operator's to delete; the operator has the links.
+- The epic page is PAN-7137, 7138, 7139 (in the order book, after PAN-7130). A pull request found by key counts only after a confirm.
+- PAN-7146: with free memory just under the soft reserve, every gate waited its own 5 minutes with nothing running. This cost most of the afternoon. Check verification-workers/admission for an empty owner slot before blaming memory.
+- Three red verification rounds pause a work agent ("verification stuck after 3/3"). It looks idle, not paused, in the pipeline view: read lifecycle.log, then pan unpause.
+- PAN-7122 needs no deploy: mcp.overdeck.ai is not switched on. The runbook reserves the relay deploy for the operator.
+
+## 2026-12-24 00:47 UTC (19:47 local)
+
+- The operator had to reboot at 19:37: the machine was unusable. Causes found: up to ten agents and their tests all day; the dashboard re-reading a 1.24 GB transcript 23 times in ten minutes (PAN-7155: a viewer reconnects every 10 to 50 s, the result is over the cache cap, and the subagent list reads the whole file on the main thread); and, in the last three minutes, a full build plus a 1.24 GB benchmark by the conversation I had just started. A backup, a film encode, a game and a stream ran too. sar has no sample after 19:30, so the last minutes are not measured.
+- Free memory (17 GB) hid it. Look at CPU queue, disk pressure and swap, not only MemAvailable.
+- PAN-7156: agent work needs its own systemd slice with low CPU and I/O weight and a memory ceiling. Until it lands: at most 3 working agents on this machine, no builds or benchmarks outside the gate queue, CI proves tests, and check /proc/pressure before every start.
+- Paused by me until the machine is calm: PAN-7128, PAN-7130, PAN-7135. Resume them one at a time.
+
+## 2026-12-24 02:50 UTC — UI lock-out, freezes, performance sweep
+
+- **Lock-out (PAN-7164).** Node 22.22.0 can lose a gzip response body when an abort fires within about 1 ms of its end: `res.json()` never settles. One shared in-flight GitLab read had no time limit, so every later request for that project waited forever. At `http://localhost:3011` a browser has six connections for all tabs, so the hung polls also blocked every message and upload. A dashboard restart clears it. PR #7170 is merged; "sending goes first" follows as PR 2.
+- **Freezes (PAN-7159).** Finding the turn of an edit sorted all messages for every edit. GET changes on a 1.2 GB conversation: 19.7 s before, 0.017 s after.
+- **Deploy trap (PAN-7173).** `pan reload --green` gives up after one unanswered version check and tells nobody. If a deploy script waits without processor use, read the reload output.
+- **`/proc/pressure/io` is false on this machine:** about 40 % while `total` stays at 24. Use cpu and memory.
+- **Unstable test on main (PAN-7174):** `pan-7110-conversation-thread.spec.ts:91`, a race between hover and row movement. Rerun the failed job when it is the only failure.
+- **Performance sweep (operator, 2026-12-23):** PAN-5972 with PAN-6176 (started programs), PAN-7176 (server processor, reads, database), PAN-7177 (browser tab), PAN-7178 (lint guards, hooks, temporary folders). One owner for each area.
+
+## 2026-12-24 03:45 UTC — deadline: agents' scratch folders
+
+- **Before 19:45 local time on 2026-12-24 (2026-12-25 00:45 UTC)** PR #7196 must be merged AND live. Until then the 14-day sweep (`src/lib/cloister/agent-tmp-sweep.ts`) does not recognize live agents under `~/.overdeck/tmp/claude-<uid>/s/` and would delete their folders (PAN-7190). Fallback: pause the Deacon; the sweep does not run while it is paused.
+- Two answers are open with the operator: delete about 43 GB of old release-check folders (first table in the PAN-7178 comment 8019315464), and the size rule for scratch folders (proposed: over 500 MB after 3 idle days, the rest after 14). Delete nothing before the answer.
+- PR #7180 (PAN-7164, sending goes first) is a draft on purpose until its author's 300-run experiment shows whether `pan-7160-attachment-upload.spec.ts:221` hangs because of the test or the read gate.
+
+## 2026-12-24 05:00 UTC — night of the performance sweep
+
+- **Queue for local tests (PAN-7218, P0).** Every waiting gate polled once a second and walked `/proc` and all tickets: 27 waiters used 7.3 cores. High load then stops admissions, so the queue grows. Until the fix is live, few agents help more than more slots. Paused for that: PAN-7134, 7200, 7208, 6087 (resume with `pan unpause` and `pan resume`). `maxAgents` 16, `quality_gate_slots` 4 (config backup `config.yaml.bak-20261223-limits`).
+- **Pull requests of handoff agents.** The branch must be exactly `feature/pan-<open issue>`; anything else is never reviewed and nobody is told (PAN-7222). The worktree must be detached (`git switch --detach`, no untracked files in the way of the check) BEFORE `pan review request`. Otherwise Overdeck reviews in that worktree, and `pan merge` refuses at the end ("built outside pan start"): then merge on GitHub with `gh pr merge --squash --match-head-commit`, only when approved on that head, green and CLEAN (PAN-7097). Done so for #7196; #7224 (PAN-7201) needs it too.
+- **Unstable browser tests.** `pan-7160-attachment-upload.spec.ts:221` and `pan-7144-conversation-room.spec.ts:153`; the repair is #7220 (PAN-7210). The banner "Live updates are delayed" moves the page by 35 px (PAN-7212).
+- **CI.** #7202 cut a run from 28-30 to 15 minutes; the second round is moving from #7209 to `feature/pan-7199`. GitHub's runners are the bottleneck: combine changes, one push per round.
+- **After the deploy of #7224:** ask the operator one real question with `pan ask` and check that the answer arrives. **After #7219:** `curl -I` with `Accept-Encoding: gzip` on one `/assets` script. **After #7180:** two tabs at http://localhost:3011, send a message.
+- **Release 0.101.0** waits for the performance fixes to be live and quiet; ask the operator for the go.
+
+## 2026-12-24 06:55 UTC — what is live, what to check next
+
+- Live since 01:48 local: d9dce5478 (Backlog page, unread mark, cheap test queue, fewer reads). Next deploy after 02:14 local, because PAN-7176 takes a 60 s profile at 02:08.
+- **After the next deploy (504796ac4 or newer, with #7219):** `node /home/eltmon/.overdeck/tmp/claude-1000/s/340488328306/scratchpad/m.cjs idle /conv/<id> 90` (2.5 min, one headless page, reads only). Before: 235 requests a minute visible, 63 hidden, 12.7 MB a minute; expected 80-100 and under 10. Also: `GET /api/needs-you/feeds` about once a minute and none of the nine old routes; `Content-Encoding: gzip` and `Cache-Control: immutable` on an `/assets` script.
+- **PAN-6396 bug:** the Backlog page says "0 in progress" with live data; fix comes on `feature/pan-6396`.
+- **Order of merges** because of `docs/TELEMETRY.md` and the viewer files: #7224 (PAN-7201), #7241 (PAN-7204), #7240 (PAN-7200, after #7235), #7242 (PAN-7208), #7233 (PAN-7164; clashes with #7242 in `ws-rpc.ts`), #7245 (PAN-5972). #7224 must be merged on GitHub itself (built in a handoff worktree).
+- **PAN-7210 is no freeze:** 22 recorded hangs, the page kept working; only the old test was stuck in its cleanup.
+- Merge queue: a pull request that waits for CI blocks ready ones, and after a restart the queue stands still until the next `pan merge` (PAN-7238).
+
+## 2026-12-24, 02:42 local (night shift, continued)
+- **Crash at 01:59:18 (35 s down):** PAN-7249, fixed by #7252. Until the fix is live: **no test browser against port 3011**. Details follow after the release.
+- The review of #7252 found that its safety net could loop on a broken output pipe and write 1 GB of log a minute. Learned: a net for unknown errors must never log through the thing that may be broken.
+- After a restart `resource-allocated` answers an empty list for minutes (PAN-7251). Pages showed "nothing is running". #7250 repairs the Backlog page only.
+- Measured at 20 minutes of uptime: idle main thread 21 % of a core (was 49 %), longest stall 0.43 s (was 2.3 to 3.2 s), 60 % of the stall time is starting programs. PAN-7253 measures why a start is expensive before anything is built.
+- I wrote an assumption (fork copies page tables) and a division of two measurements (47 ms) into PAN-7253 as facts, and corrected both. Learned: mark derived numbers as derived in the issue itself.
+- Live since 02:29: build 504796ac4 (#7219, #7230, #7235, #7236). Merged and waiting for the next deploy: #7233, #7240, #7250, #7245.
+- 03:16: #7257 (PAN-7212, quieter restart notices) merged although I had promised the operator to wait for a yes. Overdeck's auto-merge scheduler merges every approved, green pull request by itself. Learned: a pull request that waits for the operator must be a **draft** from the start; not running `pan merge` is no hold.
+- 02:52: the automatic close-out closed PAN-7176 after a "Part of" pull request and archived its working conversation (PAN-7259). Learned: when a conversation is missing from the pane list, look at once; reopen, unarchive, resume.
+- 03:14: build 74dc8bcca is live (#7233, #7240, #7250, #7245, #7239, #7242).
+
+## 2026-12-24, 05:07 local (night shift, continued)
+- Live: 04:19 build 10c8b2d4c (#7252 crash fix, #7241 bars, #7256, #7257 + #7264 notices, #7258); 04:52 build ddb98135f (#7224 clickable questions). Lined up: abb5dfdd6 (#7246 Blueprint, #7267 epic page 1, #7269 helper process).
+- **Two green pull requests were red together** (#7257 and #7242, top bar at 1280 px); main was red from 03:16 to 03:50. Learned: read the failed test on main before blaming the pull request; the forward fix was quicker than a revert, because a revert that removes tests needs the operator's waiver. PAN-7272: while main is red, only its repair merges, and the merges since the last green are named.
+- **Do not cancel CI runs without telling the owner**: one agent asked the operator a blocking question because of it, and its dialog lay over the dashboard for 17 minutes.
+- GitHub gives 20 runners at a time and one run needs 28 jobs. With more than about four active pull requests the queue there is the limit, not this machine (PSI under 5 %, over 30 GB free all night). Options for the operator: a bigger plan, or runners of our own with protection against outside code.
+- Real messages tested in a browser with one and four tabs: each arrived once, box empty after 41 to 60 ms. The POST fallback fired for nearly every message, because the server answers only after the delivery check (5 s); conv c39c changes that.
+- Program starts: the native spawn call costs 27 to 33 ms each in the live server (97 % of the time around starts); median 158 starts a minute at night. #7269 moves about three quarters of them to a small helper process. Measure again after it is live (conv faa4).
+- Idle tab: 93 requests a minute visible (was 235), 4 hidden (was 63). #7279 removes about 60 more.
+- Use `pan ask --title … --option "label :: consequence"` for real questions to the operator: it stands in the Needs-you list with buttons and covers nothing. `pan ask <issue>` opens a dialog over the page.
+- A review verdict does not reach a conversation that belongs to another issue (#7278 fixes it). Until it is live: after every review request, look for the verdict and pass it on.
+
+## 2026-12-24, 08:25 local (operator awake)
+- Operator: new product issues go through `pan start` with a plan and an agent, not through handoff conversations; make the pipeline faster instead of going around it (PAN-7326 measures where the time goes).
+- Operator: **0.101.0 waits for the issue page fix (PAN-7324).** The tag v0.101.0 (9cf74392b) was pushed and its release run cancelled before anything was published. TODO: when #PAN-7324's pull request 1 is live and checked, ask the operator again; then move the tag to the new commit (docs/RELEASING.md, retag) and complete the 0.101.0 changelog block. The @overdeck/xbrief trusted publisher is set; npm wants one publish through it by 2026-12-26.
+- The primary checkout's `main` has drifted since 2026-12-20 (167 ahead, 264 behind): PRDs of finished issues were not found. PAN-7324 point 5 repairs it.
+- `pan reload` starts the new build with the old pan's launch code; a new start setting is missing until one plain `pan restart` from the primary checkout.
+
+- 2026-12-24 09:14: PAN-7324 (#7327) is live. Checked in a browser on five issues (7198, 7201, 7311, 7138, 7326): plan, PRD, tasks and conversations are back.
+- 2026-12-24 09:15: PAN-7326 measured where the time goes (115 issues the normal way, 66 in conversations). The largest difference is local gates while building: 28 against 8 minutes (median), because the work role lints and tests after every plan item. Not GitHub's queue, as this loop had assumed: its longest wait is 5 to 7 minutes per run. Follow-ups: PAN-7333 to PAN-7338.
+- Learning: cancelling a CI run before a job has started leaves a pull request without a failed check, so GitHub calls it mergeable. Set it to draft until the run was started again.
+- 0.101.0 is not published. The operator has been asked again (q-66726ef1) and has not answered yet; only an explicit yes starts it.
+
+- 2026-12-24 12:20: the operator said yes to publishing 0.101.0. Release commit 8142bd534 (tested code fd006335d, plus changelog), tag v0.101.0 replaced at 12:30 while no package had the version yet, release run 51634784335.
+- 2026-12-24 12:16: the operator keeps the restart notices in the top bar (PAN-7212): #7270 goes in, #7262 is closed.
+- Learning: a browser check on the live dashboard must open issues by link, never by typing into the search. At 12:15 two typed ids became real conversations (PAN-7374).
+- Rule since 11:30: every issue gets its xBRIEF plan before code, also in a conversation; one issue, one plan, one pull request.
+
+- 2026-12-24 13:50: 0.101.0 is published. All six packages are latest on npm (xbrief through its trusted publisher for the first time), the GitHub release is out, a clean install starts and prints 0.101.0. From the tag (12:30) it took 80 minutes.
+- Learning: the queue for local checks paused up to 10 minutes under outside CPU load; `quality_gate_cpu_bypass_minutes` is 2 on this machine since 13:16 (backup config.yaml.bak-20261224-cpu-bypass). Lasting fix: PAN-7382. PAN-7390: pan done looks for conflicts too late.
+
+- 2026-12-24 14:10: the operator shuts the computer down at about 14:25 (travel). All active agents and the other project's conversation were told to commit, push and stop. Nothing new was started, no deploy is running. Live build: 49deaa84f.
+- After the restart, in this order: (1) check that every agent resumed; reviews of #7391, #7392, #7393, #7394 and #7385 may need `pan review restart`. (2) Merge what is approved and green, then one deploy with #7376, #7386, #7393 and #7394. (3) PAN-7379 (list of agents, about 100 times cheaper) and PAN-7375 (click on pictures, the operator's wish) are built and need their pull requests. (4) Before the deploy tell conv-20261224-e393, it records the start.
+- Waiting for the operator: nothing.
+
+- 2026-12-25: on a phone hotspot Overdeck saturated the link with GitHub requests (262 at once after a start); the operator had to reboot and asked for a redesign: PAN-7396, #7397, built by hand in a conversation with them.
+- 2026-12-26 12:48: the operator is on a full connection and asked this loop to take over. #7397 goes through the Overdeck review first, by their wish. It is a draft until conv-20261224-41cb has read its merge path. Value before the change (pan doctor github-quota, last hour at 12:52): about 1,560 calls, tracker-client 422, pr-cache 314, pipeline-membership 237, close-out 203. Compare after its deploy, which comes alone.
+
+- 2026-12-26 13:14: main was red for 17 minutes. #7391 and #7386 were green alone on the 24th and failed together (a test mock lost execFile's promisified form); this loop merged #7391 with a two-day-old CI result. Repair: #7404, from cause to merge in 13 minutes. Learning: a CI result older than 90 minutes does not count when main has newer code; the branch merges main first.
+- The Overdeck review and the second reader found seven real faults in #7397 after 2 earlier reviews; a big change to the merge path needs a reader who knows that path.
+
+- 2026-12-26: live since 14:39: first page after a restart within 3.1 s of the server listening (goal 5), 102 requests instead of 418 (PAN-7369), agent lists 57 ms a minute instead of 1,797 (PAN-7379), pictures by click (PAN-7375). Live since 15:13: the network redesign (PAN-7396, #7397). Steady GitHub traffic 5 to 40 calls a minute instead of 60 to 170, but a start still makes about 800 calls in 5 minutes, as before; causes traced (close-out and membership forget everything at a restart, CI refill of 11 projects), next issue of conv-20261224-41cb.
+- Decided: no faster Enter after the paste (#7418): 0.5 s is not worth a lost message.
+- Learning: page checks on the live dashboard must refuse every request but GET, also the beacon at closing; four unread marks were lost that way. Two agents repaired the same red main twice: whoever starts such a repair must be named to the others at once.
+- The order book 2026-12-19 is complete: 241 of 244 closed, 3 merged.

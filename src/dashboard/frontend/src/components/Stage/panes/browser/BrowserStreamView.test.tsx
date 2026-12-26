@@ -50,11 +50,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const control = (controller: 'you' | 'another-viewer'): BrowserViewerOutput => ({
-  type: 'control', canOperate: true, controller, agent: null, generation: 1, dialog: null,
+const control = (controller: 'you' | 'another-viewer' | 'unclaimed' | 'agent', canOperate = true): BrowserViewerOutput => ({
+  type: 'control', canOperate, controller, agent: null, generation: 1, dialog: null,
 })
 
-async function mount(controller: 'you' | 'another-viewer' = 'you', props: Partial<Parameters<typeof BrowserStreamView>[0]> = {}) {
+async function mount(controller: 'you' | 'another-viewer' | 'unclaimed' | 'agent' = 'you', props: Partial<Parameters<typeof BrowserStreamView>[0]> = {}) {
   const view = render(<BrowserStreamView tabId="tab-1" {...props} />)
   await waitFor(() => expect(stream.events).not.toBeNull())
   act(() => {
@@ -130,7 +130,73 @@ describe('BrowserStreamView', () => {
     fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
     fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA' })
     expect(stream.sent).toEqual([])
-    expect(textarea.disabled).toBe(true)
+    expect(textarea.readOnly).toBe(true)
+    expect(textarea.disabled).toBe(false)
+  })
+
+  it('explains a key or a paste on a watched page and sends nothing (PAN-6952)', async () => {
+    const { textarea, container } = await mount('unclaimed')
+
+    fireEvent.keyDown(textarea, { key: 'Tab', code: 'Tab' })
+    fireEvent.keyDown(textarea, { key: 'Shift', code: 'ShiftLeft', shiftKey: true })
+    fireEvent.keyDown(textarea, { key: 'k', code: 'KeyK', ctrlKey: true })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA' })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    fireEvent.paste(textarea, { clipboardData: { getData: () => 'pasted words' } })
+    expect(container.querySelector('[data-browser-paused]')?.getAttribute('data-placement')).toBe('pinned-bottom')
+
+    expect(stream.sent).toEqual([])
+  })
+
+  it('Escape closes the prompt from the page or from the card (PAN-6952)', async () => {
+    const { textarea, container } = await mount('unclaimed')
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    expect(container.querySelector('[data-browser-paused]')).not.toBeNull()
+    fireEvent.keyDown(textarea, { key: 'Escape', code: 'Escape' })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    const card = container.querySelector('[data-browser-paused]')!
+    fireEvent.keyDown(card, { key: 'Escape', code: 'Escape' })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+    expect(stream.sent).toEqual([])
+  })
+
+  it('returns focus to the page after a keyboard Take control and keeps the held Enter from it (PAN-6952)', async () => {
+    const { canvas, textarea, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const takeControl = container.querySelector('[data-browser-paused] button')! as HTMLButtonElement
+    takeControl.focus()
+    fireEvent.click(takeControl, { detail: 0 })
+    expect(stream.sent).toEqual([{ type: 'takeControl' }])
+    act(() => stream.events!.onOutput(control('you')))
+    expect(document.activeElement).toBe(textarea)
+    stream.sent = []
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter', repeat: true })
+    fireEvent.keyUp(textarea, { key: 'Enter', code: 'Enter' })
+    expect(stream.sent.filter((input) => input.type === 'key')).toEqual([])
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' })
+    fireEvent.keyUp(textarea, { key: 'Enter', code: 'Enter' })
+    expect(stream.sent.filter((input) => input.type === 'key')).toHaveLength(2)
+  })
+
+  it('leaves focus alone after a tap on Take control (PAN-6952)', async () => {
+    const { canvas, textarea, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const takeControl = container.querySelector('[data-browser-paused] button')! as HTMLButtonElement
+    fireEvent.click(takeControl, { detail: 1 })
+    act(() => stream.events!.onOutput(control('you')))
+    expect(document.activeElement).not.toBe(textarea)
   })
 
   it('sends the pane size when this viewer takes control', async () => {
@@ -196,5 +262,119 @@ describe('BrowserStreamView', () => {
     await mount('another-viewer', { sendsResize: false })
     act(() => stream.events!.onOutput(control('you')))
     expect(stream.sent.filter((input) => input.type === 'resize')).toEqual([])
+  })
+
+  it('sends no stale press when control is restored, then one click (PAN-6951)', async () => {
+    const { canvas, container } = await mount('unclaimed')
+    // PAN-6952: an open prompt closes once control is restored, same as any other path to 'you'.
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    expect(container.querySelector('[data-browser-paused]')).not.toBeNull()
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    act(() => stream.events!.onOutput(control('you')))
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toEqual([])
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toEqual([
+      { type: 'mouse', action: 'down', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouse', action: 'up', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 0, clickCount: 1 },
+    ])
+  })
+
+  // PAN-6952: the paused-input prompt.
+  it.each([
+    ['unclaimed', "Nobody has control of this tab, so clicks and keys don't reach the page."],
+    ['another-viewer', 'Another viewer has control, so your clicks and keys are paused.'],
+    ['agent', 'An agent is using this tab, so your clicks and keys are paused. Taking control pauses the agent.'],
+  ] as const)('explains an ignored click and sends nothing (PAN-6952): %s', async (controller, message) => {
+    const { canvas, container } = await mount(controller)
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    // A real browser raises `click` after `pointerup`, even though the handlers call preventDefault() earlier (D-1).
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    expect(container.querySelector('[data-browser-paused] p')?.textContent).toBe(message)
+    expect(stream.sent).toEqual([])
+  })
+
+  it('explains an ignored tap and sends nothing (PAN-6952)', async () => {
+    const { canvas, container } = await mount('unclaimed')
+    const finger = { clientX: 500, clientY: 250, pointerId: 7, pointerType: 'touch', isPrimary: true }
+    fireEvent.pointerDown(canvas, { ...finger, button: 0, buttons: 1 })
+    fireEvent.pointerUp(canvas, { ...finger, button: 0, buttons: 0 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    expect(container.querySelector('[data-browser-paused] p')?.textContent).toBe(
+      "Nobody has control of this tab, so clicks and keys don't reach the page.",
+    )
+    expect(stream.sent).toEqual([])
+  })
+
+  it('offers no Take control to a connecting viewer (PAN-6952)', async () => {
+    // No control message has arrived yet.
+    const view = render(<BrowserStreamView tabId="tab-1" />)
+    await waitFor(() => expect(stream.events).not.toBeNull())
+    const canvas = view.container.querySelector('canvas')!
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const connecting = view.container.querySelector('[data-browser-paused]')!
+    expect(connecting.getAttribute('data-browser-paused')).toBe('connecting')
+    expect([...connecting.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Dismiss'])
+    expect(stream.sent).toEqual([])
+  })
+
+  it('offers no Take control to a read-only viewer, even while unclaimed (PAN-6952)', async () => {
+    const { canvas, container } = await mount('unclaimed')
+    act(() => stream.events!.onOutput(control('unclaimed', false)))
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const readOnly = container.querySelector('[data-browser-paused]')!
+    expect(readOnly.getAttribute('data-browser-paused')).toBe('read-only')
+    expect([...readOnly.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Dismiss'])
+    expect(stream.sent).toEqual([])
+  })
+
+  it('keeps the prompt until the server confirms control, then one click acts once (PAN-6952)', async () => {
+    const { canvas, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    const takeControl = container.querySelector('[data-browser-paused] button')! as HTMLButtonElement
+    fireEvent.click(takeControl, { detail: 1 })
+    expect(stream.sent).toEqual([{ type: 'takeControl' }])
+    expect(container.querySelector('[data-browser-paused]')).not.toBeNull()
+    act(() => stream.events!.onOutput(control('you')))
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toEqual([
+      { type: 'mouse', action: 'down', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouse', action: 'up', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 0, clickCount: 1 },
+    ])
+    expect(stream.sent.filter((input) => input.type === 'mouse')).toHaveLength(2)
+  })
+
+  it('follows the control state while open, and Dismiss closes it (PAN-6952)', async () => {
+    const { canvas, container } = await mount('unclaimed')
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 0, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 500, clientY: 250, detail: 1 })
+    expect(container.querySelector('[data-browser-paused] p')?.textContent).toBe(
+      "Nobody has control of this tab, so clicks and keys don't reach the page.",
+    )
+    act(() =>
+      stream.events!.onOutput({
+        type: 'control', canOperate: true, controller: 'agent', agent: { id: 'agent-1', label: 'PAN-1 · work' }, generation: 2, dialog: null,
+      }),
+    )
+    expect(container.querySelector('[data-browser-paused] p')?.textContent).toBe(
+      'PAN-1 · work is using this tab, so your clicks and keys are paused. Taking control pauses the agent.',
+    )
+    const buttons = container.querySelectorAll('[data-browser-paused] button')
+    const dismiss = buttons[buttons.length - 1] as HTMLButtonElement
+    fireEvent.click(dismiss, { detail: 1 })
+    expect(container.querySelector('[data-browser-paused]')).toBeNull()
+    expect(stream.sent).toEqual([])
   })
 })

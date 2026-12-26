@@ -6,7 +6,7 @@ import { ProjectHome } from '../Stage/ProjectHome';
 import { IssueOverview } from '../Stage/IssueOverview';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY, NO_PROJECT_LABEL } from './projectsData';
 import { showConversationInAllDeck } from '../Stage/openConversationInDeck';
-import { type Conversation } from './ConversationList';
+import type { Conversation } from './ConversationList';
 import { openConversationTab } from './openConversationTab';
 import { type ViewMode } from '../chat/ConversationPanel';
 import type { Issue } from '../../types';
@@ -22,7 +22,9 @@ import { usePriorityConversation } from './usePriorityConversation';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 import { useDeckProjects } from '../frame/deck/useDeckProjects';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
-import { fetchConversations, useProjectScope } from '../frame/deck/useProjectScope';
+import { useProjectScope } from '../frame/deck/useProjectScope';
+import { fetchConversations } from '../../lib/conversationListFetch';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
@@ -92,7 +94,9 @@ export function CommandDeck({
   const { projectsWithSessions } = useDeckProjects();
   const { issueCosts, issueCostDetails } = useIssueCosts();
 
-  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isError: registeredProjectsError, refetch: refetchRegisteredProjects } = useQuery({
+  // isLoadingError, not isError: each project list read refetches this query, and a failed refetch keeps the
+  // list. The Stage must stay then, with its tabs and unsaved text (PAN-7369).
+  const { data: registeredProjects = [], isFetched: registeredProjectsFetched, isLoadingError: registeredProjectsError, refetch: refetchRegisteredProjects } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,
@@ -121,7 +125,7 @@ export function CommandDeck({
   const { data: conversationList = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: 10000,
+    ...usePageStatusPolling('conversations', 10_000),
   });
 
   const { conversations, error: conversationRouteError } = usePriorityConversation(convId, conversationList);
@@ -338,6 +342,8 @@ export function CommandDeck({
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
                   onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
                   agentDataPending={!sessionTreesLoaded}
+                  scan={selectedProjectData?.scan}
+                  keptAt={selectedProjectData?.keptAt}
                   api={api}
                 />
               )}

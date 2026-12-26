@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { compareIssueIds } from '@overdeck/contracts';
 
@@ -14,12 +12,18 @@ import {
 } from './resource-discovery-shared.js';
 
 import { getBackendPanes } from './backend-inventory.js';
+import type { ResourceSource, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
+import {
+  buildFirstList, buildResourceScan, isFirstScan, isScanned, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
+} from './resource-first-list.js';
+import { keepProjectList, keptProjectList, setKeptListStore } from './resource-kept-list.js';
 import {
   PAN_CONTINUE_FILENAME,
   PAN_DIRNAME,
 } from '../../../lib/pan-dir/index.js';
+import { runBackgroundFirst } from '../../../lib/background-exec.js';
 import { findSpecByIssue } from '../../../lib/pan-dir/specs.js';
-import { findDraftPrd } from '../../../lib/prd-locations.js';
+import { createDraftPrdFinder } from '../../../lib/prd-locations.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from '../../../lib/projects.js';
 import { listWorkspaces } from '../../../lib/workspaces/resolver.js';
 import {
@@ -32,96 +36,19 @@ import type { IssueState } from '@overdeck/contracts';
 import { loadIssueStatesForProject } from './derived-issue-state.js';
 import { resolveAgentGitInfo } from './git-info.js';
 import { resolveMissingIssueTitles } from './issue-title-fallback.js';
+import { loadProjectBranchSnapshot } from './project-branches.js';
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
 import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
 } from './pipeline-membership.js';
 
-const execFileAsync = promisify(execFile);
 const RECENT_ACTIVITY_WINDOW_MS = 5_000;
 
 export { RECENCY_DAYS } from './resource-discovery-signals.js';
 export type { TaskTotals } from './resource-discovery-signals.js';
 
-export type ResourceSource = 'tracker' | 'tmux' | 'workspace' | 'branch' | 'pr' | 'prd' | 'vbrief' | 'tasks' | 'docker' | 'remote-agent' | 'conversation';
-
-export interface ResourcePullRequest {
-  number: number;
-  title: string;
-  url?: string;
-  state: string;
-  isDraft: boolean;
-}
-
-export interface ResourceDetails {
-  hasWorkspace: boolean;
-  localBranchCount: number;
-  remoteBranchCount: number;
-  tmuxSessionCount: number;
-  prs: ResourcePullRequest[];
-  hasXbrief: boolean;
-  hasTasks: boolean;
-  hasPrd: boolean;
-  dockerContainerCount: number;
-  /** Current HEAD of the agent's workspace, or null when no workspace exists. */
-  actualBranch: string | null;
-  /** True when the workspace HEAD differs from the expected feature/<id> branch. */
-  branchDrifted: boolean;
-  /** True when a feature/* or bypass/* branch for the issue has unmerged commits not on main. */
-  branchAheadOfMain: boolean;
-  /** True when the workspace path is configured but missing on disk. */
-  workspaceMissing: boolean;
-  /** Remote (fly.io) work agent for this issue, when one is active (PAN-1676). */
-  remoteAgent: { vmName: string; status: string; model: string; startedAt: string } | null;
-  /** Non-archived conversations explicitly linked to this issue. */
-  conversations: Array<{ id: number; name: string; title: string | null; status: string; origin?: 'linked' }>;
-}
-
-export interface ResourceDetailIdentifiers {
-  workspacePaths: string[];
-  localBranchNames: string[];
-  remoteBranchNames: string[];
-  tmuxSessionNames: string[];
-  prs: Array<{
-    number: number;
-    title: string;
-    state: string;
-    isDraft: boolean;
-  }>;
-  dockerContainerNames: string[];
-}
-
-export interface ResourceAllocatedIssue {
-  issueId: string;
-  title: string;
-  projectName: string;
-  branch: string;
-  status: string;
-  stateLabel: string;
-  agentStatus: string | null;
-  hasPlanning: boolean;
-  hasPrd: boolean;
-  hasState: boolean;
-  isShadow: boolean;
-  isRally: boolean;
-  childCount?: number;
-  completedCount?: number;
-  inProgressCount?: number;
-  /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. */
-  epic?: EpicProgress;
-  /** Derived issue state (FR-6); null when it could not be read. */
-  state: IssueState | null;
-  rawTrackerState?: string;
-  resourceSources: ResourceSource[];
-  resourceDetails: ResourceDetails;
-  taskTotals: TaskTotals | null;
-  pipelineBucket?: PipelineBucket;
-  /** PAN-2822: planned_backlog caused solely by the L6 spec lens — display surfaces may hide these. */
-  specOnlyPlanned?: boolean;
-  /** Live resource residue attached to a resolver-rejected terminal issue. */
-  resourceDrift?: boolean;
-}
+export type { ResourceSource, ResourcePullRequest, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
 
 interface InternalResourceDetails {
   tmuxSessions: string[];
@@ -194,6 +121,8 @@ interface ProjectResourceSnapshot {
 }
 
 const projectResourceSnapshots = new Map<string, ProjectResourceSnapshot>();
+/** PAN-7251: rows of projects without a scan yet, by project path. Never part of the detailed list. */
+let firstList: ReadonlyMap<string, ResourceAllocatedIssue[]> = new Map();
 let cachedResourceIssues: ResourceDiscoveryCacheEntry | null = null;
 let cachedDetailedResourceIssues: InternalDiscoveredIssue[] | null = null;
 let resourceIssuesRefreshPromise: Promise<ResourceAllocatedIssue[]> | null = null;
@@ -360,43 +289,6 @@ async function loadOpenPullRequests(projects: ProjectRef[]): Promise<Map<string,
   }
 
   return pullRequests;
-}
-
-const PROJECT_BRANCH_PATTERNS = [
-  'refs/heads/feature/*',
-  'refs/remotes/origin/feature/*',
-  'refs/heads/bypass/*',
-  'refs/remotes/origin/bypass/*',
-];
-
-async function loadProjectBranchSnapshot(projectPath: string): Promise<{
-  local: string[];
-  remote: string[];
-  ahead: Set<string>;
-}> {
-  const run = (extraArgs: string[] = []) => execFileAsync('git', [
-    'for-each-ref',
-    '--format=%(refname:short)',
-    ...extraArgs,
-    ...PROJECT_BRANCH_PATTERNS,
-  ], {
-    cwd: projectPath,
-    encoding: 'utf-8',
-    timeout: 10000,
-  }).catch(() => ({ stdout: '' }));
-
-  const [allRefs, unmergedRefs] = await Promise.all([
-    run(),
-    run(['--no-merged=main']),
-  ]);
-  const branches = allRefs.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
-  const ahead = new Set(unmergedRefs.stdout.split('\n').map((line) => line.trim()).filter(Boolean));
-
-  return {
-    local: branches.filter((branch) => !branch.startsWith('origin/')),
-    remote: branches.filter((branch) => branch.startsWith('origin/')),
-    ahead,
-  };
 }
 
 interface WorkspaceScanResult {
@@ -733,7 +625,7 @@ async function computeResourceAllocatedIssues(
       if (outcome.status !== 'fulfilled') continue;
       for (const [issueId, derived] of outcome.value) {
         const issue = issueMap.get(issueId);
-        if (issue) issue.state = derived.state;
+        if (issue) issue.state = derived.trackerUnknown && derived.state === 'backlog' ? null : derived.state;
       }
     }
   }
@@ -749,6 +641,7 @@ async function computeResourceAllocatedIssues(
     }
   }
 
+  const findDraftPrd = createDraftPrdFinder();
   await Promise.all([...issueMap.values()].map(async (issue) => {
     const project = resolveProjectRef(issue.issueId);
     if (!project) return;
@@ -863,6 +756,19 @@ function publishProjectResourceSnapshot(project: ProjectConfig, issues: Internal
   rebuildCombinedResourceSnapshot();
 }
 
+/** PAN-7251: a project's first scan goes before the other background reads, and the log says what it waited for. */
+async function firstScan<T extends { membershipMs: number }>(project: ProjectConfig, scan: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now();
+  const { value, timing } = await runBackgroundFirst(scan);
+  const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+  const total = performance.now() - startedAt;
+  console.log(`[resource-discovery] first scan of ${project.name ?? project.path}: ${seconds(total)} `
+    + `(pipeline data ${seconds(value.membershipMs)}, the rest ${seconds(total - value.membershipMs)}); `
+    + `${timing.children} children waited ${seconds(timing.waitedMs)} and ran ${seconds(timing.ranMs)} in all, `
+    + `ended at +${seconds(performance.now())}`);
+  return value;
+}
+
 export interface RefreshResourceAllocatedProjectsOptions {
   refreshMembership?: boolean | ((project: ProjectConfig) => boolean);
 }
@@ -880,12 +786,27 @@ export async function refreshResourceAllocatedProjects(
       const refresh = typeof options.refreshMembership === 'function'
         ? options.refreshMembership(project)
         : options.refreshMembership !== false;
-      if (refresh) {
-        await refreshMembershipSnapshotsForProjects([project]);
-      }
-      const issues = await computeResourceAllocatedIssues([project], sharedSignals);
+      const scan = async (): Promise<{ issues: InternalDiscoveredIssue[]; membershipMs: number }> => {
+        const startedAt = performance.now();
+        if (refresh) await refreshMembershipSnapshotsForProjects([project]);
+        const membershipMs = performance.now() - startedAt;
+        return { issues: await computeResourceAllocatedIssues([project], sharedSignals), membershipMs };
+      };
+      const { issues } = isFirstScan(project.path) ? await firstScan(project, scan) : await scan();
       publishProjectResourceSnapshot(project, issues);
+      // PAN-7251: without its pipeline data the scan lists live agents only, so an absent issue proves nothing.
+      const [membership] = readPipelineMembershipSnapshotsForProjects([project]);
+      const reason = membership?.unavailableReason;
+      // Without a tracker or any issue prefix a project has no pipeline issues, so nothing is missing.
+      const noIssues = reason === 'tracker_unconfigured' || (reason === 'missing_issue_prefix' && !project.issue_prefixes?.length);
+      if (!membership?.error || noIssues) {
+        noteProjectScanEnded(project.path);
+        keepProjectList(project.path, sanitizeResourceAllocatedIssues(projectResourceSnapshots.get(project.path)?.public ?? []));
+      }
+      // No reason: nothing has read that data yet, because an event started this scan before the start's own. Still waiting.
+      else if (reason) noteProjectScanFailed(project.path);
     } catch (error) {
+      noteProjectScanFailed(project.path);
       const failure = error instanceof Error ? error : new Error(String(error));
       failures.push(failure);
       console.warn(
@@ -900,8 +821,42 @@ export async function refreshResourceAllocatedProjects(
   return cachedResourceIssues?.value ?? [];
 }
 
-export async function getCachedResourceAllocatedIssues(): Promise<ResourceAllocatedIssue[]> {
-  return cachedResourceIssues?.value ?? [];
+/**
+ * The scanned projects' issues, plus the first list's rows of projects that have no scan yet (PAN-7251).
+ * `withKept`: also the rows from before the start, for projects without a full scan; only for a reader that shows them as old.
+ */
+export async function getCachedResourceAllocatedIssues(withKept = false): Promise<ResourceAllocatedIssue[]> {
+  const scanned = cachedResourceIssues?.value ?? [];
+  const listed = new Set(scanned.map((issue) => issue.issueId));
+  const early = [...firstList].flatMap(([path, rows]) => projectResourceSnapshots.has(path) ? [] : rows.filter((row) => !listed.has(row.issueId)));
+  for (const row of early) listed.add(row.issueId);
+  // The project's name of today: pages group the rows by it, and it may have changed since.
+  const old = !withKept ? [] : listProjectsSync().flatMap(({ key, config }) =>
+    isScanned(config.path) ? [] : (keptProjectList(config.path)?.rows ?? [])
+      .filter((row) => !listed.has(row.issueId)).map((row) => ({ ...row, projectName: config.name ?? key })));
+  return early.length + old.length === 0 ? scanned : [...scanned, ...early, ...old].sort((a, b) => compareIssueIds(a.issueId, b.issueId));
+}
+
+/** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
+export function getResourceScan(withKept = false): ResourceScan {
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined);
+}
+
+/** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */
+export async function loadFirstResourceList(): Promise<ReadonlySet<string>> {
+  const projects = listProjectsSync() as ProjectRef[];
+  const [signals, panes] = await Promise.all([captureSharedResourceSignals(), getBackendPanes()]);
+  firstList = buildFirstList({
+    signals,
+    panes,
+    isAgentSession: isDiscoverableAgentSession,
+    projectOf: (issueId) => {
+      const resolved = resolveProjectFromIssueSync(issueId);
+      const project = resolved && projects.find(({ key, config }) => key === resolved.projectKey || config.path === resolved.projectPath);
+      return project ? { path: project.config.path, name: project.config.name ?? project.key } : null;
+    },
+  });
+  return new Set(firstList.keys());
 }
 
 export async function discoverResourceAllocatedIssues(): Promise<ResourceAllocatedIssue[]> {
@@ -991,8 +946,19 @@ export function groupResourceAllocatedIssuesByProject(issues: ResourceAllocatedI
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** `GET /api/command-deck/projects`: the list by project. PAN-7255: with the scan state, `{ projects, scan }`. */
+export async function readProjectTree(withScan: boolean): Promise<unknown> {
+  // Read before the list: a project that is ready here has its scanned rows in the list.
+  const scan = withScan ? getResourceScan() : null;
+  const projects = groupResourceAllocatedIssuesByProject(sanitizeResourceAllocatedIssues(await getCachedResourceAllocatedIssues()));
+  return scan ? { projects, scan } : projects;
+}
+
 export function resetResourceAllocatedIssuesCacheForTests(): void {
   projectResourceSnapshots.clear();
+  firstList = new Map();
+  resetProjectScansForTests();
+  setKeptListStore(null);
   cachedResourceIssues = null;
   cachedDetailedResourceIssues = null;
   resourceIssuesRefreshPromise = null;

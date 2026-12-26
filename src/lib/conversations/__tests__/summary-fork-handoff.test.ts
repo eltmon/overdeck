@@ -11,8 +11,8 @@ import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { resetDiscoveredSessionsSchemaBootstrap } from '../../overdeck/discovered-sessions.js';
 import { sessionFilePath } from '../../runtimes/storage/claude-code.js';
 import { createHandoffPaths } from '../handoff-paths.js';
+import { HandoffAuthorModelError } from '../handoff-author-model.js';
 import {
-  HandoffAuthorModelNotConfiguredError,
   HandoffStallError,
   authorHandoffExternal,
   handoffFailureReason,
@@ -29,7 +29,7 @@ import { access } from 'node:fs/promises';
 // (OVERDECK_HOME is frozen at module-load time in src/lib/paths.ts, so
 // per-test HOME/OVERDECK_HOME env overrides do NOT redirect global config
 // reads). Force handoffAuthorModel to undefined here so the
-// "not configured" test below is deterministic regardless of the real
+// "no author model" test below is deterministic regardless of the real
 // operator config — no test in this file relies on the config-driven
 // fallback resolving to a real value; every external-authoring call here
 // passes an explicit model.
@@ -425,7 +425,7 @@ describe('authorHandoffExternal', { timeout: 20_000 }, () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it('fails loudly with HandoffAuthorModelNotConfiguredError when no model is given and conversations.handoff_author_model is unset (PAN-3860)', { timeout: 20_000 }, async () => {
+  it('rejects with HandoffAuthorModelError when no model is given, no setting exists and the source row has no model (PAN-7121)', { timeout: 20_000 }, async () => {
     const home = join(tmpdir(), `pan-handoff-no-model-configured-${Date.now()}`);
     const source = await createSourceConversation(home);
     const sourceFile = sessionFilePath(source.cwd, source.claudeSessionId!);
@@ -434,11 +434,11 @@ describe('authorHandoffExternal', { timeout: 20_000 }, () => {
     vi.mocked(mockedRunModelSummary).mockClear();
 
     await expect(
-      authorHandoffExternal(source, sourceFile, 'just continue', undefined, 'claude-code'),
-    ).rejects.toThrow(HandoffAuthorModelNotConfiguredError);
+      authorHandoffExternal({ ...source, model: null }, sourceFile, 'just continue', undefined, 'claude-code'),
+    ).rejects.toThrow(HandoffAuthorModelError);
     await expect(
-      authorHandoffExternal(source, sourceFile, 'just continue', undefined, 'claude-code'),
-    ).rejects.toThrow(/no handoff author model configured.*conversations\.handoff_author_model/);
+      authorHandoffExternal({ ...source, model: null }, sourceFile, 'just continue', undefined, 'claude-code'),
+    ).rejects.toThrow(/no recorded model.*conversations\.handoff_author_model/);
     expect(mockedRunModelSummary).not.toHaveBeenCalled();
     rmSync(home, { recursive: true, force: true });
   });

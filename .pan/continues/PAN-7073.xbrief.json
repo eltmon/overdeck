@@ -1,0 +1,188 @@
+{
+  "version": "1",
+  "issueId": "PAN-7073",
+  "created": "2026-12-23T06:47:18.619Z",
+  "updated": "2026-12-23T08:29:15.366Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-23T08:29Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-23T08:29:15.366Z"
+    }
+  ],
+  "items": {
+    "feed-overlay-focus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T06:47:18.619Z",
+      "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "feed-overlay-focus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "feed-overlay-focus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "feed-overlay-focus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "feed-overlay-focus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:02:19.635Z"
+    },
+    "left-drawer-focus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:02:28.361Z",
+      "doneAt": "2026-12-23T07:13:34.657Z"
+    },
+    "left-drawer-focus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:13:34.657Z"
+    },
+    "left-drawer-focus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:13:34.657Z"
+    },
+    "left-drawer-focus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:13:34.657Z"
+    },
+    "dock-click-width": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:13:38.775Z",
+      "doneAt": "2026-12-23T07:19:43.589Z"
+    },
+    "dock-click-width.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:19:43.589Z"
+    },
+    "dock-click-width.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:19:43.589Z"
+    },
+    "dock-click-width.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:19:43.589Z"
+    },
+    "dock-beside-memory": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:19:51.935Z",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-beside-memory.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:30:11.850Z"
+    },
+    "dock-file-pick": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:30:17.381Z",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-file-pick.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:36:22.182Z"
+    },
+    "dock-overlay-focus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:36:26.577Z",
+      "doneAt": "2026-12-23T07:40:20.744Z"
+    },
+    "dock-overlay-focus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:40:20.744Z"
+    },
+    "dock-overlay-focus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:40:20.744Z"
+    },
+    "dock-overlay-focus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:40:20.744Z"
+    },
+    "browser-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:40:24.815Z",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "browser-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "browser-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "browser-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "browser-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "browser-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-23T07:55:41.783Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7073",
+      "claimedAt": "2026-12-23T07:55:46.772Z",
+      "doneAt": "2026-12-23T08:01:16.369Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:01:16.369Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:01:16.369Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-23T08:01:16.369Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-23T08:29:15Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7073\n\n# Review — PAN-7073\n## Verdict: CHANGES REQUESTED — Escape in the search modal also closes the feed or dock behind it (FR-6)\n## Context\n- Run ID: agent-pan-7073-review-cb815712\n- Manifest: .pan/review/agent-pan-7073-review-cb815712/context.json\n- Branch / workspace: feature/pan-7073, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7073 (PR #7092)\n- HEAD reviewed: cb815712c4f55f1313440bacac2bd777560af39e\n- Base / prior cycle SHA: d2eb766446e06947ba755dbb202ceed8c2f08895 / none\n\n## Blocking Findings\n### [correctness] One Escape closes the search modal and the panel behind it — `src/dashboard/frontend/src/components/frame/useOverlayPanel.ts:51`\n- Severity: !\n- Classification / requirement scope: specification defect with a demonstrated regression; in_pr_scope (FR-6, AC 2).\n- Trigger and changed-code connection: open the Activity feed at 800 px, or the dock in a 600 px window, press `/` (the documented Search shortcut), then press Escape. `components/search/SearchModal.tsx:95-104` closes on a document keydown without `preventDefault()`, and the modal has no `role=\"dialog\"`. So both guards in the new hook miss it: `layerIsOpen()` finds no role, and `event.defaultPrevented` is false. The new window listener then calls `onClose`.\n- Expected / observed / impact: FR-6 says \"Escape closes the overlay on top. An open menu or dialog takes the Escape first.\" Observed: the search modal and the panel both close on one press. For the feed this also saves `overdeck.ui.sessionFeedSidebarOpen=false`. Before this PR these panels had no Escape handler, so only the search closed.\n- Evidence: reproduced in Chromium against an isolated dashboard with a scratch probe.\n  - feed + search: panel count 1 before Escape, 0 after; saved feed state \"false\".\n  - dock + search: panel count 1 before Escape, 0 after.\n  - control, feed + command palette: panel stays open. The palette has no dialog role either, but its handler calls `preventDefault()`.\n- Same root cause, found by reading only: `components/PlanDialog.tsx:591` is a full-screen portal with no dialog role and no Escape handler. Opened from an issue in the left drawer, it leaves the drawer active, so Escape should close the drawer behind it while the dialog stays. Not reproduced.\n- Fix: D-5 detects \"a visible [role=\"dialog\"], [role=\"alertdialog\"] or [role=\"menu\"]\", and the hook follows it exactly. The wrong part is D-5's assumption that every dialog has a role. Give `SearchModal` `role=\"dialog\"` (or call `preventDefault()` in its Escape handler), give `PlanDialog` `role=\"dialog\"`, and correct D-5. Add a test: feed drawer open, open Search, Escape closes only Search, a second Escape closes the feed.\n\n## Non-blocking Findings\n- ~ **CodeRabbit replies name commits that are not on the branch.** The replies on PR #7071 cite 199893dd0a2, 056ccc1d91d, 30728aa6b87 and 6fec7aca498; none is an ancestor of HEAD. The commits with the same subjects are cc180474ffe, 06b6c33db5c, 7b6c0aed2d8 and 20c84e13d8a. Edit the two replies.\n- ? **A non-modal dialog under the scrim may block Escape.** `BrowserPagePrompt`, `BrowserPasswordSavePrompt` and the browser extensions hint use `role=\"dialog\"` inside a pane. If one is visible under an overlay dock, `layerIsOpen()` is true and Escape would not close the dock. Not reproduced; a browser tab showing one of these with the dock over it would settle it.\n- **Stub UI findings (manifest):** not applicable. Both `useState(false)` lines are in test harness components, and each has a `setActive` writer.\n- **CodeRabbit on PR #7092:** rate-limited, so it left no findings to verify.\n\n## Coverage\n### Changed files\n| File | Result |\n| --- | --- |\n| components/frame/useOverlayPanel.ts | Reviewed; blocking finding |\n| components/frame/sidePanelFit.ts | Reviewed; no issue |\n| components/frame/RightColumn.tsx | Reviewed; no issue |\n| components/frame/LeftColumn.tsx | Reviewed; no issue |\n| components/dock/WorkDock.tsx | Reviewed; no issue |\n| components/dock/workDockStore.ts | Reviewed; no issue |\n| components/Stage/index.tsx | Reviewed; no issue |\n| components/frame/__tests__/useOverlayPanel.test.tsx | Reviewed; no case for a dialog without a role |\n| components/frame/__tests__/LeftColumn.test.tsx | Reviewed |\n| components/frame/__tests__/RightColumn.test.tsx | Reviewed |\n| components/dock/__tests__/WorkDock.test.tsx | Reviewed |\n| components/dock/__tests__/workDockStore.test.ts | Reviewed |\n| components/Stage/__tests__/openBeside.test.tsx | Reviewed |\n| tests/pan-7073-side-panel-overlay.spec.ts | Reviewed and run |\n| docs/DASHBOARD-ARCHITECTURE.md | Reviewed; update with the D-5 correction |\n| features/mission-control.mdx | Reviewed |\n| features/keyboard-shortcuts.mdx | Reviewed |\n| changelog.d/pan-7073.md | Reviewed; \"an open menu takes Esc first\" is true for menus |\n| .pan/drafts/PAN-7073.md | Read as the spec; D-5 needs the correction above |\n| .pan/specs/2026-12-23-PAN-7073-…xbrief.json | Not reviewed line by line: planning artifact; its criteria were read from the manifest |\n| .pan/continues/PAN-7073.xbrief.json | Not applicable: task state |\n\n### Dimensions\n- **Correctness:** traced opening, closing, remount, inline-to-overlay changes, stacking levels, effect order, focus return, and the Escape handlers in the dock, the left column and the shared menus.\n- **Security:** no new input, route, storage key or dependency. No issue.\n- **Performance:** the DOM query runs only on an Escape press while a panel covers the page. No issue.\n- **Requirements:** FR-1 to FR-5 and FR-7 met; FR-6 not met for the search modal. No non-goal was violated.\n\n### Acceptance criteria (manifest order)\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 feed focus and return | Met | useOverlayPanel and RightColumn tests; browser test 6 |\n| 2 open menu or dialog keeps the panel | **Unmet** | Holds for elements with a role and for defaultPrevented; fails for the search modal (probe) |\n| 3 level 0 and level 1 | Met | useOverlayPanel test, both orders |\n| 4 drawer becomes inline | Met | focus: useOverlayPanel test; Escape: listener removed in the effect cleanup (code) |\n| 5-6 left drawer focus and Escape | Met | LeftColumn test; browser test 7 |\n| 7 left column at 900 px or wider | Met | LeftColumn test |\n| 8-10 handle click, zero move, drag | Met | WorkDock tests; browser test 1 |\n| 11-12 return too narrow, asked again | Met | WorkDock tests; browser tests 2 and 3 |\n| 13 noteBeside | Met | workDockStore test |\n| 14-17 file pick, repeat pick, same update, inline | Met | WorkDock and openBeside tests; browser test 4 |\n| 18-20 dock focus, Search tab, inline | Met | WorkDock tests; browser test 5 |\n| 21-24 browser spec cases | Met locally | 7 of 7 passed; the CI job result is under Verification |\n| 25 CodeRabbit replies | Met with stale SHAs | See the advisory above |\n| 26-27 architecture and user docs | Met | Read in the diff |\n| 28 changelog and lint:docs | Met | changelog.d/pan-7073.md; CI lint green |\n\n## Verification\n- Focused Vitest, 6 touched frontend files at HEAD: 129 passed.\n- Playwright `tests/pan-7073-side-panel-overlay.spec.ts`: 7 passed locally.\n- Scratch Escape probe: 3 cases, results above.\n- Evidence limit: both browser runs used the existing `dist`, built at 02:50, before the branch commits were rewritten. It contains the new hook and store code but is not an exact-HEAD build.\n- CI on cb815712: test-shard 1-4, test-frontend, test-browser, build, lint and lint-group (core, effect, skills, state) passed. lint:effect-diagnostics is covered by the green effect lint group; not rerun.\n- CI `test-e2e` was \"pending\" at my last read. It is the job that should run this spec (`run-playwright-ci.mjs --dry-run` lists it), so NFR-2's \"runs in CI\" is unverified unless that reads pass.\n- Full test suite: not run locally, by policy.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7073/.pan/review/agent-pan-7073-review-cb815712/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7073 -m \"Fixed review issues\"`"
+    }
+  ]
+}

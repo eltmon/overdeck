@@ -662,7 +662,7 @@
   position: relative;
   flex: 0 0 43px;
   display: flex;
-  background: var(--card);
+  background: var(--nav);
   box-shadow: inset 0 -1px 0 0 var(--border);
 }
 
@@ -677,7 +677,7 @@
      paints inside the box, isn't clipped, doesn't scroll, and the active tab
      paints over it (see .panetab z-index + .active top) to merge into content. */
   box-shadow: inset 0 -1px 0 0 var(--border);
-  background: var(--card);
+  background: var(--nav);
   padding: 6px 8px 0;
   height: 43px;
   flex: 0 0 43px;
@@ -763,6 +763,8 @@
      43px tall (border via inset shadow, not border-bottom), this no longer
      overflows the content box, so it isn't clipped. */
   top: 1px;
+  /* PAN-7134: the selection rail, on themes that have one. */
+  box-shadow: inset 0 min(2px, var(--selection-rail-width, 0px)) 0 var(--selection-rail, transparent);
 }
 
 

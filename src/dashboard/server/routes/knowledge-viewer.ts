@@ -18,9 +18,11 @@ import {
   invalidateKnowledgeViewerInstallationCache,
   type KnowledgeViewerStatus,
 } from '../services/knowledge-viewer.js';
+import { guardSocket } from '../../../lib/connection-guard.js';
 import { isCrossSiteBrowserRequest } from '../../../lib/browser-request-guard.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOfIncoming } from '../public-ingress.js';
+import { onUpgrade } from '../upgrade-dispatcher.js';
 import { httpHandler } from './http-handler.js';
 import {
   rejectUnauthorizedDashboardRequest,
@@ -317,45 +319,44 @@ export function setupKnowledgeViewerProxy(
       const wrapped = (request: http.IncomingMessage, response: http.ServerResponse) => {
         const projectKey = viewerProjectForRequest(request);
         if (projectKey) {
-          void proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers);
+          proxyKnowledgeViewerHttp(request, response, projectKey, routeHandlers).catch((error: unknown) => {
+            if (!response.headersSent) writeJsonError(response, 502, errorMessage(error));
+            else response.destroy();
+          });
           return;
         }
         (listener as (req: http.IncomingMessage, res: http.ServerResponse) => void)(request, response);
       };
       return originalOn(event, wrapped as never);
     }
-    if (event === 'upgrade') {
-      const wrapped = (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-        if (viewerProjectForRequest(request)) return;
-        (listener as (req: http.IncomingMessage, socket: Socket, head: Buffer) => void)(request, socket, head);
-      };
-      return originalOn(event, wrapped as never);
-    }
     return originalOn(event, listener as never);
   } as typeof server.on;
 
-  originalOn('upgrade', (request: http.IncomingMessage, socket: Socket, head: Buffer) => {
-    const projectKey = viewerProjectForRequest(request);
-    if (!projectKey) return;
-    const access = authorizeViewerRequest(request, projectKey);
-    if (!access.ok) {
-      rejectUpgrade(socket, 401, 'Unauthorized');
-      return;
-    }
-    if (!viewerOriginIsAllowed(request)) {
-      rejectUpgrade(socket, 403, 'Invalid origin');
-      return;
-    }
-
-    void routeHandlers.resolveTarget(projectKey).then((target) => {
-      if (!target) {
-        rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+  onUpgrade(server, {
+    name: 'setupKnowledgeViewerProxy',
+    takes: (request) => viewerProjectForRequest(request) !== null,
+    handle: (request, socket, head) => {
+      const projectKey = viewerProjectForRequest(request)!;
+      const access = authorizeViewerRequest(request, projectKey);
+      if (!access.ok) {
+        rejectUpgrade(socket, 401, 'Unauthorized');
         return;
       }
-      wss.handleUpgrade(request, socket, head, (client) => {
-        bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
-      });
-    }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+      if (!viewerOriginIsAllowed(request)) {
+        rejectUpgrade(socket, 403, 'Invalid origin');
+        return;
+      }
+
+      void routeHandlers.resolveTarget(projectKey).then((target) => {
+        if (!target) {
+          rejectUpgrade(socket, 503, 'Knowledge viewer is not running');
+          return;
+        }
+        wss.handleUpgrade(request, socket, head, (client) => {
+          bridgeWebSocket(client, request, knowledgeViewerUpstreamUrl(request.url || '/', target, true));
+        });
+      }).catch((error) => rejectUpgrade(socket, 502, errorMessage(error)));
+    },
   });
 }
 
@@ -509,6 +510,7 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
   const queued: Array<{ data: Buffer; binary: boolean }> = [];
   let queuedBytes = 0;
 
+  guardSocket(client); // PAN-7249
   client.on('message', (data, binary) => {
     const payload = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
     if (upstream.readyState === WebSocket.OPEN) {
@@ -534,7 +536,10 @@ function bridgeWebSocket(client: WebSocket, request: http.IncomingMessage, upstr
     if (client.readyState === WebSocket.OPEN) client.send(data, { binary });
   });
   upstream.on('close', (code, reason) => {
-    if (client.readyState === WebSocket.OPEN) client.close(code, reason.toString());
+    if (client.readyState !== WebSocket.OPEN) return;
+    // 1005 (no code) and 1006 (the connection dropped) are never sent: `ws` throws on them (PAN-7249).
+    if (code === 1005 || code === 1006) client.close(code === 1005 ? 1000 : 1011);
+    else client.close(code, reason.toString());
   });
   upstream.on('error', () => {
     if (client.readyState === WebSocket.OPEN) client.close(1011, 'knowledge-viewer-upstream-error');

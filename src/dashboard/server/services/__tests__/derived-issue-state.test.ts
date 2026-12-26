@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BackendPane } from '@overdeck/contracts';
+
+// PAN-7108 (WI-13): loadIssueStateFacts fills `ticket` through mergedTicketFacts,
+// never re-deriving the status_owner policy itself.
+const mockMergedTicketFacts = vi.hoisted(() => vi.fn(() => null as { tracker: 'jira'; closedOut: boolean; status?: string } | null));
+vi.mock('../../../../lib/lifecycle/ticket-close-out.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/lifecycle/ticket-close-out.js')>()),
+  mergedTicketFacts: mockMergedTicketFacts,
+}));
 
 import {
   DEFAULT_STUCK_AFTER_MS,
@@ -154,6 +162,90 @@ describe('deriveIssueState — the nine FR-6 rows', () => {
       pr: { url: 'u', number: 12, reviewState: 'approved', checks: 'green', mergeable: true },
     }));
     expect(state.state).toBe('closed');
+  });
+
+  // PAN-7108 (WI-13, derived-ticket-facts): `ticket` is copied only onto `merged`.
+  it('ac1: carries ticket when the PR merged and the ticket is kept', () => {
+    const state = deriveIssueState(facts({
+      prMerged: true,
+      pr: { url: 'u', number: 12, reviewState: 'none', checks: 'green', mergeable: null },
+      ticket: { tracker: 'jira', status: 'QA', closedOut: false },
+    }));
+    expect(state.state).toBe('merged');
+    expect(state.ticket).toEqual({ tracker: 'jira', status: 'QA', closedOut: false });
+  });
+
+  it('ac2: closedOut true and no ticket-driven attention when the workspace is gone', () => {
+    const state = deriveIssueState(facts({
+      prMerged: true,
+      pr: { url: 'u', number: 12, reviewState: 'none', checks: 'green', mergeable: null },
+      ticket: { tracker: 'jira', status: 'QA', closedOut: true },
+    }));
+    expect(state.ticket?.closedOut).toBe(true);
+    expect(state.attention).toBeUndefined();
+  });
+
+  it('ac3: omits ticket for an unmerged or closed state even when the facts carry one', () => {
+    const working = deriveIssueState(facts({
+      specExists: true,
+      panes: [pane()],
+      ticket: { tracker: 'jira', status: 'QA', closedOut: false },
+    }));
+    expect(working.state).toBe('working');
+    expect(working.ticket).toBeUndefined();
+
+    const closed = deriveIssueState(facts({
+      issueOpen: false,
+      prMerged: true,
+      ticket: { tracker: 'jira', status: 'QA', closedOut: false },
+    }));
+    expect(closed.state).toBe('closed');
+    expect(closed.ticket).toBeUndefined();
+  });
+});
+
+describe('loadIssueStateFacts — ticket (PAN-7108, derived-ticket-facts)', () => {
+  it('fills ticket from mergedTicketFacts when the PR merged', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const result = await loadIssueStateFacts('PAN-3917', {
+      now: () => NOW,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({ url: 'u', number: 12, reviewState: 'none', checks: 'green', mergeable: null, merged: true }),
+      readBranch: async () => null,
+      readWorkStart: () => null,
+    });
+
+    expect(result.ticket).toEqual({ tracker: 'jira', status: 'QA', closedOut: false });
+    expect(mockMergedTicketFacts).toHaveBeenCalledWith('PAN-3917', expect.any(String), { open: true, labels: [] });
+  });
+
+  it('leaves ticket unset when the PR has not merged', async () => {
+    mockMergedTicketFacts.mockReturnValue({ tracker: 'jira', status: 'QA', closedOut: false });
+
+    const result = await loadIssueStateFacts('PAN-3917', {
+      now: () => NOW,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({ url: 'u', number: 12, reviewState: 'none', checks: 'pending', mergeable: null }),
+      readBranch: async () => null,
+      readWorkStart: () => null,
+    });
+
+    expect(result.ticket).toBeUndefined();
+  });
+
+  it('leaves ticket unset when mergedTicketFacts answers null (not a kept ticket)', async () => {
+    mockMergedTicketFacts.mockReturnValue(null);
+
+    const result = await loadIssueStateFacts('PAN-3917', {
+      now: () => NOW,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({ url: 'u', number: 12, reviewState: 'none', checks: 'green', mergeable: null, merged: true }),
+      readBranch: async () => null,
+      readWorkStart: () => null,
+    });
+
+    expect(result.ticket).toBeUndefined();
   });
 });
 

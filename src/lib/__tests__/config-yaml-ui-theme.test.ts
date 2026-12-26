@@ -17,9 +17,16 @@ describe('ui.theme configuration (PAN-3410)', () => {
     expect(config.ui.theme).toBe('broadsheet');
   });
 
+  it('round-trips blueprint (PAN-7134)', () => {
+    const { config } = mergeConfigs({ ui: { theme: 'blueprint' } });
+    expect(config.ui.theme).toBe('blueprint');
+  });
+
   it('throws a loud error naming ui.theme and the allowed values for an invalid value', () => {
-    expect(() => mergeConfigs({ ui: { theme: 'neon' as never } })).toThrow(
-      'config.yaml: ui.theme must be ledger or broadsheet',
-    );
+    for (const theme of ['neon', 'toString', 'xbrief']) {
+      expect(() => mergeConfigs({ ui: { theme: theme as never } })).toThrow(
+        'config.yaml: ui.theme must be one of broadsheet, ledger, blueprint',
+      );
+    }
   });
 });

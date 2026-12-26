@@ -12,7 +12,6 @@ import { resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
-import { archiveIssueWorkspaceRow } from './workspace-hygiene.js';
 
 function getIssueDataService(): IssueDataService {
   return getSharedIssueService();
@@ -171,11 +170,6 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
       return closeOutFailureResponse(result);
     }
 
-    // PAN-1990: archive (never delete) the issue's workspace row alongside
-    // close-out's own teardown. Row and memory home survive; only
-    // is_archived flips.
-    yield* Effect.promise(() => archiveIssueWorkspaceRow(id.toUpperCase()));
-
     let newLabels: string[] = ['closed-out'];
     try {
       const cachedIssue = getCachedRowForCloseOutPatch(issueDataService, id);
@@ -198,10 +192,10 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
       payload: { issueId: id, status: 'Done', state: 'done', canonicalStatus: 'done', labels: newLabels },
     });
 
-    issueDataService.invalidateTracker('github').catch(() => {});
-    issueDataService.invalidateTracker('linear').catch(() => {});
-    issueDataService.invalidateTracker('rally').catch(() => {});
-    issueDataService.invalidateTracker('jira').catch(() => {});
+    issueDataService.invalidateTracker('github', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('linear', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('rally', { issueId: id }).catch(() => {});
+    issueDataService.invalidateTracker('jira', { issueId: id }).catch(() => {});
 
     return jsonResponse(result);
   });

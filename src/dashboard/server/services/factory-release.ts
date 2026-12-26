@@ -677,6 +677,68 @@ export interface IssueReleaseStatus {
   deploymentId?: number;
 }
 
+/** `contained`: the environment's current deployment contains the commit; null when git could not tell. */
+export interface CommitReleaseStatus extends IssueReleaseStatus {
+  contained: boolean | null;
+}
+
+/**
+ * The release status of one merge commit in each configured environment. Null
+ * is "no merge commit known". `contained` is its own field because a status
+ * cannot say it: a deployment whose checks failed still contains the commit,
+ * and so may the current deployment when a newer one failed (PAN-7138).
+ */
+export async function releaseStatusForCommit(
+  projectKey: string,
+  mergeCommit: string | null,
+  deps: VerifyReleaseDeps = {},
+): Promise<CommitReleaseStatus[]> {
+  const project = resolveDeps(deps).project(projectKey);
+  const config = resolveReleaseVerificationConfig(project);
+  if (!project || !config.enabled) return [{ environment: '*', status: 'unknown', reason: 'disabled', contained: null }];
+
+  const commit = mergeCommit?.toLowerCase();
+  if (!commit || !SHA_PATTERN.test(commit)) {
+    return config.environments.map((environment) => ({
+      environment: environment.name, status: 'unknown', reason: 'no-merge-commit', contained: null,
+    }));
+  }
+
+  await fetchBaseBranch(project.path, defaultBranchForRepo(project, project.path), deps.git);
+  const snapshots = await listSnapshots(projectKey);
+  const statuses: CommitReleaseStatus[] = [];
+  for (const environment of config.environments) {
+    const name = environment.name;
+    const current = currentDeployment(snapshots, name);
+    const contained = current ? await isAncestor(project.path, commit, current.sha, deps.git) : false;
+    const terminal = newestTerminalDeployment(snapshots, name);
+    const terminalState = terminal ? newestStatus(terminal)?.state : undefined;
+    if (terminal && (terminalState === 'failure' || terminalState === 'error')) {
+      const contains = await isAncestor(project.path, commit, terminal.sha, deps.git);
+      if (contains === null) {
+        statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: terminal.deploymentId, contained });
+        continue;
+      }
+      if (contains) {
+        statuses.push({ environment: name, status: 'failed', reason: 'deployment-failed', deploymentId: terminal.deploymentId, contained });
+        continue;
+      }
+    }
+    if (current && contained === null) {
+      statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: current.deploymentId, contained });
+      continue;
+    }
+    if (current && contained) {
+      const derived = deriveDeploymentState(current, await listCheckRuns(projectKey, current.deploymentId), environment.checks.length);
+      const status: ReleaseStatus = derived.state === 'pending' ? 'deployed' : derived.state;
+      statuses.push({ environment: name, status, reason: derived.reason, deploymentId: current.deploymentId, contained });
+      continue;
+    }
+    statuses.push({ environment: name, status: 'merged', contained });
+  }
+  return statuses;
+}
+
 /**
  * D-10: the release status of an issue's merged change in each configured
  * environment. A project without the capability gives one entry with
@@ -692,49 +754,10 @@ export async function releaseStatusForIssue(issueId: string, deps: VerifyRelease
 
   let mergeCommit: string | null = null;
   try {
-    const pr = await resolved.readPullRequest(issueId);
-    const value = pr?.mergeCommit?.toLowerCase();
-    mergeCommit = value && SHA_PATTERN.test(value) ? value : null;
+    mergeCommit = (await resolved.readPullRequest(issueId))?.mergeCommit ?? null;
   } catch {
     mergeCommit = null;
   }
-  if (!mergeCommit) {
-    return config.environments.map((environment) => ({ environment: environment.name, status: 'unknown', reason: 'no-merge-commit' }));
-  }
-
-  await fetchBaseBranch(project.path, defaultBranchForRepo(project, project.path), deps.git);
-  const snapshots = await listSnapshots(projectKey);
-  const statuses: IssueReleaseStatus[] = [];
-  for (const environment of config.environments) {
-    const name = environment.name;
-    const terminal = newestTerminalDeployment(snapshots, name);
-    const terminalState = terminal ? newestStatus(terminal)?.state : undefined;
-    if (terminal && (terminalState === 'failure' || terminalState === 'error')) {
-      const contains = await isAncestor(project.path, mergeCommit, terminal.sha, deps.git);
-      if (contains === null) {
-        statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: terminal.deploymentId });
-        continue;
-      }
-      if (contains) {
-        statuses.push({ environment: name, status: 'failed', reason: 'deployment-failed', deploymentId: terminal.deploymentId });
-        continue;
-      }
-    }
-    const current = currentDeployment(snapshots, name);
-    if (current) {
-      const contains = await isAncestor(project.path, mergeCommit, current.sha, deps.git);
-      if (contains === null) {
-        statuses.push({ environment: name, status: 'unknown', reason: 'revision-unresolved', deploymentId: current.deploymentId });
-        continue;
-      }
-      if (contains) {
-        const derived = deriveDeploymentState(current, await listCheckRuns(projectKey, current.deploymentId), environment.checks.length);
-        const status: ReleaseStatus = derived.state === 'pending' ? 'deployed' : derived.state;
-        statuses.push({ environment: name, status, reason: derived.reason, deploymentId: current.deploymentId });
-        continue;
-      }
-    }
-    statuses.push({ environment: name, status: 'merged' });
-  }
-  return statuses;
+  const statuses = await releaseStatusForCommit(projectKey, mergeCommit, deps);
+  return statuses.map(({ contained: _contained, ...status }) => status);
 }

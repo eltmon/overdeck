@@ -1,0 +1,75 @@
+{
+  "version": "1",
+  "issueId": "PAN-7380",
+  "created": "2026-12-24T17:59:10.628Z",
+  "updated": "2026-12-24T18:44:28.000Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "One issue, one plan, one pull request (lead conversation, 2026-12-24). Moved, and therefore cancelled here: checkpoint-writes to PAN-7387 (https://github.com/eltmon/overdeck/issues/7387), because it waits for PAN-7276. The spec itself stays as it was finalized.",
+      "recordedAt": "2026-12-24T18:44:28.000Z"
+    },
+    {
+      "id": "D2",
+      "summary": "How many programs the ticket search of the epic page starts is PAN-7388 (https://github.com/eltmon/overdeck/issues/7388); here only the way they start changes.",
+      "recordedAt": "2026-12-24T18:44:28.000Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "items": {
+    "reads": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "input": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "input.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "input.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes.ac1": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes.ac2": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes.ac3": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes.ac4": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    },
+    "checkpoint-writes.ac5": {
+      "status": "cancelled",
+      "doneAt": "2026-12-24T18:44:28.000Z"
+    }
+  }
+}

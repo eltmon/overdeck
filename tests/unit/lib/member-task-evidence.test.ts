@@ -53,12 +53,16 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' });
 }
 
-/** A checkout on `branch`, seeded and pushed to its own bare remote. */
+/**
+ * A checkout on `branch`, seeded and pushed to its own bare remote. PAN-6987:
+ * seeds and pushes `main` first, then branches off, so `origin/main` exists as
+ * the base ref the issue branch's own commits are searched beyond.
+ */
 function makeRepo(dir: string, branch: string): void {
   mkdirSync(dir, { recursive: true });
   const remote = `${dir}.remote.git`;
   git(root, 'init', '--bare', '-q', remote);
-  git(dir, 'init', '-q', '-b', branch);
+  git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.email', 'test@overdeck.local');
   git(dir, 'config', 'user.name', 'Overdeck Test');
   git(dir, 'config', 'commit.gpgsign', 'false');
@@ -66,6 +70,8 @@ function makeRepo(dir: string, branch: string): void {
   writeFileSync(join(dir, 'README.md'), 'seed\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'chore: seed');
+  git(dir, 'push', '-q', '-u', 'origin', 'main');
+  git(dir, 'switch', '-q', '-c', branch);
   git(dir, 'push', '-q', '-u', 'origin', branch);
 }
 
@@ -184,6 +190,7 @@ describe('member task evidence', () => {
 
     expect(evidence.roots).toEqual([homeWs, deployWs]);
     expect([...evidence.rootById!]).toEqual([['enable', deployWs], ['enable.ac1', deployWs], ['docs', homeWs]]);
+    expect([...evidence.targetBranchByRoot]).toEqual([[homeWs, 'main'], [deployWs, 'main']]);
   });
 
   it('claim returns the checkout of the item repo and refuses a foreign repo', async () => {
@@ -204,7 +211,7 @@ describe('member task evidence', () => {
     plan.doc = { ...spanningDoc(), plan: { ...spanningDoc().plan, id: 'DEP-3', memberProjects: undefined, items: [item('one', undefined, [])] } };
     commitItems(ordinaryWs, ['one']);
 
-    expect(issueRepoRoots('DEP-3', ordinaryWs, ordinaryWs, plan.doc as XBriefDocument, ['one'])).toEqual({ roots: [ordinaryWs] });
+    expect(issueRepoRoots('DEP-3', ordinaryWs, ordinaryWs, plan.doc as XBriefDocument, ['one'])).toEqual({ roots: [ordinaryWs], targetBranchByRoot: new Map([[ordinaryWs, 'main']]) });
     await runTaskDone('DEP-3', ['one'], {});
     expect(readContinueState(ordinaryWs, 'DEP-3')?.items?.one?.status).toBe('completed');
   });

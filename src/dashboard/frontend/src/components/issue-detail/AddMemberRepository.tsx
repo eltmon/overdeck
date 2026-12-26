@@ -24,6 +24,8 @@ export interface IssueMemberRow {
   defaultBranch: string;
   targetBranch: string;
   state: string;
+  /** The member's worktree path on this machine (the home workspace for the home member). */
+  path?: string;
 }
 
 export interface IssueMembersResponse {
@@ -61,7 +63,8 @@ type MemberStatusFields = { blockers?: unknown[]; members?: Array<{ blockers?: u
 /** Poll while anything can still change without a push: a blocker, or a member PR that is open or unread. */
 export function membersStatusPollInterval(data: IssueMembersResponse | null | undefined): number | false {
   const status = data as unknown as MemberStatusFields | null | undefined;
-  if (!status?.members || status.members.length < 2) return false;
+  // PAN-6979: a one-member record (a home whose other members are not attached yet) still polls its open PR.
+  if (!status?.members || status.members.length === 0) return false;
   const waiting = (status.blockers?.length ?? 0) > 0
     || status.members.some((member) => (member.blockers?.length ?? 0) > 0 || member.pr?.state === 'open' || member.pr?.state === 'unknown');
   return waiting ? MEMBERS_STATUS_POLL_MS : false;
@@ -222,4 +225,19 @@ export function AddMemberRepository({ issueId }: { issueId: string }) {
       {enabled && open && !projectsPending ? <Picker issueId={issueId} candidates={candidates} onDone={() => setOpen(false)} /> : null}
     </div>
   );
+}
+
+/**
+ * PAN-6979: the same picker as an inline panel, for the ticket workspace
+ * page's "Add repository" chip. `onDone` closes the panel after Cancel or a
+ * confirmed attach.
+ */
+export function AddRepositoryPanel({ issueId, onDone }: { issueId: string; onDone: () => void }) {
+  const { data } = useIssueMembers(issueId);
+  const { data: projects = [], isPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
+  const members = Array.isArray(data?.members) ? data.members : [];
+  const taken = new Set([data?.home, ...members.map((member) => member.key)]);
+  const candidates = projects.map((project) => project.key).filter((key) => !taken.has(key));
+  if (isPending) return <div className="text-[12px] text-muted-foreground">Loading projects…</div>;
+  return <Picker issueId={issueId} candidates={candidates} onDone={onDone} />;
 }

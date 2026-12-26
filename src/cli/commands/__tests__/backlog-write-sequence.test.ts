@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/overdeck/plan-artifact-push-report.js', async () => {
@@ -34,6 +34,7 @@ vi.mock('../../../lib/overdeck/project-artifact-policy.js', async () => {
 import { backlogWriteSequenceCommand } from '../backlog-write-sequence.js';
 import { writeSequenceMd, sequenceResultPath } from '../../../lib/backlog/sequence-io.js';
 import type { SequenceDoc } from '../../../lib/backlog/types.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../lib/projects.js';
 
 let tmp: string;
 let docsDir: string;
@@ -288,5 +289,51 @@ describe('backlogWriteSequenceCommand', () => {
     expect(logSpy.mock.calls.flat().join('\n')).toContain('Wrote .pan/backlog/sequence.md');
     expect(errorSpy.mock.calls.flat().join('\n')).toContain('Backlog sequence saved in');
     expect(errorSpy.mock.calls.flat().join('\n')).toContain('not committed: main has no upstream');
+  });
+
+  it('PAN-6961: asks the policy about the project that contains projectRoot, at the plan home it chose', async () => {
+    const nestedTmp = mkdtempSync(join(tmpdir(), 'write-seq-nested-'));
+    const appRoot = join(nestedTmp, 'app');
+    const infraRoot = join(appRoot, 'infra');
+    mkdirSync(infraRoot, { recursive: true });
+    const projectsBefore = existsSync(PROJECTS_CONFIG_FILE) ? readFileSync(PROJECTS_CONFIG_FILE, 'utf8') : null;
+    try {
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      writeFileSync(PROJECTS_CONFIG_FILE, [
+        'projects:',
+        '  app:',
+        '    name: App',
+        `    path: ${appRoot}`,
+        '    issue_prefix: APP',
+        '    pan_records:',
+        '      repo: infra',
+        '    workspace:',
+        '      type: polyrepo',
+        '      repos:',
+        '        - name: infra',
+        '          path: infra',
+        '  infra:',
+        '    name: Infra',
+        `    path: ${infraRoot}`,
+        '    issue_prefix: INF',
+        '',
+      ].join('\n'));
+      invalidateProjectsConfigCache();
+      mockDecideProjectArtifactCommit.mockReset().mockResolvedValue({ commit: false, basis: 'config', reason: 'x' });
+      const docFile = join(docsDir, 'doc.json');
+      writeDocFile(docFile, SAMPLE_DOC);
+
+      await backlogWriteSequenceCommand(docFile, { projectRoot: appRoot });
+
+      expect(mockDecideProjectArtifactCommit).toHaveBeenCalledWith(
+        infraRoot,
+        { project: expect.objectContaining({ name: 'App' }) },
+      );
+    } finally {
+      if (projectsBefore === null) rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      else writeFileSync(PROJECTS_CONFIG_FILE, projectsBefore);
+      invalidateProjectsConfigCache();
+      rmSync(nestedTmp, { recursive: true, force: true });
+    }
   });
 });

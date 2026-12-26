@@ -15,10 +15,13 @@
  */
 
 import { execFile } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
+
+import { runtimePackageRoot, runtimePrefix } from './runtime-paths.js';
+
+export { isNpxCacheRoot, isRuntimePackageRoot, runtimePackageRoot } from './runtime-paths.js';
 
 export const CONNECT_REEXEC_ENV = 'OVERDECK_CONNECT_REEXEC';
 
@@ -63,38 +66,6 @@ const defaultDeps: ConnectRuntimeDeps = {
 
 function resolveDeps(deps: Partial<ConnectRuntimeDeps> = {}): ConnectRuntimeDeps {
   return { ...defaultDeps, ...deps };
-}
-
-/** True when `root` has a path segment `_npx` (`/_npx/` or `\_npx\`). */
-export function isNpxCacheRoot(root: string): boolean {
-  return root.split(/[\\/]/).includes('_npx');
-}
-
-function runtimePrefix(overdeckHome: string): string {
-  return join(overdeckHome, 'runtime');
-}
-
-export function runtimePackageRoot(overdeckHome: string): string {
-  return join(runtimePrefix(overdeckHome), 'node_modules', '@overdeck', 'core');
-}
-
-/** `path` with symlinks resolved, or just normalized when it does not exist. */
-function canonicalPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
-/**
- * True when `root` is the package `pan connect` installed into
- * `<overdeckHome>/runtime` (PAN-4722): updates must go there, not to the
- * global npm prefix. Sync because its callers are sync; it is one realpath,
- * not a child process.
- */
-export function isRuntimePackageRoot(root: string, overdeckHome: string): boolean {
-  return canonicalPath(root) === canonicalPath(runtimePackageRoot(overdeckHome));
 }
 
 /** Installed version at the runtime root, or null. */

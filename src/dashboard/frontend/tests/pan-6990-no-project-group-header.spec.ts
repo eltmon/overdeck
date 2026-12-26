@@ -2,6 +2,8 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedEmptySnapshot } from './fixtures/snapshot-cache.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
 
 const registeredProjects = [
   { key: 'alpha', name: 'Alpha', path: '/workspaces/alpha' },
@@ -55,11 +57,13 @@ async function openAllProjects(page: Page, theme: 'light' | 'dark') {
     localStorage.setItem('overdeck.ui.leftColumnConversationOrigin', 'all');
     localStorage.setItem('overdeck:bots-hint-seen', '1');
   }, theme);
+  await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await pollStatusRoutes(page);
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: registeredProjects }));
-  await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: conversations }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -106,17 +110,17 @@ for (const theme of ['light', 'dark'] as const) {
     expect(noProjectHeaderStyle).toEqual(alphaHeaderStyle);
 
     // The Needs you No project row's mark is the same dashed variant.
-    const needsYouRow = page.locator('[title="unscoped-needs-you"]');
+    const needsYouRow = page.locator('[data-conversation-name="unscoped-needs-you"]');
     await expect(needsYouRow).toBeVisible();
     await expect(needsYouRow.locator('[data-mark]')).toHaveAttribute('data-mark', 'no-project');
 
     // The cross-project successor lies after the beta header and before the No project header.
-    const betaSuccessorRow = page.locator('[title="beta-successor"]');
+    const betaSuccessorRow = page.locator('[data-conversation-name="beta-successor"]');
     await expect(betaSuccessorRow).toBeVisible();
     const order = await page.evaluate(() => {
       const beta = document.querySelector('[data-testid="conversation-project-group-beta"]')!;
       const noProject = document.querySelector('[data-testid="conversation-project-group-__no-project__"]')!;
-      const successor = document.querySelector('[title="beta-successor"]')!;
+      const successor = document.querySelector('[data-conversation-name="beta-successor"]')!;
       const afterBeta = !!(beta.compareDocumentPosition(successor) & Node.DOCUMENT_POSITION_FOLLOWING);
       const beforeNoProject = !!(successor.compareDocumentPosition(noProject) & Node.DOCUMENT_POSITION_FOLLOWING);
       return { afterBeta, beforeNoProject };

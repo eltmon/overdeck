@@ -1,8 +1,10 @@
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import type { SearchResult } from '../../hooks/useSearch';
 import { SearchModal } from './SearchModal';
+import { useOverlayPanel } from '../frame/useOverlayPanel';
 
 const mockUseSearch = vi.fn();
 const mockPrefetchQuery = vi.fn().mockResolvedValue(undefined);
@@ -189,5 +191,39 @@ describe('SearchModal', () => {
     render(<SearchModal isOpen onClose={vi.fn()} onSelectIssue={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Jira' })).toBeInTheDocument();
+  });
+
+  it('carries role="dialog", so Escape closes it first and leaves a panel behind it open (PAN-7073 review fix)', () => {
+    mockUseSearch.mockReturnValue({
+      groupedResults: {}, isSearching: false, hasResults: false, resultCount: 0,
+    });
+
+    function PanelStandIn({ onClose }: { onClose: () => void }) {
+      const panelRef = useRef<HTMLDivElement | null>(null);
+      useOverlayPanel({ panelRef, active: true, level: 1, onClose });
+      return <div ref={panelRef} tabIndex={-1} data-testid="panel-stand-in" />;
+    }
+
+    function Harness() {
+      const [panelOpen, setPanelOpen] = useState(true);
+      const [searchOpen, setSearchOpen] = useState(true);
+      return (
+        <>
+          {panelOpen && <PanelStandIn onClose={() => setPanelOpen(false)} />}
+          <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} onSelectIssue={vi.fn()} />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    expect(screen.getByRole('dialog', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByTestId('panel-stand-in')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull();
+    expect(screen.getByTestId('panel-stand-in')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByTestId('panel-stand-in')).toBeNull();
   });
 });

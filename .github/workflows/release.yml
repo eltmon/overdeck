@@ -50,6 +50,7 @@ jobs:
           contracts_v=$(node -p "require('./packages/contracts/package.json').version")
           okf_v=$(node -p "require('./packages/okf/package.json').version")
           timelapse_v=$(node -p "require('./packages/timelapse/package.json').version")
+          xbrief_v=$(node -p "require('./packages/xbrief/package.json').version")
           notes_path=".release/${tag}.md"
 
           fail=0
@@ -71,6 +72,10 @@ jobs:
           fi
           if [ "$timelapse_v" != "$expected" ]; then
             echo "::error::packages/timelapse/package.json version is $timelapse_v, expected $expected."
+            fail=1
+          fi
+          if [ "$xbrief_v" != "$expected" ]; then
+            echo "::error::packages/xbrief/package.json version is $xbrief_v, expected $expected."
             fail=1
           fi
           if [ ! -f "$notes_path" ]; then
@@ -111,7 +116,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Install ripgrep
         run: |
@@ -368,7 +373,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: node scripts/ci/install-deps.mjs bun
 
       - name: Build
         run: bun run build
@@ -430,6 +435,14 @@ jobs:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
         run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --secondary --skip-unpublished packages/timelapse
 
+      # PAN-6949: @overdeck/xbrief publishes last, under the same rules: skipped
+      # with a warning until its one-time bootstrap (docs/RELEASING.md), and a
+      # missing Trusted Publisher only warns.
+      - name: Publish xbrief to npm
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --secondary --skip-unpublished packages/xbrief
+
       # PAN-6593: one wait for every package, after every publish, so npm's
       # automated reviews (about 55 minutes for v0.96.4) overlap instead of
       # adding up. Packages the publish steps recorded as unpublished, failed
@@ -438,7 +451,7 @@ jobs:
         id: wait
         run: |
           TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
-          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse
+          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse packages/xbrief
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata

@@ -10,6 +10,8 @@ import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { validateOriginHeaders, getHeaderFromMap, type HeaderMap } from '../../dashboard/server/routes/origin-validation.js';
 import type { DashboardCredential } from '../../dashboard/server/routes/dashboard-auth.js';
 import { detectAwaitingInputForAgent, isCodexHooksReviewPrompt, parseCodexApprovalPrompt } from '../agent-input-detection.js';
+import { parsePermissionPrompt } from '../agents/permission-prompt.js';
+import { PANE_CAPTURE_LINES } from '../session-pane-choice.js';
 import { formatCodexHooksReviewQuestion, type CodexHooksReview } from '../codex/app-server-host-hooks.js';
 import {
   getConversationById,
@@ -19,6 +21,7 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { clearedConversationRefusal, isSupersededConversation } from './conversation-clear-chain.js';
+import { guardCodexApproval, type CodexApprovalOptions } from './codex-approval-guard.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { isEffortLevel } from '@overdeck/contracts';
 import { canonicalConversationEffort } from './conversation-effort.js';
@@ -69,6 +72,8 @@ interface CodexAppServerPendingRequest {
   id: string | number;
   method: string;
   params?: unknown;
+  /** Absent on hosts started before PAN-7057. */
+  receivedAt?: string;
 }
 
 interface CodexAppServerStatus {
@@ -107,6 +112,15 @@ export function isCodexHooksReviewToolUseId(toolUseId: unknown): boolean {
   return typeof toolUseId === 'string' && toolUseId.startsWith(CODEX_APPROVAL_TOOL_PREFIX) && toolUseId.includes(`:${CODEX_HOOKS_REVIEW_MARK}`);
 }
 
+/** PAN-7057: a plan action's digit would pick a row of the permission prompt instead. An unreadable pane is no evidence. */
+async function permissionPromptOnScreen(sessionName: string): Promise<boolean> {
+  try {
+    return parsePermissionPrompt(await (await resolveAgentPaneIo(sessionName)).read(PANE_CAPTURE_LINES)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * PAN-1520 (FR-4) — deliver a native plan-menu action to any tmux session
  * (conversation or agent). The plan menu is answered with raw keystrokes
@@ -120,6 +134,9 @@ export async function deliverPlanActionToSession(
   feedback: string,
   deliveryMethod: 'auto' | 'channels' | 'tmux' = 'auto',
 ): Promise<string | null> {
+  if (await permissionPromptOnScreen(sessionName)) {
+    return 'The agent is waiting for a permission answer, not a plan answer. Answer the permission prompt first.';
+  }
   if (action === 'reject-feedback') {
     await Effect.runPromise(sendRawKeystroke(sessionName, '4', 'plan-action-reject'));
     if (feedback) {
@@ -213,6 +230,7 @@ export async function handleConversationCodexApproval(
   rawId: string,
   body: Record<string, unknown>,
   caller: CodexApprovalCaller = { operator: false },
+  options: CodexApprovalOptions = {},
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const optionNumber = Number((body as { optionNumber?: unknown }).optionNumber);
@@ -253,7 +271,12 @@ export async function handleConversationCodexApproval(
       if (!decision) {
         return jsonResponse({ error: 'optionNumber out of range (1-2)' }, { status: 400 });
       }
+      const guard = await guardCodexApproval(conv, {
+        since: pending.receivedAt, toolName: `Codex ${pending.method}`, deny: decision === 'reject', confirmedSince: body['confirmedSince'],
+      }, options);
+      if (guard.refusal) return jsonResponse(guard.refusal, { status: 409 });
       await postCodexAppServerOp(conv.tmuxSession, { op: 'approval', requestId: pending.id, decision });
+      guard.answered();
       // PAN-5111: the id was checked against the live approval, so the push history may credit it.
       noteOperatorAnswer(`auq:${expectedToolUseId}`);
       return jsonResponse({ ok: true, optionNumber, decision });
@@ -271,7 +294,14 @@ export async function handleConversationCodexApproval(
     if (optionNumber > parsed.options.length) {
       return jsonResponse({ error: `optionNumber out of range (1-${parsed.options.length})` }, { status: 400 });
     }
+    // Hook trust is not a tool call, so its age says nothing about the workspace.
+    const chosen = parsed.options.find((option) => option.number === optionNumber)?.label ?? '';
+    const guard = isCodexHooksReviewPrompt(parsed.header) ? null : await guardCodexApproval(conv, {
+      since: undefined, toolName: 'Codex command', deny: /^(?:no|reject|deny|cancel|decline)\b/i.test(chosen), confirmedSince: body['confirmedSince'],
+    }, options);
+    if (guard?.refusal) return jsonResponse(guard.refusal, { status: 409 });
     await deliverCodexApprovalChoice(conv.tmuxSession, optionNumber, parsed.selectedNumber ?? 1);
+    guard?.answered();
     return jsonResponse({ ok: true, optionNumber });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -562,7 +592,7 @@ export async function codexConversationPendingInput(
         kinds: ['permissionRequest'],
         approval: {
           toolUseId: `${CODEX_APPROVAL_TOOL_PREFIX}${conv.tmuxSession}:${pending.id}`,
-          askedAt,
+          askedAt: pending.receivedAt ?? askedAt,
           questions: [{
             question: formatAppServerApprovalQuestion(pending),
             header: 'Codex approval',

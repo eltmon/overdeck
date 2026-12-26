@@ -43,18 +43,23 @@ import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
+import { heldAtStart, heldStartPass } from '../network/start-hold.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { watchUndeliveredFeedback } from './undelivered-feedback-patrol.js';
 import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
+import { reviewStepBehindPass } from './early-review.js';
 import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
+import { remindReviewersWithoutVerdict } from './reviewer-reminder.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-context.js';
 import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
@@ -430,10 +435,11 @@ async function recoverDeadSynthesis(issueId: string, workspacePath: string, runI
  * review route. The route journals `review.requested`, which ends the halt;
  * the cooldown keeps a refused request from repeating every tick.
  */
-async function rerequestHaltedReview(issueId: string, now: number): Promise<string | null> {
+async function rerequestHaltedReview(issueId: string, haltedAt: string, now: number): Promise<string | null> {
   if (getIssuePause(issueId).status !== 'unpaused') return null;
   const lastRedispatch = lastReviewRedispatchAt.get(issueId);
   if (lastRedispatch !== undefined && now - lastRedispatch < STALLED_REVIEW_COOLDOWN_MS) return null;
+  if (heldAtStart({ kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, Date.parse(haltedAt))) return null;
   lastReviewRedispatchAt.set(issueId, now);
 
   const { requestReviewThroughRoute } = await import('./review-request-route.js');
@@ -505,14 +511,15 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     return actions;
   }
 
-  for (const workspace of workspaces) {
+  for (const workspace of withExternalReviewCheckouts(workspaces)) {
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
 
-    const last = lastPipelineEntry(workspace.path);
-    if (!last) continue;
+    const tail = lastPipelineEntry(workspace.path);
+    if (!tail) continue;
+    const last = await reviewStepBehindPass(issueId, workspace.path, tail) ?? tail; // PAN-7335
     if (last.type === 'review.halted') {
-      const action = await rerequestHaltedReview(issueId, now);
+      const action = await rerequestHaltedReview(issueId, last.at, now);
       if (action) actions.push(action);
       continue;
     }
@@ -558,6 +565,11 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
     // The in-memory map dies with the deacon child; our own journal entry is
     // the cooldown that survives a restart (PAN-3914).
     if (last.type === 'review.redispatched' && now - at < STALLED_REVIEW_COOLDOWN_MS) continue;
+
+    // PAN-7396: a low-data start leaves reviews that stalled before it, and the stack a deferred verification rebuilds, to the operator.
+    if (heldAtStart(deferralTail
+      ? { kind: 'stack', id: issueId, label: `Rebuild the stack of ${issueId} and verify it`, issueId }
+      : { kind: 'review', id: issueId, label: `Review ${issueId}`, issueId }, at)) continue;
 
     // Cheapest first: relaunching missing lanes against the existing run reuses
     // the parent's own state.json, which survives a server restart, so nothing
@@ -768,12 +780,16 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('surfaceVerificationDeferrals', () => surfaceVerificationDeferrals(Date.now(), tick));
   // PAN-5766: the verification worker journals failures it cannot announce.
   await runRoutine('surfaceVerificationFailures', () => surfaceVerificationFailures(Date.now(), tick));
+  // PAN-7274: feedback that reached nobody: the Flywheel first, then the operator, until it is settled.
+  await runRoutine('watchUndeliveredFeedback', () => watchUndeliveredFeedback(Date.now(), tick));
   await runRoutine('recoverUndispatchedReviews', () => recoverUndispatchedReviews(Date.now(), tick));
   tick.refreshAgents();
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
   await runRoutine('recoverSilentReviewers', () => recoverSilentReviewers(Date.now(), {
     listReviewStates: () => tick.getAgentStatesFiltered({ role: 'review' }),
   }));
+  // PAN-7335: one reminder for a reviewer that ended its turn without a verdict.
+  await runRoutine('remindReviewersWithoutVerdict', () => remindReviewersWithoutVerdict(Date.now(), tick));
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
   await runRoutine('retryDeferredHandoffs', () => retryDeferredHandoffs(Date.now(), {
     liveAgentInventory: inventory,
@@ -865,7 +881,7 @@ export function runDeaconLitePatrol(): Promise<void> {
 
 async function runDeaconLitePatrolOnce(): Promise<void> {
   try {
-    await runDeaconLite();
+    await heldStartPass(runDeaconLite);
     lastRunAt = new Date().toISOString();
     lastRunError = null;
   } catch (err) {

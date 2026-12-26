@@ -1,6 +1,6 @@
-import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
+import type { DerivedIssueState, SessionNode as SessionNodeType } from '@overdeck/contracts';
 
-export type PipeSegState = 'none' | 'done' | 'working' | 'paused' | 'error' | 'merged';
+export type PipeSegState = 'none' | 'done' | 'skipped' | 'working' | 'paused' | 'error' | 'merged';
 export const PIPE_ORDER = ['planning', 'work', 'review', 'test', 'ship'] as const;
 export const PIPE_STEP_LABELS = ['plan', 'work', 'review', 'test', 'merge'] as const;
 
@@ -13,8 +13,16 @@ export interface PipelineFeature {
 }
 
 /** Per-issue plan→work→review→test→ship strip. Earlier phases read done;
- *  only the live phase carries a signal color (v1.2 color restraint). */
-export function derivePipeline(feature: PipelineFeature, sessions: readonly SessionNodeType[], isReady = false): PipeSegState[] {
+ *  only the live phase carries a signal color (v1.2 color restraint).
+ *  PAN-7198: `plan` is the derived state's fact about a missing plan, the same
+ *  one `phaseRailState` applies: Plan reads done only when a plan exists. */
+export function derivePipeline(feature: PipelineFeature, sessions: readonly SessionNodeType[], isReady = false, plan?: DerivedIssueState['plan']): PipeSegState[] {
+  const segments = segmentsOf(feature, sessions, isReady);
+  if (!plan || segments[0] !== 'done') return segments;
+  return [plan === 'planning' ? 'working' : 'skipped', ...segments.slice(1)];
+}
+
+function segmentsOf(feature: PipelineFeature, sessions: readonly SessionNodeType[], isReady: boolean): PipeSegState[] {
   const isDone = feature.stateLabel.toLowerCase().includes('done');
   if (isDone) return ['done', 'done', 'done', 'done', 'merged'];
 
@@ -46,6 +54,7 @@ export function derivePipeline(feature: PipelineFeature, sessions: readonly Sess
 export const PIPE_CLASS: Record<PipeSegState, string> = {
   none: '',
   done: 'pipeDone',
+  skipped: 'pipeSkipped',
   working: 'pipeWorking',
   paused: 'pipePaused',
   error: 'pipeError',
@@ -57,6 +66,7 @@ export function describePipeSegment(seg: PipeSegState): string {
   switch (seg) {
     case 'none': return 'pending';
     case 'done': return 'done';
+    case 'skipped': return 'skipped (no plan)';
     case 'working': return 'running';
     case 'paused': return 'paused';
     case 'error': return 'failed';

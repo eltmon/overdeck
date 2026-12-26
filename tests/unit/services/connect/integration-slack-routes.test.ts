@@ -367,12 +367,30 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
       const res = await t.get(`/i/slack/callback?${query}&state=${again}`, null);
       expect(res.status, query).toBe(403);
       expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
-      expect(res.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+      expect(res.headers.get('set-cookie')).toBeNull();
     }
     expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new', 'slack')).toBe('unknown');
     expect((await callback(t, state)).text).toContain('This install link has expired.');
     expect(t.slackCalls).toEqual([]);
     expect(t.installCalls).toEqual([]);
+  });
+
+  it("an older install's callback keeps a newer install's owner cookie, and the newer install finishes (PAN-6972)", async () => {
+    const t = setup();
+    const older = (await t.newState()).state;
+    const newer = (await t.rawState()).state;
+    const { cookie, owner } = await ownerFlow(t, newer);
+    expect(owner.status).toBe(302);
+    // 403: the older state refuses the newer cookie and is spent. Then the same callback again, now unknown.
+    for (const [query, status] of [[`code=${CODE}`, 403], [`code=${CODE}`, 400], ['error=access_denied', 200]] as const) {
+      const res = await t.get(`/i/slack/callback?${query}&state=${older}`, cookie);
+      expect(res.status, query).toBe(status);
+      expect(res.headers.get('set-cookie'), query).toBeNull();
+    }
+    const done = await callback(t, newer, CODE, cookie);
+    expect(done.status).toBe(200);
+    expect(done.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.installCalls).toHaveLength(1);
   });
 
   it('a callback from another browser answers 403 and spends the state', async () => {
@@ -417,12 +435,18 @@ describe('Slack install flow (PAN-6141 WI-8)', () => {
   it('puts no code, nonce, client secret or token in any page or log line', async () => {
     const t = setup();
     const pages: string[] = [];
-    const a = await t.newState();
-    pages.push((await t.get(`/i/slack/install?state=${a.state}`)).text, (await callback(t, a.state)).text, (await callback(t, a.state)).text);
+    const a = await t.rawState();
+    const { cookie, owner } = await ownerFlow(t, a.state);
+    const verifier = cookie.split('=')[1] ?? '';
+    expect(verifier).toMatch(/^[0-9a-f]{64}$/);
+    const done = await callback(t, a.state, CODE, cookie);
+    expect(done.status).toBe(200);
+    expect(t.installCalls).toHaveLength(1);
+    pages.push(owner.text, done.text, (await callback(t, a.state, CODE, cookie)).text);
     const b = await t.newState();
     pages.push((await t.get(`/i/slack/callback?error=access_denied&state=${b.state}`)).text);
     for (const text of [...pages, ...logs]) {
-      for (const secret of [CODE, a.nonce, b.nonce, SECRETS.SLACK_CLIENT_SECRET, BOT_TOKEN, VERIFIER, ODCI]) expect(text).not.toContain(secret);
+      for (const secret of [CODE, a.nonce, b.nonce, SECRETS.SLACK_CLIENT_SECRET, BOT_TOKEN, VERIFIER, verifier, ODCI]) expect(text).not.toContain(secret);
     }
     expect(logs.length).toBeGreaterThan(0);
   });

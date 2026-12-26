@@ -53,6 +53,7 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
 import {
   notePullRequestWebhook,
   PR_WEBHOOK_REFRESH_SPACING_MS,
+  PR_WEBHOOK_STATUS_SPACING_MS,
   resetPrWebhookCoalescerForTests,
   startPrWebhookFreshness,
 } from '../../../../../src/dashboard/server/services/pr-webhook-freshness.js';
@@ -234,11 +235,32 @@ describe('coalescer change kinds (PAN-5261)', () => {
     mocks.invalidateOpenPullRequestsSnapshot.mockClear();
 
     notePullRequestWebhook('eltmon/overdeck', ['PAN-3'], 'check_run:created', 'pr-status');
-    await vi.advanceTimersByTimeAsync(PR_WEBHOOK_REFRESH_SPACING_MS);
+    await vi.advanceTimersByTimeAsync(PR_WEBHOOK_STATUS_SPACING_MS);
 
     expect(mocks.invalidateOpenRepoPullRequests).toHaveBeenCalled();
     expect(mocks.invalidateRepoPullRequests).not.toHaveBeenCalled();
     expect(mocks.invalidateOpenPullRequestsSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('status events alone refresh every 15 s, and a state change among them waits 6 s at most (PAN-5972)', async () => {
+    const status = () => notePullRequestWebhook('eltmon/overdeck', ['PAN-1'], 'check_run:completed', 'pr-status');
+    status();
+    expect(mocks.invalidateOpenRepoPullRequests).toHaveBeenCalled();
+    mocks.invalidateOpenRepoPullRequests.mockClear();
+    status();
+    await vi.advanceTimersByTimeAsync(PR_WEBHOOK_STATUS_SPACING_MS - 1);
+    expect(mocks.invalidateOpenRepoPullRequests).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.invalidateOpenRepoPullRequests).toHaveBeenCalled();
+
+    status();
+    await vi.advanceTimersByTimeAsync(1_000);
+    notePullRequestWebhook('eltmon/overdeck', ['PAN-2'], 'pull_request:closed', 'pr-state');
+    await vi.advanceTimersByTimeAsync(PR_WEBHOOK_REFRESH_SPACING_MS - 1_001);
+    expect(mocks.invalidateRepoPullRequests).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.invalidateRepoPullRequests).toHaveBeenCalled();
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenLastCalledWith([{ identifier: 'PAN-1' }, { identifier: 'PAN-2' }]);
   });
 
   it("a member repo's 'pr-status' event drops only that member's open PR read (PAN-6816)", async () => {

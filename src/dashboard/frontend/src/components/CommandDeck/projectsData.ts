@@ -4,10 +4,13 @@
  * workspace) read this via the same react-query key `command-deck-projects`,
  * so the network request is deduped and both surfaces agree on the list.
  */
+import type { QueryClient } from '@tanstack/react-query';
 import { compareIssueIds, projectDeckKey } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { fetchRegisteredProjects } from '../../lib/registeredProjects';
+import type { ProjectScanGap } from './projectScan';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 
 /** Sentinel deck key for the "No project" bucket — conversations/terminals not
@@ -164,6 +167,14 @@ export interface ProjectData {
   gitlabRepo?: string | null;
   /** PAN-5161: the projects.yaml `owner` label for registered projects. */
   owner?: string | null;
+  /**
+   * PAN-7251: set while `features` may miss issues, so "none" must not be shown.
+   * `waiting`: the server has not scanned the project since its start. `failed`:
+   * its scans failed so far. Absent: scanned, or a server that does not say.
+   */
+  scan?: ProjectScanGap;
+  /** With `scan`: `features` has rows of this earlier scan, marked `kept`. */
+  keptAt?: string;
   features: ProjectFeature[];
 }
 
@@ -306,19 +317,27 @@ async function readMembershipError(
   return message;
 }
 
-export async function fetchProjects(): Promise<ProjectData[]> {
+interface ResourceScanBody {
+  projects: Record<string, { state: 'waiting' | 'failed' | 'ready'; keptAt?: string }>;
+}
+
+/** The `queryFn` of `['command-deck-projects']`; TanStack passes `client`. */
+export async function fetchProjects({ client }: { client: QueryClient }): Promise<ProjectData[]> {
   // PAN-3527: bounded like every other deck fetch. A request hung against a
   // restarting server would otherwise pin the query in its first load, and
   // every later poll or invalidation joins the hung promise.
-  const [issuesRes, registeredRes] = await Promise.all([
-    fetchWithTimeout('/api/issues/resource-allocated'),
-    fetchWithTimeout('/api/registered-projects'),
+  const [issuesRes, registered] = await Promise.all([
+    fetchWithTimeout('/api/issues/resource-allocated?scan=1&kept=1'),
+    // PAN-7369: joins the page's own read when it is under way. staleTime stays 0,
+    // so a project added since the last answer is never missing here.
+    client.fetchQuery<RegisteredProjectLite[]>({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 0 }),
   ]);
   if (!issuesRes.ok) throw new Error('Failed to fetch resource-allocated issues');
-  if (!registeredRes.ok) throw new Error('Failed to fetch registered projects');
 
-  const issues = await issuesRes.json() as ProjectFeature[];
-  const registered = await registeredRes.json() as RegisteredProjectLite[];
+  // PAN-7251: a server without the scan state answers the plain list.
+  const body = await issuesRes.json() as ProjectFeature[] | { issues: ProjectFeature[]; scan?: ResourceScanBody };
+  const issues = Array.isArray(body) ? body : body.issues;
+  const scans = Array.isArray(body) ? undefined : body.scan?.projects;
 
   // Start with projects that have qualifying issues
   const projectMap = new Map(groupProjects(issues).map(p => [p.name, p]));
@@ -327,7 +346,9 @@ export async function fetchProjects(): Promise<ProjectData[]> {
   for (const proj of registered) {
     const name = projectDeckKey(proj);
     const existing = projectMap.get(name);
-    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null };
+    const { state, keptAt } = scans?.[proj.key] ?? {};
+    const scan = state === 'waiting' || state === 'failed' ? { scan: state, ...(keptAt ? { keptAt } : {}) } : {};
+    const repos = { githubRepo: proj.githubRepo ?? null, gitlabRepo: proj.gitlabRepo ?? null, owner: proj.owner ?? null, ...scan };
     projectMap.set(name, existing
       ? { ...existing, key: proj.key, path: proj.path, ...repos }
       : { key: proj.key, name, path: proj.path, ...repos, features: [] });

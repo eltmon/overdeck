@@ -204,6 +204,7 @@ describe('captureTurnSnapshot (PAN-6022 FR-1, FR-3)', () => {
     const repo = tempRepo();
     toplevelDelay.turns = 10_000;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startedAt = Date.now();
     let settledAt: number | null = null;
     const pending = captureTurnSnapshot(conv(repo), 'begin', { budgetMs: 3_000 }, { captureCheckpoint: () => Effect.never })
@@ -212,6 +213,8 @@ describe('captureTurnSnapshot (PAN-6022 FR-1, FR-3)', () => {
     await eventually(() => expect(settledAt).not.toBeNull(), { intervalMs: 3_000 });
     await expect(pending).resolves.toBeNull();
     expect(settledAt! - startedAt).toBeGreaterThanOrEqual(3_000);
+    expect(warn.mock.calls.map(([line]) => String(line))).toEqual([expect.stringContaining('skipped: it took longer than 3000 ms')]);
+    warn.mockRestore();
     expect(turnSnapshotGeneration(SESSION)).toBe(0);
   });
 

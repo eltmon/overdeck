@@ -8,6 +8,7 @@
  * failure relay, and the post-merge lifecycle for an out-of-band merge.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { eventually } from '../../helpers/eventually.js';
 import {
   getRequestReviewStarter,
   registerRequestReviewStarter,
@@ -37,6 +38,9 @@ const mockRecordCiTestGatePass = vi.fn(async () => true);
 const mockGetPrFacts = vi.fn();
 const mockAdopt = vi.fn(async (..._args: unknown[]) => ({ kind: 'started', workspacePath: '/tmp/test-project/workspaces/feature-pan-1' }));
 const mockRefreshIssuePullRequestStateNow = vi.fn();
+const mockHandleOutsidePr = vi.fn(async (..._args: unknown[]) => 'review');
+const mockOwnPrWaits = vi.fn(async (..._args: unknown[]) => false);
+const mockStartNextFollowUp = vi.fn(async (..._args: unknown[]) => undefined);
 const mockMaybeRelayCodeRabbitReview = vi.fn((..._args: unknown[]) => null);
 const mockNotePullRequestWebhook = vi.fn();
 const mockInvalidateOpenPullRequestsSnapshot = vi.fn();
@@ -100,6 +104,13 @@ vi.mock('../../../src/dashboard/server/services/pr-webhook-freshness.js', () => 
 
 vi.mock('../../../src/lib/pipeline-membership-gather.js', () => ({
   invalidateOpenPullRequestsSnapshot: (...args: unknown[]) => mockInvalidateOpenPullRequestsSnapshot(...args),
+}));
+
+vi.mock('../../../src/lib/cloister/follow-up-pr.js', () => ({
+  followUpIssue: (branch: string) => /^feature\/(pan-\d+)-part/.exec(branch)?.[1]?.toUpperCase() ?? null,
+  handleOutsidePr: (...args: unknown[]) => mockHandleOutsidePr(...args),
+  ownPrWaits: (...args: unknown[]) => mockOwnPrWaits(...args),
+  startNextFollowUp: (...args: unknown[]) => mockStartNextFollowUp(...args),
 }));
 
 vi.mock('../../../src/lib/cloister/pr-adoption-review.js', () => ({
@@ -653,6 +664,49 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
     }));
 
     expect(startReview).not.toHaveBeenCalled();
+  });
+
+  describe('a pull request on another branch than feature/<issue> (PAN-7222)', () => {
+    const outside = (action: string, extra: Record<string, unknown> = {}, ref = 'feature/pan-7199-part-2', repo: unknown = OWN_REPO) =>
+      handlePullRequest(makePayload({ action, pull_request: { number: 7209, head: { ref, sha: 'abc', repo }, ...extra } as never }));
+    beforeEach(() => { mockHandleOutsidePr.mockClear(); mockStartNextFollowUp.mockClear(); });
+
+    it.each(['opened', 'reopened', 'ready_for_review'])('is routed when it is %s', async (action) => {
+      await outside(action);
+      await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(
+        { repo: 'test-owner/test-repo', number: 7209, branch: 'feature/pan-7199-part-2', headSha: 'abc' }, { startReview },
+      ));
+    });
+
+    it('is left alone as a draft, from a fork, after a push, and on the pipeline branch', async () => {
+      await outside('opened', { draft: true });
+      await outside('opened', {}, 'feature/pan-7199-part-2', { full_name: 'someone/fork' });
+      await outside('synchronize');
+      await outside('opened', {}, 'feature/pan-7199');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockHandleOutsidePr).not.toHaveBeenCalled();
+    });
+
+    it.each(['feature/pan-7199', 'feature/pan-7199-part-2'])('lets the next follow-up start when %s is closed', async (ref) => {
+      await outside('closed', { state: 'closed' }, ref);
+      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledWith('test-owner/test-repo', 'PAN-7199', ref, { startReview, startOwnPr: expect.any(Function) }));
+    });
+
+    it('starts the next one only after the clean-up of a merge, which closes the agents of the issue', async () => {
+      let settle!: () => void;
+      mockPostMergeLifecycle.mockReturnValueOnce(new Promise<void>((resolve) => { settle = resolve; }));
+      await outside('closed', { state: 'closed', merged: true }, 'feature/pan-7199');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockStartNextFollowUp).not.toHaveBeenCalled();
+      settle();
+      await eventually(() => expect(mockStartNextFollowUp).toHaveBeenCalledTimes(1));
+    });
+
+    it('starts no review of the own pull request while a follow-up is under review', async () => {
+      mockOwnPrWaits.mockResolvedValueOnce(true);
+      await outside('opened', {}, 'feature/pan-7199');
+      expect(startReview).not.toHaveBeenCalled();
+    });
   });
 
   it('a starter that rejects does not fail the webhook', async () => {
