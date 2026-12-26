@@ -366,8 +366,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   gate, so a server-dirtied file sitting there is expected, not a bug. The
   server is NOT lock-free of commits in a workspace, though:
   `commitPendingIssueArtifacts` (`overdeck/plan-artifact-commit.ts`) commits
-  both paths at the two spots that would otherwise hit `git rebase`'s refusal
-  on a dirty tree — `pan done`'s rebase-and-push step, and the merge
+  both paths at the two spots that would otherwise hit git's refusal to move
+  a dirty tree — `pan done`'s update from the target branch, and the merge
   pipeline's in-place feature-branch rebase (`cloister/merge-rebase.ts`) —
   and `autoCommitWorkspaceChangesBeforeSync` (`merge-agent.ts`, pre-dating
   PAN-4225) already committed `.pan/continues/` before a sync-main rebase for

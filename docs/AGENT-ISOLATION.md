@@ -297,7 +297,7 @@ per request — a stdio server serves one caller for its whole life.
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
   (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
   at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
-  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  (`pan done` neither updates nor pushes the wrapper), and any other plan home inside the workspace that is no
   root is refused.
 - **Nested repositories (PAN-6747).** `GIT_DIR` does not reach a repository nested in a workspace repository:
   when the index holds a gitlink whose path has a `.git`, git enters it with that `.git`, whose config the agent
@@ -313,7 +313,7 @@ per request — a stdio server serves one caller for its whole life.
     refuses a repository holding a nested one at a path that is no submodule in the registered checkout's index.
     The index decides, not a `.git` on disk: a monorepo workspace lies inside the registered checkout, so the
     agent could create one there. A nested repository at a registered submodule's path is allowed, unless
-    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its rebase too), the merge
+    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its update too), the merge
     door, verification and the review context all take their environment from `trustedGitEnv`, so all refuse.
   - The `pan sync-main` pre-sync commit leaves nested repositories out of `git add -A` (`preSyncPathspec`). **A
     moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The

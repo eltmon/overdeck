@@ -114,19 +114,19 @@ describe('updateBranches and pushBranches (PAN-7390)', () => {
   });
 
   it('names only the source files of a conflict and leaves the workspace alone', async () => {
-    commitFile(seed, 'src/a.ts', 'main\n', 'main source');
+    commitFile(seed, 'app/a.txt', 'main\n', 'main source');
     git(seed, 'push', '-q', 'origin', 'main');
-    commitFile(clone, 'src/a.ts', 'feature\n', 'feature source');
+    commitFile(clone, 'app/a.txt', 'feature\n', 'feature source');
     const head = git(clone, 'rev-parse', 'HEAD');
     const before = published();
 
     const result = await updateBranches(clone, mergeSet());
 
     // `.pan/state.json` conflicts too, and is not named.
-    expect(result.firstFailure).toMatchObject({ outcome: 'conflict', dir: clone, conflictFiles: ['src/a.ts'] });
+    expect(result.firstFailure).toMatchObject({ outcome: 'conflict', dir: clone, conflictFiles: ['app/a.txt'] });
     expect(git(clone, 'rev-parse', 'HEAD')).toBe(head);
     expect(git(clone, 'status', '--porcelain')).toBe('');
-    expect(readFileSync(join(clone, 'src/a.ts'), 'utf-8')).toBe('feature\n');
+    expect(readFileSync(join(clone, 'app/a.txt'), 'utf-8')).toBe('feature\n');
     expect(published()).toBe(before);
   });
 
