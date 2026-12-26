@@ -172,7 +172,7 @@ export class PrimeAgentRuntimeSync implements AgentRuntimeSync {
     const backend = await (this.deps.resolveBackend ?? resolveLaunchBackend)();
     if (await this.isRunning(config.agentId)) throw new Error(`Agent ${config.agentId} is already running`);
 
-    const launch = await prepareHarnessLaunch('prime-agent');
+    const launch = await prepareHarnessLaunch('prime-agent', { model: config.model });
     const { fields, paneEnv } = await getPrimeAgentLauncherFields(config.agentId, config.model, config.workspace, launch.binaryPath, {
       authMode: await getProviderAuthMode(config.model),
       effort: config.effort,

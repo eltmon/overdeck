@@ -15,11 +15,12 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
   const queryClient = useQueryClient();
   const actions = useIssueActions(issueId);
   const openRecovery = useResumeRecovery((s) => s.openRecovery);
-  const { groups, defaultModel, harnessPolicy } = useAvailableModels();
+  const { groups, defaultModel } = useAvailableModels();
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideEnabled, setOverrideEnabled] = useState(false);
   const [model, setModel] = useState(defaultModel);
-  const [harness, setHarness] = useState<Harness>('claude-code');
+  // The harness the picked row names; without one the server applies the provider default (PAN-7431).
+  const [harness, setHarness] = useState<Harness | undefined>();
   useEffect(() => { if (defaultModel) setModel(defaultModel); }, [defaultModel]);
   const start = actions.all.find((view) => view.action.key === 'startAgent');
   const resume = actions.all.find((view) => view.action.key === 'resumeSession');
@@ -31,7 +32,7 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
       const agentId = actions.agent?.id;
       const url = mode === 'resume' ? `/api/agents/${agentId}/resume` : '/api/agents';
       const payload: Record<string, unknown> = mode === 'resume' ? {} : { issueId, projectId: actions.issue?.project?.id };
-      if (mode === 'start' && overrideEnabled) { payload.model = model; payload.harness = harness; }
+      if (mode === 'start' && overrideEnabled) { payload.model = model; if (harness) payload.harness = harness; }
       const response = await fetch(url, { method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(payload) });
       if (!response.ok) {
         // A 409 start-block is a CHOICE, not an error — hand it to the
@@ -97,7 +98,7 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
     >
       {mutation.isPending ? pendingLabel : label}
     </button>
-    {!compact && mode === 'start' && <><button type="button" className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px]" aria-expanded={overrideOpen} onClick={() => setOverrideOpen((open) => !open)}><Settings2 className="h-3 w-3" />Overrides<ChevronDown className="h-3 w-3" /></button>{overrideOpen && <div className="rounded border border-border p-2"><label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.checked)} />Override default harness and model</label>{overrideEnabled && <ModelHarnessPicker model={model} harness={harness} onModelChange={setModel} onHarnessChange={setHarness} groups={groups} harnessPolicy={harnessPolicy} modelLabel="Agent model" />}</div>}</>}
+    {!compact && mode === 'start' && <><button type="button" className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px]" aria-expanded={overrideOpen} onClick={() => setOverrideOpen((open) => !open)}><Settings2 className="h-3 w-3" />Overrides<ChevronDown className="h-3 w-3" /></button>{overrideOpen && <div className="rounded border border-border p-2"><label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.checked)} />Override default harness and model</label>{overrideEnabled && <ModelHarnessPicker model={model} harness={harness} onModelChange={(next, row) => { setModel(next); setHarness(row?.harness); }} groups={groups} modelLabel="Agent model" />}</div>}</>}
     {mutation.error && !(mutation.error instanceof StartBlockHandoff) && (
       // Red error text must be copyable even inside a button row — selectable
       // + stopPropagation so selecting it doesn't fire the row.

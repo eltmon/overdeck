@@ -117,7 +117,7 @@ function sortEdges(edges: SequenceEdge[]): SequenceEdge[] {
 }
 
 /** PAN-5357: the full sequence.md rendering, as a pure function of the doc. */
-function renderSequenceMd(doc: SequenceDoc): string {
+export function renderSequenceMd(doc: SequenceDoc): string {
   const sortedNodes = sortNodes(doc.nodes);
   const canonical: SequenceDoc = { ...doc, nodes: sortedNodes, edges: sortEdges(doc.edges) };
   const header = `# Backlog Sequence\n\n_Last sequenced: ${doc.generatedAt} · model: ${doc.model} · open: ${doc.openCount}_\n`;

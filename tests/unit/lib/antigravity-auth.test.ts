@@ -106,12 +106,11 @@ async function writeKeyringMarker(baseHome: string, ageMs: number): Promise<stri
 }
 
 describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
-  it('uses the Overdeck settings key as gemini-api-key', async () => {
-    await expect(resolveAntigravityCredential(deps({ google: TEST_KEY }))).resolves.toEqual({
+  it('uses the Overdeck settings key as gemini-api-key only with the api-key setting', async () => {
+    await expect(resolveAntigravityCredential(deps({ setting: 'api-key', google: TEST_KEY }))).resolves.toEqual({
       method: 'gemini-api-key',
       env: { GEMINI_API_KEY: TEST_KEY },
       source: 'settings',
-      fallback: { reason: 'not-signed-in' },
     });
   });
 
@@ -121,19 +120,20 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
   });
 
   it('rejects a settings value that is still an unresolved env reference', async () => {
-    const promise = resolveAntigravityCredential(deps({ google: '$GEMINI_API_KEY' }));
+    const promise = resolveAntigravityCredential(deps({ setting: 'api-key', google: '$GEMINI_API_KEY' }));
     await expect(promise).rejects.toBeInstanceOf(AntigravityCredentialError);
-    await expect(resolveAntigravityCredential(deps({ google: '$GEMINI_API_KEY' })))
+    await expect(resolveAntigravityCredential(deps({ setting: 'api-key', google: '$GEMINI_API_KEY' })))
       .rejects.toThrow('environment reference ($GEMINI_API_KEY) that agent panes do not receive. Put the literal key in Settings → Google.');
   });
 
-  it('prefers a settings key over a complete Agent Platform setup', async () => {
+  it('uses a complete Agent Platform setup and ignores a settings key in automatic mode (PAN-7431)', async () => {
     await writeAdc();
     const credential = await resolveAntigravityCredential(deps({
       google: TEST_KEY,
       env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
     }));
-    expect(credential.method).toBe('gemini-api-key');
+    expect(credential.method).toBe('agent-platform');
+    expect(JSON.stringify(credential)).not.toContain(TEST_KEY);
   });
 
   it('resolves Agent Platform from env and the default ADC file', async () => {
@@ -173,11 +173,13 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
     await expect(resolveAntigravityCredential(deps())).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
   });
 
-  it('fails naming all three methods when no credential exists', async () => {
+  it('fails naming the sign-in, the API key setting and Agent Platform when no credential exists', async () => {
     const error = await resolveAntigravityCredential(deps()).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AntigravityCredentialError);
     expect((error as Error).message).toBe(ANTIGRAVITY_AUTH_REQUIRED);
     expect((error as Error).message).toContain('agy login');
+    expect((error as Error).message).toContain('set Antigravity credential to Gemini API key');
+    expect((error as Error).message).toContain('gcloud auth application-default login');
     expect((error as Error).message).not.toContain('clause 6');
   });
 
@@ -186,7 +188,7 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
       .catch((caught: unknown) => caught as Error);
     expect(missing).toBeInstanceOf(AntigravityCredentialError);
     expect((missing as Error).message).not.toContain(TEST_KEY);
-    const reference = await resolveAntigravityCredential(deps({ google: '${GEMINI_API_KEY}', env: { GEMINI_API_KEY: TEST_KEY } }))
+    const reference = await resolveAntigravityCredential(deps({ setting: 'api-key', google: '${GEMINI_API_KEY}', env: { GEMINI_API_KEY: TEST_KEY } }))
       .catch((caught: unknown) => caught as Error);
     expect(reference).toBeInstanceOf(AntigravityCredentialError);
     expect((reference as Error).message).not.toContain(TEST_KEY);
@@ -199,17 +201,17 @@ describe('readAntigravityAuthStatus', () => {
   });
 
   it('reports the resolved method when ready', async () => {
-    await expect(readAntigravityAuthStatus(deps({ google: TEST_KEY }))).resolves.toEqual({ ready: true, method: 'gemini-api-key' });
+    await expect(readAntigravityAuthStatus(deps({ setting: 'api-key', google: TEST_KEY }))).resolves.toEqual({ ready: true, method: 'gemini-api-key' });
   });
 
   it('rethrows errors other than a missing credential', async () => {
-    const failing: AntigravityAuthDeps = { ...deps(), loadApiKeys: async () => { throw new Error('config unreadable'); } };
+    const failing: AntigravityAuthDeps = { ...deps({ setting: 'api-key' }), loadApiKeys: async () => { throw new Error('config unreadable'); } };
     await expect(readAntigravityAuthStatus(failing)).rejects.toThrow('config unreadable');
   });
 });
 
 describe('ANTIGRAVITY_AUTH_METHODS (PAN-6434 D3)', () => {
-  it('lists Google sign-in, the API key and Agent Platform in automatic order', () => {
+  it('lists Google sign-in, the API key and Agent Platform', () => {
     expect([...ANTIGRAVITY_AUTH_METHODS]).toEqual(['google-sign-in', 'gemini-api-key', 'agent-platform']);
   });
 });
@@ -221,9 +223,14 @@ describe('resolveAntigravityCredential resolution order (PAN-6434 D3)', () => {
     await expect(resolveAntigravityCredential(deps({ signedIn: true, google: TEST_KEY }))).resolves.toEqual(SIGN_IN);
   });
 
-  it('falls back to the API key when unset and agy is signed out', async () => {
-    await expect(resolveAntigravityCredential(deps({ signedIn: false, google: TEST_KEY })))
-      .resolves.toMatchObject({ method: 'gemini-api-key' });
+  it('refuses a saved API key when unset and agy is signed out, and names the setting that uses it (PAN-7431)', async () => {
+    const error = await resolveAntigravityCredential(deps({ signedIn: false, google: TEST_KEY })).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AntigravityCredentialError);
+    expect((error as Error).message).toBe(
+      'Antigravity needs a Google sign-in. Sign in with Google in Settings → Google (or run agy login). '
+      + 'To pay per token with your Google API key, set Antigravity credential to Gemini API key there. '
+      + 'For Agent Platform, set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION and run gcloud auth application-default login.',
+    );
   });
 
   it('falls back to Agent Platform when unset, signed out and keyless', async () => {
@@ -337,16 +344,21 @@ describe('resolveAntigravityCredential keyring marker (PAN-6468 D8-D10)', () => 
     expect(error.message).toBe(ANTIGRAVITY_SIGN_IN_REQUIRED);
   });
 
-  it('automatic + API key: fallback reason is keyring-unavailable with an active marker, not-signed-in without (ac3)', async () => {
+  it('automatic + Agent Platform: fallback reason is keyring-unavailable with an active marker, not-signed-in without (ac3)', async () => {
+    await writeAdc();
     await writeKeyringMarker(home, 10 * 60_000);
-    const withMarker = await resolveAntigravityCredential(deps({
-      google: TEST_KEY,
-      keyringMarker: () => readAgyKeyringMarker({ home }),
-    }));
-    expect(withMarker).toMatchObject({ method: 'gemini-api-key', fallback: { reason: 'keyring-unavailable' } });
+    const env = { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' };
+    const withMarker = await resolveAntigravityCredential(deps({ env, keyringMarker: () => readAgyKeyringMarker({ home }) }));
+    expect(withMarker).toMatchObject({ method: 'agent-platform', fallback: { reason: 'keyring-unavailable' } });
 
-    const withoutMarker = await resolveAntigravityCredential(deps({ google: TEST_KEY }));
-    expect(withoutMarker).toMatchObject({ method: 'gemini-api-key', fallback: { reason: 'not-signed-in' } });
+    const withoutMarker = await resolveAntigravityCredential(deps({ env }));
+    expect(withoutMarker).toMatchObject({ method: 'agent-platform', fallback: { reason: 'not-signed-in' } });
+  });
+
+  it('automatic with only an API key fails with the keyring message while the marker is active (PAN-7431)', async () => {
+    await writeKeyringMarker(home, 10 * 60_000);
+    await expect(resolveAntigravityCredential(deps({ google: TEST_KEY, keyringMarker: () => readAgyKeyringMarker({ home }) })))
+      .rejects.toThrow('agy could not reach the system keyring');
   });
 
   it('carries no fallback field when automatic is signed in, or the setting is explicit api-key (ac4)', async () => {
@@ -467,14 +479,13 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
     expect(execFileMock.mock.calls[0]?.[0]).toBe(AGY);
   });
 
-  it('lets the unset order fall back to the API key when the status check fails', async () => {
+  it('refuses the unset order with a saved API key when the status check fails (PAN-7431)', async () => {
     execFileAnswers(Object.assign(new Error('timed out'), { killed: true }));
-    const credential = await resolveAntigravityCredential({
+    await expect(resolveAntigravityCredential({
       ...deps({ google: TEST_KEY }),
       checkSignIn: undefined,
       binaryPath: AGY,
-    });
-    expect(credential.method).toBe('gemini-api-key');
+    })).rejects.toThrow(ANTIGRAVITY_AUTH_REQUIRED);
     expect(execFileMock).toHaveBeenCalledTimes(1);
   });
 });

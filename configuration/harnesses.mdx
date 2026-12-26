@@ -22,7 +22,7 @@ skills, MCP, and AGENTS.md, see the [Harness Landscape](/reference/harness-lands
 | Harness | Binary | Default for | Notes |
 | --- | --- | --- | --- |
 | `claude-code` | [Anthropic Claude Code](https://github.com/anthropics/claude-code) | All workflows | Default if you don't pick. Required for Anthropic-subscription users. |
-| `pi` | [Pi Coding Agent](https://pi.dev) (`pi`) | Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models (built-in default) | RPC over a named pipe, like oh-my-pi; runs on Node; verified with 0.85.0 and 1.5.2. |
+| `pi` | [Pi Coding Agent](https://pi.dev) (`pi`) | xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models (built-in default) | RPC over a named pipe, like oh-my-pi; runs on Node; verified with 0.85.0 and 1.5.2. |
 | `ohmypi` | [oh-my-pi](https://github.com/oh-my-pi/pi-coding-agent) (`omp`) | Opt-in multi-provider work | Adds oh-my-pi RPC over a named pipe; reads `~/.claude/skills` for skill parity. Set `models.providers.<provider>.harness: ohmypi` (Settings → Providers → **Default harness**) to keep using it. |
 | `codex` | [OpenAI Codex CLI](https://github.com/openai/codex) (`codex`) | OpenAI-model work | Uses persistent `codex app-server` sessions by default; requires Codex CLI `0.144.0` or newer. |
 | `acp` | [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html) (`kimi`) | Opt-in Kimi work | Uses the open Agent Client Protocol over a persistent authenticated host; Kimi is the first wired ACP agent. |
@@ -31,7 +31,7 @@ skills, MCP, and AGENTS.md, see the [Harness Landscape](/reference/harness-lands
 | `muse` | Muse Code (`muse`) | Meta Muse models (Wonder, Spark, Ember) | Persistent native terminal sessions with separate Standard and Contributor model choices. |
 | `prime-agent` | [Prime Agent](https://github.com/PrimeIntellect-ai/prime-agent) (`prime-agent`) | Opt-in multi-provider work | RPC mode behind an Overdeck host, with one private Prime daemon per agent; supports 0.8.x. |
 | `grok` | [Grok Build](https://x.ai/cli) (`grok`) | Grok Build sign-in (SuperGrok) | Persistent ACP sessions, sign-in reuse, reported cost; verified with 1.0.77. |
-| `antigravity` | [Antigravity CLI](https://antigravity.google/cli) (`agy`) | Google sign-in (`agy login`), Gemini API key or Agent Platform (ADC) | Persistent ACP sessions, estimated cost from turn usage, plan usage in the Usage sidebar in sign-in mode; verified with agy 1.5.14, Google sign-in with agy 1.5.29. |
+| `antigravity` | [Antigravity CLI](https://antigravity.google/cli) (`agy`) | Google models (the only harness that runs Gemini) | Uses a Google sign-in (`agy login`), Agent Platform (ADC) or a Gemini API key. Persistent ACP sessions, estimated cost from turn usage, plan usage in the Usage sidebar in sign-in mode; verified with agy 1.5.14, Google sign-in with agy 1.5.29. |
 
 ## Composer commands across harnesses
 
@@ -392,8 +392,9 @@ internal configuration records are excluded from the chat feed.
 ### Pi Coding Agent / pi
 
 pi (the Pi Coding Agent, `@earendil-works/pi-coding-agent`, binary `pi`) is
-the built-in default harness for Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter,
-Nous, DashScope, Groq, Cerebras and Mistral. Anthropic models default to
+the built-in default harness for xAI, MiniMax, Z.AI, MiMo, OpenRouter,
+Nous, DashScope, Groq, Cerebras and Mistral. Google models run only on
+[`antigravity`](#antigravity-cli). Anthropic models default to
 `claude-code`, OpenAI models to `codex`, Kimi models to `kimi-code`, OpenCode
 Go and Zen to `opencode`, Grok Build to `grok`, Meta to `muse`, and Ollama and
 QuantumLlama to `claude-code`. A provider's Default harness in
@@ -413,7 +414,7 @@ differences Overdeck follows (verified against pi 0.85.0 and 1.5.2 in
 - **Project trust:** launches pass `--no-approve`, so a project with `.pi/` or
   `.agents/skills` resources never blocks a conversation on pi's trust dialog.
   `AGENTS.md` and `CLAUDE.md` still load.
-- **Model ids** are always provider-qualified (`google/gemini-3.8-flash`,
+- **Model ids** are always provider-qualified (`zai/glm-5.3`,
   `openrouter/<vendor>/<model>`). pi fuzzy-matches an unknown id to another
   provider instead of failing, so Overdeck merge-writes the tier models pi's
   catalog lacks into `~/.pi/agent/models.json` before each launch (for example
@@ -439,7 +440,7 @@ Stored conversations with `harness: pi` read as pi. They all predate the
 - Vendored extension at `packages/ohmypi-extension/` reports lifecycle events:
   `session_start` writes a `ready.json`, `tool_execution_end` updates a
   heartbeat, and a `/pan-done` slash command writes a completion marker.
-- Multi-provider: drives Anthropic, OpenAI, Google, OpenRouter, Minimax,
+- Multi-provider: drives Anthropic, OpenAI, OpenRouter, Minimax,
   DashScope through omp's own provider routing. (QuantumLlama, a fictional
   benchmark provider with no live endpoint, is also registered for pipeline
   testing; see `benchmarks/specs/quantumllama.md`.)
@@ -1067,7 +1068,9 @@ api_keys:
 ### Antigravity CLI
 
 Overdeck runs Google's Antigravity CLI as the `antigravity` harness, so Gemini
-models can run inside Google's own agent loop. The integration was verified
+models run inside Google's own agent loop. It is the only harness that runs
+Gemini models: every other harness refuses them, and nothing falls back to
+another harness when `agy` or a credential is missing. The integration was verified
 against `agy 1.5.14`. Install the CLI with
 `curl -fsSL https://antigravity.google/cli/install.sh | bash`. The installer
 puts the binary at `~/.local/bin/agy` (which Overdeck searches) and appends a
@@ -1083,8 +1086,10 @@ missing a credential, or `<version>, auth <method>`.
    (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
    terminal running `agy login`; `--no-browser` on a headless host), or run
    `agy login` yourself. Overdeck checks it with `agy login --status`.
-2. **Gemini API key.** Enter a literal API key in **Settings → Google**
-   (`models.providers.google: { enabled: true, api_key: … }`).
+2. **Gemini API key**, billed per token. Enter a literal API key in
+   **Settings → Google** and set the credential to **Gemini API key**
+   (`models.providers.google: { enabled: true, api_key: …, antigravity_auth: api-key }`).
+   A saved key alone is never used.
    A `$VAR` reference is refused by name, because agent panes do not receive
    provider environment variables. An exported `GEMINI_API_KEY` in your shell is
    not used, for the same reason.
@@ -1095,9 +1100,10 @@ missing a credential, or `<version>, auth <method>`.
    Application Default Credentials with `gcloud auth application-default login`
    (or point `GOOGLE_APPLICATION_CREDENTIALS` at a credentials file).
 
-By default (automatic) Overdeck uses the first that is ready, in this order:
-Google sign-in, then the API key, then Agent Platform. Without any, the launch
-fails at once with a message that names all three setups. To use one method
+By default (automatic) Overdeck uses the Google sign-in, else Agent Platform.
+Automatic never uses the Google API key, because the key is billed per token.
+Without a sign-in or Agent Platform, the launch fails at once with a message
+that names the sign-in, the API key setting and Agent Platform. To use one method
 only, set `antigravity_auth` (or pick it in the panel's **Antigravity
 credential** select):
 
@@ -1112,9 +1118,8 @@ models:
 An explicit setting never falls back: `google-sign-in` fails while `agy` is
 signed out, `api-key` fails without a key, and `agent-platform` fails without
 its project, location and Application Default Credentials. Each error names the
-setting. Any other value fails at config load. If you have both a key and a
-signed-in `agy`, automatic uses the sign-in; set `antigravity_auth: api-key` to
-keep paying per token.
+setting. Any other value fails at config load. To pay per token with your
+Google API key, set `antigravity_auth: api-key`.
 
 Turn on the Google provider in **Settings → Providers** to use Antigravity
 models; no API key is needed with Google sign-in. While the provider is off,
@@ -1145,15 +1150,16 @@ Google sign-in, a launch or a Settings → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
 reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
 after that time." The Antigravity panel shows this in place of "not signed in"
-while the marker is active. In automatic mode Overdeck falls back to the
-Gemini API key or Agent Platform as before, and the panel's "Uses:" line says
+while the marker is active. In automatic mode Overdeck falls back to Agent
+Platform when it is configured, else the launch fails with the same message.
+After a fallback the panel's "Uses:" line says
 why: "(automatic mode: agy could not reach the system keyring)" when the
 marker caused the fallback, or "(automatic mode: agy is not signed in with
 Google)" for a plain sign-out.
 
 **Which credential a conversation uses.** Automatic mode can resolve a
 different credential for each launch — Google sign-in when it is available,
-else the API key or Agent Platform — so a long-running conversation may not be
+else Agent Platform — so a long-running conversation may not be
 using the method Settings → Google shows right now. Overdeck records the
 method and any fallback reason each Antigravity launch resolved (never the
 credential value) and serves it at `GET /api/agents/:id/antigravity-credential`.
@@ -1205,13 +1211,14 @@ Overdeck runs `agy acp`. Overdeck keeps three rules:
   a linked machine starts here (the work doors, lanes, and forwarded
   switch-model and resume) with `409` and code `antigravity-sign-in-local-only`.
   Start that work on your own machine, or set `antigravity_auth: api-key` on
-  this one.
+  this one. Gemini models run on no other harness, so a machine with a Google
+  sign-in refuses all Gemini work from linked machines.
 
 Overdeck never selects the `oauth-business` or `terminal-login` methods and
 never runs `agy acp --login`.
 
-**Models.** Antigravity adds no model provider: it is a second harness for some
-existing Google model IDs, plus (in sign-in mode only) two Anthropic model IDs.
+**Models.** Antigravity is the harness of the Google provider. It serves some
+of the Google model IDs, plus (in sign-in mode only) two Anthropic model IDs.
 Which ids it serves depends on the credential:
 
 - **Google sign-in.** Overdeck reads the served list from `agy models` (cached
@@ -1229,32 +1236,40 @@ Which ids it serves depends on the credential:
   `gemini-3.6-flash` and `gemini-3.1-pro-preview` (which runs as `agy`'s
   `gemini-3.1-pro`).
 
-Other Google IDs are not served, and the `antigravity` harness refuses them
-before launch. Every launch needs an explicit model; there is no fallback.
+Other Google IDs (for example `gemini-3.5-flash-lite`) are not served, so no
+harness runs them and no picker offers them for a session. Every launch needs
+an explicit model; there is no fallback.
 
-**Choosing it.** Once `agy` is installed and a credential is ready, the model
-pickers add a "— Antigravity" row beside each model it currently serves (see
-Models above) — a plain Google row, or, in sign-in mode, the Claude Opus 5.5
-and Claude Sonnet 5.5 rows too; the plain Google and Claude rows stay on their
-usual harness. A selection whose "— Antigravity" row disappears later (the
+**Choosing it.** Pick a Gemini model: Overdeck starts it on Antigravity. The
+model pickers list Google models only as "— Antigravity" rows. With a Google
+sign-in they are the models `agy` serves now, and Claude Opus 5.5 and Claude
+Sonnet 5.5 get a second "— Antigravity" row beside their plain one. Without
+`agy`, without a sign-in or with another credential, the pickers list all seven
+Google models, and a start names what is missing. A selection whose "— Antigravity" row disappears later (the
 credential changed, or `agy`'s own plan dropped the model) keeps the
 Antigravity harness rather than silently reverting to a Google or Claude
 default: the picker shows a warning icon and a title explaining the model is
-not served under the credential in use now. From the CLI, pass
-`--harness antigravity` (for example
-`pan start PAN-123 --harness antigravity --model gemini-4-argon`). To make it
-the default for Google models, set:
+not served under the credential in use now. From the CLI, the model is enough:
+`pan start PAN-123 --model gemini-4-argon`. An explicit `--harness` other than
+`antigravity` is refused with the reason.
 
-```yaml
-models:
-  providers:
-    google:
-      enabled: true
-      harness: antigravity
-```
+**Settings → Providers → Google** offers Antigravity as the only harness. If an
+older `config.yaml` still names another one (`models.providers.google.harness`),
+Settings shows it as "not allowed" and Gemini starts are refused until you
+choose **Default (Antigravity)**.
 
-With that default, Google IDs that Antigravity does not serve fail the harness
-policy; pick another harness for them.
+**Old Gemini conversations and agents.** A conversation that ran a Gemini model
+on another harness stays readable, and a session that is still running keeps
+running until it stops. Resuming it is refused, because Overdeck never moves a
+session to another harness by itself. Hand it off to a new conversation: its
+Gemini model then runs on Antigravity. The handoff document is written by Claude
+Code, which cannot run Gemini, so pick another author model or set one in
+**Settings → Conversations → Handoff author model**. For an agent, run
+`pan start <ISSUE> --fresh --harness antigravity`.
+
+**One-shot models.** Conversation titles, compaction, fork summaries and handoff
+documents run on Claude Code (`claude -p`), so their model settings offer no
+Gemini model.
 
 **Effort.** `agy` exposes reasoning effort as the ACP `thought_level` option,
 and its values depend on the model (for example `gemini-3.1-pro` offers only
@@ -1326,7 +1341,7 @@ installed.
 Pick **Prime Agent** as a provider's harness under **Settings → Providers** (or
 set `models.providers.<provider>.harness: prime-agent`), or pass
 `--harness prime-agent` to `pan start`. Settings → Providers offers it for
-Anthropic, OpenAI, Google, Kimi, MiniMax, OpenRouter, Z.AI and MiMo. Prime Agent
+Anthropic, OpenAI, Kimi, MiniMax, OpenRouter, Z.AI and MiMo. Prime Agent
 also maps xAI, Groq, Cerebras and Mistral; use those with
 `--harness prime-agent`. The full provider map:
 
@@ -1335,7 +1350,6 @@ also maps xAI, Groq, Cerebras and Mistral; use those with
 | `anthropic` | `anthropic` | `ANTHROPIC_API_KEY` | `anthropic` |
 | `openai` | `openai` | `OPENAI_API_KEY` | `openai` |
 | `openai` (subscription) | `openai-codex` | none | `openai-codex` |
-| `google` | `google` | `GEMINI_API_KEY` | `google` |
 | `kimi` | `kimi-coding` | `KIMI_API_KEY` | `kimi-coding` |
 | `minimax` | `minimax` | `MINIMAX_API_KEY` | `minimax` |
 | `openrouter` | `openrouter` | `OPENROUTER_API_KEY` | `openrouter` |
@@ -1471,11 +1485,10 @@ pan doctor --strict        # exits non-zero if pi is missing (good for CI)
 (`packages/pi-extension/dist/index.js`, shipped as `dist/extensions/pi.js`)
 exists. `pan sync` adds `~/.claude/skills` to `~/.pi/agent/settings.json` so pi
 loads the same skills as Claude Code. pi reads provider keys from the
-environment (`GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, ...), and
+environment (`XAI_API_KEY`, `ZAI_API_KEY`, `OPENROUTER_API_KEY`, ...), and
 Overdeck exports the configured key under that name at launch; MiMo is
 exported as both `MIMO_API_KEY` and `XIAOMI_TOKEN_PLAN_SGP_API_KEY`, and runs on
 pi's `xiaomi-token-plan-sgp` provider (Overdeck MiMo keys are token-plan keys).
-Google runs on `GEMINI_API_KEY` directly, not through CLIProxy.
 
 ## Installing oh-my-pi
 
@@ -1518,7 +1531,7 @@ The harness is chosen **per spawn** at four user-initiated surfaces:
 | Surface | How |
 | --- | --- |
 | Plan kickoff (start-planning) | Harness/model picker in the kickoff dialog. |
-| Work agent start (CLI) | `pan start <ISSUE> --harness pi --model <id>`. With no `--harness`, the provider's harness from Settings → Providers applies, else its built-in default (`pi` for Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral). |
+| Work agent start (CLI) | `pan start <ISSUE> --harness pi --model <id>`. With no `--harness`, the provider's harness from Settings → Providers applies, else its built-in default (`antigravity` for Google; `pi` for xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral). |
 | Work agent start (Dashboard) | **Start agent → Overrides → Override default harness and model** reveals the harness and model picker. |
 | Conversation panel | Harness and model selector, usable until the first message is sent. |
 
@@ -1593,12 +1606,14 @@ everything else is allowed:
 
 | Harness | Model provider | Anthropic auth mode | Allowed? |
 | --- | --- | --- | --- |
-| claude-code | any except `grok/*`, `opencode/*`, `opencode-go/*` and Muse | any | ✅ |
-| pi | non-Anthropic (Google/xAI/OpenRouter/MiniMax/DashScope/...) | any | ✅ |
+| antigravity | Google models that `agy` serves | any | ✅ |
+| every harness except antigravity | Google | any | 🚫 |
+| claude-code | any except Google, `grok/*`, `opencode/*`, `opencode-go/*` and Muse | any | ✅ |
+| pi | non-Anthropic, non-Google (xAI/OpenRouter/MiniMax/DashScope/...) | any | ✅ |
 | pi | Anthropic | API key | ✅ |
 | pi | Anthropic | subscription | 🚫 |
 | pi | Anthropic | unset (no Anthropic auth) | ✅ |
-| ohmypi | non-Anthropic (OpenAI/Google/OpenRouter/Minimax/DashScope/...) | any | ✅ |
+| ohmypi | non-Anthropic, non-Google (OpenAI/OpenRouter/Minimax/DashScope/...) | any | ✅ |
 | ohmypi | Anthropic | API key | ✅ |
 | ohmypi | Anthropic | subscription | 🚫 |
 | ohmypi | Anthropic | unset (no Anthropic auth) | ✅ |
@@ -1629,10 +1644,13 @@ Kimi models to the harnesses that can run them, and keeps Ollama models on
 `claude-code`. Subscription-only OpenAI models are refused under API-key auth
 on every harness.
 
-Antigravity has no ToS gate. The gate pins the `antigravity` harness to the
-Google and Claude ids `agy` can serve — the Claude ids only because `agy`'s own
-Google sign-in plan serves them, not Anthropic Terms of Service — and that is
-unchanged. The Google sign-in rules live in the
+Antigravity has no ToS gate. The gate pins the two sides to each other. Google
+models run only on `antigravity`: every other harness is refused with "Gemini
+models run only through Antigravity. Select the Antigravity harness." And
+`antigravity` runs only the Google and Claude ids `agy` can serve — the Claude
+ids only because `agy`'s own Google sign-in plan serves them, not Anthropic
+Terms of Service. The launch preflight applies the Google rule again, so a
+relaunch on a stored harness is refused too. The Google sign-in rules live in the
 [Antigravity CLI](#antigravity-cli) section.
 
 The same gate enforces Kimi id-space correctness: a `kimi-code/*`
@@ -1767,8 +1785,8 @@ CLIProxy listens on `127.0.0.1:8317` by default (a `server.host` in
 carries the client key that is unique to your install, stored in
 `~/.overdeck/cliproxy/client-key` (mode 0600). Overdeck creates the key on first
 use and its agents send it on every request. After you update to a release with
-this key, restart any agent that was already running through CLIProxy (GPT or
-Gemini models on the Claude Code harness) once, because it still sends the old
+this key, restart any agent that was already running through CLIProxy (GPT
+models on the Claude Code harness) once, because it still sends the old
 shared key.
 
 When CLIProxy holds two or more logins for one provider (for example two ChatGPT

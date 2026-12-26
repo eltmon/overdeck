@@ -202,7 +202,6 @@ function mockSpawnDependencies(): void {
   }));
   vi.doMock('../cliproxy.js', async (importOriginal) => ({
     ...((await importOriginal()) as typeof import('../cliproxy.js')),
-    bridgeGeminiAuthToCliproxy: vi.fn(async () => true),
     getCliproxyClientEnv: vi.fn(() => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:4141' })),
     isCliproxyRunning: vi.fn(async () => true),
   }));

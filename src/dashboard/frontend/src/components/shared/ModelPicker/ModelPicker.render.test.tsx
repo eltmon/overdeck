@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  HARNESS_OPTIONS,
   HarnessSelect,
   ModelSelect,
   PI_TOS_BLOCK_REASON,
+  groupsForHarness,
   invalidateAvailableModelsCache,
   useAvailableModels,
   type HarnessPolicyDecisions,
@@ -279,5 +281,41 @@ describe('shared model list: OpenCode rows (PAN-4918 D-6a, D-9, D-10)', () => {
       expect(await screen.findByRole('button', { name: /Saved state/ })).toBeInTheDocument();
       expect(lists).toHaveLength(2);
     });
+  });
+});
+
+describe('Gemini rows and harness (PAN-7431)', () => {
+  const denied = { allowed: false, reason: 'Gemini models run only through Antigravity. Select the Antigravity harness.' };
+  const geminiPolicy = {
+    'gemini-4-neon': Object.fromEntries(HARNESS_OPTIONS.map(({ id }) => [id, id === 'antigravity' ? { allowed: true } : denied])),
+    'claude-opus-5-5': Object.fromEntries(HARNESS_OPTIONS.map(({ id }) => [id, { allowed: true }])),
+    'gemini-2.5-pro': Object.fromEntries(HARNESS_OPTIONS.map(({ id }) => [id, denied])),
+  };
+
+  it('HarnessSelect moves a denied harness to the first allowed one when claude-code is denied too', () => {
+    const onChange = vi.fn();
+    render(<HarnessSelect value="pi" onChange={onChange} modelId="gemini-4-neon" harnessPolicy={geminiPolicy} />);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('antigravity');
+  });
+
+  it('HarnessSelect does nothing when no harness is allowed', () => {
+    const onChange = vi.fn();
+    render(<HarnessSelect value="pi" onChange={onChange} modelId="gemini-2.5-pro" harnessPolicy={geminiPolicy} />);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('groupsForHarness keeps the rows a harness can launch and drops empty groups', () => {
+    const groups = [
+      { provider: 'google', label: 'Google', models: [{ id: 'gemini-4-neon', label: 'Gemini 4 Neon — Antigravity', provider: 'google', harness: 'antigravity' as const }] },
+      { provider: 'anthropic', label: 'Anthropic', models: [
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic' },
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 — Antigravity', provider: 'anthropic', harness: 'antigravity' as const },
+      ] },
+    ];
+    expect(groupsForHarness(groups, 'claude-code', geminiPolicy)).toEqual([
+      { provider: 'anthropic', label: 'Anthropic', models: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic' }] },
+    ]);
+    expect(groupsForHarness(groups, 'antigravity', geminiPolicy).flatMap((group) => group.models)).toHaveLength(3);
   });
 });

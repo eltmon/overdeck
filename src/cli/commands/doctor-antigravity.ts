@@ -54,7 +54,7 @@ export async function checkAntigravity(
     return [{
       name: agy.name,
       status: 'warn',
-      message: 'No Google sign-in, API key or Agent Platform credentials',
+      message: 'No usable credential for the Antigravity credential setting',
       fix: ANTIGRAVITY_AUTH_REQUIRED,
     }];
   }

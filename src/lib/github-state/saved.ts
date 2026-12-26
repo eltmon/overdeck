@@ -60,13 +60,18 @@ export function confirmedAtOf(saved: SavedState): number | null {
   return times.length === 0 ? null : Math.max(...times);
 }
 
+/** Before PAN-7420 a status was saved without its link. Such a commit is read again, or its test check would never be seen. */
+function withStatusLinks(passed: SavedRepository['passed']): SavedRepository['passed'] {
+  return Object.fromEntries(Object.entries(passed).filter(([, checks]) => checks.statuses.every((status) => status.targetUrl !== undefined)));
+}
+
 /** Empty when there is no file, or it is damaged, of another format, or too old. */
 export async function readSavedState(path: string = savedStatePath()): Promise<SavedState> {
   try {
     const file = JSON.parse(await readFile(path, 'utf-8')) as { format?: unknown; savedAt?: unknown; repositories?: unknown } | null;
     if (file?.format !== FORMAT || typeof file.savedAt !== 'number' || Date.now() - file.savedAt > SAVED_MAX_AGE_MS) return {};
     return Object.fromEntries(Object.entries(file.repositories ?? {}).flatMap(([repository, saved]) => (
-      isSavedRepository(saved) ? [[repository, { ...saved, view: asRestored(saved.view) }]] : []
+      isSavedRepository(saved) ? [[repository, { view: asRestored(saved.view), passed: withStatusLinks(saved.passed) }]] : []
     )));
   } catch {
     return {};
