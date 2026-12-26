@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7463",
+  "created": "2026-12-26T23:35:04Z",
+  "updated": "2026-12-26T23:36:51Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The recovery only picks candidates. The live check of postMergeLifecycle decides, so the local merge time is enough.",
+      "recordedAt": "2026-12-26T23:35:04Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A pull request that merged long ago, is not listed and was never stored is not found. Before, a live read found it. Its agent then stays until close-out names it as running; nothing is lost.",
+      "recordedAt": "2026-12-26T23:35:04Z"
+    },
+    {
+      "id": "D3",
+      "summary": "After 15 looks it gives up instead of asking live: without a pulse for 15 minutes GitHub cannot be reached.",
+      "recordedAt": "2026-12-26T23:35:04Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An agent of a reopened issue could be stopped on an old merge.",
+      "mitigation": "The comparison with launch and last work activity stays, and an open pull request ranks before a merged one in locateIssuePr."
+    }
+  ],
+  "items": {
+    "merge-from-local": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "merge-from-local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "merge-from-local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "merge-from-local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "merge-from-local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "unknown-waits": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "unknown-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "unknown-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
+    }
+  }
+}
