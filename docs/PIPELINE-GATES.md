@@ -3229,6 +3229,18 @@ execution timeout per row. Because a row can wait on that queue, a `pan done`
 run as a self job (the MCP `done` tool or a forwarded verb) gets the 24-hour
 long-running job timeout instead of the ordinary 15 minutes.
 
+A row that already passed is not run again (PAN-7390). `pan done` prints
+`Already passed for this tree, not run again: <id> (<time>)`. The record is
+`.overdeck/passed-checks.json` in the repository root
+(`src/lib/work/passed-checks.ts`): the tree of `HEAD`, its merge base with the
+target, and the time each command passed. `pan done` writes it for every green row,
+also when another row failed, and `npm run test:related` writes it for its own green
+run. A record counts only for the same command, tree and merge base, and only while
+the work tree has no uncommitted or untracked file. A commit or an edit made during a
+run voids it. In every other case, and when the file cannot be read, the row runs.
+The record is advisory: an agent can write it, so the verification gate and CI never
+read it.
+
 After a refusal the branch in the workspace already contains the target, and
 nothing was pushed. The agent commits the fix and runs `pan done` again;
 `pan task push` works too, because the update is a merge.
