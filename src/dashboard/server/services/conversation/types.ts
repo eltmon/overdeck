@@ -1,4 +1,5 @@
 import type { ChatMessage, CompactBoundary, EffortLevel, ProposedPlan, ToolPicture, WorkLogEntry } from '@overdeck/contracts';
+import type { ClaudeUsage } from '../../../../lib/costs/claude-usage.js';
 
 /** The most recent compaction summary record encountered while parsing a transcript. */
 export interface CompactSummaryRecord {
@@ -135,12 +136,8 @@ export interface ConversationActivitySummary {
 export const MAX_READ_BYTES = 10 * 1024 * 1024;
 export const MAX_FALLBACK_BYTES = 5 * 1024 * 1024;
 
-export interface JsonlUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-}
+/** With `iterations` and `cache_creation` (PAN-7459): the request's steps, its advisor calls and how long cache writes live. */
+export type JsonlUsage = ClaudeUsage;
 
 export interface JsonlEntry {
   type?: string;
