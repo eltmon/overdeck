@@ -1,6 +1,7 @@
 import { PROMPT_KEYWORD_STOPWORDS } from '../memory/search.js';
 import type { ChunkOrigin } from './chunker.js';
 import type { ConversationEmbeddingProvider } from './embedding-provider.js';
+import { withNetworkLane } from '../network/network-call.js';
 
 export interface RankedChunkRow {
   rowid: number;
@@ -155,7 +156,7 @@ async function embedQuery(options: RankConversationSearchOptions, query: string)
     controller.abort();
   }, timeoutMs);
   try {
-    const result = await options.provider.embed([query], { signal: controller.signal });
+    const result = await withNetworkLane('foreground', () => options.provider.embed([query], { signal: controller.signal }));
     options.signal?.throwIfAborted();
     options.onEmbedSuccess?.();
     return result.embeddings[0] ?? null;

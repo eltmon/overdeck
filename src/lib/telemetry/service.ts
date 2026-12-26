@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
-import { PostHog } from 'posthog-node';
+import { PostHog, type PostHogOptions } from 'posthog-node';
 import type { TelemetryEventName, TelemetryPropertiesFor } from '@overdeck/contracts';
 import { describeDroppedConnection, isDroppedConnectionError, isOwnOutputError, trackSockets, watchPipes } from '../dropped-connection.js';
 import { packageRoot } from '../paths.js';
@@ -11,6 +11,7 @@ import { getInstallKind } from './install-kind.js';
 import { getOperatorHashIfEnabled } from './operator-hash.js';
 import { createDetachedPostHogFetch } from './detached-fetch.js';
 import { getCliTelemetryFlushForProcess, type AnalyticsClientType } from './process-mode.js';
+import { networkFetch } from '../network/outbound.js';
 
 const DEFAULT_POSTHOG_API_KEY = 'phc_pwvHeDutnCmAm8tZh5hRaQ7mMoho3T9gb4t4qRjK2Zjt';
 const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
@@ -332,6 +333,8 @@ export class AnalyticsService {
           host: target.host,
           enableExceptionAutocapture: false,
           ...(detached ? { fetch: createDetachedPostHogFetch(), disableCompression: true } : {}),
+          // PAN-7396: a refused batch stays in PostHog's queue, like any network error.
+          ...(this.clientType === 'server' ? { fetch: telemetryFetch } : {}),
         },
       );
       this.attachProcessExceptionHandlers();
@@ -341,6 +344,9 @@ export class AnalyticsService {
     }
   }
 }
+
+const telemetryFetch: NonNullable<PostHogOptions['fetch']> = (url, options) =>
+  networkFetch(url, options as RequestInit, { lane: 'background', write: false }) as ReturnType<NonNullable<PostHogOptions['fetch']>>;
 
 export function getAnalyticsService(clientType: AnalyticsClientType): AnalyticsService {
   const existing = sharedAnalyticsServices.get(clientType);

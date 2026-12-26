@@ -5,7 +5,7 @@
  */
 
 import { Effect } from 'effect';
-import { LinearClient } from '@linear/sdk';
+import type { LinearClient } from '@linear/sdk';
 import type {
   Issue,
   IssueFilters,
@@ -18,6 +18,7 @@ import type {
 } from './interface.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { LinearApiError } from '../errors.js';
+import { createLinearClient } from './linear-client.js';
 
 // Map Linear state types to our normalized states. Linear's SDK documents
 // `state.type` as one of triage/backlog/unstarted/started/completed/canceled,
@@ -48,12 +49,19 @@ function linearCall<A>(
 ): Effect.Effect<A, LinearApiError> {
   return Effect.tryPromise({
     try: thunk,
-    catch: (cause) => {
+    catch: (error) => {
       const message =
-        (cause as { message?: string } | undefined)?.message ?? String(cause);
-      return new LinearApiError({ operation, message, cause });
+        (error as { message?: string } | undefined)?.message ?? String(error);
+      // The SDK keeps what went wrong in `raw`; the network's own errors must stay readable as such.
+      const raw = (error as { raw?: unknown } | undefined)?.raw;
+      return new LinearApiError({ operation, message, cause: raw instanceof Error ? raw : error });
     },
   });
+}
+
+/** Linear answers a question about an issue it does not know with this error. Any other failure says nothing about the issue. */
+function notFoundOr(error: LinearApiError, id: string): IssueNotFoundError | LinearApiError {
+  return /\bentity not found\b/i.test(error.message) ? new IssueNotFoundError({ id, tracker: 'linear' }) : error;
 }
 
 interface RawListedIssueNode {
@@ -161,7 +169,7 @@ export class LinearTracker implements IssueTracker {
         message: 'API key is required',
       });
     }
-    this.client = new LinearClient({ apiKey });
+    this.client = createLinearClient(apiKey);
     this.defaultTeam = options?.team;
   }
 
@@ -244,20 +252,14 @@ export class LinearTracker implements IssueTracker {
           ? Effect.succeed(issue)
           : Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
-      // Map any underlying API error to IssueNotFoundError when it looks like a
-      // genuine "missing" rather than a transport failure. The old code did
-      // this unconditionally; we preserve the legacy behaviour for the not-found
-      // case but allow the typed LinearApiError to escape in other situations.
-      Effect.catchTag('LinearApiError', () =>
-        Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
-      ),
+      Effect.catchTag('LinearApiError', (error) => Effect.fail(notFoundOr(error, id))),
     );
   }
 
   /**
    * PAN-7396: many issues in one request per 50, by reference. An issue Linear
    * does not know is absent from the result. A failed request fails the read,
-   * where `getIssue` would answer "not found". Linear-only (not on IssueTracker).
+   * and says nothing about the issues. Linear-only (not on IssueTracker).
    */
   getIssuesByRef(refs: readonly string[]): Effect.Effect<Map<string, Issue>, LinearApiError> {
     const self = this;
@@ -305,6 +307,7 @@ export class LinearTracker implements IssueTracker {
           ? Effect.succeed(result)
           : Effect.fail(new IssueNotFoundError({ id, tracker: 'linear' })),
       ),
+      Effect.catchTag('LinearApiError', (error) => Effect.fail(notFoundOr(error, id))),
     );
   }
 

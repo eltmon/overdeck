@@ -8,6 +8,9 @@ import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { TicketKeysSourceWork, TicketPrMatch, TicketWorkSource } from '../../../../lib/tickets/ticket-work-search.js';
 import { IssueNotFoundError, TrackerAuthError, type AnyTrackerError, type Issue, type IssueTracker } from '../../../../lib/tracker/interface.js';
 import { _resetFinishedEpicsForTests, finishedEpicKeys } from '../epic-finished.js';
+import { currentNetworkLane } from '../../../../lib/network/network-call.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import type { PolledIssue } from '../polled-issues.js';
 import { createEpicReader, type EpicReadDeps, type EpicReadResult } from '../epic-read.js';
 
 type TrackerType = 'jira' | 'linear' | 'github' | 'rally' | 'gitlab';
@@ -46,6 +49,7 @@ function setup(type: TrackerType = 'jira', over: Partial<EpicReadDeps> = {}) {
       createTracker,
       createJiraTrackerForProject: createTracker as unknown as NonNullable<EpicReadDeps['projectTracker']['createJiraTrackerForProject']>,
     },
+    polledIssues: () => new Map(),
     gitHubRepos: () => [{ owner: 'Known', repo: 'Repo', prefix: 'KNOWN' }],
     loadStates: vi.fn<EpicReadDeps['loadStates']>(async () => new Map()),
     readCounting: vi.fn<EpicReadDeps['readCounting']>(async () => ({ pullRequests: [], incomplete: false, sources: [] })),
@@ -501,39 +505,95 @@ describe('createEpicReader: errors', () => {
     expect(await pending).toEqual({ ok: false, status: 502, body: { error: 'Jira did not answer within 30 seconds' } });
   });
 
-  it('tells a Linear outage from a missing ticket by the child read, because getIssue reports both as not found', async () => {
-    const { read, getIssue, getChildIssues } = setup('linear');
-    const notFound = Effect.fail(new IssueNotFoundError({ id: 'ABC-1', tracker: 'linear' }));
-    getIssue.mockReturnValue(notFound);
-
-    getChildIssues.mockReturnValue(failing('fetch failed'));
-    expect(await read('ABC-1')).toEqual({ ok: false, status: 502, body: { error: 'fetch failed' } });
-    getChildIssues.mockReturnValue(Effect.succeed([]));
-    expect(await read('ABC-1', { refresh: true })).toMatchObject({ status: 502 });
-    getChildIssues.mockReturnValue(notFound);
-    expect(await read('ABC-1', { refresh: true })).toEqual({ ok: false, status: 404, body: { error: 'Linear has no ticket ABC-1' } });
-  });
-
-  it('names both causes for Rally, which cannot tell them apart', async () => {
-    const { read, getIssue } = setup('rally');
-    getIssue.mockReturnValue(Effect.fail(new IssueNotFoundError({ id: 'F1', tracker: 'rally' })));
-
-    expect(await read('F1')).toEqual({ ok: false, status: 502, body: { error: 'Rally has no ticket F1, or it could not be reached' } });
+  it.each(['linear', 'rally'] as const)('%s: a missing ticket is 404, an outage is not', async (type) => {
+    const { read, getIssue } = setup(type);
+    getIssue.mockReturnValue(Effect.fail(new IssueNotFoundError({ id: 'ABC-1', tracker: type })));
+    expect(await read('ABC-1')).toMatchObject({ status: 404, body: { error: `${type === 'linear' ? 'Linear' : 'Rally'} has no ticket ABC-1` } });
+    getIssue.mockReturnValue(failing('fetch failed'));
+    expect(await read('ABC-1', { refresh: true })).toEqual({ ok: false, status: 502, body: { error: 'fetch failed' } });
   });
 });
 
 describe('createEpicReader: holds', () => {
-  it('reads the tracker once for ten reads within 60 seconds, and again after that', async () => {
-    const { read, getChildIssues } = setup();
-
-    for (let i = 0; i < 10; i++) {
+  /** The epic page: it asks again 30 s after each answer. */
+  const openFor = async (read: ReturnType<typeof setup>['read'], minutes: number) => {
+    for (let i = 0; i < minutes * 2; i += 1) {
       await read('ABC-1');
-      await vi.advanceTimersByTimeAsync(5_900);
+      await vi.advanceTimersByTimeAsync(30_000);
     }
+  };
+
+  it('reads the tracker when the page opens, and an open page only every 15 minutes', async () => {
+    const { read, getIssue, getChildIssues } = setup();
+    await openFor(read, 15);
     expect(getChildIssues).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await openFor(read, 45);
+    expect(getChildIssues).toHaveBeenCalledTimes(4);
+    expect(getIssue).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(60_000);
     await read('ABC-1');
+    expect(getChildIssues).toHaveBeenCalledTimes(5);
+  });
+
+  it('follows a ticket from the polled issues without asking the tracker, and never from an older row', async () => {
+    const rows = new Map<string, PolledIssue>();
+    const { read, getChildIssues, deps } = setup('jira', { polledIssues: () => rows });
+    const at = '2026-12-24T09:00:00.000Z';
+    getChildIssues.mockReturnValue(Effect.succeed([issue('ABC-2', { updatedAt: at }), issue('ABC-3', { updatedAt: at })]));
+    const done = { title: 'Renamed', state: 'closed', canonicalState: 'done', rawState: 'Done', labels: [], assignee: 'Ada' } as const;
+    rows.set('ABC-3', { ...done, labels: [], updatedAt: '2026-12-24T08:00:00.000Z' });
+    await read('ABC-1');
+    rows.set('ABC-2', { ...done, labels: [], updatedAt: '2026-12-24T10:00:10.000Z' });
+    const [second, third] = ticketsOf(await read('ABC-1'));
+    expect(second).toMatchObject({ title: 'Renamed', trackerStatus: 'Done', assignee: 'Ada' });
+    expect(third).toMatchObject({ title: 'Title ABC-3', trackerStatus: 'To Do' });
+    expect(getChildIssues).toHaveBeenCalledTimes(1);
+    expect(deps.loadStates).toHaveBeenCalledTimes(2);
+  });
+
+  it('low-data mode: an open page keeps its answer, follows the poller, and catches up afterwards', async () => {
+    const rows = new Map<string, PolledIssue>();
+    const { read, getChildIssues } = setup('linear', { polledIssues: () => rows });
+    getChildIssues.mockReturnValue(Effect.succeed([issue('ABC-2', { updatedAt: '2026-12-24T09:00:00.000Z' })]));
+    try {
+      await read('ABC-1');
+      setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+      rows.set('ABC-2', { title: 'Renamed', state: 'closed', canonicalState: 'canceled', rawState: 'Canceled', labels: [], updatedAt: '2026-12-24T10:00:10.000Z' });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await openFor(read, 60);
+      const result = await read('ABC-1');
+      expect(epicOf(result)).toMatchObject({ stale: false });
+      expect(ticketsOf(result)[0]).toMatchObject({ title: 'Renamed', trackerStatus: 'Canceled' });
+      expect(getChildIssues).toHaveBeenCalledTimes(1);
+      setDataModeState({ setting: 'auto', low: false, reason: null });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await openFor(read, 5);
+      expect(getChildIssues).toHaveBeenCalledTimes(2);
+    } finally {
+      resetDataModeForTests();
+    }
+  });
+
+  it('asks the tracker once when the poller sees a change of the epic itself, in the background', async () => {
+    const rows = new Map<string, PolledIssue>();
+    const lanes: string[] = [];
+    const { read, getIssue, getChildIssues } = setup('github', { polledIssues: () => rows });
+    let updatedAt = '2026-12-24T09:00:00.000Z';
+    getIssue.mockImplementation((key) => { lanes.push(currentNetworkLane()); return Effect.succeed(issue(key, { updatedAt })); });
+    const row = (at: string, subIssues: number): PolledIssue => ({ title: 'Epic', state: 'open', canonicalState: 'todo', labels: [], updatedAt: at, subIssues });
+    rows.set('ABC-1', row(updatedAt, 2));
+    await openFor(read, 2);
+    expect(getChildIssues).toHaveBeenCalledTimes(1);
+    updatedAt = '2026-12-24T10:01:00.000Z';
+    rows.set('ABC-1', row(updatedAt, 2));
+    await openFor(read, 2);
     expect(getChildIssues).toHaveBeenCalledTimes(2);
+    // GitHub's count of sub-issues can move without the epic's own time.
+    rows.set('ABC-1', row(updatedAt, 3));
+    await openFor(read, 2);
+    expect(getChildIssues).toHaveBeenCalledTimes(3);
+    await read('ABC-1', { refresh: true });
+    expect(lanes).toEqual(['foreground', 'background', 'background', 'foreground']);
   });
 
   it('asks a failed tracker again only after 15 seconds, and at once with refresh', async () => {

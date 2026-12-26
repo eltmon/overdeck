@@ -7,7 +7,7 @@
  * (status 500 with no `response`), and the `gh`, `glab` and `git` programs (text on stderr).
  */
 const CODES = /^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|EPIPE|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET))$/;
-const TEXT = /fetch failed|socket hang up|error connecting to|TLS handshake timeout|i\/o timeout|no such host|network is unreachable|connection (?:refused|reset|timed out)|could not resolve host|failed to connect to|temporary failure in name resolution|context deadline exceeded|unable to access '[^']*': (?:could not|failed|recv|ssl)/i;
+const TEXT = /fetch failed|socket hang up|error connecting to|TLS handshake timeout|i\/o timeout|no such host|network is unreachable|no route to host|(?:connection|operation) (?:refused|reset|timed out)|could not resolve host|failed to connect to|temporary failure in name resolution|context deadline exceeded|unable to access '[^']*': (?:could not|failed|recv|ssl)/i;
 /** The names of the errors that end a request at its time limit (`time-limit.ts`, `github-app-auth.ts`, `AbortSignal.timeout`). */
 const TIME_LIMIT_NAMES: ReadonlySet<unknown> = new Set(['TimeoutError', 'RequestTimeLimitError', 'GitHubRequestTimeoutError']);
 /** The server answered, whatever else the text says. */

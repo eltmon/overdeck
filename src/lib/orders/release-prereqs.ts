@@ -56,6 +56,7 @@ import {
   releasesDependents,
 } from './resolver.js';
 import type { OrderIssueLookup, SpanningLandings } from './types.js';
+import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
@@ -138,12 +139,13 @@ function exitCode(err: unknown): number | undefined {
 }
 
 const defaultGit: ReleaseEvidenceDeps['git'] = async (args, cwd) => {
-  const { stdout } = await execFileAsync('git', [...args], {
+  const run = () => execFileAsync('git', [...args], {
     cwd,
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
+  const { stdout } = await (args[0] === 'fetch' || args[0] === 'ls-remote' ? throughGitDoor(cwd, args, run) : run());
   return { stdout };
 };
 

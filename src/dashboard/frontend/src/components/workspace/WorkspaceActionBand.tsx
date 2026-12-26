@@ -120,7 +120,7 @@ export function WorkspaceActionBand({
   const queryClient = useQueryClient();
   // Only the first read and explicit refreshes ask the server to hit the
   // network; the poll re-reads whatever the last fetch left behind.
-  const forceFetchRef = useRef(true);
+  const fetchModeRef = useRef<'0' | '1' | 'refresh'>('1');
   const [commitsOpen, setCommitsOpen] = useState(false);
   const [gitMessage, setGitMessage] = useState<string | null>(null);
   const [editingCommand, setEditingCommand] = useState<string | null>(null);
@@ -130,9 +130,9 @@ export function WorkspaceActionBand({
   const { data: git } = useQuery({
     queryKey: ['workspace-registry', workspaceId, 'git'],
     queryFn: async (): Promise<WorkspaceGitState | null> => {
-      const force = forceFetchRef.current;
-      forceFetchRef.current = false;
-      const res = await fetch(`/api/workspace-registry/${workspaceId}/git?fetch=${force ? '1' : '0'}`);
+      const mode = fetchModeRef.current;
+      fetchModeRef.current = '0';
+      const res = await fetch(`/api/workspace-registry/${workspaceId}/git?fetch=${mode}`);
       if (!res.ok) return null;
       const body = await res.json() as { git: WorkspaceGitState | null };
       return body.git;
@@ -147,7 +147,7 @@ export function WorkspaceActionBand({
   }, [queryClient, workspaceId]);
 
   const refresh = useCallback(() => {
-    forceFetchRef.current = true;
+    fetchModeRef.current = 'refresh';
     setGitMessage(null);
     invalidateGit();
   }, [invalidateGit]);
@@ -164,7 +164,7 @@ export function WorkspaceActionBand({
     },
     onSuccess: () => {
       setGitMessage(null);
-      forceFetchRef.current = true;
+      fetchModeRef.current = 'refresh';
       invalidateGit();
     },
     onError: (error: Error) => setGitMessage(error.message),

@@ -51,6 +51,15 @@ function isSavedRepository(value: unknown): value is SavedRepository {
     && isAnswer(view.defaultBranch, (inner) => typeof (inner as { sha?: unknown } | null)?.sha === 'string');
 }
 
+/**
+ * When GitHub last confirmed any of it (ms). The file's own time does not say
+ * that: a start without a network writes the same answers again.
+ */
+export function confirmedAtOf(saved: SavedState): number | null {
+  const times = Object.values(saved).flatMap(({ view }) => Object.values(view).flatMap((answer) => (answer ? [(answer as { confirmedAt: number }).confirmedAt] : [])));
+  return times.length === 0 ? null : Math.max(...times);
+}
+
 /** Empty when there is no file, or it is damaged, of another format, or too old. */
 export async function readSavedState(path: string = savedStatePath()): Promise<SavedState> {
   try {

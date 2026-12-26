@@ -4,6 +4,9 @@
  * everyone else imports these from `jira-request.ts`.
  */
 
+import type { NetworkPausedError } from '../network/network-call.js';
+import type { RequestTimeLimitError } from '../time-limit.js';
+
 export interface JiraOAuthRequest {
   readonly workspaceId: string;
   readonly method: 'GET' | 'POST' | 'PUT';
@@ -23,8 +26,9 @@ export type JiraOAuthErrorCode =
   | 'offline' | 'dashboard_unavailable' | 'timeout' | 'unavailable';
 
 export class JiraOAuthError extends Error {
-  constructor(readonly code: JiraOAuthErrorCode, message: string) {
-    super(message);
+  /** `cause` is only ever one of our own network errors, which hold no token and no text of the provider. */
+  constructor(readonly code: JiraOAuthErrorCode, message: string, cause?: NetworkPausedError | RequestTimeLimitError) {
+    super(message, cause ? { cause } : undefined);
     this.name = 'JiraOAuthError';
   }
 }

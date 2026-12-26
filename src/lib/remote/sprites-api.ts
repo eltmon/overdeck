@@ -27,6 +27,7 @@ import WebSocket from 'ws';
 
 import type { RemoteConfig } from '../config.js';
 import { DEFAULT_SPRITES_API_URL, resolveSpriteTokenSource, type SpriteTokenSource } from './sprites-token.js';
+import { networkFetch } from '../network/outbound.js';
 
 export interface SpriteInfo {
   id: string;
@@ -143,7 +144,7 @@ export class SpritesApiClient {
       const controller = new AbortController();
       const timer = signal ? null : setTimeout(() => controller.abort(), this.requestTimeoutMs);
       try {
-        return await this.fetchImpl(`${this.baseUrl}${path}`, {
+        return await networkFetch(`${this.baseUrl}${path}`, {
           method,
           headers: {
             authorization: `Bearer ${token}`,
@@ -151,7 +152,7 @@ export class SpritesApiClient {
           },
           body: body !== undefined ? JSON.stringify(body) : undefined,
           signal: signal ?? controller.signal,
-        });
+        }, { fetchImpl: this.fetchImpl });
       } catch (error) {
         if (controller.signal.aborted) {
           throw new SpritesApiError(`${method} ${path} timed out after ${Math.round(this.requestTimeoutMs / 1000)}s`, 504);

@@ -200,7 +200,6 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   mocks.channelOfRequest.mockReturnValue(null);
   mocks.delegation = false;
-  resetJiraSignInAvailabilityForTests();
   clearJiraBindingsSnapshot();
   mocks.peer = false;
   mocks.invalidateTracker.mockClear();
@@ -216,6 +215,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installs.stop();
+  await resetJiraSignInAvailabilityForTests();
   vi.unstubAllGlobals();
   setJiraOAuthClient(null);
   setIntegrationInstalls(null);

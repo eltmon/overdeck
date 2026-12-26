@@ -361,8 +361,8 @@ async function closeLinearDirectImpl(ctx: LifecycleContext, apiKey: string): Pro
   }
 
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
 
     const issueNumber = extractNumber(ctx.issueId);
     const issuePrefix = extractPrefix(ctx.issueId);
@@ -552,8 +552,8 @@ function applyLabelLinear(ctx: LifecycleContext, apiKey: string): Effect.Effect<
 async function applyLabelLinearImpl(ctx: LifecycleContext, apiKey: string): Promise<StepResult> {
   const step = 'close-issue:label';
   try {
-    const { LinearClient } = await import('@linear/sdk');
-    const client = new LinearClient({ apiKey });
+    const { createLinearClient } = await import('../tracker/linear-client.js');
+    const client = createLinearClient(apiKey);
 
     const issueNum = extractNumber(ctx.issueId);
     const teamKey = extractPrefix(ctx.issueId);

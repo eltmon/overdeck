@@ -94,6 +94,7 @@ describe('startSmeeProcess', () => {
     expect(mockSpawn).toHaveBeenCalledWith(
       process.execPath,
       [
+        expect.stringContaining('dist/smee-relay.js'),
         expect.stringContaining('node_modules/smee-client/bin/smee.js'),
         '--url',
         'https://smee.io/abc123',
@@ -135,7 +136,7 @@ describe('startSmeeProcess', () => {
       if (path.includes('smee-url')) return 'https://smee.io/abc123';
       if (path.includes('smee.pid')) return '12345';
       if (path.includes('/proc/12345/cmdline')) {
-        return 'node\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
+        return 'node\0/home/eltmon/project/dist/smee-relay.js\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
       }
       return '';
     });
@@ -160,7 +161,7 @@ describe('startSmeeProcess', () => {
       if (path.includes('smee-url')) return 'https://smee.io/abc123';
       if (path.includes('smee.pid')) return '12345';
       if (path.includes('/proc/22222/cmdline')) {
-        return 'bun\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
+        return 'bun\0/home/eltmon/project/dist/smee-relay.js\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
       }
       return '';
     });
@@ -190,7 +191,7 @@ describe('startSmeeProcess', () => {
       if (path.includes('smee-url')) return 'https://smee.io/abc123';
       if (path.includes('smee.pid')) return '11111';
       if (path.includes('/proc/11111/cmdline') || path.includes('/proc/22222/cmdline')) {
-        return 'node\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
+        return 'node\0/home/eltmon/project/dist/smee-relay.js\0/home/eltmon/project/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
       }
       return '';
     });
@@ -208,6 +209,28 @@ describe('startSmeeProcess', () => {
     killSpy.mockRestore();
     logSpy.mockRestore();
     warnSpy.mockRestore();
+  });
+
+  it('replaces a relay that an earlier version started without backoff (PAN-7396)', () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
+    mockReaddirSync.mockReturnValue(['22222']);
+    mockReadFileSync.mockImplementation((path: string) => {
+      if (path.includes('smee-url')) return 'https://smee.io/abc123';
+      if (path.includes('smee.pid')) return '22222';
+      if (path.includes('/proc/22222/cmdline')) {
+        return 'node\0/p/node_modules/smee-client/bin/smee.js\0--url\0https://smee.io/abc123\0--target\0http://localhost:3011/api/webhooks/github\0';
+      }
+      return '';
+    });
+
+    startSmeeProcess();
+
+    expect(killSpy).toHaveBeenCalledWith(22222, 'SIGTERM');
+    expect(mockSpawn).toHaveBeenCalledTimes(1);
+    expect(mockWriteFileSync).toHaveBeenLastCalledWith(expect.stringContaining('smee.pid'), '12345');
+    killSpy.mockRestore();
+    logSpy.mockRestore();
   });
 
   it('handles spawn failure gracefully', () => {

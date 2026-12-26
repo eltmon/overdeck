@@ -14,6 +14,8 @@ import {
 import { ensureDurableRuntime } from './anywhere/connect-runtime.js';
 import { gitHubNetworkCall } from './github-quota/github-door.js';
 import { panCliInvocation } from './pan-cli-invocation.js';
+import { isNoAnswer } from './github-quota/no-answer.js';
+import { networkFetch } from './network/outbound.js';
 
 const execFileAsync = promisify(execFile);
 const NPM_DIST_TAGS_URL = 'https://registry.npmjs.org/-/package/%40overdeck%2Fcore/dist-tags';
@@ -149,10 +151,11 @@ export class UpdateManager {
 
   async check(): Promise<UpdateSnapshot> {
     if (this.snapshot.phase === 'checking') return this.getSnapshot();
+    const last = this.snapshot;
     this.snapshot = { ...this.snapshot, phase: 'checking', error: null };
     try {
       const [tagsResponse, releasesResponse] = await Promise.all([
-        this.fetchImpl(NPM_DIST_TAGS_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }),
+        networkFetch(NPM_DIST_TAGS_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }, { fetchImpl: this.fetchImpl }),
         gitHubNetworkCall({ caller: 'ui', write: false, waitLimitMs: 10_000 }, () => this.fetchImpl(GITHUB_RELEASES_URL, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) })),
       ]);
       if (!tagsResponse.ok) throw new Error(`npm registry returned ${tagsResponse.status}`);
@@ -175,6 +178,11 @@ export class UpdateManager {
         lastCheckedAt: new Date().toISOString(),
       };
     } catch (error) {
+      // PAN-7396: no answer says nothing about the releases, so what the last check found stands.
+      if (isNoAnswer(error) && (last.phase === 'available' || last.phase === 'current')) {
+        this.snapshot = { ...last, error: error instanceof Error ? error.message : String(error) };
+        return this.getSnapshot();
+      }
       this.snapshot = {
         ...this.snapshot,
         phase: 'error',

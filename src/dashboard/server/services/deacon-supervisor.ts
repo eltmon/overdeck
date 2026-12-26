@@ -1,8 +1,9 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
-import type { ActivityAudience } from '@overdeck/contracts';
+import type { ActivityAudience, HeldStartItem } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { readCloisterStateFile } from '../../../lib/cloister/service.js';
+import { setReportedHeldItems, START_HOLD_ENV, startHoldForChild } from '../../../lib/network/start-hold.js';
 
 export interface DeaconSupervisorDeps {
   fork?: typeof fork;
@@ -30,6 +31,8 @@ export interface DeaconSupervisor {
   stopDeaconChild(): Promise<void>;
   sendPatrolNow(): boolean;
   reloadConfig(): boolean;
+  /** PAN-7396: the operator released what a low-data start held. The child patrols at once. */
+  releaseStartHold(): boolean;
   isChildRunning(): boolean;
   lastPatrolReport(): DeaconPatrolReport | null;
 }
@@ -60,6 +63,10 @@ function buildChildEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     OVERDECK_INTERNAL_DASHBOARD_URL: internalDashboardUrl(source),
   };
   delete childEnv.OVERDECK_DISABLE_DEACON;
+  // PAN-7396: read at every fork, so a child restarted after the release holds nothing.
+  const held = startHoldForChild();
+  if (held === undefined) delete childEnv[START_HOLD_ENV];
+  else childEnv[START_HOLD_ENV] = held;
   return childEnv;
 }
 
@@ -125,9 +132,10 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
 
     next.on('message', (message: unknown) => {
       if (typeof message !== 'object' || message === null) return;
-      const patrol = message as { type?: unknown; at?: unknown; error?: unknown };
+      const patrol = message as { type?: unknown; at?: unknown; error?: unknown; held?: unknown };
       if (patrol.type !== 'patrol-done' || typeof patrol.at !== 'string') return;
       lastPatrol = { at: patrol.at, error: typeof patrol.error === 'string' ? patrol.error : null };
+      if (Array.isArray(patrol.held)) setReportedHeldItems(patrol.held as HeldStartItem[]);
     });
 
     next.once('exit', (code, signal) => {
@@ -212,6 +220,12 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
       return true;
     },
 
+    releaseStartHold(): boolean {
+      if (!child || !child.connected) return false;
+      child.send?.({ type: 'release-start-hold' });
+      return true;
+    },
+
     isChildRunning(): boolean {
       return child !== null && !child.killed;
     },
@@ -228,5 +242,6 @@ export const startDeaconChild = defaultSupervisor.startDeaconChild;
 export const stopDeaconChild = defaultSupervisor.stopDeaconChild;
 export const sendPatrolNow = defaultSupervisor.sendPatrolNow;
 export const reloadDeaconConfig = defaultSupervisor.reloadConfig;
+export const releaseDeaconStartHold = defaultSupervisor.releaseStartHold;
 export const isChildRunning = defaultSupervisor.isChildRunning;
 export const lastPatrolReport = defaultSupervisor.lastPatrolReport;

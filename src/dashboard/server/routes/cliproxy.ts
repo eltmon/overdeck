@@ -5,6 +5,7 @@ import { httpHandler } from './http-handler.js';
 import {
   isCliproxyRunning,
   isCliproxyInstalled,
+  isCliproxyUpToDate,
   installCliproxy,
   restartCliproxy,
   stopCliproxy,
@@ -16,6 +17,8 @@ import {
   getPoolSnapshot,
   readPoolSnapshot,
 } from '../../../lib/cliproxy-routing.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { heldAtStart, onStartHoldReleased } from '../../../lib/network/start-hold.js';
 import { PLAN_USAGE_FIXTURE_ENV, startPlanUsageService } from '../services/plan-usage-service.js';
 
 /** Run one cliproxy lifecycle step in a route, keeping its message in a 500 body. */
@@ -61,6 +64,8 @@ export function startCliproxyWatchdog(): void {
   const intervalMs = 30_000;
   let lastInstallAttemptAt = 0;
   let tickInFlight = false;
+  let isDownloadAllowed = false;
+  onStartHoldReleased(() => { isDownloadAllowed = true; });
 
   async function tick(): Promise<void> {
     if (tickInFlight) return;
@@ -69,6 +74,9 @@ export function startCliproxyWatchdog(): void {
       await refreshStatus();
       if (!lastStatus?.running) {
         const now = Date.now();
+        // PAN-7396: a start of a missing or outdated CLIProxy downloads it first.
+        if (!isDownloadAllowed && !(await isCliproxyUpToDate())
+          && (heldAtStart({ kind: 'download', id: 'cliproxy', label: 'CLIProxy download', issueId: null }) || isLowData())) return;
         if (!isCliproxyInstalled() && now - lastInstallAttemptAt < INSTALL_RETRY_COOLDOWN_MS) {
           return;
         }

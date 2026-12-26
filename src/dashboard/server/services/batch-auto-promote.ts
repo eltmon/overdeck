@@ -55,6 +55,7 @@ import {
   NO_BATCH_CI_PREFIX,
 } from '../../../lib/cloister/merge-route.js';
 import { batchWindowAppliesToProject, isWindowBatch, needsHumanMerge } from './merge-train-batching.js';
+import { throughGitDoor } from '../../../lib/network/git-network.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -166,9 +167,9 @@ export function _resetBatchAutoPromoteForTests(): void {
 }
 
 async function defaultBranchHead(projectPath: string, branch: string): Promise<string | null> {
-  const { stdout } = await execFileAsync('git', ['ls-remote', 'origin', `refs/heads/${branch}`], {
-    cwd: projectPath, encoding: 'utf-8', timeout: 20_000,
-  });
+  const args = ['ls-remote', 'origin', `refs/heads/${branch}`];
+  // It decides a promote, so it is always asked.
+  const { stdout } = await throughGitDoor(projectPath, args, () => execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 20_000 }), { lane: 'foreground' });
   return stdout.trim().split(/\s+/)[0] || null;
 }
 

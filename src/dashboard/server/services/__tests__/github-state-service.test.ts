@@ -29,7 +29,7 @@ import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { gitHubLocalStateSnapshot, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
+import { gitHubLocalStateSnapshot, gitHubReaderStatus, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
 
 const MINUTE = 60_000;
 const SHA = 'a'.repeat(40);
@@ -184,6 +184,25 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     const snapshot = await gitHubLocalStateSnapshot();
     expect(snapshot).toMatchObject({ repositories: { 'o/r': { open: { restored: true, value: [{ key: { number: 7 } }] } } } });
     expect(gitHubLocalState()!.openPullRequests('o/r')).toBeNull();
+  });
+
+  it('says how old what it shows from disk is, until GitHub answers', async () => {
+    await started();
+    expect(gitHubReaderStatus()).not.toHaveProperty('savedAt');
+    await vi.advanceTimersByTimeAsync(FIRST_PULSE_DELAY_MS + 1_000);
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = saved;
+    const confirmedAt = before['o/r']!.view.open!.confirmedAt;
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    github.down = true;
+    await started({ readSaved: async () => before });
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(gitHubReaderStatus()).toMatchObject({ lastPulseAt: null, savedAt: confirmedAt });
+    github.down = false;
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    expect(gitHubReaderStatus()!.lastPulseAt).not.toBeNull();
+    expect(gitHubReaderStatus()).not.toHaveProperty('savedAt');
   });
 
   it('the snapshot changes its version with each pulse, and its hold ends unless renewed', async () => {
