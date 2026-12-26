@@ -1,6 +1,6 @@
 /** PAN-7177: the combined read gives nobody a status that its own route refuses them. */
 import { describe, expect, it } from 'vitest';
-import { PAGE_STATUS_NAMES } from '../../services/page-status.js';
+import { PAGE_STATUS_NAMES, SMALL_PAGE_STATUS_NAMES } from '../../services/page-status.js';
 import { pageStatusFor } from '../page-status.js';
 
 const ALL = {
@@ -27,6 +27,15 @@ describe('pageStatusFor', () => {
     expect(Object.keys(answer.feeds)).toEqual(names);
     expect(Object.keys(answer.ages)).toEqual(names);
     expect(answer.unanswered).toEqual(names);
+  });
+
+  it('applies the same rule to the small answers alone (PAN-7440)', () => {
+    const rows = <T>(value: T) => Object.fromEntries(SMALL_PAGE_STATUS_NAMES.map((name) => [name, value]));
+    const small = { revision: 4, feeds: rows({}), ages: rows(0), unanswered: [...SMALL_PAGE_STATUS_NAMES] };
+    expect(pageStatusFor(small, ['admin'])).toEqual(small);
+    const { feeds, unanswered } = pageStatusFor(small, ['read:state']);
+    expect(Object.keys(feeds)).toEqual(['diskAlert', 'notificationPause', 'harnessAutoUpdate', 'network']);
+    expect(unanswered).toEqual(Object.keys(feeds));
   });
 
   it('gives a caller without scopes nothing', () => {

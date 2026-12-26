@@ -18,6 +18,7 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
+import { readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
 import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
@@ -301,7 +302,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         settingsRead.catch(() => {}); // handled by allSettled, which attaches later
         await ensureDefaultConversationModel();
         const [availRes, orRes, settingsRes] = await Promise.allSettled([
-          fetch('/api/settings/available-models').then((r) => r.json()) as Promise<
+          readAvailableModels<
             Record<string, Array<{
               id: string;
               name: string;
@@ -310,11 +311,11 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
               effortLevels?: readonly string[];
               baseName?: string;
             }>>
-          >,
-          fetch('/api/settings/openrouter/models').then((r) => r.json()) as Promise<{
+          >(),
+          readOpenRouterModels<{
             models: Array<{ id: string; name: string; promptCostPer1M: number | null; supportsThinking: boolean }>;
             favorites: string[];
-          }>,
+          }>(),
           settingsRead as Promise<{
             models?: {
               provider_harnesses?: Partial<Record<string, Harness | ''>>;
@@ -404,8 +405,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         if (!liveConversationRef.current && resolved && resolved !== value && isKnownModel(resolved)) onChange(resolved, effectiveGroups.flatMap((g) => g.models).find((m) => m.id === resolved)?.effortLevels ?? []);
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
         if (modelIds.length > 0) {
-          const policy = await fetch(`/api/settings/harness-policy?models=${encodeURIComponent(modelIds.join(','))}`)
-            .then((r) => r.json()) as { decisions?: HarnessPolicyDecisions };
+          const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds);
           setHarnessPolicy(policy.decisions ?? {});
         }
       } catch {

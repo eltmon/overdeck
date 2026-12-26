@@ -113,6 +113,12 @@ export const pageStatusSources: Record<PageStatusName, WatchedSource> = {
   ...announcedSources,
 };
 
+/**
+ * The answers that a page start asks for in one read (PAN-7440). Without the large ones and what is only
+ * announced, which includes the Docker listing of `workspaceStacks`, nothing slow holds up the small ones.
+ */
+export const SMALL_PAGE_STATUS_NAMES: readonly PageStatusName[] = PAGE_STATUS_NAMES.filter((name) => !(name in ANNOUNCED_ROUTES) && !pageStatusSources[name].large);
+
 /** What can change a row of the workspace list: a workspace, or the state its badge shows (branch, PR, agent). */
 const WORKSPACE_LIST_EVENTS: ReadonlySet<string> = new Set([
   'issue_state.changed', 'workspace.created', 'workspace.wipe_started', 'workspace.destroyed', 'workspace.deleted', 'workspace.aborted',

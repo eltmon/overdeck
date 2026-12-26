@@ -154,35 +154,35 @@ export function createWatchedReads<Name extends string>(
     for (const name of names) if (!slots[name].running && isDue(name)) void refresh(name);
   };
 
-  const snapshot = (): WatchedAnswers<Name> => ({
+  const snapshot = (only: readonly Name[]): WatchedAnswers<Name> => ({
     revision,
-    feeds: Object.fromEntries(names.flatMap((name) => {
+    feeds: Object.fromEntries(only.flatMap((name) => {
       const answer = slots[name].answer;
       return answer && !sources[name].large ? [[name, answer.data]] : [];
     })) as Partial<Record<Name, unknown>>,
-    ages: Object.fromEntries(names.flatMap((name) => {
+    ages: Object.fromEntries(only.flatMap((name) => {
       const answer = slots[name].answer;
       return answer ? [[name, Date.now() - (sources[name].large ? answer.changedAt : answer.readAt)]] : [];
     })) as Partial<Record<Name, number>>,
-    unanswered: names.filter((name) => !slots[name].answer),
+    unanswered: only.filter((name) => !slots[name].answer),
   });
 
   return {
     /**
      * Every feed's answer: the checked ones when they are at least as new as `wanted`, else read again now.
      * `restMs` is for a reader that asks regularly without a page: an answer younger than that is good enough,
-     * and a source that failed rests as long.
+     * and a source that failed rests as long. `only` names the feeds to read and to return (PAN-7440).
      */
-    async read(wanted?: number, restMs?: (name: Name) => number): Promise<WatchedAnswers<Name>> {
+    async read(wanted?: number, restMs?: (name: Name) => number, only: readonly Name[] = names): Promise<WatchedAnswers<Name>> {
       // Without a watcher nothing was checked lately, whatever the number.
-      if (watchers > 0 && wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot();
+      if (watchers > 0 && wanted !== undefined && wanted > startRevision && revision >= wanted) return snapshot(only);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS); });
-      await Promise.race([Promise.all(names.filter((name) => (restMs
+      await Promise.race([Promise.all(only.filter((name) => (restMs
         ? Date.now() - (slots[name].readAt ?? 0) >= restMs(name)
         : isDue(name) || !slots[name].answer)).map(refresh)), limit]);
       clearTimeout(timer);
-      return snapshot();
+      return snapshot(only);
     },
     /** Check regularly until the returned release is called. */
     retain(): () => void {

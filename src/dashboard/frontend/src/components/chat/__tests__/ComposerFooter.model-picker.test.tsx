@@ -125,7 +125,7 @@ describe('ComposerFooter active conversation model restoration', () => {
     render(<ComposerFooter conversation={conversation} />);
 
     await waitFor(() => {
-      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'));
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything());
     });
     // PAN-5295 D2-13: a started conversation's model button is enabled and explains itself.
     expect(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i })).toBeEnabled();

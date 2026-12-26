@@ -1,7 +1,7 @@
 /** PAN-7177: the status answers are checked at their own pace, and only a change that a page shows sends an event. */
 import type { DiskAlertSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAGE_STATUS_NAMES, pageStatusSources } from '../page-status.js';
+import { PAGE_STATUS_NAMES, pageStatusSources, SMALL_PAGE_STATUS_NAMES } from '../page-status.js';
 import { CHECK_INTERVAL_MS, createWatchedReads, EMIT_DELAY_MS, type WatchedSource } from '../watched-reads.js';
 
 const disk = (over: Partial<DiskAlertSnapshot>): DiskAlertSnapshot => ({
@@ -157,5 +157,32 @@ describe('page status (PAN-7177)', () => {
     expect(read).not.toHaveBeenCalled();
     await state.read(revision);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the small answers alone (PAN-7440)', () => {
+    it('are the ones that no list and no Docker listing belongs to', () => {
+      expect(SMALL_PAGE_STATUS_NAMES).toEqual([
+        'diskAlert', 'ttsControl', 'notificationPause', 'strandedSessions', 'deaconPause', 'linearMcpAuth', 'codexAuth', 'deftIssues',
+        'cliproxy', 'syncStatus', 'trackerStatus', 'harnessAutoUpdate', 'deployStaleness', 'network',
+      ]);
+    });
+
+    it('come without waiting for the others, which are not even read', async () => {
+      const slow = vi.fn(() => new Promise(() => {}));
+      const state = createWatchedReads('test', { small: { read: () => ({ n: 1 }) }, failing: { read: () => { throw new Error('no'); } }, large: { large: true, read: slow } }, vi.fn());
+      const answer = await state.read(undefined, undefined, ['small', 'failing']);
+      expect(answer).toMatchObject({ feeds: { small: { n: 1 } }, unanswered: ['failing'] });
+      expect(Object.keys(answer.ages)).toEqual(['small']);
+      expect(slow).not.toHaveBeenCalled();
+    });
+
+    it('stay the small ones for a page that names a revision', async () => {
+      const state = createWatchedReads('test', { small: { read: () => 1 }, large: { large: true, read: () => 2 } }, vi.fn());
+      const release = state.retain();
+      const all = await state.read();
+      expect(all.ages).toHaveProperty('large');
+      expect(Object.keys((await state.read(all.revision, undefined, ['small'])).ages)).toEqual(['small']);
+      release();
+    });
   });
 });
