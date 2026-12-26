@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { findModelDef, MODELS_BY_PROVIDER, sessionModels } from '../modelCatalog';
+import { findModelDef, MODELS_BY_PROVIDER } from '../modelCatalog';
+import { sessionModels } from '../sessionModels';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
 import {
