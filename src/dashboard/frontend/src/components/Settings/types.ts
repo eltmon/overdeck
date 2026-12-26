@@ -360,6 +360,8 @@ export interface SettingsConfig {
   harnesses?: { auto_update?: boolean };
   /** PAN-6010: the currency/locale costs display in. */
   display?: { currency?: string; locale?: string };
+  /** PAN-7396: whether background work spares the network link. */
+  network?: { data_mode?: 'auto' | 'normal' | 'low' };
   usage?: {
     claude_polling?: boolean;
     refresh_minutes?: number;

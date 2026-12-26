@@ -24,6 +24,7 @@ import { AgentIsolationSection } from './sections/AgentIsolationSection';
 import { ComputerUseSection } from './sections/ComputerUseSection';
 import { HarnessesSection } from './sections/HarnessesSection';
 import { CurrencySection } from './sections/CurrencySection';
+import { NetworkSection } from './sections/NetworkSection';
 import { UsageSection } from './sections/UsageSection';
 import { TieredExecutionSection } from './sections/TieredExecutionSection';
 import { SwarmSettingsSection } from './sections/SwarmSettingsSection';
@@ -690,6 +691,8 @@ export function SettingsPage() {
       />
 
       <GitHubIdentitiesSection />
+
+      <NetworkSection formData={formData} onSettingsChange={applySettings} />
 
       <UsageSection formData={formData} onSettingsChange={applySettings} />
       <CurrencySection formData={formData} onSettingsChange={applySettings} />

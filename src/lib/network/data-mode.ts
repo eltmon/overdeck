@@ -1,7 +1,8 @@
 /**
  * PAN-7396: whether this machine should spare its network link.
  *
- * `network.data_mode` is `auto`, `normal` or `low` (global config only). `auto`
+ * `network.data_mode` is `auto`, `normal` or `low` (global config only). It is
+ * read again at every check, so a change applies without a restart. `auto`
  * asks two sources that cost no traffic: the default gateway, and
  * NetworkManager's metered flag. Both are needed: NetworkManager reports an
  * iPhone hotspot as "not metered (guessed)", but every iOS hotspot is
