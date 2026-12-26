@@ -1,0 +1,136 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-26T21:56:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7445: pan sync asks GitHub about every workspace, for an audit against an empty folder",
+    "updated": "2026-12-26T21:57:37.473Z"
+  },
+  "plan": {
+    "id": "pan-7445",
+    "title": "pan sync asks GitHub about every workspace, for an audit against an empty folder",
+    "status": "running",
+    "uid": "2b4d3114-6df3-4a63-abbe-15fa83d49236",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-26T21:56:14Z",
+    "updated": "2026-12-26T21:57:37.473Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7445",
+        "label": "PAN-7445",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "sync",
+      "github-quota"
+    ],
+    "narratives": {
+      "Problem": "`pan sync` runs one `gh issue view` per workspace folder for an audit that compares against the retired `vbrief/` folders, so it spends GitHub requests on false warnings.",
+      "Proposal": "Remove the audit from `pan sync`, with a test that a sync over 30 workspaces starts no `gh`.",
+      "NonGoals": "- No port of the audit to `.pan/specs/`, and no call to `GET /api/issues/states`\n- No feature flag, setting or environment variable for the audit\n- No change to when or how the dashboard starts `pan sync` (`sync-auto-service.ts`)\n- No change to other steps of `pan sync`, including downloads such as mkcert, Herdr or the browser engine\n- No change to `pan scope`, its help text, or the planned `pan scope reconcile`\n- No deletion of the `vbrief/` folder or of `src/lib/xbrief/lifecycle.ts` functions, which other modules use\n- No change to other `gh` callers (they belong to the other parts of #7436)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Remove the audit instead of porting it to `.pan/`",
+        "rationale": "The issue recommends it; PRD D-1."
+      },
+      {
+        "summary": "Remove the local check of `vbrief/completed` too",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "One work item",
+        "rationale": "Under 300 changed lines, and the code, test and docs cannot be reverted separately."
+      }
+    ],
+    "items": [
+      {
+        "id": "remove-sync-xbrief-audit",
+        "title": "Remove the xBRIEF state audit from pan sync",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-26T21:56:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/sync.ts",
+            "tests/cli/commands/sync-mirror.test.ts",
+            "eslint-any-allowlist.json",
+            "docs/XBRIEF.md",
+            "changelog.d/pan-7445.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/sync-mirror.test.ts tests/unit/cli/sync-pan-shim.test.ts",
+            "npx eslint src/cli/commands/sync.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "sync-mirror.test.ts passes, including `PAN-7445: a sync with 30 workspaces starts no gh`; sync-pan-shim.test.ts passes",
+            "eslint reports no problem in sync.ts",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7445.md: write the 30-workspace test and see it fail with 30 calls, then delete the audit with its imports and correct the allowlist, docs and changelog."
+        },
+        "items": [
+          {
+            "id": "remove-sync-xbrief-audit.ac1",
+            "title": "Given a registered project with 30 `workspaces/feature-pan-N` folders whose IDs resolve to a GitHub repository, when `syncCommand({})` runs in tests/cli/commands/sync-mirror.test.ts, then `runGh` is never called and `which gh` is never executed; the same test fails with 30 `runGh` calls when the audit block is put back.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-sync-xbrief-audit.ac2",
+            "title": "Given the same 30 workspaces and no plan in `vbrief/active`, when `pan sync` runs, then it emits no console line and no spinner message that mentions an xBRIEF state audit or disagreement, and it suggests no `pan scope approve`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-sync-xbrief-audit.ac3",
+            "title": "`src/cli/commands/sync.ts` contains no xBRIEF audit block and no import of `runGh`, `resolveGitHubIssue`, `isXBriefFilename` or `parseXBriefFilename`, and `syncCommand` still executes the sync manifest, browser engine and isolation prerequisite steps in their previous order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-sync-xbrief-audit.ac4",
+            "title": "With the entry `src/cli/commands/sync.ts` removed from eslint-any-allowlist.json, `npx eslint src/cli/commands/sync.ts` exits with code 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-sync-xbrief-audit.ac5",
+            "title": "docs/XBRIEF.md no longer contains the section \"`pan sync` xBRIEF Disagreement Detection\", and changelog.d/pan-7445.md states under `#### Fixed` that a sync sends no request per workspace; `npm run lint:docs` exits with code 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-26-PAN-7445-pan-sync-asks-github-about-every-workspace-for-an-audit-against-an-empty-folder.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
