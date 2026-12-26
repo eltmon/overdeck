@@ -27,6 +27,7 @@ import {
   GitMerge,
   MousePointerClick,
   Coins,
+  Wifi,
 } from 'lucide-react';
 import { type BackgroundAiFeature } from './types';
 import { type NavItem } from './primitives';
@@ -86,6 +87,7 @@ export const SETTINGS_NAV_ITEMS: NavItem[] = [
   { id: 'tts', label: 'TTS', icon: Volume2 },
   { id: 'tracker-keys', label: 'Tracker Keys', icon: GitBranch },
   { id: 'github-identities', label: 'GitHub', icon: GitBranch },
+  { id: 'network', label: 'Network', icon: Wifi },
   { id: 'usage', label: 'Usage', icon: Gauge },
   { id: 'currency', label: 'Currency', icon: Coins },
   { id: 'appearance', label: 'Appearance', icon: Palette },

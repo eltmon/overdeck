@@ -13,6 +13,7 @@ import { DEFAULT_CONFIG } from './defaults.js';
 import { KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
 import { normalizeOllamaConfig } from './ollama.js';
 import { normalizeGitHubReaderConfig } from '../github-state/config.js';
+import { normalizeNetworkConfig } from '../network/config.js';
 import { normalizeJevConfig } from './jev.js';
 import { defaultPushConfig, mergePushConfig } from './push-config.js';
 import { defaultMcpConfig, mergeMcpConfig } from './mcp-config.js';
@@ -183,6 +184,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
     computerUse: { ...DEFAULT_CONFIG.computerUse },
     githubReader: { ...DEFAULT_CONFIG.githubReader },
+    network: { ...DEFAULT_CONFIG.network },
     integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations), // fresh github.repositories and rally.allowedUsers arrays
     harnesses: { ...DEFAULT_CONFIG.harnesses },
     enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
@@ -444,6 +446,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     result.security = normalizeSecurityConfig(config.security, result.security); // PAN-4585
     result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse); // PAN-5452
     result.githubReader = normalizeGitHubReaderConfig(config.github_reader, result.githubReader); // PAN-6698
+    result.network = normalizeNetworkConfig(config.network, result.network); // PAN-7396
     result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations); // PAN-6147, PAN-6509
 
     // Merge conversation configuration
