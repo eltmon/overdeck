@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7463",
   "created": "2026-12-26T23:35:04Z",
-  "updated": "2026-12-26T23:35:04Z",
+  "updated": "2026-12-26T23:36:51Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -32,37 +32,48 @@
   ],
   "items": {
     "merge-from-local": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "merge-from-local.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "merge-from-local.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "merge-from-local.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "merge-from-local.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "unknown-waits": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "unknown-waits.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "unknown-waits.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-26T23:36:51Z"
     }
   }
 }
