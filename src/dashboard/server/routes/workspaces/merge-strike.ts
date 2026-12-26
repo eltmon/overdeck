@@ -50,6 +50,9 @@ export interface StrikeMergeRequest {
 /** `byAgent` (PAN-7272): an agent asked for this merge, so it waits while main is red. */
 export type TriggerMergeRequest = { kind: 'normal'; expectedHeadSha?: string; byAgent?: true } | StrikeMergeRequest;
 
+/** How often the wait for a work agent's rebase asks the remote for a push made in another clone. */
+const REBASE_FETCH_INTERVAL_MS = 60_000;
+
 /** The approved head an automatic merge is bound to, or null for a manual merge. */
 export function automaticMergeHead(request: TriggerMergeRequest): string | null {
   return request.expectedHeadSha || null;
@@ -928,12 +931,17 @@ export async function rebaseWithAgentFallback(options: {
     );
     const timeoutMs = 30 * 60 * 1000;
     const startTime = Date.now();
+    let lastFetchAt = startTime;
     let newHead: string | null = null;
 
     while (Date.now() - startTime < timeoutMs) {
       await new Promise(resolve => setTimeout(resolve, 5000));
       try {
-        await execAsync('git fetch origin', inWorkspace(15000));
+        // PAN-7396: the agent's own push moves this ref here at once. The fetch is for a push from elsewhere.
+        if (Date.now() - lastFetchAt >= REBASE_FETCH_INTERVAL_MS) {
+          lastFetchAt = Date.now();
+          await execAsync(`git fetch origin ${branchName}`, inWorkspace(15000));
+        }
         const { stdout: headNow } = await execAsync(`git rev-parse origin/${branchName}`, inWorkspace(5000));
         if (headNow.trim() !== headBefore.trim()) {
           newHead = headNow.trim();

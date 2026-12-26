@@ -158,7 +158,7 @@ await refreshAccessTokens().catch(() => undefined);
 startAccessTokenRefresh();
 registerRevocationClosers(); // PAN-4645 D-4645-16: revokes (any process) close live sockets and channels.
 // PAN-630 D-3: the team membership snapshot the member gates read; refreshes now, then every 30 s, only for orgs a member credential names.
-if (!isPeerDashboardProcess()) void networkBoot.ready.then(startTeamMembershipService);
+if (!isPeerDashboardProcess()) void networkBoot.ready.then(() => startTeamMembershipService());
 if (!isPeerDashboardProcess()) void primeWorkOwnership().catch((error) => console.warn('[team-queue] ownership cache not loaded:', error instanceof Error ? error.message : error)); // PAN-6520 D-3: the push service reads it synchronously
 
 // PAN-785 prepared the managed tmux context here, before any code path could spawn
