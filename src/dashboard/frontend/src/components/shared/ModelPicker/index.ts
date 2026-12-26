@@ -4,6 +4,7 @@ export {
   ModelHarnessPicker,
   canUsePickerHarness,
   getProviderForPickerModel,
+  groupsForHarness,
   useAvailableModels,
   invalidateAvailableModelsCache,
   formatCost,

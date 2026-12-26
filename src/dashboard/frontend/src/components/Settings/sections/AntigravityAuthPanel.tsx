@@ -36,7 +36,7 @@ export const SIGN_IN_POLL_MS = 3_000;
 export const SIGN_IN_POLL_LIMIT_MS = 10 * 60_000;
 
 const MODE_OPTIONS: ReadonlyArray<{ value: AntigravityAuthMode; label: string }> = [
-  { value: 'auto', label: 'Automatic (Google sign-in, then API key, then Agent Platform)' },
+  { value: 'auto', label: 'Automatic (Google sign-in, then Agent Platform)' },
   { value: 'google-sign-in', label: 'Google sign-in' },
   { value: 'api-key', label: 'Gemini API key' },
   { value: 'agent-platform', label: 'Agent Platform' },

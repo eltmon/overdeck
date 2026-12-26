@@ -37,6 +37,14 @@ function closeWith(child: FakeChild, stdout: string, code = 0, stderr = ''): voi
 const resolveBinary = async () => '/bin/claude';
 
 describe('runClaudeStructured', () => {
+  it('refuses a Gemini model before it starts a process (PAN-7431)', async () => {
+    const spawnFn = vi.fn();
+    await expect(
+      runClaudeStructured({ model: 'gemini-4-argon', prompt: 'p', schema: { type: 'object' }, timeoutMs: 5000 }, { spawn: spawnFn }),
+    ).rejects.toMatchObject({ name: 'GeminiHarnessError' });
+    expect(spawnFn).not.toHaveBeenCalled();
+  });
+
   it('rejects with an auth ClaudeStructuredCallError when the CLI exits 1 with a Not logged in envelope and empty stderr', async () => {
     const child = fakeChild();
     const spawnFn = vi.fn().mockReturnValue(child);

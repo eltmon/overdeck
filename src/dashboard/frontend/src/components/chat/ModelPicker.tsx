@@ -466,10 +466,24 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   // rows at all, which must never read as "not served".
   const antigravityRowMissing = harness === 'antigravity' && modelsLoaded && allModels.length > 0
     && !allModels.some((m) => m.id === value && m.harness === 'antigravity');
-  const effectiveHarness = selectedModel?.harness
+  // PAN-7431: a conversation (no followProviderDefault) runs on its own harness, so a row that names
+  // another one, e.g. an old Gemini conversation on pi, must not relabel it "— Antigravity".
+  const rowNamesOtherHarness = !followProviderDefault && harness !== undefined
+    && selectedModel?.harness !== undefined && selectedModel.harness !== harness;
+  const effectiveHarness = (rowNamesOtherHarness ? harness : selectedModel?.harness)
     ?? (antigravityRowMissing ? 'antigravity' : showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
   const selectedWarning = costWarningLevel(selectedModel?.costPer1MTokens);
   const harnessIndicatorLabel = effectiveHarness ? HARNESS_INDICATOR_LABELS[effectiveHarness] : undefined;
+
+  // PAN-7431: a stored harness that policy denies for this model moves to the one its row names.
+  const requiredHarness = selectedModel?.harness;
+  useEffect(() => {
+    if (!followProviderDefault || !onHarnessChange || harness === undefined) return;
+    if (requiredHarness === undefined || requiredHarness === harness) return;
+    if (canUsePickerHarness(harness, value, harnessPolicy).allowed) return;
+    onHarnessChange(requiredHarness);
+    saveStoredHarness(requiredHarness);
+  }, [followProviderDefault, requiredHarness, harness, value, harnessPolicy, onHarnessChange]);
 
   useEffect(() => {
     if (!followProviderDefault || !providerHarnessesLoaded || showHarnessModelPermutations) return;
@@ -512,7 +526,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     setOpen(false);
   }
 
-  const label = selectedModel?.label ?? value;
+  const label = (rowNamesOtherHarness ? selectedModel?.baseName : undefined) ?? selectedModel?.label ?? value;
 
   return (
     <div ref={ref} className={styles.pickerContainer}>

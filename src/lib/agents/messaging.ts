@@ -480,7 +480,8 @@ async function messageAgentNow(
       issueId: agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase(),
       workspace: agentState.workspace,
     });
-    const providerEnv = await getProviderEnvForModel(resumeModel, agentState.harness ?? undefined);
+    const fallbackHarness = agentState.harness ?? 'claude-code';
+    const providerEnv = await getProviderEnvForModel(resumeModel, fallbackHarness);
     const provider = getProviderForModel(resumeModel as ModelId);
     if (provider.authType === 'credential-file') {
       setupCredentialFileAuth(provider, agentState.workspace);
@@ -493,13 +494,12 @@ async function messageAgentNow(
     // no-op when there is none and never throws.
     await closeAgentPane(normalizedId);
 
-    const providerExports = await getProviderExportsForModel(resumeModel);
+    const providerExports = await getProviderExportsForModel(resumeModel, fallbackHarness);
     const fallbackLauncher = join(getAgentDir(normalizedId), 'launcher.sh');
     // PAN-1048 review feedback 006 (S1): Pi-backed resumes need the same
     // launcher fields the fresh-spawn path threads through generateLauncherScriptSync.
     // buildPiCommand throws on missing piSessionDir, so the previous fallback
     // emitted a launcher that would crash on resume for any Pi role agent.
-    const fallbackHarness = agentState.harness ?? 'claude-code';
     const relaunchEffort = resolveRelaunchEffort(agentState, { model: resumeModel, harness: fallbackHarness });
     agentState.effort = relaunchEffort.effort;
     agentState.effortSource = relaunchEffort.source;

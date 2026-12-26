@@ -9,6 +9,7 @@ import {
   crewLabel as crewLabelFor,
   deriveTierName,
   effectiveWorkModel,
+  harnessForPickedModel,
   DIFFICULTIES,
   importCrews,
   providerDefaultHarness,
@@ -22,7 +23,7 @@ import {
   type CrewAssignments,
   type CrewRest,
 } from './tiered-crews';
-import { CrewRow, WorkhorseOptions } from './CrewRow';
+import { CrewRow, HarnessOptions, SessionModelOptions, WorkhorseOptions } from './CrewRow';
 
 interface TieredExecutionSectionProps {
   formData: SettingsConfig;
@@ -40,7 +41,6 @@ interface EditableCrewState {
 }
 
 const ITEM_KINDS = ['docs', 'api', 'backend', 'frontend', 'infra', 'test', 'refactor', 'design', 'spike', 'research', 'decision'] as const;
-const HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 const CALLOUTS = ['off', 'notify', 'corroborate'] as const;
 // Defaults must NEVER be a frontier model (fable/opus). The first catalog
 // entries are premium models, and defaulting new crews/the supervisor to
@@ -609,17 +609,11 @@ export function TieredExecutionSection({
               <select
                 value={supervisor?.model ?? DEFAULT_SUPERVISOR_MODEL}
                 title={supervisorModelName}
-                onChange={(event) => handleSupervisorPatch({ model: event.target.value })}
+                onChange={(event) => handleSupervisorPatch({ model: event.target.value, harness: harnessForPickedModel(event.target.value, { model: supervisorRef, harness: supervisor?.harness ?? 'claude-code' }, formData) })}
                 className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
               >
                 <WorkhorseOptions workhorses={formData.workhorses} />
-                {Object.entries(MODELS_BY_PROVIDER).map(([providerId, provider]) => (
-                  <optgroup key={providerId} label={provider.name}>
-                    {provider.models.map((model) => (
-                      <option key={model.id} value={model.id}>{model.name}</option>
-                    ))}
-                  </optgroup>
-                ))}
+                <SessionModelOptions value={supervisorRef} />
               </select>
             </label>
             <label className="space-y-1.5">
@@ -630,7 +624,7 @@ export function TieredExecutionSection({
                 className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
               >
                 <option value="auto">auto ({providerDefaultHarness(supervisor?.model ?? DEFAULT_SUPERVISOR_MODEL, formData)})</option>
-                {HARNESSES.map((harness) => <option key={harness} value={harness}>{harness}</option>)}
+                <HarnessOptions model={supervisorRef} value={supervisor?.harness ?? 'claude-code'} workhorses={formData.workhorses} />
               </select>
             </label>
             <label className="space-y-1.5">

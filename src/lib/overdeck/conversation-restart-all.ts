@@ -28,15 +28,20 @@ export async function restartConversationSession(
   conv: Conversation,
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null> },
 ): Promise<'restarted' | 'failed'> {
+  // PAN-7431: resolved before the pane closes, so a refused harness leaves the live session alone.
+  let harness: RuntimeName;
+  try {
+    harness = await resolveAllowedHarness(conv.harness, conv.model);
+  } catch (err: unknown) {
+    console.error(`[conversations] Not restarting ${conv.name}; its session keeps running:`, err instanceof Error ? err.message : String(err));
+    return 'failed';
+  }
   const respawn = markRespawnPending(conv.tmuxSession);
-  let attemptedHarness: RuntimeName = conv.harness ?? 'claude-code';
   try {
     await closeConversationPane(conv.tmuxSession);
     const oldSessionId = conv.claudeSessionId;
     const sessionFileForResume = await deps.resolveSessionFile(conv);
     const canResume = !!oldSessionId && !!sessionFileForResume && existsSync(sessionFileForResume);
-    const harness = await resolveAllowedHarness(conv.harness, conv.model);
-    attemptedHarness = harness;
     await spawnConversationSession(conv.tmuxSession, conv.cwd, oldSessionId ?? randomUUID(), conv.model ?? undefined, conv.effort ?? undefined, conv.issueId ?? undefined, canResume, harness, false, conversationLaunchContext(conv));
     if (harness === 'acp' || harness === 'opencode' || harness === 'grok' || harness === 'antigravity' || harness === 'kimi-code' || harness === 'muse' || harness === 'prime-agent') {
       await waitForConversationRuntimeReady(conv.tmuxSession, harness, 'respawn');
@@ -56,7 +61,7 @@ export async function restartConversationSession(
     // PAN-1837 review fix: kimi-code needs the same teardown-on-failure as
     // acp — a failed capture must not leave a running tmux session with no
     // owned native identity presented as a healthy conversation.
-    if (attemptedHarness === 'acp' || attemptedHarness === 'kimi-code' || attemptedHarness === 'opencode' || attemptedHarness === 'grok' || attemptedHarness === 'antigravity' || attemptedHarness === 'muse' || attemptedHarness === 'prime-agent') await stopConversationRuntime(conv, conv.name);
+    if (harness === 'acp' || harness === 'kimi-code' || harness === 'opencode' || harness === 'grok' || harness === 'antigravity' || harness === 'muse' || harness === 'prime-agent') await stopConversationRuntime(conv, conv.name);
     return 'failed';
   } finally {
     respawn.done();

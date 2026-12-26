@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ForkModal } from '../ForkModal';
 import type { Conversation } from '../ConversationList';
@@ -23,18 +23,26 @@ vi.mock('../../chat/defaultConversationModel', () => ({
   FALLBACK_DEFAULT_CONVERSATION_MODEL: 'claude-sonnet-5',
 }));
 
-const availableModels = vi.hoisted(() => ({ handoffAuthorModel: undefined as string | undefined }));
+type Rows = Array<{ provider: string; label: string; models: Array<{ id: string; label: string; provider: string; harness?: string }> }>;
+const availableModels = vi.hoisted(() => ({
+  handoffAuthorModel: undefined as string | undefined,
+  groups: [] as unknown[],
+  harnessPolicy: {} as Record<string, Record<string, { allowed: boolean }>>,
+}));
 
-vi.mock('../../shared/ModelPicker', () => ({
-  ModelHarnessPicker: ({ modelLabel, model, onModelChange }: { modelLabel: string; model: string; onModelChange: (model: string) => void }) => (
-    <button type="button" data-model={model} onClick={() => onModelChange('gpt-5.6-sol')}>{modelLabel}</button>
+const rowIds = (groups: Rows) => groups.flatMap((group) => group.models.map((row) => row.id)).join(',');
+
+vi.mock('../../shared/ModelPicker', async () => ({
+  ...await vi.importActual<typeof import('../../shared/ModelPicker')>('../../shared/ModelPicker'),
+  ModelHarnessPicker: ({ modelLabel, model, groups, onModelChange }: { modelLabel: string; model: string; groups: Rows; onModelChange: (model: string) => void }) => (
+    <button type="button" data-model={model} data-rows={rowIds(groups)} onClick={() => onModelChange('gpt-5.6-sol')}>{modelLabel}</button>
   ),
-  ModelSelect: () => <div data-testid="model-select" />,
+  ModelSelect: ({ value, groups }: { value: string; groups: Rows }) => <div data-testid="model-select" data-model={value} data-rows={rowIds(groups)} />,
   useAvailableModels: () => ({
-    groups: [],
+    groups: availableModels.groups,
     compactionModel: 'claude-haiku-4-5-20251001',
     ...(availableModels.handoffAuthorModel ? { handoffAuthorModel: availableModels.handoffAuthorModel } : {}),
-    harnessPolicy: {},
+    harnessPolicy: availableModels.harnessPolicy,
   }),
 }));
 
@@ -270,6 +278,51 @@ describe('ForkModal handoff author model (PAN-7121)', () => {
     renderHandoff();
     expect(screen.getByRole('button', { name: 'Authoring model' })).toHaveAttribute('data-model', 'kimi-for-coding');
     expect(screen.getByText("This conversation's own model. Set a default in Settings → Conversations.")).toBeInTheDocument();
+  });
+});
+
+describe('ForkModal Gemini models (PAN-7431)', () => {
+  const GEMINI_SOURCE: Conversation = { ...ACP_CONVERSATION, name: 'Gemini source', model: 'gemini-4-argon', harness: 'antigravity' };
+  const CLAUDE_SOURCE: Conversation = { ...ACP_CONVERSATION, name: 'Claude source', model: 'claude-sonnet-5', harness: 'claude-code' };
+
+  beforeEach(() => {
+    availableModels.groups = [
+      { provider: 'anthropic', label: 'Anthropic', models: [
+        { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', provider: 'anthropic' },
+        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 — Antigravity', provider: 'anthropic', harness: 'antigravity' },
+      ] },
+      { provider: 'google', label: 'Google', models: [{ id: 'gemini-4-argon', label: 'Gemini 4 Argon — Antigravity', provider: 'google', harness: 'antigravity' }] },
+    ];
+    availableModels.harnessPolicy = { 'gemini-4-argon': { 'claude-code': { allowed: false }, antigravity: { allowed: true } } };
+  });
+  afterEach(() => { availableModels.groups = []; availableModels.harnessPolicy = {}; });
+
+  function renderFork(conversation: Conversation, props: { initialMode: 'summary' | 'handoff' | 'plain'; initialLaunchModel?: string }) {
+    const onConfirm = vi.fn();
+    render(<ForkModal conversation={conversation} onConfirm={onConfirm} onClose={vi.fn()} isPending={false} {...props} />);
+    return onConfirm;
+  }
+
+  it('offers Gemini as a launch model but not as the summary model', () => {
+    renderFork(CLAUDE_SOURCE, { initialMode: 'summary' });
+    expect(screen.getByRole('button', { name: 'Launch model' })).toHaveAttribute('data-rows', 'claude-sonnet-5,claude-sonnet-5-5,gemini-4-argon');
+    expect(screen.getByRole('button', { name: 'Summary model' })).toHaveAttribute('data-rows', 'claude-sonnet-5');
+  });
+
+  it('does not offer or show Gemini as the author model of a Gemini source, and says why', () => {
+    renderFork(GEMINI_SOURCE, { initialMode: 'handoff' });
+    const author = screen.getByRole('button', { name: 'Authoring model' });
+    expect(author).toHaveAttribute('data-rows', 'claude-sonnet-5');
+    expect(author).toHaveAttribute('data-model', 'Pick a model');
+    expect(screen.getByText('Claude Code writes the document and cannot run gemini-4-argon. Pick another model.')).toBeInTheDocument();
+  });
+
+  it('an exact copy neither offers nor sends Gemini', () => {
+    const onConfirm = renderFork(CLAUDE_SOURCE, { initialMode: 'plain', initialLaunchModel: 'gemini-4-argon' });
+    expect(screen.getByTestId('model-select')).toHaveAttribute('data-rows', 'claude-sonnet-5');
+    expect(screen.getByTestId('model-select')).toHaveAttribute('data-model', 'claude-sonnet-5');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onConfirm.mock.calls[0][1]).toBe('claude-sonnet-5');
   });
 });
 

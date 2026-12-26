@@ -14,6 +14,13 @@ function config(model: RoleModelRef, extra: Partial<Pick<NormalizedConfig, 'prov
 }
 
 describe('resolveWorkerModel', () => {
+  it('refuses an explicit Gemini model on another harness with the policy reason (PAN-7431)', async () => {
+    await expect(resolveWorkerModel({ issueId: 'pan-1', harness: 'pi', model: 'gemini-4-neon' })).rejects.toThrow(
+      /^--harness pi cannot run --model gemini-4-neon: Gemini models run only through Antigravity\. Select the Antigravity harness\.$/,
+    );
+    await expect(resolveWorkerModel({ issueId: 'pan-1', harness: 'antigravity', model: 'gemini-4-neon' })).resolves.toBe('gemini-4-neon');
+  });
+
   it('refuses a scalar Anthropic configured pick for codex with the exact FR-3 text', async () => {
     await expect(
       resolveWorkerModel(

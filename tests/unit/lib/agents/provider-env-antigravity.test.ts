@@ -26,7 +26,7 @@ describe('getProviderEnvForModel for antigravity (PAN-6434 D18)', () => {
     await expect(getProviderEnvForModel('gemini-4-argon', 'antigravity')).resolves.toEqual({});
   });
 
-  it('still requires the Google API key for other harnesses', async () => {
-    await expect(getProviderEnvForModel('gemini-4-argon', 'pi')).rejects.toThrow('Google API key not configured');
+  it('refuses Gemini on other harnesses (PAN-7431)', async () => {
+    await expect(getProviderEnvForModel('gemini-4-argon', 'pi')).rejects.toThrow('Gemini models run only through Antigravity.');
   });
 });

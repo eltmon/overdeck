@@ -182,12 +182,22 @@ export class GitHubStateStore {
 
   /** The head's check rows, advisory checks left out, in the shape the checks rule judges. */
   checkRows(record: PrRecord): Array<CheckRow & { completedAt?: string | null }> {
+    return this.#rows(record, false);
+  }
+
+  /** The head's advisory check rows. The merge gate counts them, as `gh pr view` lists them (PAN-7420). */
+  advisoryRows(record: PrRecord): Array<CheckRow & { completedAt?: string | null }> {
+    return this.#rows(record, true);
+  }
+
+  #rows(record: PrRecord, advisory: boolean): Array<CheckRow & { completedAt?: string | null }> {
     const checks = record.headSha ? this.#commits.get(`${record.key.repository}@${record.headSha}`) : undefined;
     if (!checks) return [];
     return [
-      ...[...checks.runs.values()].filter((run) => !isAdvisoryCheckName(run.name))
+      ...[...checks.runs.values()].filter((run) => isAdvisoryCheckName(run.name) === advisory)
         .map(({ name, status, conclusion, startedAt, completedAt }) => ({ name, status, conclusion, startedAt, completedAt })),
-      ...[...checks.statuses.values()].filter((status) => !isAdvisoryCheckName(status.context)).map(({ context, state }) => ({ context, state })),
+      ...[...checks.statuses.values()].filter((status) => isAdvisoryCheckName(status.context) === advisory)
+        .map(({ context, state, targetUrl }) => ({ context, state, ...(targetUrl ? { targetUrl } : {}) })),
     ];
   }
 

@@ -197,6 +197,9 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
   },
 };
 
+/** PAN-7431: providers whose models the Claude Code harness never runs; the one-shot model selects hide them. */
+export const CLAUDE_CODE_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['google']);
+
 /** Look up a model definition by id across all providers. */
 export function findModelDef(modelId: string): ModelDef | undefined {
   for (const provider of Object.values(MODELS_BY_PROVIDER)) {

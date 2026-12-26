@@ -1,5 +1,5 @@
 /**
- * Harness policy gate (PAN-636 + PAN-1067 + PAN-1989 + PAN-5212).
+ * Harness policy gate (PAN-636 + PAN-1067 + PAN-1989 + PAN-5212 + PAN-7431).
  *
  * Single source of truth for "is this {harness, model, authMode} combination
  * allowed?". Every spawn entry point and every harness/model picker UI MUST
@@ -24,10 +24,14 @@
  *      rejects them below that version. The caller supplies the installed
  *      version via `context.codexCliVersion`; without it, this rule cannot
  *      fire and the cell is allowed.
+ *   6. A Google model runs only on antigravity, and only when Antigravity
+ *      serves it (PAN-7431). This rule runs first, so every harness returns the
+ *      same text. The launch preflight (harness-binary.ts) applies it again
+ *      through googleHarnessRefusal(), for relaunches on a stored harness.
  *
- * Allowed cells:
- *   - claude-code + any provider + any authMode -> allowed (modulo rule 1)
- *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed (modulo rule 1)
+ * Allowed cells (modulo rules 1 and 6):
+ *   - claude-code + any provider + any authMode -> allowed
+ *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed
  *   - pi/ohmypi + Anthropic provider + api-key -> allowed
  *   - pi/ohmypi + Anthropic provider + subscription -> BLOCKED
  *   - pi/ohmypi + Anthropic provider + undefined authMode -> allowed (no
@@ -38,7 +42,7 @@ import { codexModelMinimumVersion, compareVersions, formatCodexTooOldMessage } f
 import type { RuntimeName } from './runtimes/types.js'
 import type { AuthMode } from './subscription-types.js'
 import { getProviderForModel } from './providers.js'
-import { antigravityModelIds, isAntigravityModel } from './antigravity-models.js'
+import { antigravityModelIds, GEMINI_ANTIGRAVITY_ONLY_REASON, geminiNotServedReason, isAntigravityModel } from './antigravity-models.js'
 
 export type HarnessPolicyDecision = {
   allowed: boolean
@@ -181,6 +185,31 @@ function codexModelFloorDecision(
   }
 }
 
+/**
+ * PAN-7431: why `harness` cannot run a Google model, or null when it can and
+ * for every other model. Needs no auth mode. An unknown id returns null,
+ * because getProviderForModel throws for it and the caller reports that.
+ */
+export function googleHarnessRefusal(harness: RuntimeName, model: string): string | null {
+  let providerName: string
+  try {
+    providerName = getProviderForModel(model).name
+  } catch {
+    return null
+  }
+  if (providerName !== 'google') return null
+  if (!isAntigravityModel(model)) return geminiNotServedReason(model)
+  return harness === 'antigravity' ? null : GEMINI_ANTIGRAVITY_ONLY_REASON
+}
+
+/** PAN-7431: a launch of a Google model that googleHarnessRefusal refused; the message is the reason. */
+export class GeminiHarnessError extends Error {
+  constructor(reason: string) {
+    super(reason)
+    this.name = 'GeminiHarnessError'
+  }
+}
+
 export function canUseHarness(
   harness: RuntimeName,
   model: string,
@@ -188,6 +217,8 @@ export function canUseHarness(
   context?: HarnessPolicyContext,
 ): HarnessPolicyDecision {
   const providerName = getProviderForModel(model).name;
+  const googleRefusal = googleHarnessRefusal(harness, model);
+  if (googleRefusal) return { allowed: false, reason: googleRefusal };
   const isOpenCodeProvider = providerName === 'opencode' || providerName === 'opencode-go';
   if (harness === 'opencode' || isOpenCodeProvider) {
     return harness === 'opencode' && isOpenCodeProvider
