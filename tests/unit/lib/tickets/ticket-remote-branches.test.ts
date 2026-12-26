@@ -59,13 +59,15 @@ describe('readHeldRemoteBranches', () => {
     vi.useRealTimers();
   });
 
+  // The answer is held back by a gate made here: the read may do other work before it calls `exec`.
   it('reads a repository once in 5 minutes, also for callers at the same time', async () => {
-    let answer: (value: { stdout: string }) => void = () => {};
-    const exec = vi.fn<GitExec>(() => new Promise((resolve) => { answer = resolve; }));
+    let release: (value: { stdout: string }) => void = () => {};
+    const gate = new Promise<{ stdout: string }>((resolve) => { release = resolve; });
+    const exec = vi.fn<GitExec>(() => gate);
 
     const first = readHeldRemoteBranches('/repo/one', 5000, exec);
     const second = readHeldRemoteBranches('/repo/one', 5000, exec);
-    answer({ stdout: MAIN_REF });
+    release({ stdout: MAIN_REF });
     expect(await first).toEqual(['main']);
     expect(await second).toEqual(['main']);
     expect(exec).toHaveBeenCalledTimes(1);
@@ -75,9 +77,7 @@ describe('readHeldRemoteBranches', () => {
     expect(exec).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(1);
-    const later = readHeldRemoteBranches('/repo/one', 5000, exec);
-    answer({ stdout: MAIN_REF });
-    await later;
+    await readHeldRemoteBranches('/repo/one', 5000, exec);
     expect(exec).toHaveBeenCalledTimes(2);
     expect(REMOTE_BRANCHES_HOLD_MS).toBe(5 * 60_000);
   });
@@ -98,9 +98,9 @@ describe('readHeldRemoteBranches', () => {
     const hurried = readHeldRemoteBranches('/repo/three', 1000, exec);
     const patient = readHeldRemoteBranches('/repo/three', 19_000, exec);
 
-    expect(exec).toHaveBeenCalledWith(['ls-remote', '--heads', 'origin'], { cwd: '/repo/three', timeout: 20_000 });
     expect(await hurried).toEqual(['main']);
     expect(await patient).toEqual(['main']);
     expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith(['ls-remote', '--heads', 'origin'], { cwd: '/repo/three', timeout: 20_000 });
   });
 });
