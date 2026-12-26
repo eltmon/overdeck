@@ -20,7 +20,7 @@ import { ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
 import { HealthSection } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
-import { NetworkStatusChip } from '../components/NetworkStatusChip';
+import { NetworkMenuNotice, NetworkStatusChip } from '../components/NetworkStatusChip';
 import { HeldStartBanner } from '../components/HeldStartBanner';
 import { TtsControl } from '../components/tts/TtsControl';
 import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
@@ -164,7 +164,7 @@ export function AppChrome({
             <StaleBuildChip />
             <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
           </div>
-          <TopBarHealth>
+          <TopBarHealth notice={<NetworkMenuNotice onOpenSettings={onOpenSettings} />}>
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />

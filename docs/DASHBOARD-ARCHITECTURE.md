@@ -4022,7 +4022,8 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    motion-safe pulse, info while measuring, muted when unavailable). While the
    connection is not live, its sign takes the dot's place, and a slot to its left holds
    its words from 1500 px (`topbar-signal-slot`, always kept; see "Degraded mode"). It is a
-   button in every state, loading and fetch errors included. Its popover holds
+   button in every state, loading and fetch errors included. Its popover holds first
+   the notices (connection, new build, network: `NetworkMenuNotice`), then
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
@@ -4034,7 +4035,9 @@ opens Home (`/`). After the brand, left to right, the bar holds:
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
 are hidden. The old-account notice stays reachable there: its section in the
-health popover shows at every width. The Agents, Needs-you and Resume triggers keep their accessible
+health popover shows at every width. So does the network state; its
+chip already goes below 900 px, and a small sign on the health dot stands for it
+(`NetworkSign`, PAN-7408). The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
 `"N agents working"`) but show only a dot and a number. The System-health
 popover anchors to the bar instead of overflowing the viewport: its wrapper

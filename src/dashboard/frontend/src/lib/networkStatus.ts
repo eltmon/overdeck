@@ -1,6 +1,7 @@
 /** PAN-7396: the state of the network as the server knows it, and the one line the top bar says about it. */
 import { useQuery } from '@tanstack/react-query';
 import type { NetworkStatus } from '@overdeck/contracts';
+import { useNow } from '../hooks/useNow';
 import { usePageStatusPolling } from './pageStatusPush';
 import { formatClock } from './restartRecoveryCopy';
 
@@ -87,4 +88,11 @@ export function networkNotice({ dataMode, outages, gitHub }: NetworkStatus, now:
     if (gitHub.failure && !offline && said.length > 0) detail.push(`The last read failed: ${gitHub.failure.reason}.`);
   }
   return said.length === 0 ? null : { text: said.join(' · '), detail: detail.join(' ') };
+}
+
+/** The notice as of now. The clock only ages the text; it asks nobody. */
+export function useNetworkNotice(): NetworkNotice | null {
+  const status = useNetworkStatus();
+  const now = useNow().getTime();
+  return status ? networkNotice(status, now) : null;
 }
