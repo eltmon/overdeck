@@ -789,6 +789,9 @@ export const ReadModelServiceLive = Layer.effect(
         // through issue_state.changed. No forge read and no frontend polling.
         const { onApprovalAtHeadChanged } = yield* Effect.promise(() => import('../../lib/cloister/approval-at-head.js'));
         onApprovalAtHeadChanged((issueId) => issueService.scheduleDerivedStateRefreshForIssues([{ identifier: issueId }]));
+        // PAN-7452: the deacon says when a merged issue closes, or what holds it.
+        const { onCloseOutOutlookChanged } = yield* Effect.promise(() => import('../../lib/cloister/close-out-outlook.js'));
+        onCloseOutOutlookChanged((issueId) => issueService.scheduleDerivedStateRefreshForIssues([{ identifier: issueId }]));
       } catch {
         console.warn('[ReadModel] IssueDataService not available at bootstrap, starting with empty issues');
       }
