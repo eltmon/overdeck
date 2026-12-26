@@ -669,13 +669,14 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     import('../../../lib/overdeck/ready-set.js'),
   ]);
   const { readySinceFromRollup } = await import('../../../lib/cloister/batch-window.js');
+  const { mayHoldGitHubPullRequests } = await import('../../../lib/overdeck/github-listing-repos.js');
 
   const githubListing = async (projectPath: string): Promise<ProjectListing> => {
     const rows = await prListing.readRepoPullRequestsStaleOk(projectPath);
     // An empty board would say that there is nothing to merge.
-    if (rows === null) throw new Error('GitHub has not told this machine yet which pull requests there are');
+    if (rows === null && await mayHoldGitHubPullRequests(projectPath)) throw new Error('GitHub has not told this machine yet which pull requests there are');
     const out: ProjectListing = { open: [], merged: [] };
-    for (const row of rows) {
+    for (const row of rows ?? []) {
       const parsed = parseBranch(row.headRefName);
       if (!parsed || typeof row.number !== 'number') continue;
       if (row.mergedAt) {
