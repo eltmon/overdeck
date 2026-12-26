@@ -671,7 +671,9 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
   const { readySinceFromRollup } = await import('../../../lib/cloister/batch-window.js');
 
   const githubListing = async (projectPath: string): Promise<ProjectListing> => {
-    const rows = await prListing.listRepoPullRequestsStaleOk(projectPath);
+    const rows = await prListing.readRepoPullRequestsStaleOk(projectPath);
+    // An empty board would say that there is nothing to merge.
+    if (rows === null) throw new Error('GitHub has not told this machine yet which pull requests there are');
     const out: ProjectListing = { open: [], merged: [] };
     for (const row of rows) {
       const parsed = parseBranch(row.headRefName);
