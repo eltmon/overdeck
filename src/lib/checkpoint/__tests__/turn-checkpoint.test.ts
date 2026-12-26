@@ -121,17 +121,15 @@ it('does not commit again a tree that holds an edit undone after the capture', a
   expect(git('show', 'refs/pan/turn/conv-1/tb-2:a.txt')).toBe('one');
 });
 
-it('records the same tree when the spawn helper runs the reads, and starts only the writes itself (PAN-7253)', async () => {
-  const full = await capture('te-1');
+it('records the same tree when the spawn helper runs its gits, and starts none itself (PAN-7253, PAN-7387)', async () => {
+  await capture('te-1');
   const before = tree('te-1');
   startSpawnHelper();
   try {
     writeFileSync(join(repo, 'a.txt'), 'two\n');
     writeFileSync(join(repo, 'a.txt'), 'one\n');
     writeFileSync(join(repo, 'new.txt'), 'untracked\n'); // the same content, a later time: a full capture
-    const own = await capture('tb-2');
-    expect(own).toBeLessThan(full);
-    expect(own).toBe(5); // read-tree, add, write-tree, commit-tree, update-ref
+    expect(await capture('tb-2')).toBe(0);
     expect(tree('tb-2')).toBe(before);
   } finally {
     stopSpawnHelper();
