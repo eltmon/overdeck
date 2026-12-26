@@ -22,6 +22,8 @@ export interface CheckRunRecord extends CheckRow {
 export interface StatusRecord {
   context: string;
   state: string;
+  /** Where it leads. A Dagger Cloud status is a test check by this alone (PAN-4589). */
+  targetUrl: string | null;
   /** GitHub's time of the status (ms). */
   at: number;
 }

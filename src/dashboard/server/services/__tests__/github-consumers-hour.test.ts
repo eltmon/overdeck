@@ -31,8 +31,10 @@ import { localStateFrom } from '../../../../lib/github-state/local-view.js';
 import { setGitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { SEEDED_MS, startLocalReader, type LocalReaderWorld } from '../../../../lib/github-state/__tests__/local-reader-world.js';
 import { SimulatedGh } from '../../../../lib/github-state/__tests__/simulated-gh.js';
-import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
-import { resetPrFactsCache } from '../../../../lib/cloister/pr-facts.js';
+import { SimulatedGitHub, type SimulatedCheck, type SimulatedStatus } from '../../../../lib/github-state/__tests__/simulated-github.js';
+import { GitHubStateStore } from '../../../../lib/github-state/store.js';
+import type { PrRecord } from '../../../../lib/github-state/types.js';
+import { checkFactsOf, getPrFacts, resetPrFactsCache, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { previewMemberReadyFacts, previewPrFacts, resetPrFactsPreviewForTests } from '../../../../lib/cloister/pr-facts-preview.js';
 import { previewIssueMergeGate } from '../../../../lib/cloister/preview-gate.js';
 import { evaluateIssueMergeGate } from '../../../../lib/cloister/merge-gate.js';
@@ -203,6 +205,45 @@ describe('an hour of the consumers', () => {
 });
 
 describe('the same answer as a live read', () => {
+  // The rows of a look come through REST or a webhook, the store and the local state. What one of them loses, the gate judges wrong.
+  const link = (path: string) => `https://dagger.cloud/org/traces/${path}`;
+  const kinds: Array<[string, SimulatedCheck[], SimulatedStatus[]]> = [
+    ['a Dagger Cloud test status', [check(1, 'lint')], [{ context: 'go-client/test', state: 'success', targetUrl: link('1') }]],
+    ['a failed Dagger Cloud test status', [check(1, 'lint')], [{ context: 'go-client/test', state: 'failure', targetUrl: link('2') }]],
+    ['a status of the same name from elsewhere', [check(1, 'lint')], [{ context: 'go-client/test', state: 'success', targetUrl: 'https://ci.example/3' }]],
+    ['a status that still runs', [check(1, 'test')], [{ context: 'deploy/preview', state: 'pending' }]],
+    ['a failed CodeRabbit check', [check(1, 'test'), check(2, 'CodeRabbit', 'completed', 'failure')], []],
+    ['a failed CodeRabbit status', [check(1, 'test')], [{ context: 'CodeRabbit', state: 'failure', targetUrl: 'https://coderabbit.ai' }]],
+    ['no check at all', [], []],
+  ];
+  const judged = ({ checks, pendingChecks, testChecks, testJobSucceeded, checkFailures }: PrFacts) => ({
+    checks, pendingChecks, testChecks, testJobSucceeded, failed: checkFailures?.map(({ name, conclusion }) => `${name} ${conclusion}`).sort(),
+  });
+
+  it.each(kinds)('the checks of a look with %s', async (_, checks, statuses) => {
+    // It is read once, and its checks end after that.
+    const repository = github.repositories.get(REPO.toLowerCase())!;
+    repository.checks['sha-1'] = [check(1, 'test', 'in_progress', null)];
+    world = startLocalReader(github);
+    await vi.advanceTimersByTimeAsync(SEEDED_MS);
+    expect((await previewPrFacts('PAN-1')).checks).toBe('pending');
+    repository.checks['sha-1'] = checks;
+    repository.statuses = { 'sha-1': statuses };
+    for (let minute = 0; minute < 20; minute += 1) await vi.advanceTimersByTimeAsync(MINUTE);
+    const live = await getPrFacts('PAN-1', {}, { fresh: true });
+    expect(live.error).toBeUndefined();
+    expect(judged(await previewPrFacts('PAN-1'))).toEqual(judged(live));
+    // Only the look that found it for the first time asked.
+    expect(gh.calls.filter((call) => call.args[1] === 'graphql')).toHaveLength(1);
+  });
+
+  it('a Dagger Cloud test status that comes as a webhook', async () => {
+    const store = new GitHubStateStore();
+    const record = { key: { repository: REPO.toLowerCase() }, headSha: 'abc' } as unknown as PrRecord;
+    store.applyStatus(REPO, 'abc', { context: 'go-client/test', state: 'success', targetUrl: link('4'), at: 1 });
+    expect(checkFactsOf(store.checkRows(record) as never).testChecks).toBe('green');
+  });
+
   it('the previews of facts and gate equal the live ones for every issue', async () => {
     const live = async (issueId: string) => ({ facts: (await evaluateIssueMergeGate(issueId, {}, { fresh: true })) });
     const before = Object.fromEntries(await Promise.all(ISSUES.map(async (id) => {

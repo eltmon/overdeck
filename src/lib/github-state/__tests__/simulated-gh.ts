@@ -45,7 +45,7 @@ export class SimulatedGh {
           const pr = this.#prs(repository).find((candidate) => candidate.number === Number(number));
           if (!pr) return [alias, { pullRequest: null }];
           const { statusCheckRollup, comments: _, reviews: __, ...row } = this.#row(repository, pr, ['number', 'url', 'title', 'state', 'mergedAt', 'updatedAt', 'mergeable', 'headRefName', 'headRefOid', 'baseRefName', 'isDraft', 'reviewDecision', 'isCrossRepository', 'statusCheckRollup']);
-          const checks = (statusCheckRollup as object[]).map((check) => ({ __typename: 'CheckRun', ...check }));
+          const checks = (statusCheckRollup as object[]).map((check) => ({ __typename: 'context' in check ? 'StatusContext' : 'CheckRun', ...check }));
           const none = { totalCount: 0, nodes: [] };
           return [alias, { pullRequest: { ...row, comments: none, reviews: none, commits: { nodes: [{ commit: { oid: row.headRefOid, statusCheckRollup: { contexts: { totalCount: checks.length, nodes: checks } } } }] } } }];
         })),
@@ -105,7 +105,9 @@ export class SimulatedGh {
       reviewDecision: pr.reviewDecision ?? '', reviewRequests: pr.reviewRequested ? [{ login: 'reviewer' }] : [],
       statusCheckRollup: (this.github.repositories.get(repository.toLowerCase())!.checks[sha] ?? []).map((check) => ({
         name: check.name, status: check.status.toUpperCase(), conclusion: (check.conclusion ?? '').toUpperCase(),
-      })),
+      })).concat((this.github.repositories.get(repository.toLowerCase())!.statuses?.[sha] ?? []).map((status) => (
+        { context: status.context, state: status.state.toUpperCase(), targetUrl: status.targetUrl ?? '' } as never
+      ))),
       author: { login: pr.bot ? 'app/dependabot' : 'octo' }, mergeCommit: state === 'merged' ? { oid: `merge-${number}` } : null,
       isCrossRepository: pr.fork === true, body: '', comments: [], reviews: [],
     };

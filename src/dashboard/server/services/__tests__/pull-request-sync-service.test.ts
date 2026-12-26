@@ -468,7 +468,11 @@ describe('runPullRequestSyncOnce — slow lane, fallback, backoff (WI-4)', () =>
     const open: number[] = [];
     const row = (number: number) => ({ key: { host: 'github.com', repository: 'eltmon/overdeck', number }, state: 'open', title: 'again' });
     let known = false;
-    const withdraw = setGitHubLocalState({ openPullRequests: () => (known ? { value: open.map(row), confirmedAt: 0, restored: false } : null) } as unknown as GitHubLocalState);
+    let merged = 0;
+    const withdraw = setGitHubLocalState({
+      openPullRequests: () => (known ? { value: open.map(row), confirmedAt: 0, restored: false } : null),
+      pullRequest: (_: string, number: number) => (open.includes(number) || number === merged ? { value: { ...row(number), state: number === merged ? 'merged' : 'open' }, confirmedAt: 0, restored: false } : null),
+    } as unknown as GitHubLocalState);
     try {
       const name = conversation(null);
       for (let number = 900; number < 916; number += 1) linkExplicitly(name, number);
@@ -481,6 +485,10 @@ describe('runPullRequestSyncOnce — slow lane, fallback, backoff (WI-4)', () =>
       open.push(905);
       await runPullRequestSyncOnce(T0 + 120 * MINUTE, read);
       expect(read.mock.calls.slice(16).map(([key]) => key.number)).toEqual([905]);
+      // Opened again and merged between two sweeps: the state holds it, so it is not taken for closed.
+      merged = 907;
+      await runPullRequestSyncOnce(T0 + 180 * MINUTE, read);
+      expect(read.mock.calls.slice(17).map(([key]) => key.number)).toEqual([905, 907]);
     } finally {
       withdraw();
     }

@@ -32,11 +32,12 @@ export function resetUnlistedPullRequests(): void {
   unlisted.clear();
 }
 
-/** A stored closed PR that is not among the open ones, which are all known, is still closed (PAN-7420). */
+/** A stored closed PR that the local state does not hold, though it knows all open ones, is still closed (PAN-7420). */
 export function staysClosed(key: PullRequestKey, stored: Pick<PullRequestSnapshot, 'state'> | null): boolean {
   if (stored?.state !== 'closed' || key.host !== GITHUB) return false;
-  const open = gitHubLocalState()?.openPullRequests(key.repository);
-  return open ? !open.value.some((pr) => pr.key.number === key.number) : false;
+  const local = gitHubLocalState();
+  // One the state holds is read from there: it may have been opened again, and merged since.
+  return Boolean(local?.openPullRequests(key.repository)) && !local?.pullRequest(key.repository, key.number);
 }
 
 export async function readFollowedPullRequest(

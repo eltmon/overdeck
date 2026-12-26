@@ -18,6 +18,12 @@ vi.mock('../../tracker-utils.js', async (original) => ({
   ...(await original<typeof import('../../tracker-utils.js')>()), resolveGitHubPullRequestRepo: () => ({ owner: 'O', repo: 'R' }),
 }));
 vi.mock('../repo-merge-guards.js', async (original) => ({ ...(await original<object>()), evaluateRepoMergeGuards: async () => ({ ok: true }) }));
+const gitlab = vi.hoisted(() => ({ repos: [] as object[] }));
+vi.mock('../../project-repos.js', async (original) => ({ ...(await original<object>()), resolveProjectReposForIssue: () => gitlab.repos }));
+vi.mock('../../gitlab-merge-requests.js', async (original) => ({
+  ...(await original<object>()), listOpenGitLabMergeRequests: async () => [{ iid: 12, source_branch: 'feature/pan-100', web_url: 'https://gitlab.com/g/p/-/merge_requests/12', state: 'opened' }],
+}));
+vi.mock('../gitlab-mr-readers.js', async (original) => ({ ...(await original<object>()), viewGitLabMr: async () => ({ iid: 12, state: 'opened' }), readGitLabMrApprovals: async () => ({ approved_by: [] }) }));
 const stored = vi.hoisted(() => ({ ids: new Set<string>() }));
 vi.mock('../stored-merge.js', () => ({ issuesStoredAsMerged: async (ids: string[]) => new Set(ids.filter((id) => stored.ids.has(id))) }));
 
@@ -29,6 +35,7 @@ import { readPageCheckRuns } from '../page-check-runs.js';
 import { resetPrFactsCache } from '../pr-facts.js';
 import { hasOpenPullRequest, keepPullRequestAnswers, PREVIEW_RETRY_MS, previewMemberReadyFacts, previewPrFacts, resetPrFactsPreviewForTests } from '../pr-facts-preview.js';
 import { previewIssueMergeGate } from '../preview-gate.js';
+import { readPrLocally, settledByPr } from '../undelivered-feedback-patrol.js';
 import { ran, running, sha, World } from './pull-request-world.js';
 
 const OPEN = [1, 2, 3, 4, 5];
@@ -64,6 +71,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'pull-request-looks-'));
   world = new World();
   stored.ids.clear();
+  gitlab.repos = [];
   mocks.graphql.mockReset().mockImplementation(world.graphql);
   mocks.runGh.mockReset().mockImplementation(world.runGh);
   stop = world.start();
@@ -237,6 +245,28 @@ describe('a pull request the pulse does not list', () => {
     expect(world.sent).toContain('pr view');
   });
 
+  it.each([['stored as merged', true], ['not stored', false]])('of a blocker, %s, is tried again after a failed read', async (_, isStored) => {
+    if (isStored) stored.ids.add('PAN-200');
+    world.github.set(200, { ...world.github.get(1)!, number: 200, state: 'merged' });
+    expect(await defaultIsMerged(blocker)).toBe(isStored);
+    __resetBlockerWakeStateForTests();
+    resetPrFactsCache();
+    mocks.runGh.mockRejectedValue(Object.assign(new Error('Command failed: gh'), { stderr: 'HTTP 502: Bad Gateway' }));
+    for (let minute = 0; minute < 20; minute += 5) {
+      expect(await defaultIsMerged(blocker)).toBe(false);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    }
+    const failed = mocks.runGh.mock.calls.length;
+    mocks.runGh.mockImplementation(world.runGh);
+    let merged = false;
+    for (let minute = 0; minute < 90 && !merged; minute += 5) {
+      merged = await defaultIsMerged(blocker);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    }
+    expect(failed).toBeGreaterThan(0);
+    expect(merged).toBe(true);
+  });
+
   it('of a blocker that is stored, but not merged live, is not asked about again', async () => {
     stored.ids.add('PAN-200');
     expect(await defaultIsMerged(blocker)).toBe(false);
@@ -255,6 +285,25 @@ describe('a pull request the pulse does not list', () => {
     expect(world.sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(await defaultIsMerged(blocker)).toBe(true);
+  });
+});
+
+describe('a pull request that closed without a merge', () => {
+  it('is closed for a look, without a request, and settles a notice that reached nobody', async () => {
+    world.put(6, { state: 'closed' });
+    expect(await previewPrFacts('PAN-6')).toMatchObject({ exists: true, closed: true, merged: false, open: false });
+    const open = { kind: 'review', rowId: 'x', at: 0, head: null, prNumber: 6, reason: '', feedbackPath: null } as const;
+    expect(settledByPr(open, (await readPrLocally('PAN-6'))!)).toBe('#6 is closed');
+    expect(await readPrLocally('PAN-100')).toBeNull();
+    expect(world.sent).toEqual([]);
+  });
+});
+
+describe('an issue whose code is on GitLab', () => {
+  it('is looked up there, and not on GitHub', async () => {
+    gitlab.repos = [{ forge: 'gitlab', required: true, repoPath: '/repos/x', sourceBranch: 'feature/pan-100' }];
+    expect(await previewPrFacts('PAN-100')).toMatchObject({ forge: 'gitlab', number: 12, open: true });
+    expect(world.sent).toEqual([]);
   });
 });
 

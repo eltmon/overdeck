@@ -298,7 +298,7 @@ export class GitHubStateReader {
     const { store } = this.#deps;
     const answer = <T>(value: T, confirmedAt: number): LocalAnswer<T> => ({ value, confirmedAt, restored: false });
     const local = (record: PrRecord): LocalPullRequest => ({
-      ...record, checkRows: store.checkRows(record),
+      ...record, checkRows: store.checkRows(record), advisoryRows: store.advisoryRows(record),
       checksRead: record.headSha !== null && store.checksFreshness(record.key.repository, record.headSha)?.complete === true,
     });
     state.view = {
@@ -961,7 +961,9 @@ export class GitHubStateReader {
     const { commit, ...read } = await readCommitChecks(repository, sha, (request) => this.#request(request), {
       // Most repositories report no commit status, or finished ones: only a new sign is worth the second request. A failed
       // rollup hides one: it stays failed, through an advisory check, whatever a required status does. Unchanged is a 304.
-      statuses: !unchanged || rollup === 'failure' || before.some((row) => row.context !== undefined && isRunning(row)),
+      // The same goes for one that is still pending while no known row runs: only a status can be the reason (PAN-7420).
+      statuses: !unchanged || rollup === 'failure' || (rollup === 'pending' && !before.some(isRunning))
+        || before.some((row) => row.context !== undefined && isRunning(row)),
     });
     store.applyChecksRead(repository, sha, read, startedAt);
     commit();

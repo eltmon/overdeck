@@ -137,8 +137,8 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
     const options = { preferBranch: `feature/${ref.id.toLowerCase()}` };
     const seen = (await previewPrFacts(ref.id, options)).merged;
     if (!gitHubLocalState()) return seen;
-    const live = async () => (await decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }))).merged === true;
-    if (seen) return live();
+    const live = () => decisionRead(() => getPrFacts(ref.id, {}, { ...options, fresh: true }));
+    if (seen) return (await live()).merged === true;
     // Neither open nor lately merged (PAN-7420). A later merge would be listed, so one live answer is enough.
     if (locateIssuePr(ref.id, options.preferBranch)?.kind !== 'not-listed') return false;
     const key = formatBlockerRef(ref);
@@ -146,9 +146,10 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
     if (!askAgainAt.has(key)) askAgainAt.set(key, stored ? 0 : Date.now() + FIRST_KNOWN_MS);
     if (Date.now() < askAgainAt.get(key)!) return false;
     askAgainAt.set(key, Date.now() + UNTRACKED_REREAD_MS);
-    const merged = await live();
-    askAgainAt.set(key, Number.POSITIVE_INFINITY);
-    return merged;
+    const facts = await live();
+    // A failed read has `error` and says nothing: it is tried again.
+    if (!facts.error) askAgainAt.set(key, Number.POSITIVE_INFINITY);
+    return facts.merged === true;
   }
   const local = gitHubLocalState();
   if (!local) return await state() === 'MERGED';

@@ -10,7 +10,7 @@ import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/git
 import { networkCall } from '../../network/network-call.js';
 
 export interface SimulatedCheck { id: number; name: string; status: string; conclusion: string | null }
-export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending' }
+export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending'; targetUrl?: string }
 export interface SimulatedPr {
   number: number;
   state?: 'open' | 'closed' | 'merged';
@@ -180,7 +180,7 @@ export class SimulatedGitHub {
     const url = new URL(path, 'https://api.github.com/');
     if (!repository || repository.unreadable !== null) return null;
     const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
-    if (commit) return { body: commit[2] === 'status' ? { statuses: repository.statuses?.[commit[1]!] ?? [] } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
+    if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
     if (url.pathname.includes('/actions/')) return { body: { workflow_runs: [] }, nextPath: null };
     const one = /\/pulls\/(\d+)$/.exec(url.pathname);
     if (one) {

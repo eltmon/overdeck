@@ -14,6 +14,7 @@
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import type { KeptAnswers } from '../kept-answers.js';
+import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { adoptedHomePullRequest, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { recordReadApprovalAtHead } from './approval-at-head.js';
@@ -28,8 +29,8 @@ export const PREVIEW_RETRY_MS = 5 * 60_000;
 
 export type LocatedPr =
   | { kind: 'found'; repository: string; pr: LocalPullRequest }
-  /** Not open, and not among the lately merged: it may have merged long ago, or never have existed. */
-  | { kind: 'not-listed'; repository: string }
+  /** Not open, and not among the lately merged: it may have merged long ago, or never have existed. `closed`: one that closed lately. */
+  | { kind: 'not-listed'; repository: string; closed?: LocalPullRequest }
   /** Nobody asked GitHub yet. A pulse has been asked for. */
   | { kind: 'unknown'; repository: string };
 
@@ -68,8 +69,11 @@ export function locateIssuePr(issueId: string, preferBranch?: string): LocatedPr
     if (pr) return { kind: 'found', repository, pr };
   }
   if (!finished) return unknown();
-  const pr = newest(branches.flatMap((branch) => on(finished.value, branch)).filter(merged), (row) => row.mergedAt);
-  return pr ? { kind: 'found', repository, pr } : { kind: 'not-listed', repository };
+  const ended = branches.flatMap((branch) => on(finished.value, branch));
+  const pr = newest(ended.filter(merged), (row) => row.mergedAt);
+  if (pr) return { kind: 'found', repository, pr };
+  const closed = newest(ended, (row) => row.updatedAt);
+  return { kind: 'not-listed', repository, ...(closed ? { closed } : {}) };
 }
 
 /** What the local state itself says of a PR. No verdict: `approved` is false because it was not read. */
@@ -195,7 +199,8 @@ async function sendWanted(): Promise<void> {
 /** After a start the checks are not read yet. What was seen of them last is said then, not what the last request found. */
 function noteChecks(id: string, look: Look, pr: LocalPullRequest): void {
   if (!pr.checksRead || look.facts.headSha !== pr.headSha) return;
-  const checks = checkFactsOf(pr.checkRows as Parameters<typeof checkFactsOf>[0]);
+  // With the advisory ones, as `gh pr view` lists them and a decision counts them.
+  const checks = checkFactsOf([...pr.checkRows, ...pr.advisoryRows ?? []] as Parameters<typeof checkFactsOf>[0]);
   const facts = { ...look.facts, ...checks };
   if (JSON.stringify(facts) === JSON.stringify(look.facts)) return;
   look.facts = facts;
@@ -227,7 +232,7 @@ function withLocalState(issueId: string, look: Look, pr: LocalPullRequest): PrFa
 }
 
 async function lookedFacts(issueId: string, repository: string, pr: LocalPullRequest): Promise<PrFacts> {
-  if (merged(pr)) return localPrFacts(issueId, { kind: 'found', repository, pr });
+  if (pr.state !== 'open') return localPrFacts(issueId, { kind: 'found', repository, pr });
   const facts = withLocalState(issueId, await lookAt(repository, pr), pr);
   if (!facts.error) recordReadApprovalAtHead(facts);
   return facts;
@@ -241,14 +246,26 @@ export function resetPrFactsPreviewForTests(): void {
 }
 
 /**
- * `getPrFacts` for a patrol. A PR known to have merged costs no read. One that
+ * `getPrFacts` for a patrol. A PR known to have merged or closed costs no read. One that
  * is not known or not listed has `error` set, like a failed read: not closed,
  * not unmerged.
  */
 export async function previewPrFacts(issueId: string, options: { preferBranch?: string } = {}): Promise<PrFacts> {
   const located = locateIssuePr(issueId, options.preferBranch);
   if (!located) return options.preferBranch ? getPrFacts(issueId, {}, options) : getPrFacts(issueId);
-  return located.kind === 'found' ? lookedFacts(issueId, located.repository, located.pr) : unknownPrFacts(issueId);
+  if (located.kind === 'found') return lookedFacts(issueId, located.repository, located.pr);
+  if (located.kind === 'unknown') return unknownPrFacts(issueId);
+  if (located.closed) return localPrFacts(issueId, { kind: 'found', repository: located.repository, pr: located.closed });
+  // The issue is on GitHub, its code on GitLab: only GitLab is asked.
+  return hasGitLabCode(issueId) ? getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr: null }) }) : unknownPrFacts(issueId);
+}
+
+function hasGitLabCode(issueId: string): boolean {
+  try {
+    return gitLabReposInOrder(resolveProjectReposForIssue(issueId) ?? []).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** The reviews of a PR for a look. Rejects when they are not known. */

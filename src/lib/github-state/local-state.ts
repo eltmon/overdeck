@@ -21,6 +21,8 @@ export interface LocalAnswer<T> {
 
 export type LocalPullRequest = PrRecord & {
   checkRows: Array<CheckRow & { completedAt?: string | null }>;
+  /** The advisory ones, which `checkRows` leaves out. Absent in what an older version saved. */
+  advisoryRows?: LocalPullRequest['checkRows'];
   /**
    * False while the head commit's checks were not read: `checks` is then
    * `pending` and `checkRows` empty because nobody looked, not because none

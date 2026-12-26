@@ -12,7 +12,7 @@ interface KeptCheckRuns { rows: string | null; response: IssueCheckRunsResponse 
 
 const lower = (text: string | null | undefined): string => (text ?? '').toLowerCase();
 const rowsKey = (pr: LocalPullRequest): string | null => (pr.checksRead
-  ? JSON.stringify(pr.checkRows.map((row) => [row.name ?? row.context ?? '', lower(row.status ?? row.state), lower(row.conclusion)].join(' ')).sort())
+  ? JSON.stringify([...pr.checkRows, ...pr.advisoryRows ?? []].map((row) => [row.name ?? row.context ?? '', lower(row.status ?? row.state), lower(row.conclusion)].join(' ')).sort())
   : null);
 
 function stillTrue(saved: KeptCheckRuns, pr: LocalPullRequest): boolean {
