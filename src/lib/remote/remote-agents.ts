@@ -358,10 +358,13 @@ export function loadRemoteAgentState(agentId: string): RemoteAgentState | null {
 // with a note (agent-state-changes.ts); the full look of the dashboard finds a file that appeared without one.
 let remoteFolders: { dir: string; mtimeMs: number; looked: Set<string>; remote: Set<string> } | null = null;
 let readChanges = createAgentStateChangeReader();
+/** Folders that the full look found different; the next list looks into them itself, so that a late answer decides nothing. */
+const differentFolders = new Set<string>();
 
 /** Test seam. */
 export function _resetRemoteAgentFoldersForTests(): void {
   remoteFolders = null;
+  differentFolders.clear();
   readChanges = createAgentStateChangeReader();
 }
 
@@ -375,7 +378,8 @@ function foldersWithRemoteState(): string[] {
   }
   if (noted === 'all' || remoteFolders?.dir !== dir) remoteFolders = { dir, mtimeMs: NaN, looked: new Set(), remote: new Set() };
   const folders = remoteFolders;
-  const look = new Set(noted === 'all' ? [] : noted);
+  const look = new Set([...(noted === 'all' ? [] : noted), ...differentFolders]);
+  differentFolders.clear();
   if (folders.mtimeMs !== info.mtimeMs) {
     const names = new Set(readdirSync(dir));
     for (const name of names) if (!folders.looked.has(name)) look.add(name);
@@ -390,12 +394,11 @@ function foldersWithRemoteState(): string[] {
   return [...folders.remote];
 }
 
-/** For the full look: takes over a remote state file that appeared or went away without a note. */
+/** For the full look: finds a remote state file that appeared or went away without a note. */
 export async function recheckRemoteStateFiles(names: readonly string[]): Promise<void> {
   await withConcurrencyLimit(names.map((name) => async (): Promise<void> => {
     const exists = await access(getRemoteAgentStateFile(name)).then(() => true, () => false);
-    if (exists) remoteFolders?.remote.add(name);
-    else remoteFolders?.remote.delete(name);
+    if (remoteFolders && exists !== remoteFolders.remote.has(name)) differentFolders.add(name);
   }), 16);
 }
 

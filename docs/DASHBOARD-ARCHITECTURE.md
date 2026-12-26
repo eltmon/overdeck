@@ -1981,7 +1981,10 @@ They do not ask the disk about every state file each time.
   folders have a remote state file and reads these files each time. Readers get the same answer as from a full read, also
   about ended agents.
 - **The full look** (`agent-state-full-look.ts`) finds what left no note, for example a write by an older installation. It
-  goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest.
+  goes through 200 folders every 5 s, so a change of an ended agent shows after 5 minutes at the latest. The dashboard and the
+  Deacon each run it, because each keeps its own lists. A new process that lists agents for a long time must start it too.
+- **Lists run at the same time.** Notes, questions and answers have their place in one order (`clock` in
+  `agent-state-read.ts`): an answer never replaces one whose question is newer, so a slow read cannot bring back an old state.
 - **Code that starts, stops, resumes or deletes one agent reads that agent's own file** (`getAgentState`), never a list: a list
   can be behind by one full look.
 

@@ -11,14 +11,32 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fsReads = vi.hoisted(() => ({ readFile: 0, stat: [] as string[], afterRead: null as (() => void) | null }));
+const fsReads = vi.hoisted(() => {
+  const state = {
+    readFile: 0,
+    stat: [] as string[],
+    afterRead: null as (() => void) | null,
+    /** Holds back the real answer of the next such call. */
+    held: null as { call: string; path: string; reached: () => void; until: Promise<void> } | null,
+    async answer<T>(call: string, path: unknown, result: Promise<T>): Promise<T> {
+      const held = state.held;
+      if (held?.call !== call || held.path !== String(path)) return result;
+      state.held = null;
+      await result.catch(() => undefined);
+      held.reached();
+      await held.until;
+      return result;
+    },
+  };
+  return state;
+});
 vi.mock('fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs/promises')>();
   return {
     ...actual,
     readFile: ((...args: Parameters<typeof actual.readFile>) => {
       fsReads.readFile += 1;
-      return actual.readFile(...args).then((content) => {
+      return fsReads.answer('readFile', args[0], actual.readFile(...args) as Promise<unknown>).then((content) => {
         const hook = fsReads.afterRead;
         fsReads.afterRead = null;
         hook?.();
@@ -27,14 +45,15 @@ vi.mock('fs/promises', async (importOriginal) => {
     }) as typeof actual.readFile,
     stat: ((...args: Parameters<typeof actual.stat>) => {
       fsReads.stat.push(String(args[0]));
-      return actual.stat(...args);
+      return fsReads.answer('stat', args[0], actual.stat(...args) as Promise<unknown>);
     }) as typeof actual.stat,
+    readdir: ((...args: Parameters<typeof actual.readdir>) => fsReads.answer('readdir', args[0], actual.readdir(...args) as Promise<unknown>)) as typeof actual.readdir,
   };
 });
 
 import { agentStateChangesFile, noteAgentStateChange } from '../../../../src/lib/agents/agent-state-changes.js';
 import { removeAgentStateDir } from '../../../../src/lib/agents/state-dir-removal.js';
-import { _resetAgentStateReadCacheForTests, listAgentStatesAsync, listAgentStatesSync } from '../../../../src/lib/agents/agent-state-read.js';
+import { _resetAgentStateReadCacheForTests, listAgentStatesAsync, listAgentStatesSync, recheckAgentStateFiles } from '../../../../src/lib/agents/agent-state-read.js';
 
 let home: string;
 let previousHome: string | undefined;
@@ -261,5 +280,81 @@ describe('asks only about what changed (PAN-7379)', () => {
     home = first;
     process.env.OVERDECK_HOME = home;
     expect((await listAgentStatesAsync())[0]?.model).toBe('first');
+  });
+});
+
+describe('an older answer that arrives late (PAN-7379)', () => {
+  const agent = (id: string, status: string) => ({ id, issueId: 'PAN-1', role: 'work', model: 'm', status, startedAt: 'x', workspace: '/w' });
+  const write = (id: string, status: string) => {
+    writeState(id, agent(id, status));
+    noteAgentStateChange(id);
+  };
+  const listed = (states: ReadonlyArray<{ id: string; status: string }>) => states.map(({ id, status }) => `${id} ${status}`).sort();
+  /** Starts a list whose next `call` on `path` has its real answer, but gets it only after `release()`. */
+  const slowList = async (call: string, path: string) => {
+    let release!: () => void;
+    const until = new Promise<void>((resolve) => { release = resolve; });
+    const reached = new Promise<void>((resolve) => { fsReads.held = { call, path, reached: resolve, until }; });
+    const list = listAgentStatesAsync();
+    await reached;
+    return { release: async () => { release(); return listed(await list); } };
+  };
+  const lists = [['asynchronous', async () => listed(await listAgentStatesAsync())], ['synchronous', async () => listed(listAgentStatesSync())]] as const;
+  const stateFile = () => join(home, 'agents', 'agent-pan-1', 'state.json');
+
+  it.each(lists)('does not replace the state of a resumed agent (%s list in between)', async (_name, list) => {
+    write('agent-pan-1', 'stopped');
+    await listAgentStatesAsync();
+    write('agent-pan-1', 'stopped');
+    const slow = await slowList('readFile', stateFile());
+    write('agent-pan-1', 'running');
+    expect(await list()).toEqual(['agent-pan-1 running']);
+    expect(await slow.release()).toEqual(['agent-pan-1 running']);
+    expect(await list()).toEqual(['agent-pan-1 running']);
+    expect(listed(await listAgentStatesAsync())).toEqual(['agent-pan-1 running']);
+  });
+
+  it.each(lists)('does not remove a new agent whose folder had no state yet (%s list in between)', async (_name, list) => {
+    mkdirSync(join(home, 'agents', 'agent-pan-1'), { recursive: true });
+    const slow = await slowList('stat', stateFile());
+    write('agent-pan-1', 'running');
+    expect(await list()).toEqual(['agent-pan-1 running']);
+    expect(await slow.release()).toEqual(['agent-pan-1 running']);
+    expect(await list()).toEqual(['agent-pan-1 running']);
+  });
+
+  it.each(lists)('does not bring back a removed agent (%s list in between)', async (_name, list) => {
+    write('agent-pan-1', 'running');
+    const slow = await slowList('readFile', stateFile());
+    rmSync(stateFile());
+    noteAgentStateChange('agent-pan-1');
+    expect(await list()).toEqual([]);
+    expect(await slow.release()).toEqual([]);
+    expect(await list()).toEqual([]);
+  });
+
+  it.each(lists)('does not bring back a list of folders without a new one (%s list in between)', async (_name, list) => {
+    write('agent-pan-1', 'stopped');
+    const agents = join(home, 'agents');
+    utimesSync(agents, 1_790_000_000, 1_790_000_000);
+    const slow = await slowList('readdir', agents);
+    write('agent-pan-2', 'running');
+    // The same time as before, as when both folders are made in one instant.
+    utimesSync(agents, 1_790_000_000, 1_790_000_000);
+    expect(await list()).toEqual(['agent-pan-1 stopped', 'agent-pan-2 running']);
+    await slow.release();
+    expect(await list()).toEqual(['agent-pan-1 stopped', 'agent-pan-2 running']);
+  });
+
+  it('reads the folders again when the full look meets an unknown one', async () => {
+    write('agent-pan-1', 'stopped');
+    const agents = join(home, 'agents');
+    utimesSync(agents, 1_790_000_000, 1_790_000_000);
+    await listAgentStatesAsync();
+    writeState('agent-pan-2', agent('agent-pan-2', 'running'));
+    utimesSync(agents, 1_790_000_000, 1_790_000_000);
+    expect(listed(await listAgentStatesAsync())).toEqual(['agent-pan-1 stopped']);
+    await recheckAgentStateFiles(['agent-pan-1', 'agent-pan-2']);
+    expect(listed(await listAgentStatesAsync())).toEqual(['agent-pan-1 stopped', 'agent-pan-2 running']);
   });
 });

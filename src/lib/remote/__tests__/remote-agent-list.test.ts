@@ -10,9 +10,25 @@ vi.mock('fs', async (importOriginal) => {
   return { ...actual, existsSync: (path: Parameters<typeof actual.existsSync>[0]) => { looks.paths.push(String(path)); return actual.existsSync(path); } };
 });
 
+const held = vi.hoisted(() => ({ next: null as { reached: () => void; until: Promise<void> } | null }));
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  return { ...actual, access: async (path: string) => {
+    const answer = actual.access(path);
+    const hold = held.next;
+    held.next = null;
+    if (hold) {
+      await answer.catch(() => undefined);
+      hold.reached();
+      await hold.until;
+    }
+    return answer;
+  } };
+});
+
 import { noteAgentStateChange } from '../../agents/agent-state-changes.js';
 import { listAgentStatesAsync } from '../../agents/agent-state-read.js';
-import { _resetRemoteAgentFoldersForTests, listActiveRemoteAgentStates, saveRemoteAgentState } from '../remote-agents.js';
+import { _resetRemoteAgentFoldersForTests, listActiveRemoteAgentStates, recheckRemoteStateFiles, saveRemoteAgentState } from '../remote-agents.js';
 
 let home: string;
 let previousHome: string | undefined;
@@ -72,6 +88,22 @@ describe('listActiveRemoteAgentStates', () => {
     await listAgentStatesAsync();
     save('agent-pan-1', 'running');
     await listAgentStatesAsync();
+    expect(listed()).toEqual(['agent-pan-1']);
+  });
+
+  it('keeps an agent that was saved while the full look waited for its answer', async () => {
+    folder('agent-pan-1');
+    expect(listed()).toEqual([]);
+    let release!: () => void;
+    const until = new Promise<void>((resolve) => { release = resolve; });
+    const reached = new Promise<void>((resolve) => { held.next = { reached: resolve, until }; });
+    const look = recheckRemoteStateFiles(['agent-pan-1']);
+    await reached;
+    save('agent-pan-1', 'running');
+    expect(listed()).toEqual(['agent-pan-1']);
+    release();
+    await look;
+    expect(listed()).toEqual(['agent-pan-1']);
     expect(listed()).toEqual(['agent-pan-1']);
   });
 

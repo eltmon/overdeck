@@ -85,6 +85,17 @@ describe('the full look', () => {
     expect(Math.max(...names.checked.map((list) => list.length))).toBeLessThanOrEqual(200);
   });
 
+  it('replaces a note file that became large while the dashboard runs, also in the middle of a round', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    writeWithoutNote('agent-pan-1', 'state.json', { status: 'stopped', model: 'm' });
+    startAgentStateFullLook({ ownsNotes: true });
+    appendFileSync(agentStateChangesFile(), 'x'.repeat(AGENT_STATE_CHANGES_MAX_BYTES + 1));
+    await vi.advanceTimersByTimeAsync(FULL_LOOK_STEP_MS);
+    while (vi.getTimerCount() === 0) await new Promise((resolve) => setImmediate(resolve));
+    expect(statSync(agentStateChangesFile()).size).toBe(0);
+    expect(await listAgentStatesAsync()).toHaveLength(1);
+  });
+
   it('replaces a large note file at the start, and every agent is still listed', async () => {
     for (const id of ['agent-pan-1', 'agent-pan-2']) writeWithoutNote(id, 'state.json', { status: 'stopped', model: 'm' });
     appendFileSync(agentStateChangesFile(), 'x'.repeat(AGENT_STATE_CHANGES_MAX_BYTES + 1));

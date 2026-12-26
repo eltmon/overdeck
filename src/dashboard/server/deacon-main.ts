@@ -11,6 +11,7 @@ import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '.
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
 import { ensureInternalToken } from '../../lib/internal-token.js';
 import type { DomainEvent } from '@overdeck/contracts';
+import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 
 function internalDashboardUrl(): string {
   const port = Number.parseInt(process.env.API_PORT ?? process.env.PORT ?? '3011', 10);
@@ -34,6 +35,7 @@ function domainEvent(type: string, payload: unknown): Omit<DomainEvent, 'sequenc
   } as Omit<DomainEvent, 'sequence'>;
 }
 
+startAgentStateFullLook({ ownsNotes: false }); // PAN-7379: this process keeps its own lists of agents
 setActivityEventStoreProvider(() => eventClient);
 setCloisterEventStoreProvider(() => eventClient);
 

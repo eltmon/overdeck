@@ -382,55 +382,66 @@ interface CachedStateFile { mtimeMs: number; size: number; state: AgentState | n
 const stateFileCache = new Map<string, CachedStateFile>();
 /** Files asked about since the notes were last complete, also those that do not exist. */
 const askedFiles = new Set<string>();
-/** Files to read again, with the number of the note: one that comes during the read stays due. */
+/**
+ * Lists run at the same time, and a slow answer can arrive after a newer one. So notes, questions and answers have their place in
+ * one order: an answer never replaces one whose question is newer, and it settles only the notes taken before its question.
+ */
+let clock = 0;
+/** Files to read again, with the time their last note was taken. */
 const dueFiles = new Map<string, number>();
-let noteCount = 0;
-/** Counts up when the notes were incomplete; an answer from before does not count then. */
-let askedGeneration = 0;
+/** When the question of the kept answer was asked, also for the answer "no file". */
+const keptSince = new Map<string, number>();
+/** Questions asked before this do not count: notes of that time may be missing. */
+let notesIncompleteAt = 0;
 let readChanges = createAgentStateChangeReader();
-/** Folder name to path of its state file. */
-let agentFolders: { dir: string; mtimeMs: number; files: Map<string, string> } | null = null;
+/** Folder name to path of its state file, and when the names were asked for. */
+let agentFolders: { dir: string; mtimeMs: number; askedAt: number; files: Map<string, string> } | null = null;
+/** Names asked for before this may lack a folder. */
+let foldersIncompleteAt = 0;
 
 /** Test seam: forget cached directory listings, notes and parsed state files. */
 export function _resetAgentStateReadCacheForTests(): void {
-  stateFileCache.clear();
-  askedFiles.clear();
-  dueFiles.clear();
+  for (const known of [stateFileCache, askedFiles, dueFiles, keptSince]) known.clear();
   readChanges = createAgentStateChangeReader();
   agentFolders = null;
 }
 
 const agentsDir = (): string => join(getOverdeckHome(), 'agents');
 
-function markDue(file: string): void {
-  dueFiles.set(file, ++noteCount);
-}
-
 function takeNotes(): void {
   const noted = readChanges();
   if (noted === 'all') {
     askedFiles.clear();
-    askedGeneration += 1;
+    notesIncompleteAt = ++clock;
     return;
   }
   for (const id of noted) {
     let file: string;
     try { file = getAgentStateFilePath(normalizeAgentId(id)); } catch { continue; } // unsafe id
-    markDue(file);
+    dueFiles.set(file, ++clock);
     // A folder made in the same instant as the last listing does not change the time of `agents/`.
-    if (agentFolders && !agentFolders.files.has(id)) agentFolders.mtimeMs = NaN;
+    if (!agentFolders?.files.has(id)) foldersIncompleteAt = ++clock;
   }
 }
 
-function keepFolders(dir: string, mtimeMs: number, names: readonly string[]): Map<string, string> {
+/** The kept names, while the folder has the same time and nothing speaks against them. */
+function keptFolders(dir: string, mtimeMs: number): Map<string, string> | null {
+  return agentFolders?.dir === dir && agentFolders.mtimeMs === mtimeMs && agentFolders.askedAt > foldersIncompleteAt ? agentFolders.files : null;
+}
+
+function keepFolders(dir: string, mtimeMs: number, names: readonly string[], askedAt: number): Map<string, string> {
+  if (agentFolders?.dir === dir && agentFolders.askedAt > askedAt) return agentFolders.files;
   const files = new Map<string, string>();
   for (const name of names) {
     // getAgentStateFilePath throws on an unsafe id (assertSafeAgentId), so a bad dir name is skipped.
     try { files.set(name, getAgentStateFilePath(normalizeAgentId(name))); } catch { /* unsafe name */ }
   }
   const live = new Set(files.values());
-  for (const known of [stateFileCache, askedFiles, dueFiles]) for (const file of known.keys()) if (!live.has(file)) known.delete(file);
-  agentFolders = { dir, mtimeMs, files };
+  const before = new Set(agentFolders?.files.values());
+  for (const known of [stateFileCache, askedFiles, dueFiles, keptSince]) for (const file of known.keys()) if (!live.has(file)) known.delete(file);
+  // An answer about a folder of the same name that is gone since does not count for the new one.
+  for (const file of live) if (!before.has(file)) askedFiles.delete(file);
+  agentFolders = { dir, mtimeMs, askedAt, files };
   return files;
 }
 
@@ -440,19 +451,23 @@ function mustAsk(file: string): boolean {
   return cached !== undefined && cached.state?.status !== 'stopped';
 }
 
-/** What to do with a file's time and size: `read` it, or it is answered. Take `begin` before the file is asked. */
-function beginAsk(file: string): { note: number | undefined; generation: number } {
-  return { note: dueFiles.get(file), generation: askedGeneration };
-}
-
 function isKept(file: string, info: { mtimeMs: number; size: number }): boolean {
   const cached = stateFileCache.get(file);
   return cached !== undefined && cached.mtimeMs === info.mtimeMs && cached.size === info.size;
 }
 
-function endAsk(file: string, begin: { note: number | undefined; generation: number }): void {
-  if (begin.generation === askedGeneration) askedFiles.add(file);
-  if (begin.note !== undefined && dueFiles.get(file) === begin.note) dueFiles.delete(file);
+/** Takes over an answer. It is dropped when a newer question is answered already: whatever was written after that one left a note. */
+function keepAnswer(file: string, askedAt: number, answer: CachedStateFile | 'same' | 'missing' | 'failed'): void {
+  if ((keptSince.get(file) ?? 0) > askedAt) return;
+  keptSince.set(file, askedAt);
+  if (typeof answer === 'object') stateFileCache.set(file, answer);
+  else if (answer !== 'same') stateFileCache.delete(file);
+  if (answer === 'failed') {
+    askedFiles.delete(file); // asked again by the next list
+    return;
+  }
+  if (askedAt > notesIncompleteAt) askedFiles.add(file);
+  if ((dueFiles.get(file) ?? Infinity) < askedAt) dueFiles.delete(file);
 }
 
 function copiesOf(files: Iterable<string>): AgentState[] {
@@ -477,20 +492,20 @@ export function listAgentStatesSync(): AgentState[] {
   const dir = agentsDir();
   let files: Map<string, string>;
   try {
+    const askedAt = ++clock;
     const { mtimeMs } = statSync(dir);
-    files = agentFolders?.dir === dir && agentFolders.mtimeMs === mtimeMs ? agentFolders.files : keepFolders(dir, mtimeMs, readdirSync(dir));
+    files = keptFolders(dir, mtimeMs) ?? keepFolders(dir, mtimeMs, readdirSync(dir), askedAt);
   } catch {
     return [];
   }
   for (const [name, file] of files) {
     if (!mustAsk(file)) continue;
-    const begin = beginAsk(file);
+    const askedAt = ++clock;
     const info = statSync(file, { throwIfNoEntry: false });
-    if (!info) stateFileCache.delete(file);
-    else if (begin.note !== undefined || !isKept(file, info)) {
-      stateFileCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, state: parseAgentState(readFileSync(file, 'utf8'), normalizeAgentId(name)) });
-    }
-    endAsk(file, begin);
+    // A noted file is read also when its time and size are the same.
+    if (!info) keepAnswer(file, askedAt, 'missing');
+    else if (!dueFiles.has(file) && isKept(file, info)) keepAnswer(file, askedAt, 'same');
+    else keepAnswer(file, askedAt, { mtimeMs: info.mtimeMs, size: info.size, state: parseAgentState(readFileSync(file, 'utf8'), normalizeAgentId(name)) });
   }
   return copiesOf(files.values());
 }
@@ -498,9 +513,9 @@ export function listAgentStatesSync(): AgentState[] {
 async function readAgentFolders(): Promise<Map<string, string> | null> {
   const dir = agentsDir();
   try {
+    const askedAt = ++clock;
     const { mtimeMs } = await stat(dir);
-    if (agentFolders?.dir === dir && agentFolders.mtimeMs === mtimeMs) return agentFolders.files;
-    return keepFolders(dir, mtimeMs, await readdir(dir));
+    return keptFolders(dir, mtimeMs) ?? keepFolders(dir, mtimeMs, await readdir(dir), askedAt);
   } catch {
     agentFolders = null;
     return null;
@@ -521,18 +536,17 @@ export async function listAgentStatesAsync(options: { skip?: (name: string) => b
   if (!folders) return [];
   const wanted = options.skip ? [...folders].filter(([name]) => !options.skip!(name)) : [...folders];
   await withConcurrencyLimit(wanted.filter(([, file]) => mustAsk(file)).map(([name, file]) => async (): Promise<void> => {
-    const begin = beginAsk(file);
+    const askedAt = ++clock;
+    const noted = dueFiles.has(file);
     try {
       const info = await stat(file);
-      if (begin.note !== undefined || !isKept(file, info)) {
-        const state = parseAgentState(await readFile(file, 'utf8'), normalizeAgentId(name));
-        stateFileCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, state });
-      }
+      // A noted file is read also when its time and size are the same.
+      if (!noted && isKept(file, info)) return keepAnswer(file, askedAt, 'same');
+      const state = parseAgentState(await readFile(file, 'utf8'), normalizeAgentId(name));
+      keepAnswer(file, askedAt, { mtimeMs: info.mtimeMs, size: info.size, state });
     } catch (error) {
-      stateFileCache.delete(file);
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return; // asked again by the next list
+      keepAnswer(file, askedAt, (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'failed');
     }
-    endAsk(file, begin);
   }), AGENT_STATE_READ_CONCURRENCY);
   return copiesOf(wanted.map(([, file]) => file));
 }
@@ -540,9 +554,14 @@ export async function listAgentStatesAsync(options: { skip?: (name: string) => b
 /** For the full look: a file that differs from the kept one is read again by the next list. */
 export async function recheckAgentStateFiles(names: readonly string[]): Promise<void> {
   await withConcurrencyLimit(names.map((name) => async (): Promise<void> => {
-    const file = agentFolders?.files.get(name);
-    if (!file || !askedFiles.has(file)) return;
+    if (!agentFolders) return;
+    const file = agentFolders.files.get(name);
+    if (!file) {
+      foldersIncompleteAt = ++clock;
+      return;
+    }
     const info = await stat(file).catch(() => null);
-    if (info ? !isKept(file, info) : stateFileCache.has(file)) markDue(file);
+    // Only marked, never taken over: the next list asks for itself.
+    if (askedFiles.has(file) && (info ? !isKept(file, info) : stateFileCache.has(file))) dueFiles.set(file, ++clock);
   }), AGENT_STATE_READ_CONCURRENCY);
 }
